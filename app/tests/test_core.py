@@ -184,7 +184,7 @@ class StaticVersioningTests(SimpleTestCase):
 
 class ContentSecurityPolicyTests(TestCase):
     def test_page_script_carries_the_nonce_of_the_header(self):
-        response = self.client.get("/login/")
+        response = self.client.get("/register/")
         policy = response.headers["Content-Security-Policy"]
         nonce = re.search(r"'nonce-([^']+)'", policy).group(1)
         self.assertIn(f'<script nonce="{nonce}">', response.content.decode())
@@ -192,7 +192,7 @@ class ContentSecurityPolicyTests(TestCase):
         self.assertNotIn("script-src 'unsafe-inline'", policy)
 
     def test_every_request_gets_its_own_nonce(self):
-        policies = {self.client.get("/login/").headers["Content-Security-Policy"] for _ in range(2)}
+        policies = {self.client.get("/register/").headers["Content-Security-Policy"] for _ in range(2)}
         self.assertEqual(len(policies), 2)
 
     def test_templates_have_no_script_the_policy_would_block(self):
@@ -411,10 +411,10 @@ class PwaTests(TestCase):
         self.assertFalse(Note.objects.exists())
 
     def test_base_and_settings_expose_pwa_controls(self):
-        login_response = self.client.get("/login/")
+        public_response = self.client.get("/register/")  # login.html is standalone (yfserver design)
 
-        self.assertContains(login_response, 'data-service-worker-url="/service-worker.js"')
-        self.assertContains(login_response, "site.webmanifest")
+        self.assertContains(public_response, 'data-service-worker-url="/service-worker.js"')
+        self.assertContains(public_response, "site.webmanifest")
 
         self.client.login(username="pwa@example.com", password="secret-12345")
         settings_response = self.client.get("/settings/")
