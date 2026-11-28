@@ -1,5 +1,5 @@
 {% load static static_versioning %}<!DOCTYPE html>
-{# Sign-in page in the shared yfserver design (static/yfserver/, source: yfserver-infra/design). #}
+{# Sign-in page in the shared yfserver design v2 (static/yfserver/, source: yfserver-infra/design). #}
 {# Standalone on purpose: same look as the other yfserver apps, independent of Lunora's own theme. #}
 <html lang="de">
 <head>
@@ -14,88 +14,75 @@
     <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
     <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
     <style>
-        :root { --yf-accent: var(--yf-lunora); --yf-on-accent: #1a1408; }
-        .auth { min-height: calc(100dvh - 57px - 64px); display: grid; place-items: center; padding: 40px 0; }
-        .auth .yf-card { width: min(440px, 100%); }
-        .app { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-        .app img { width: 40px; height: 40px; }
-        .auth form + form, .auth .yf-btn + form { margin-top: 12px; }
-        .auth .yf-field label { color: var(--yf-muted); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
-        .links { margin: 18px 0 0; display: grid; gap: 6px; font-size: 14px; color: var(--yf-muted); }
-        .links a { color: var(--yf-text); }
-        .yf-foot { margin-top: 0; }
+        :root { --yf-glow: color-mix(in srgb, var(--yf-lunora) 38%, transparent); }
+        .passkey { margin-top: 10px; }
+        .passkey .yf-btn { margin-top: 0; }
+        [data-passkey-status]:empty { display: none; }
     </style>
 </head>
-<body class="yf-page">
-<div class="yf-wrap">
-    <nav class="yf-bar">
-        <span class="yf-wordmark is-small">yfserver<span class="dot">.</span><span class="tld">de</span></span>
+<body class="yf-page yf-auth">
+    <header class="yf-top yf-rise" style="--i:0">
+        <a class="yf-mark" href="https://my.yfserver.de">yfserver<span>.</span></a>
         <span class="yf-spacer"></span>
-        <a class="yf-link" href="https://my.yfserver.de">Alle Apps</a>
-    </nav>
+        <button class="yf-icon-btn" type="button" data-yf-theme></button>
+    </header>
 
-    <main class="auth">
-        <section class="yf-card">
-            <div class="app"><img src="{% static 'img/lunora_logo.svg' %}" alt=""><span class="yf-label">Lunora</span></div>
-            <h1>Anmelden</h1>
-            <p class="yf-muted">Willkommen zurück in deinem Workspace.</p>
+    <main class="yf-auth-box">
+        <div class="yf-auth-icon yf-rise" style="--i:1"><img src="{% static 'img/lunora_logo.svg' %}" alt=""></div>
+        <h1 class="yf-rise" style="--i:2">Bei Lunora anmelden</h1>
+        <p class="yf-sub yf-rise" style="--i:3">Willkommen zurück in deinem Workspace.</p>
 
-            {% if login_disabled %}
-            <div class="yf-alert is-warn"><span>Der Login ist für Nutzer vorübergehend deaktiviert. Administratoren können sich weiterhin anmelden.</span></div>
-            {% endif %}
-            {% if messages %}
-            <div class="yf-errors" role="status">{% for message in messages %}<div>{{ message }}</div>{% endfor %}</div>
-            {% endif %}
-            {% if form.errors %}
-            <div class="yf-errors" role="alert">{{ form.non_field_errors }}{% for field in form %}{{ field.errors }}{% endfor %}</div>
-            {% endif %}
+        {% if login_disabled %}
+        <p class="yf-notice is-warn yf-rise" style="--i:3; margin: 0 auto 16px">Der Login ist für Nutzer vorübergehend deaktiviert. Administratoren können sich weiterhin anmelden.</p>
+        {% endif %}
+        {% if messages %}
+        <div class="yf-hint" role="status">{% for message in messages %}<div>{{ message }}</div>{% endfor %}</div>
+        {% endif %}
+        {% if form.errors %}
+        <div class="yf-errors" role="alert">{{ form.non_field_errors }}{% for field in form %}{{ field.errors }}{% endfor %}</div>
+        {% endif %}
 
-            {% if sso_enabled %}
-            <a class="yf-btn is-accent is-block" href="{% url 'login_sso' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Mit yfserver-Konto anmelden</a>
-            {% endif %}
+        {% if sso_enabled %}
+        <a class="yf-btn is-primary yf-rise" style="--i:4" href="{% url 'login_sso' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Mit yfserver-Konto fortfahren <span class="yf-arr">→</span></a>
+        {% endif %}
 
-            {% if oidc_only %}
-            <details {% if form.errors %}open{% endif %}>
-                <summary class="yf-divider">Notfall-Login für Administratoren</summary>
-            {% elif sso_enabled %}
-            <div class="yf-divider">oder mit Passwort</div>
-            {% endif %}
+        {% if oidc_only %}
+        <details class="yf-fold yf-rise" style="--i:5" {% if form.errors %}open{% endif %}>
+            <summary>Notfall-Login für Administratoren</summary>
+        {% elif sso_enabled %}
+        <div class="yf-fold yf-rise" style="--i:5"><p class="yf-small yf-faint" style="margin: 0">oder mit Passwort</p>
+        {% else %}
+        <div class="yf-rise" style="--i:4">
+        {% endif %}
 
-                <form class="yf-form" method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ next }}">
-                    <div class="yf-field"><label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>{{ form.username }}</div>
-                    <div class="yf-field"><label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>{{ form.password }}</div>
-                    <p><button class="yf-btn is-ghost is-block" type="submit">Anmelden</button></p>
-                </form>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <div class="yf-field"><label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>{{ form.username }}</div>
+                <div class="yf-field"><label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>{{ form.password }}</div>
+                <button class="yf-btn {% if not sso_enabled %}is-primary{% endif %}" type="submit">Anmelden</button>
+            </form>
 
-                <form method="post" action="{% url 'login_passkey' %}" data-passkey-form="get" data-passkey-options-url="{% url 'login_passkey_options' %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ next }}">
-                    <input type="hidden" name="passkey" data-passkey-response>
-                    <button class="yf-btn is-ghost is-block" type="submit">Mit Passkey anmelden</button>
-                    <p class="yf-small yf-muted" role="status" data-passkey-status></p>
-                </form>
+            <form class="passkey" method="post" action="{% url 'login_passkey' %}" data-passkey-form="get" data-passkey-options-url="{% url 'login_passkey_options' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <input type="hidden" name="passkey" data-passkey-response>
+                <button class="yf-btn" type="submit">Mit Passkey anmelden</button>
+                <p class="yf-small yf-muted" role="status" data-passkey-status></p>
+            </form>
 
-            {% if oidc_only %}
-            </details>
-            {% else %}
-            <div class="links">
-                <a href="{% url 'password_reset' %}">Passwort vergessen?</a>
-                {% if not login_disabled %}<span>Noch kein Konto? <a href="{% url 'register' %}">Jetzt registrieren</a></span>{% endif %}
-            </div>
-            {% endif %}
-        </section>
-    </main>
-</div>
-<footer class="yf-foot">
-    <div class="yf-wrap">
-        <span>Lunora · Teil von yfserver.de</span>
-        <div class="yf-seg" data-yf-theme role="group" aria-label="Farbmodus">
-            <button type="button" data-mode="auto">auto</button><button type="button" data-mode="light">hell</button><button type="button" data-mode="dark">dunkel</button>
+        {% if oidc_only %}
+        </details>
+        {% else %}
         </div>
-    </div>
-</footer>
-<script src="{% versioned_static 'js/passkeys.js' %}"></script>
+        <div class="yf-auth-links yf-rise" style="--i:6">
+            <a href="{% url 'password_reset' %}">Passwort vergessen?</a>
+            {% if not login_disabled %}<span>Noch kein Konto? <a href="{% url 'register' %}">Jetzt registrieren</a></span>{% endif %}
+        </div>
+        {% endif %}
+    </main>
+
+    <footer class="yf-auth-foot yf-rise" style="--i:7"><a class="yf-link" href="https://my.yfserver.de">← Alle Apps</a><span>Lunora · Teil von yfserver.de</span></footer>
+    <script src="{% versioned_static 'js/passkeys.js' %}"></script>
 </body>
 </html>
