@@ -156,6 +156,10 @@ class EmailLoginForm(AuthenticationForm):
                 "Der Login ist vorübergehend deaktiviert.",
                 code="login_disabled",
             )
+        from app.services import oidc
+
+        if not oidc.local_login_allowed(user):
+            raise forms.ValidationError("Bitte melde dich mit deinem yfserver-Konto an.", code="oidc_only")
         # Only reached with the right password, so this doesn't reveal which addresses have accounts.
         if email_verification.is_pending(user):
             email_verification.resend_confirmation_email(self.request, user)

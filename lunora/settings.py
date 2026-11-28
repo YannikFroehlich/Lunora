@@ -439,6 +439,9 @@ OIDC_ISSUER = os.environ.get("OIDC_ISSUER", "").strip().rstrip("/")
 OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "").strip()
 OIDC_CLIENT_SECRET = os.environ.get("OIDC_CLIENT_SECRET", "").strip()
 OIDC_REQUIRED_GROUP = os.environ.get("OIDC_REQUIRED_GROUP", "").strip()
+# Keycloak only: password and passkey sign-in stay open to admins as a break-glass login;
+# registration and password reset are off (accounts come from Keycloak invites).
+OIDC_ONLY = env_bool("OIDC_ONLY", False)
 if OIDC_ISSUER:
     # Logout answers the POST /logout/ with a redirect to Keycloak, and browsers apply the page's
     # form-action to that redirect too, so the Keycloak origin must be allowed there.
