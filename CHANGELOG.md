@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Anmeldung: Mit `OIDC_ONLY=true` gibt es nur noch den zentralen Login. Passwort und Passkey
+  bleiben Administratoren als Notfall-Login, Registrierung und Passwort-Reset führen zum Login.
 - Anmeldung: „Mit yfserver-Konto anmelden“ meldet über den zentralen Login (Keycloak) an. Ein
   bestehendes Konto wird beim ersten Mal über die bestätigte E-Mail-Adresse verknüpft, die
   Abmeldung beendet auch die zentrale Sitzung. Der Passwort-Login bleibt verfügbar.

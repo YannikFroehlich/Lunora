@@ -104,6 +104,7 @@ class LunoraLoginView(LoginView):
         context = super().get_context_data(**kwargs)
         context["login_disabled"] = not normal_user_login_enabled()
         context["sso_enabled"] = oidc.is_configured()
+        context["oidc_only"] = oidc.oidc_only()
         return context
 
     def form_valid(self, form):
@@ -284,6 +285,7 @@ def login_passkey(request):
         user
         and user.is_active
         and user_can_login(user)
+        and oidc.local_login_allowed(user)
         and two_factor.is_enabled(user)
         and not email_verification.is_pending(user)
     )
@@ -326,6 +328,8 @@ class LunoraPasswordResetView(PasswordResetView):
     success_url = reverse_lazy("password_reset_done")
 
     def dispatch(self, request, *args, **kwargs):
+        if oidc.oidc_only():
+            return redirect("login")
         if not normal_user_login_enabled():
             return render(request, "app/password_reset_form.html", {"reset_disabled": True}, status=503)
         return super().dispatch(request, *args, **kwargs)
@@ -361,6 +365,8 @@ def register(request):
     if request.user.is_authenticated:
         return redirect("home")
 
+    if oidc.oidc_only():
+        return redirect("login")
     if not normal_user_login_enabled():
         return render(request, "app/register.html", {"registration_disabled": True}, status=503)
 
