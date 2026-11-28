@@ -136,6 +136,15 @@ def _verified_claims(id_token, nonce):
     return claims
 
 
+def oidc_only():
+    return settings.OIDC_ONLY and is_configured()
+
+
+def local_login_allowed(user):
+    """With OIDC_ONLY, password and passkey sign-in are left to admins as a break-glass login."""
+    return not oidc_only() or user.is_staff or user.is_superuser
+
+
 def user_for_claims(claims):
     """Find, link or create the Lunora account for verified ID token claims."""
     groups = claims.get("groups") or []
