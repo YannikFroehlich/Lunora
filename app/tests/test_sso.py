@@ -248,7 +248,9 @@ class OIDCOnlyTests(TestCase):
 
     def test_registration_and_password_reset_lead_to_login(self):
         for name in ("register", "password_reset"):
-            self.assertRedirects(self.client.get(reverse(name)), reverse("login"), fetch_redirect_response=False)
+            self.assertRedirects(
+                self.client.get(reverse(name)), reverse("login"), fetch_redirect_response=False
+            )
 
     @override_settings(OIDC_CLIENT_SECRET="")
     def test_has_no_effect_without_keycloak(self):
