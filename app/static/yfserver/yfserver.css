@@ -168,6 +168,7 @@ a.yf-chip:hover { background: var(--yf-text); color: var(--yf-bg); }
 .yf-field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
   width: 100%; height: 52px; padding: 20px 14px 6px; border-radius: 14px; border: 1px solid var(--yf-line-2); background: var(--yf-surface); color: var(--yf-text); font: 15px var(--yf-font); outline: none; transition: border-color .3s, box-shadow .3s;
 }
+.yf-field ::placeholder { color: transparent; }  /* das Label übernimmt, auch wenn das Widget einen eigenen Placeholder hat */
 .yf-field textarea { height: auto; min-height: 104px; padding-top: 24px; }
 .yf-field label { position: absolute; z-index: 1; left: 15px; top: 16px; color: var(--yf-faint); font-size: 15px; line-height: 1.3; pointer-events: none; transform-origin: left top; transition: transform .35s var(--yf-ease), color .3s; }
 .yf-field :is(input, select, textarea):focus { border-color: color-mix(in srgb, var(--yf-text) 40%, transparent); box-shadow: 0 0 0 4px var(--yf-soft); }
