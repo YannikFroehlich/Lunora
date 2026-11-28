@@ -52,7 +52,7 @@ from app.tests.helpers import (
 
 class SettingsProfileTests(TestCase):
     def test_base_template_self_hosts_fonts_without_blocking_icon_css(self):
-        response = self.client.get("/login/")
+        response = self.client.get("/register/")
         content = response.content.decode()
         icon_stylesheet = versioned_static("vendor/fontawesome/css/all.min.css")
 
