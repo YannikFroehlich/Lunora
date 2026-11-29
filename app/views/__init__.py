@@ -11,6 +11,7 @@ from .auth_views import (
     login_sso,
     login_sso_callback,
     login_two_factor,
+    oidc_backchannel_logout,
     register,
     register_confirm,
 )
@@ -250,6 +251,7 @@ __all__ = [
     "LunoraPasswordResetView",
     "login_sso",
     "login_sso_callback",
+    "oidc_backchannel_logout",
     "login_two_factor",
     "login_passkey",
     "login_passkey_options",

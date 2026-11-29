@@ -5,14 +5,20 @@ from unittest.mock import patch
 from urllib import error as urlerror
 from urllib.parse import parse_qs, urlsplit
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from app.models import AuditLogEntry, Profile
+from app.models import AuditLogEntry, Profile, UserSession
+from app.services import oidc_backchannel
 from app.services.system_settings import get_system_settings
 from app.tests.helpers import FakeJsonResponse
-from app.views.auth_views import SSO_ID_TOKEN_SESSION_KEY, SSO_SESSION_KEY
+from app.views.auth_views import SSO_ID_TOKEN_SESSION_KEY, SSO_SESSION_KEY, SSO_SID_SESSION_KEY
 
 ISSUER = "https://auth.example.test/realms/yfserver"
 SSO_SETTINGS = {
@@ -206,6 +212,10 @@ class SingleSignOnTests(TestCase):
                     )
                 self.assert_rejected(response)
 
+    def test_sign_in_stores_keycloak_session_id(self):
+        self.finish_login(fake_id_token(sid="kc-session-1"))
+        self.assertEqual(self.client.session[SSO_SID_SESSION_KEY], "kc-session-1")
+
     def test_logout_also_ends_keycloak_session(self):
         id_token = fake_id_token()
         self.finish_login(id_token)
@@ -256,3 +266,90 @@ class OIDCOnlyTests(TestCase):
     def test_has_no_effect_without_keycloak(self):
         self.password_login("ada")
         self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+
+
+SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def logout_token(key=SIGNING_KEY, **overrides):
+    claims = {
+        "iss": ISSUER,
+        "aud": "lunora",
+        "iat": time.time(),
+        "sid": "kc-session-1",
+        "sub": "kc-user-1",
+        "events": {oidc_backchannel.BACKCHANNEL_EVENT: {}},
+    }
+    claims.update(overrides)
+    claims = {name: value for name, value in claims.items() if value is not None}
+    head = b64url(json.dumps({"alg": "RS256", "kid": "k1", "typ": "JWT"}).encode())
+    body = b64url(json.dumps(claims).encode())
+    signature = key.sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    return f"{head}.{body}.{b64url(signature)}"
+
+
+@override_settings(**SSO_SETTINGS)
+class BackChannelLogoutTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.user = get_user_model().objects.create_user("ada")
+        Profile.objects.create(user=self.user, display_name="Ada", oidc_subject="kc-user-1")
+        self.other = get_user_model().objects.create_user("bob")
+
+    def make_session(self, user, sid=None):
+        session = SessionStore()
+        session["_auth_user_id"] = str(user.pk)
+        if sid:
+            session[SSO_SID_SESSION_KEY] = sid
+        session.create()
+        UserSession.objects.create(user=user, session_key=session.session_key, last_seen_at=timezone.now())
+        return session.session_key
+
+    def post(self, token):
+        return self.client.post(reverse("oidc_backchannel_logout"), {"logout_token": token})
+
+    def alive(self, *keys):
+        return set(Session.objects.filter(session_key__in=keys).values_list("session_key", flat=True))
+
+    def test_valid_token_ends_the_session_with_that_sid_only(self):
+        ended = self.make_session(self.user, "kc-session-1")
+        same_user = self.make_session(self.user, "kc-session-2")
+        other = self.make_session(self.other)
+        response = self.post(logout_token())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(self.alive(ended, same_user, other), {same_user, other})
+        self.assertFalse(UserSession.objects.filter(session_key=ended).exists())
+
+    def test_token_without_sid_ends_all_sessions_of_the_subject(self):
+        first = self.make_session(self.user, "kc-session-1")
+        second = self.make_session(self.user)
+        other = self.make_session(self.other)
+        self.assertEqual(self.post(logout_token(sid=None)).status_code, 200)
+        self.assertEqual(self.alive(first, second, other), {other})
+
+    def test_unknown_session_is_still_acknowledged(self):
+        key = self.make_session(self.user, "kc-session-2")
+        self.assertEqual(self.post(logout_token()).status_code, 200)
+        self.assertEqual(self.post(logout_token(sid=None, sub="unknown")).status_code, 200)
+        self.assertEqual(self.alive(key), {key})
+
+    def test_invalid_tokens_are_rejected_and_change_nothing(self):
+        key = self.make_session(self.user, "kc-session-1")
+        foreign_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        for token in [logout_token(key=foreign_key), logout_token(aud="other-app"), "", "not.a.jwt"]:
+            with self.subTest(token=token[:20]):
+                self.assertEqual(self.post(token).status_code, 400)
+        self.assertEqual(self.alive(key), {key})
+
+    def test_only_post_is_allowed(self):
+        self.assertEqual(self.client.get(reverse("oidc_backchannel_logout")).status_code, 405)
+
+    @override_settings(OIDC_CLIENT_SECRET="")
+    def test_unreachable_when_not_configured(self):
+        self.assertEqual(self.post(logout_token()).status_code, 404)

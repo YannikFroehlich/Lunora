@@ -18,6 +18,7 @@ urlpatterns = [
     path("login/passkey/optionen/", view.login_passkey_options, name="login_passkey_options"),
     path("login/sso/", view.login_sso, name="login_sso"),
     path("login/sso/callback/", view.login_sso_callback, name="login_sso_callback"),
+    path("oidc/backchannel-logout/", view.oidc_backchannel_logout, name="oidc_backchannel_logout"),
     path("accounts/login/", login_view, name="accounts_login"),
     path("logout/", view.LunoraLogoutView.as_view(), name="logout"),
     path("register/", view.register, name="register"),
