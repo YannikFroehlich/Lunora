@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Anmeldung: Wer sich zentral abmeldet (z. B. im Portal), wird auch in Lunora abgemeldet
+  (OIDC Back-Channel Logout).
 - Anmeldung: Mit `OIDC_ONLY=true` gibt es nur noch den zentralen Login. Passwort und Passkey
   bleiben Administratoren als Notfall-Login, Registrierung und Passwort-Reset führen zum Login.
 - Anmeldung: „Mit yfserver-Konto anmelden“ meldet über den zentralen Login (Keycloak) an. Ein

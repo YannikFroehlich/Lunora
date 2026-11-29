@@ -15,12 +15,16 @@ from django.contrib.auth.views import (
     PasswordResetDoneView,
     PasswordResetView,
 )
+from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.db import transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render, resolve_url
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from app.forms import (
@@ -31,16 +35,17 @@ from app.forms import (
     EmailLoginForm,
     RegistrationForm,
 )
-from app.models import AuditLogEntry, Profile
+from app.models import AuditLogEntry, Profile, UserSession
 from app.services import audit_log, email_verification, oidc, passkeys, two_factor
 from app.services.notifications import (
     materialize_failed_two_factor_notification,
     materialize_login_notification,
 )
+from app.services.oidc_backchannel import LogoutTokenError, verify_logout_token
 from app.services.system_settings import normal_user_login_enabled, user_can_login
 from app.services.throttle import count_hit
 from app.services.turnstile import verify_registration_token
-from app.services.user_sessions import device_label
+from app.services.user_sessions import device_label, revoke_other_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +128,7 @@ class LunoraLoginView(LoginView):
 
 SSO_SESSION_KEY = "sso_login"
 SSO_ID_TOKEN_SESSION_KEY = "sso_id_token"
+SSO_SID_SESSION_KEY = "oidc_sid"
 
 
 def login_sso(request):
@@ -161,8 +167,43 @@ def login_sso_callback(request):
     # Keycloak asked for its own second factor; Lunora's TOTP step only guards the password login.
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session[SSO_ID_TOKEN_SESSION_KEY] = id_token
+    # Keycloak's session id, so a back-channel logout can find this session (oidc_backchannel_logout).
+    if claims.get("sid"):
+        request.session[SSO_SID_SESSION_KEY] = claims["sid"]
     # `next` was checked in login_sso before it went into the session.
     return _notify_login(request, redirect(login_session["next"]), user)
+
+
+@csrf_exempt
+@never_cache
+@require_POST
+def oidc_backchannel_logout(request):
+    """OIDC Back-Channel Logout: Keycloak POSTs a signed logout token when the user signs out anywhere."""
+    if not oidc.is_configured():
+        raise Http404
+    try:
+        claims = verify_logout_token(
+            request.POST.get("logout_token", ""),
+            issuer=settings.OIDC_ISSUER,
+            client_id=settings.OIDC_CLIENT_ID,
+            user_agent="Lunora",
+        )
+    except LogoutTokenError:
+        return HttpResponseBadRequest()
+    if claims.get("sid"):
+        # ponytail: decodes every live session, O(n); add a sid -> session_key table if sessions grow.
+        keys = [
+            session.session_key
+            for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator()
+            if session.get_decoded().get(SSO_SID_SESSION_KEY) == claims["sid"]
+        ]
+        Session.objects.filter(session_key__in=keys).delete()
+        UserSession.objects.filter(session_key__in=keys).delete()
+    else:
+        profile = Profile.objects.select_related("user").filter(oidc_subject=claims["sub"]).first()
+        if profile:
+            revoke_other_sessions(profile.user, current_key="")  # no current session here: ends all
+    return HttpResponse()
 
 
 class LunoraLogoutView(LogoutView):
