@@ -19,7 +19,7 @@
   --yf-lunora: #c2a276; --yf-mytools: #3b82f6; --yf-roundrush: #ff916b; --yf-nexora: #14b8a6;
   --yf-bg: #fafaf9; --yf-surface: #ffffff; --yf-soft: rgba(17, 17, 17, .035);
   --yf-line: rgba(17, 17, 17, .07); --yf-line-2: rgba(17, 17, 17, .13);
-  --yf-text: #111111; --yf-muted: #6f6f6c; --yf-faint: #a8a8a4;
+  --yf-text: #111111; --yf-muted: #6f6f6c; --yf-faint: #727270;
   --yf-ok: #1f9d55; --yf-warn: #d97706; --yf-down: #e5484d;
   --yf-rest: rgba(140, 140, 140, .16);
   --yf-shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 12px 32px -16px rgba(0, 0, 0, .14);
@@ -32,7 +32,7 @@
 :root[data-theme="dark"] {
   --yf-bg: #0a0a0b; --yf-surface: #121214; --yf-soft: rgba(255, 255, 255, .04);
   --yf-line: rgba(255, 255, 255, .07); --yf-line-2: rgba(255, 255, 255, .13);
-  --yf-text: #ededeb; --yf-muted: #8b8b87; --yf-faint: #55554f;
+  --yf-text: #ededeb; --yf-muted: #8b8b87; --yf-faint: #80807b;
   --yf-ok: #3ccf7a; --yf-warn: #f5a524; --yf-down: #ff6369;
   --yf-rest: rgba(160, 160, 160, .10);
   --yf-shadow: 0 1px 1px rgba(0, 0, 0, .4), 0 16px 40px -20px rgba(0, 0, 0, .8);
@@ -42,7 +42,7 @@
   :root:not([data-theme="light"]) {
     --yf-bg: #0a0a0b; --yf-surface: #121214; --yf-soft: rgba(255, 255, 255, .04);
     --yf-line: rgba(255, 255, 255, .07); --yf-line-2: rgba(255, 255, 255, .13);
-    --yf-text: #ededeb; --yf-muted: #8b8b87; --yf-faint: #55554f;
+    --yf-text: #ededeb; --yf-muted: #8b8b87; --yf-faint: #80807b;
     --yf-ok: #3ccf7a; --yf-warn: #f5a524; --yf-down: #ff6369;
     --yf-rest: rgba(160, 160, 160, .10);
     --yf-shadow: 0 1px 1px rgba(0, 0, 0, .4), 0 16px 40px -20px rgba(0, 0, 0, .8);
@@ -79,7 +79,7 @@ html:has(.yf-page) { background: var(--yf-bg); color: var(--yf-text); transition
 
 /* Auftritt: alles mit .yf-rise schwebt nacheinander aus einer leichten Unschärfe herein (Reihenfolge über --i) */
 .yf-rise { animation: yf-rise 1s var(--yf-ease) both; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
-@keyframes yf-rise { from { opacity: 0; transform: translateY(12px); filter: blur(8px); } }
+@keyframes yf-rise { from { opacity: .01; transform: translateY(12px); filter: blur(8px); } }
 
 /* ---------- 3. Kopfzeile ---------- */
 .yf-top { display: flex; align-items: center; gap: 20px; height: 72px; }
