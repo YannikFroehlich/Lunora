@@ -4,6 +4,7 @@ import json
 import mimetypes
 import os
 import re
+from pathlib import Path
 from datetime import datetime
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -16,7 +17,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from app.models import Note, Profile, SystemSettings, WishList
 from app.services.note_files import private_note_storage
-from app.templatetags.static_versioning import versioned_static
+from app.templatetags.static_versioning import DIGEST_SALT, versioned_static
 from app.view_models import (
     _dashboard_greeting,
     _dashboard_moment_icon,
@@ -89,12 +90,24 @@ class StaticVersioningTests(SimpleTestCase):
 
     def test_versioned_static_uses_file_content_hash(self):
         static_path = BASE_DIR / "app" / "static" / "css" / "base.css"
-        expected_version = hashlib.sha256(static_path.read_bytes()).hexdigest()[:12]
+        expected_version = hashlib.sha256(DIGEST_SALT + static_path.read_bytes()).hexdigest()[:12]
 
-        self.assertEqual(
-            versioned_static("css/base.css"),
-            f"/static/css/base.css?v={expected_version}",
-        )
+        with TemporaryDirectory() as empty_root, override_settings(STATIC_ROOT=empty_root):
+            self.assertEqual(
+                versioned_static("css/base.css"),
+                f"/static/css/base.css?v={expected_version}",
+            )
+
+    def test_versioned_static_hashes_the_collected_file_nginx_serves(self):
+        # During a deploy the source is already new while STATIC_ROOT still holds the old
+        # file: the URL must follow the served file, or a CDN caches old content under it.
+        with TemporaryDirectory() as root, override_settings(STATIC_ROOT=root, DEBUG=False):
+            collected = Path(root) / "css" / "base.css"
+            collected.parent.mkdir(parents=True)
+            collected.write_bytes(b"/* collected */")
+            expected_version = hashlib.sha256(DIGEST_SALT + b"/* collected */").hexdigest()[:12]
+
+            self.assertEqual(versioned_static("css/base.css"), f"/static/css/base.css?v={expected_version}")
 
     def test_nginx_immutably_caches_only_versioned_static_assets(self):
         nginx_config = (BASE_DIR / "deploy" / "nginx-lunora.conf").read_text(encoding="utf-8")

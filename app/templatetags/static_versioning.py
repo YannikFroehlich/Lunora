@@ -3,31 +3,50 @@ from functools import lru_cache
 from pathlib import Path
 
 from django import template
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 
 register = template.Library()
+
+# Part of every digest. Bump it to give all versioned URLs new values, e.g. when a CDN
+# cached a stale file under a current URL (2: digests moved to the served file).
+DIGEST_SALT = b"2"
 
 
 @lru_cache(maxsize=256)
 def _content_digest(file_path, modified_ns, size):
     """Return a cached digest that is invalidated when the file changes."""
     del modified_ns, size
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(DIGEST_SALT)
     with Path(file_path).open("rb") as static_file:
         for chunk in iter(lambda: static_file.read(64 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()[:12]
 
 
-def _static_digest(path):
-    resolved_path = finders.find(path)
-    if not resolved_path:
-        return ""
-    if isinstance(resolved_path, (list, tuple)):
-        resolved_path = resolved_path[0]
+def _served_file(path):
+    """The file the browser actually gets for `path`.
 
-    file_path = Path(resolved_path)
+    In production nginx serves the collected copy in STATIC_ROOT. Hashing the source file
+    instead let pages announce a new version as soon as a deploy had pulled the code, while
+    nginx still served the old collected file until collectstatic ran, and Cloudflare cached
+    that old file under the new URL. With DEBUG the dev server serves the source file.
+    """
+    if not settings.DEBUG and settings.STATIC_ROOT:
+        collected = Path(settings.STATIC_ROOT) / path
+        if collected.is_file():
+            return collected
+    resolved_path = finders.find(path)
+    if isinstance(resolved_path, (list, tuple)):
+        resolved_path = resolved_path[0] if resolved_path else None
+    return Path(resolved_path) if resolved_path else None
+
+
+def _static_digest(path):
+    file_path = _served_file(path)
+    if file_path is None:
+        return ""
     file_stat = file_path.stat()
     return _content_digest(
         str(file_path),
