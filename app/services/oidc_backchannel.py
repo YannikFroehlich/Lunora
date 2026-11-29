@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 MAX_AGE = 300  # seconds a logout token is accepted after it was issued (plus the same clock skew)
 JWKS_TTL = 3600
+REFETCH_COOLDOWN = 60  # at most one JWKS request per minute for unknown key ids
 
 _jwks_cache = {}  # issuer -> (fetched_at, {kid: public key})
 
@@ -48,7 +49,10 @@ def _fetch_keys(issuer, user_agent):
 
 def _key(issuer, kid, user_agent):
     fetched_at, keys = _jwks_cache.get(issuer, (0, {}))
-    if kid not in keys or time.time() - fetched_at > JWKS_TTL:  # unknown kid: Keycloak may have rotated keys
+    age = time.time() - fetched_at
+    # Unknown kid: Keycloak may have rotated keys. The cooldown keeps forged tokens with random
+    # kids from making us call Keycloak on every request.
+    if age > JWKS_TTL or (kid not in keys and age > REFETCH_COOLDOWN):
         try:
             keys = _fetch_keys(issuer, user_agent)
         except (OSError, ValueError, KeyError) as error:
@@ -68,7 +72,12 @@ def verify_logout_token(token, *, issuer, client_id, user_agent, now=None):
         signature = _b64(signature_b64)
     except (AttributeError, ValueError) as error:
         raise LogoutTokenError("malformed token") from error
-    if not isinstance(header, dict) or not isinstance(claims, dict) or header.get("alg") != "RS256":
+    if (
+        not isinstance(header, dict)
+        or not isinstance(claims, dict)
+        or header.get("alg") != "RS256"
+        or not isinstance(header.get("kid"), str)
+    ):
         raise LogoutTokenError("unsupported token")
     try:
         _key(issuer, header.get("kid"), user_agent).verify(
