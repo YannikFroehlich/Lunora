@@ -1499,13 +1499,10 @@ def _last_week_lines(user, current_time):
     start, end = this_monday - timedelta(days=7), this_monday
     facts = []
     if feature_enabled("tasks"):
-        # ponytail: tasks keep no completion time (see app.services.wrapped), so "done last week"
-        # means done and last changed last week.
         done = Task.objects.filter(
             Q(user=user, assignee__isnull=True) | Q(assignee=user),
-            is_done=True,
-            updated_at__gte=start,
-            updated_at__lt=end,
+            completed_at__gte=start,
+            completed_at__lt=end,
         ).count()
         if done:
             facts.append(f"- {done} Aufgabe{'n' if done != 1 else ''} erledigt")

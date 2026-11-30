@@ -115,11 +115,15 @@ def _apply_task_status(task, status, *, now=None):
     was_done = task.is_done
     task.is_done = status == Task.STATUS_DONE
     task.is_in_progress = status == Task.STATUS_IN_PROGRESS
-    task.save(update_fields=["is_done", "is_in_progress", "updated_at"])
     is_done = task.is_done and not was_done
     if is_done:
+        task.completed_at = now or timezone.now()
+    elif not task.is_done:
+        task.completed_at = None
+    task.save(update_fields=["is_done", "is_in_progress", "completed_at", "updated_at"])
+    if is_done:
         # Finishing a task stops every timer still running on it.
-        TaskTimeEntry.objects.filter(task=task, ended_at__isnull=True).update(ended_at=now or timezone.now())
+        TaskTimeEntry.objects.filter(task=task, ended_at__isnull=True).update(ended_at=task.completed_at)
 
     # recurrence_count 1 means this was the last occurrence.
     if is_done and task.recurrence_rule != Task.RECURRENCE_NONE and task.recurrence_count != 1:

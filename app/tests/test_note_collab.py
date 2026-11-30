@@ -117,6 +117,10 @@ class NoteCollabTests(TestCase):
         notifications = NoteActivityNotification.objects.filter(recipient=self.editor, kind="mention")
         self.assertEqual([item.actor_id for item in notifications], [self.owner.id])
 
+        # Cut and pasted again before the next save, it doesn't notify twice.
+        self.assertTrue(self.sync(self.owner, 1, [step]).json()["accepted"])
+        self.assertEqual(notifications.all().count(), 1)
+
         # The snapshot of another editor doesn't notify again.
         document = note_document("Start")
         document["content"][0]["content"].insert(0, mention)

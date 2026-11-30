@@ -93,9 +93,14 @@ def sync_note(user, note_id, *, version, tab, steps=None, selection=None):
         )
         result["version"] = head + len(steps)
         result["accepted"] = True
-        # ponytail: compares with the stored document only, so a mention cut and pasted again
-        # before the next save notifies twice.
         mentioned = references["mentions"] - extract_mention_user_ids(note.document) - {user.id}
+        if mentioned:
+            # A mention cut and pasted again before the next save was already notified.
+            mentioned -= set(
+                note.activity_notifications.filter(
+                    kind=NoteActivityNotification.KIND_MENTION, actor=user, created_at__gte=note.updated_at
+                ).values_list("recipient_id", flat=True)
+            )
         if mentioned:
             _create_note_activity_notifications(note, user, mentioned, NoteActivityNotification.KIND_MENTION)
     else:
