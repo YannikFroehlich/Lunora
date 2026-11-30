@@ -212,6 +212,8 @@ class UserSession(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="device_sessions"
     )
     session_key = models.CharField(max_length=40, unique=True)
+    # Keycloak's session id for an SSO sign-in, so a back-channel logout finds it without decoding.
+    oidc_sid = models.CharField(max_length=255, blank=True, db_index=True)
     user_agent = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField()
@@ -893,6 +895,8 @@ class Task(models.Model):
     is_done = models.BooleanField(default=False)
     # The board's middle column ("In Arbeit"); always False once the task is done.
     is_in_progress = models.BooleanField(default=False)
+    # When the task was last ticked off; None while it isn't done. Set by _apply_task_status.
+    completed_at = models.DateTimeField(blank=True, null=True)
     email_notified_at = models.DateTimeField(blank=True, null=True)
     desktop_notified_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

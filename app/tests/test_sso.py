@@ -1,4 +1,5 @@
 import base64
+import importlib
 import json
 import time
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
@@ -215,6 +217,8 @@ class SingleSignOnTests(TestCase):
     def test_sign_in_stores_keycloak_session_id(self):
         self.finish_login(fake_id_token(sid="kc-session-1"))
         self.assertEqual(self.client.session[SSO_SID_SESSION_KEY], "kc-session-1")
+        row = UserSession.objects.get(session_key=self.client.session.session_key)
+        self.assertEqual(row.oidc_sid, "kc-session-1")
 
     def test_logout_also_ends_keycloak_session(self):
         id_token = fake_id_token()
@@ -307,7 +311,9 @@ class BackChannelLogoutTests(TestCase):
         if sid:
             session[SSO_SID_SESSION_KEY] = sid
         session.create()
-        UserSession.objects.create(user=user, session_key=session.session_key, last_seen_at=timezone.now())
+        UserSession.objects.create(
+            user=user, session_key=session.session_key, oidc_sid=sid or "", last_seen_at=timezone.now()
+        )
         return session.session_key
 
     def post(self, token):
@@ -325,6 +331,15 @@ class BackChannelLogoutTests(TestCase):
         self.assertIn("no-store", response["Cache-Control"])
         self.assertEqual(self.alive(ended, same_user, other), {same_user, other})
         self.assertFalse(UserSession.objects.filter(session_key=ended).exists())
+
+    def test_migration_tags_existing_sso_sessions(self):
+        migration = importlib.import_module("app.migrations.0126_usersession_oidc_sid")
+        key = self.make_session(self.user, "kc-session-1")
+        local = self.make_session(self.user)
+        UserSession.objects.update(oidc_sid="")
+        migration.tag_existing_sso_sessions(apps, None)
+        self.assertEqual(UserSession.objects.get(session_key=key).oidc_sid, "kc-session-1")
+        self.assertEqual(UserSession.objects.get(session_key=local).oidc_sid, "")
 
     def test_token_without_sid_ends_all_sessions_of_the_subject(self):
         first = self.make_session(self.user, "kc-session-1")

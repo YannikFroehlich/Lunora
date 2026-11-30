@@ -69,11 +69,8 @@ def _slide(key, icon, kicker, value, label, lines=()):
 
 
 def _tasks(user, start, end):
-    in_year = {"updated_at__gte": start, "updated_at__lt": end}
-    # ponytail: tasks keep no completion time, so "done this year" means done and last changed this
-    # year; add a completed_at column if this has to be exact.
     done = Task.objects.filter(
-        Q(user=user, assignee__isnull=True) | Q(assignee=user), is_done=True, **in_year
+        Q(user=user, assignee__isnull=True) | Q(assignee=user), completed_at__gte=start, completed_at__lt=end
     )
     count = done.count()
     if not count:
