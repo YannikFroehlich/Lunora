@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Notizen: Wird eine @-Erwähnung beim gemeinsamen Bearbeiten ausgeschnitten und wieder
+  eingefügt, bekommt die erwähnte Person nur noch eine Benachrichtigung.
 - Aufgaben: Lunora merkt sich, wann eine Aufgabe erledigt wurde. Jahresrückblick und
   Wochenzusammenfassung zählen eine Aufgabe dadurch in dem Zeitraum, in dem sie abgehakt wurde –
   nicht mehr in dem, in dem sie zuletzt bearbeitet wurde. Für schon erledigte Aufgaben gilt die
