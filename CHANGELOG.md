@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Notizen: Wird eine @-Erwähnung beim gemeinsamen Bearbeiten ausgeschnitten und wieder
+  eingefügt, bekommt die erwähnte Person nur noch eine Benachrichtigung.
 - Anmeldung: Wer sich zentral abmeldet (z. B. im Portal), wird auch in Lunora abgemeldet
   (OIDC Back-Channel Logout).
 - Anmeldung: Mit `OIDC_ONLY=true` gibt es nur noch den zentralen Login. Passwort und Passkey
