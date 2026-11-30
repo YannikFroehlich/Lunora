@@ -245,7 +245,8 @@ class ScheduledAutomationTests(TestCase):
         for when in (last_week, last_week, two_weeks_ago):
             task = Task.objects.create(user=self.user, title="Erledigt", is_done=True)
             note = Note.objects.create(owner=self.user, title="Notiz")
-            Task.objects.filter(pk=task.pk).update(updated_at=when)
+            # Edited last week, but only counted for the week it was ticked off.
+            Task.objects.filter(pk=task.pk).update(completed_at=when, updated_at=last_week)
             Note.objects.filter(pk=note.pk).update(created_at=when)
         habit = Habit.objects.create(owner=self.user, title="Lesen")
         HabitCheck.objects.create(habit=habit, date=date(2026, 8, 5))
