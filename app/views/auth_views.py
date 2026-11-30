@@ -21,7 +21,6 @@ from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render, resolve_url
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
@@ -45,7 +44,7 @@ from app.services.oidc_backchannel import LogoutTokenError, verify_logout_token
 from app.services.system_settings import normal_user_login_enabled, user_can_login
 from app.services.throttle import count_hit
 from app.services.turnstile import verify_registration_token
-from app.services.user_sessions import device_label, revoke_other_sessions
+from app.services.user_sessions import SSO_SID_SESSION_KEY, device_label, revoke_other_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +127,6 @@ class LunoraLoginView(LoginView):
 
 SSO_SESSION_KEY = "sso_login"
 SSO_ID_TOKEN_SESSION_KEY = "sso_id_token"
-SSO_SID_SESSION_KEY = "oidc_sid"
 
 
 def login_sso(request):
@@ -191,14 +189,9 @@ def oidc_backchannel_logout(request):
     except LogoutTokenError:
         return HttpResponseBadRequest()
     if claims.get("sid"):
-        # ponytail: decodes every live session, O(n); add a sid -> session_key table if sessions grow.
-        keys = [
-            session.session_key
-            for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator()
-            if session.get_decoded().get(SSO_SID_SESSION_KEY) == claims["sid"]
-        ]
-        Session.objects.filter(session_key__in=keys).delete()
-        UserSession.objects.filter(session_key__in=keys).delete()
+        rows = UserSession.objects.filter(oidc_sid=claims["sid"])
+        Session.objects.filter(session_key__in=rows.values("session_key")).delete()
+        rows.delete()
     else:
         profile = Profile.objects.select_related("user").filter(oidc_subject=claims["sub"]).first()
         if profile:

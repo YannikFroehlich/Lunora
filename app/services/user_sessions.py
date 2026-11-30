@@ -9,6 +9,8 @@ from django.utils import timezone
 from app.models import UserSession
 
 TRACKING_SESSION_KEY = "_lunora_device_seen"
+# Set by the SSO login (app.views.auth_views) and copied onto the session's UserSession row.
+SSO_SID_SESSION_KEY = "oidc_sid"
 # Refresh last_seen_at at most this often, so ordinary page views don't write on every request.
 TRACKING_INTERVAL_SECONDS = 5 * 60
 
@@ -55,6 +57,7 @@ def track_session(request):
         defaults={
             "user": request.user,
             "user_agent": request.headers.get("User-Agent", "")[:300],
+            "oidc_sid": session.get(SSO_SID_SESSION_KEY, "")[:255],
             "last_seen_at": timezone.now(),
         },
     )

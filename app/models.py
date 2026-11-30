@@ -212,6 +212,8 @@ class UserSession(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="device_sessions"
     )
     session_key = models.CharField(max_length=40, unique=True)
+    # Keycloak's session id for an SSO sign-in, so a back-channel logout finds it without decoding.
+    oidc_sid = models.CharField(max_length=255, blank=True, db_index=True)
     user_agent = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField()
