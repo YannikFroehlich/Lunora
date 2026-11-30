@@ -1175,13 +1175,22 @@ class TaskBoardAndShareTests(TestCase):
         task.refresh_from_db()
         self.assertEqual(task.status, "in_progress")
 
+        self.assertIsNone(task.completed_at)
+
         self.set_status(task, "done")
         task.refresh_from_db()
         self.assertEqual((task.is_done, task.is_in_progress), (True, False))
+        completed_at = task.completed_at
+        self.assertIsNotNone(completed_at)
+
+        self.set_status(task, "done")
+        task.refresh_from_db()
+        self.assertEqual(task.completed_at, completed_at)
 
         self.set_status(task, "open")
         task.refresh_from_db()
         self.assertEqual(task.status, "open")
+        self.assertIsNone(task.completed_at)
 
         response = self.set_status(task, "bogus")
         self.assertEqual(response.status_code, 302)

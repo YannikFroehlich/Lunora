@@ -518,6 +518,7 @@ def _tasks(user):
                 "recurrence_count": task.recurrence_count,
                 "is_done": task.is_done,
                 "is_in_progress": task.is_in_progress,
+                "completed_at": task.completed_at,
                 "shared_with": [share.user.get_username() for share in task.shares.all()],
                 "list_id": task.task_list_id,
                 "parent_id": task.parent_id,

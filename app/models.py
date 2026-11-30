@@ -895,6 +895,8 @@ class Task(models.Model):
     is_done = models.BooleanField(default=False)
     # The board's middle column ("In Arbeit"); always False once the task is done.
     is_in_progress = models.BooleanField(default=False)
+    # When the task was last ticked off; None while it isn't done. Set by _apply_task_status.
+    completed_at = models.DateTimeField(blank=True, null=True)
     email_notified_at = models.DateTimeField(blank=True, null=True)
     desktop_notified_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

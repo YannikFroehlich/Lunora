@@ -167,9 +167,11 @@ class WrappedTests(TestCase):
 
     def test_counts_only_the_users_own_year(self):
         now = timezone.now()
-        Task.objects.create(user=self.lea, title="A", is_done=True)
+        Task.objects.create(user=self.lea, title="A", is_done=True, completed_at=now)
         Task.objects.create(user=self.lea, title="B", is_done=False)
-        Task.objects.create(user=self.tom, title="C", is_done=True)
+        Task.objects.create(user=self.tom, title="C", is_done=True, completed_at=now)
+        # Done in an earlier year and only edited this year.
+        Task.objects.create(user=self.lea, title="D", is_done=True, completed_at=now - timedelta(days=800))
         task = Task.objects.create(user=self.lea, title="Bericht")
         TaskTimeEntry.objects.create(
             task=task, user=self.lea, started_at=now, ended_at=now + timedelta(hours=2)
