@@ -1758,6 +1758,35 @@ class Contract(models.Model):
         return self.name
 
 
+class Contact(models.Model):
+    """An address book entry with an optional birthday (app/services/contacts.py).
+
+    The birthday is day and month plus an optional year, because people often know only the date."""
+
+    REMIND_CHOICES = [(0, "Am Tag"), (1, "1 Tag vorher"), (3, "3 Tage vorher"), (7, "1 Woche vorher")]
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="contacts")
+    name = models.CharField(max_length=120)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    address = models.TextField(blank=True, max_length=300)
+    birth_day = models.PositiveSmallIntegerField(blank=True, null=True)
+    birth_month = models.PositiveSmallIntegerField(blank=True, null=True)
+    birth_year = models.PositiveSmallIntegerField(blank=True, null=True)
+    # Days before the birthday when the inbox reminder comes; null = no reminder.
+    remind_days = models.PositiveSmallIntegerField(blank=True, null=True, default=0, choices=REMIND_CHOICES)
+    notes = models.TextField(blank=True, max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        indexes = [models.Index(fields=["birth_month", "birth_day"], name="contact_birthday_idx")]
+
+    def __str__(self):
+        return self.name
+
+
 class ShoppingItem(models.Model):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shopping_items"
@@ -2037,6 +2066,7 @@ class UserNotification(models.Model):
     KIND_WISH_PRICE_ALERT = "wish_price_alert"
     KIND_SECURITY_ALERT = "security_alert"
     KIND_SAVED_SEARCH = "saved_search"
+    KIND_BIRTHDAY = "birthday"
     KIND_CHOICES = [
         (KIND_CALENDAR_REMINDER, "Kalendererinnerung"),
         (KIND_TASK_DUE, "Fällige Aufgabe"),
@@ -2066,6 +2096,7 @@ class UserNotification(models.Model):
         (KIND_WISH_PRICE_ALERT, "Preisalarm"),
         (KIND_SECURITY_ALERT, "Sicherheitswarnung"),
         (KIND_SAVED_SEARCH, "Neue Suchtreffer"),
+        (KIND_BIRTHDAY, "Geburtstag"),
     ]
 
     recipient = models.ForeignKey(

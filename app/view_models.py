@@ -14,6 +14,7 @@ from app.models import (
     CalendarEventAttendee,
     CalendarReminder,
     CalendarSubscription,
+    Contact,
     Contract,
     Conversation,
     ConversationMember,
@@ -35,6 +36,7 @@ from app.models import (
 )
 from app.services.bookmarks import DASHBOARD_BOOKMARKS
 from app.services.calendar_service import location_link
+from app.services.contacts import birthdays_between
 from app.services.dashboard import (
     ITEM_LIMITS,
     MAX_WIDGET_ITEMS,
@@ -494,6 +496,13 @@ TOOLS = (
         "url_name": "contracts",
     },
     {
+        "id": "contacts",
+        "title": "Kontakte & Geburtstage",
+        "description": "Adressbuch mit Geburtstagen im Kalender und einer Erinnerung rechtzeitig vor jedem Geburtstag.",
+        "icon": "fa-address-book",
+        "url_name": "contacts",
+    },
+    {
         "id": "expenses",
         "title": "Geteilte Ausgaben",
         "description": "Gemeinsame Ausgaben eintragen, sehen, wer wem was schuldet, und ausgleichen.",
@@ -560,9 +569,11 @@ def get_tools_context(user):
     expense_group_count = ExpenseGroupMember.objects.filter(user=user).count()
     contract_count = Contract.objects.filter(owner=user).count()
     bookmark_count = Bookmark.objects.filter(owner=user).count()
+    contact_count = Contact.objects.filter(owner=user).count()
     meta = {
         "bookmarks": f"{bookmark_count} Lesezeichen" if bookmark_count else "Noch keine Lesezeichen",
         "contracts": f"{contract_count} Vertrag/Verträge" if contract_count else "Noch keine Verträge",
+        "contacts": f"{contact_count} Kontakt(e)" if contact_count else "Noch keine Kontakte",
         "habits": f"{habit_count} Gewohnheit(en)" if habit_count else "Noch keine Gewohnheiten",
         "shopping": f"{open_shopping_items} offen" if open_shopping_items else "Nichts offen",
         "recipes": f"{recipe_count} Rezept(e)" if recipe_count else "Noch keine Rezepte",
@@ -837,6 +848,38 @@ def _vacation_calendar_url(day):
     return f"{reverse('vacation_planner')}?year={day.year}&month={day.month}&day={day.isoformat()}#vacation-calendar"
 
 
+def _calendar_markers(user, first_day, last_day):
+    """{day: [marker]} from first_day to last_day: holidays and vacations from the vacation planner
+    and birthdays from the address book, each a link with its own tone."""
+    markers = {}
+    if feature_enabled("vacation_planner"):
+        for day, day_markers in calendar_day_markers(user, first_day, last_day).items():
+            markers[day] = [
+                {
+                    **marker,
+                    "tone": "red" if marker["kind"] == "holiday" else "green",
+                    "url": _vacation_calendar_url(day),
+                    "title": f"{marker['label']} – im Urlaubsplaner öffnen",
+                }
+                for marker in day_markers
+            ]
+    if feature_enabled("tools"):
+        contacts_url = reverse("contacts")
+        for day, birthdays in birthdays_between(user, first_day, last_day).items():
+            markers.setdefault(day, []).extend(
+                {
+                    "kind": "birthday",
+                    "label": f"🎂 {contact.name}",
+                    "tone": "violet",
+                    "url": f"{contacts_url}#contact-{contact.pk}",
+                    "title": (f"{contact.name} wird {age}" if age else f"{contact.name} hat Geburtstag")
+                    + " – im Adressbuch öffnen",
+                }
+                for contact, age in birthdays
+            )
+    return markers
+
+
 def _upcoming_vacation_items(user, now, limit):
     """Running and upcoming vacations as list rows next to events (empty when the planner is off)."""
     if not feature_enabled("vacation_planner"):
@@ -920,9 +963,7 @@ def get_calendar_context(user, *, year=None, month=None, view=None, day=None):
         ):
             tasks_by_date.setdefault(localtime_for_user(task.due_at, user).date(), []).append(task)
 
-    markers = {}
-    if feature_enabled("vacation_planner"):
-        markers = calendar_day_markers(user, visible_start, visible_end - timedelta(days=1))
+    markers = _calendar_markers(user, visible_start, visible_end - timedelta(days=1))
 
     rows = []
     for week in weeks if view == "month" else []:
@@ -939,15 +980,8 @@ def get_calendar_context(user, *, year=None, month=None, view=None, day=None):
                     "date_label": format_user_date(day, user),
                     "muted": day.month != month,
                     "today": day == now.date(),
-                    # Holidays and vacations from the vacation planner; a thin line that takes no slot.
-                    "markers": [
-                        {
-                            "label": marker["label"],
-                            "tone": "red" if marker["kind"] == "holiday" else "green",
-                            "url": _vacation_calendar_url(day),
-                        }
-                        for marker in markers.get(day, [])
-                    ],
+                    # Holidays, vacations and birthdays; a thin line that takes no slot.
+                    "markers": markers.get(day, []),
                     "events": [
                         {
                             "label": event.title,
@@ -1078,14 +1112,7 @@ def _calendar_agenda(user, start, now, events_by_date, tasks_by_date, markers):
                 "weekday": get_user_weekday_name(day, user),
                 "date_label": format_user_date(day, user),
                 "today": day == now.date(),
-                "markers": [
-                    {
-                        "label": marker["label"],
-                        "tone": "red" if marker["kind"] == "holiday" else "green",
-                        "url": _vacation_calendar_url(day),
-                    }
-                    for marker in day_markers
-                ],
+                "markers": day_markers,
                 "events": [
                     {
                         "label": event.title,
@@ -1150,7 +1177,7 @@ def _calendar_year_grid(user, year, now, tasks_enabled):
         ):
             due_day = localtime_for_user(due_at, user).date()
             task_counts[due_day] = task_counts.get(due_day, 0) + 1
-    markers = calendar_day_markers(user, first_day, last_day) if feature_enabled("vacation_planner") else {}
+    markers = _calendar_markers(user, first_day, last_day)
     calendar_url = reverse("calendar")
     months = []
     for month in range(1, 13):
@@ -1271,14 +1298,7 @@ def _calendar_time_grid(user, view, grid_start, day_count, now, events_by_date, 
                 "weekday": get_user_weekday_name(day, user)[:2],
                 "number": str(day.day),
                 "today": day == now.date(),
-                "markers": [
-                    {
-                        "label": marker["label"],
-                        "tone": "red" if marker["kind"] == "holiday" else "green",
-                        "url": _vacation_calendar_url(day),
-                    }
-                    for marker in markers.get(day, [])
-                ],
+                "markers": markers.get(day, []),
                 "all_day": all_day,
                 "tasks": [_calendar_task_item(task, user) for task in tasks_by_date.get(day, [])],
                 "timed": timed,

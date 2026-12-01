@@ -161,9 +161,11 @@ class CalendarVacationAndRangeTests(TestCase):
             days["2026-12-25"]["markers"],
             [
                 {
+                    "kind": "holiday",
                     "label": "Erster Weihnachtstag",
                     "tone": "red",
                     "url": "/vacation-planner/?year=2026&month=12&day=2026-12-25#vacation-calendar",
+                    "title": "Erster Weihnachtstag – im Urlaubsplaner öffnen",
                 }
             ],
         )

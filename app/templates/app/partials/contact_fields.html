@@ -1,0 +1,46 @@
+{% comment %}Fields of a contact form, shared by "Kontakt hinzufügen" and every card's edit form; `c` is a contact or a dict of the same keys. No ids, because the page holds one such form per contact.{% endcomment %}
+<label class="vocab-field contract-field-wide">
+    <span>Name</span>
+    <input type="text" name="name" value="{{ c.name|default:'' }}" maxlength="120" required autocomplete="off" placeholder="z. B. Anna Müller">
+</label>
+<label class="vocab-field">
+    <span>E-Mail</span>
+    <input type="email" name="email" value="{{ c.email|default:'' }}" maxlength="254" autocomplete="off">
+</label>
+<label class="vocab-field">
+    <span>Telefon</span>
+    <input type="tel" name="phone" value="{{ c.phone|default:'' }}" maxlength="40" autocomplete="off">
+</label>
+<fieldset class="contact-birthday contract-field-wide">
+    <legend>Geburtstag</legend>
+    <label class="vocab-field">
+        <span>Tag</span>
+        <input type="number" name="birth_day" value="{{ c.birth_day|default_if_none:'' }}" min="1" max="31" inputmode="numeric">
+    </label>
+    <label class="vocab-field">
+        <span>Monat</span>
+        <select name="birth_month">
+            <option value="">–</option>
+            {% for value, label in months %}<option value="{{ value }}"{% if value == c.birth_month %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    <label class="vocab-field">
+        <span>Jahr (optional)</span>
+        <input type="number" name="birth_year" value="{{ c.birth_year|default_if_none:'' }}" min="1900" max="2100" inputmode="numeric">
+    </label>
+    <label class="vocab-field">
+        <span>Erinnern</span>
+        <select name="remind_days">
+            <option value=""{% if c.remind_days is None %} selected{% endif %}>Nicht erinnern</option>
+            {% for value, label in remind_choices %}<option value="{{ value }}"{% if value == c.remind_days %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+</fieldset>
+<label class="vocab-field contract-field-wide">
+    <span>Adresse</span>
+    <textarea name="address" rows="2" maxlength="300">{{ c.address|default:'' }}</textarea>
+</label>
+<label class="vocab-field contract-field-wide">
+    <span>Notizen</span>
+    <textarea name="notes" rows="2" maxlength="1000" placeholder="z. B. Geschenkideen">{{ c.notes|default:'' }}</textarea>
+</label>

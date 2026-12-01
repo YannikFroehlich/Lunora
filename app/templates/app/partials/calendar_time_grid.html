@@ -26,7 +26,7 @@ view_models.py). Own events carry the move data calendar.js drags them with.
             {% for day in calendar_grid.days %}
             <div class="week-all-day-cell {% if day.today %}is-today{% endif %}" data-date="{{ day.date_input }}">
                 {% for marker in day.markers %}
-                <a class="day-marker tone-{{ marker.tone }}" href="{{ marker.url }}" title="{{ marker.label }} – im Urlaubsplaner öffnen">{{ marker.label }}</a>
+                <a class="day-marker tone-{{ marker.tone }}" href="{{ marker.url }}" title="{{ marker.title }}">{{ marker.label }}</a>
                 {% endfor %}
                 {% for event in day.all_day %}
                 {% if event.can_delete %}

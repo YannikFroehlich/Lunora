@@ -11,7 +11,7 @@
         {% if day.markers %}
         <div class="day-markers">
             {% for marker in day.markers %}
-            <a class="day-marker tone-{{ marker.tone }}" href="{{ marker.url }}" title="{{ marker.label }} – im Urlaubsplaner öffnen">{{ marker.label }}</a>
+            <a class="day-marker tone-{{ marker.tone }}" href="{{ marker.url }}" title="{{ marker.title }}">{{ marker.label }}</a>
             {% endfor %}
         </div>
         {% endif %}

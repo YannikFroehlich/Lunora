@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from app.models import (
     Bookmark,
+    Contact,
     Contract,
     Conversation,
     Recipe,
@@ -253,6 +254,21 @@ class GlobalSearch:
                 )
             )
         return rows
+
+    def contacts(self, limit):
+        contacts = self.text_matches(
+            Contact.objects.filter(owner=self.user), ["name", "email", "phone", "address", "notes"]
+        ).order_by("name", "id")[:limit]
+        return [
+            self.row(
+                contact.name,
+                f"{reverse('contacts')}#contact-{contact.pk}",
+                icon="fa-solid fa-address-book",
+                subtitle=contact.email or contact.phone or "Kontakt",
+                text=" · ".join(part for part in (contact.address, contact.notes) if part),
+            )
+            for contact in contacts
+        ]
 
     def contracts(self, limit):
         contracts = self.text_matches(

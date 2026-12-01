@@ -221,6 +221,23 @@ def write_user_export(user, fileobj):
         )
         _add_json(
             archive,
+            "kontakte.json",
+            list(
+                user.contacts.values(
+                    "name",
+                    "email",
+                    "phone",
+                    "address",
+                    "birth_day",
+                    "birth_month",
+                    "birth_year",
+                    "remind_days",
+                    "notes",
+                )
+            ),
+        )
+        _add_json(
+            archive,
             "notiz-erinnerungen.json",
             [
                 {"note": reminder.note.title, "remind_at": reminder.remind_at}
