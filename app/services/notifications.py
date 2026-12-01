@@ -11,6 +11,7 @@ from app.models import (
     CalendarEvent,
     CalendarEventAttendee,
     CalendarReminder,
+    Contact,
     Contract,
     ExpenseShare,
     Habit,
@@ -27,6 +28,7 @@ from app.models import (
     WeatherLocation,
     WeeklySummaryDelivery,
 )
+from app.services.contacts import age_on, days_label, next_birthday
 from app.services.habits import is_done_now
 from app.services.message_queries import unread_total_for_user
 from app.services.notification_preferences import (
@@ -79,6 +81,7 @@ NOTIFICATION_PRESENTATION = {
     UserNotification.KIND_WISH_PRICE_ALERT: ("fa-tag", "Preisalarm", "tools"),
     UserNotification.KIND_SECURITY_ALERT: ("fa-shield-halved", "Sicherheit", "security"),
     UserNotification.KIND_SAVED_SEARCH: ("fa-magnifying-glass", "Suche", "tools"),
+    UserNotification.KIND_BIRTHDAY: ("fa-cake-candles", "Geburtstag", "tools"),
 }
 
 
@@ -791,6 +794,47 @@ def materialize_due_contract_reminders(*, user=None, now=None):
     return _create_missing_user_notifications(rows)
 
 
+def materialize_due_birthday_reminders(*, user=None, now=None):
+    """One inbox row per contact and year once the birthday is `remind_days` away or closer.
+    Only contacts whose birthday falls in the next eight days (plus one for time zones) are read."""
+    current_time = now or timezone.now()
+    server_today = timezone.localdate(current_time)
+    near = Q()
+    for offset in range(-1, 9):
+        day = server_today + timedelta(days=offset)
+        near |= Q(birth_month=day.month, birth_day=day.day)
+        if (day.month, day.day) == (2, 28):
+            near |= Q(birth_month=2, birth_day=29)
+    contacts = Contact.objects.filter(near, remind_days__isnull=False, owner__is_active=True).select_related(
+        "owner", "owner__profile"
+    )
+    if user is not None:
+        contacts = contacts.filter(owner=user)
+    rows = []
+    for contact in contacts:
+        today = localtime_for_user(current_time, contact.owner).date()
+        upcoming = next_birthday(contact, today)
+        days = (upcoming - today).days
+        if days > contact.remind_days:
+            continue
+        age = age_on(contact, upcoming)
+        what = f"wird {contact.name} {age}" if age else f"hat {contact.name} Geburtstag"
+        when = (
+            "Heute" if days == 0 else f"Am {format_user_date(upcoming, contact.owner)} ({days_label(days)})"
+        )
+        rows.append(
+            {
+                "recipient_id": contact.owner_id,
+                "kind": UserNotification.KIND_BIRTHDAY,
+                "title": f"Geburtstag: {contact.name}"[:300],
+                "body": f"{when} {what}.",
+                "url": f"/tools/contacts/#contact-{contact.pk}",
+                "source_key": f"birthday:{contact.pk}:{upcoming.year}",
+            }
+        )
+    return _create_missing_user_notifications(rows)
+
+
 def materialize_user_notification_sources(
     user, *, now=None, include_reminders=True, include_tasks=True, include_habits=True
 ):
@@ -837,6 +881,7 @@ def materialize_user_notification_sources(
     created += materialize_due_note_reminders(user=user, now=now)
     if include_habits:
         created += materialize_due_contract_reminders(user=user, now=now)
+        created += materialize_due_birthday_reminders(user=user, now=now)
     return created
 
 
@@ -1369,6 +1414,7 @@ def send_pending_user_notification_emails(
             UserNotification.KIND_WISH_LIST_SHARE,
             UserNotification.KIND_WISH_PRICE_ALERT,
             UserNotification.KIND_CONTRACT_DEADLINE,
+            UserNotification.KIND_BIRTHDAY,
             UserNotification.KIND_SAVED_SEARCH,
         ]
     if include_expense_groups:

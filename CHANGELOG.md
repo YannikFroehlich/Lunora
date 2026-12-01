@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kontakte & Geburtstage: Ein neues Werkzeug hält Name, E-Mail, Telefon, Adresse, Notizen und den
+  Geburtstag fest – auch ohne Geburtsjahr. Geburtstage stehen im Kalender und im Kalender-Abo, die
+  nächsten 30 Tage oben auf der Seite, und Lunora erinnert am Tag oder bis zu einer Woche vorher
+  (Inbox, E-Mail, Push). Kontakte lassen sich als vCard importieren und exportieren und tauchen in
+  der Suche auf. Das Dashboard-Widget „Nächste Geburtstage“ zeigt, wer als Nächstes dran ist.
 - Notizen: Wird eine @-Erwähnung beim gemeinsamen Bearbeiten ausgeschnitten und wieder
   eingefügt, bekommt die erwähnte Person nur noch eine Benachrichtigung.
 - Aufgaben: Lunora merkt sich, wann eine Aufgabe erledigt wurde. Jahresrückblick und

@@ -154,6 +154,16 @@ DASHBOARD_WIDGETS = (
         options={"limit": 5},
         feature_flag="tools",
     ),
+    # A whole-width list like the activity strip, so the default layout keeps whole rows.
+    DashboardWidget(
+        id="birthdays",
+        label="Nächste Geburtstage",
+        template="app/partials/dashboard_birthdays.html",
+        class_name="list-panel",
+        default_size="full",
+        options={"limit": 5},
+        feature_flag="tools",
+    ),
     # A whole-width strip of countdown cards at the end of the default layout.
     DashboardWidget(
         id="countdown",
@@ -361,6 +371,7 @@ def dashboard_presets():
                     "shopping",
                     "meal_plan",
                     "expenses",
+                    "birthdays",
                     "countdown",
                     "saved_searches",
                     "activity",
@@ -390,6 +401,7 @@ def dashboard_presets():
                     "shopping",
                     "meal_plan",
                     "expenses",
+                    "birthdays",
                     "countdown",
                     "saved_searches",
                     "activity",

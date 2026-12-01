@@ -21,6 +21,7 @@ from app.models import (
     ChatMessage,
     ChatPoll,
     ChatPollOption,
+    Contact,
     Contract,
     Countdown,
     CustomHoliday,
@@ -61,6 +62,7 @@ from app.services.calendar_service import (
 from app.services.calendar_subscriptions import MAX_SUBSCRIPTIONS, SubscriptionError, normalize_url
 from app.services.chat import SCHEDULE_MAX_AHEAD, SCHEDULE_MIN_LEAD
 from app.services.chat_files import CHAT_VOICE_MAX_SECONDS, validate_chat_upload
+from app.services.contacts import clean_birthday
 from app.services.expenses import euro
 from app.services.habits import WEEKDAY_SHORT
 from app.services.image_uploads import PROFILE_IMAGE_ACCEPT, validate_profile_image_file
@@ -1440,6 +1442,41 @@ class ContractForm(forms.ModelForm):
             "remind_days",
             "notes",
         ]
+
+
+class ContactForm(forms.ModelForm):
+    birth_day = forms.IntegerField(label="Tag", required=False, min_value=1, max_value=31)
+    birth_month = forms.IntegerField(label="Monat", required=False, min_value=1, max_value=12)
+    birth_year = forms.IntegerField(label="Jahr", required=False, min_value=1900, max_value=2100)
+    remind_days = forms.TypedChoiceField(
+        label="Erinnern",
+        choices=[("", "Nicht erinnern"), *Contact.REMIND_CHOICES],
+        coerce=int,
+        empty_value=None,
+        required=False,
+    )
+
+    class Meta:
+        model = Contact
+        fields = [
+            "name",
+            "email",
+            "phone",
+            "address",
+            "birth_day",
+            "birth_month",
+            "birth_year",
+            "remind_days",
+            "notes",
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        try:
+            clean_birthday(cleaned.get("birth_day"), cleaned.get("birth_month"), cleaned.get("birth_year"))
+        except forms.ValidationError as error:
+            self.add_error(None, error)
+        return cleaned
 
 
 class NoteReminderForm(forms.Form):

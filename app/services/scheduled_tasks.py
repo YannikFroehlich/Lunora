@@ -10,6 +10,7 @@ from app.services.chat import send_due_scheduled_messages
 from app.services.expenses import post_due_recurring_expenses
 from app.services.global_search import check_saved_searches
 from app.services.notifications import (
+    materialize_due_birthday_reminders,
     materialize_due_contract_reminders,
     materialize_due_habit_reminders,
     materialize_due_note_reminders,
@@ -95,12 +96,16 @@ def run_scheduled_tasks(*, now=None):
         contract_result = _guarded(
             "contract_reminders", lambda: {"created": materialize_due_contract_reminders(now=current_time)}
         )
+        birthday_result = _guarded(
+            "birthday_reminders", lambda: {"created": materialize_due_birthday_reminders(now=current_time)}
+        )
     else:
         habit_reminder_result = {"created": 0, "disabled": True}
         recurring_expense_result = {"created": 0, "disabled": True}
         wish_price_result = {"checked": 0, "failed": 0, "disabled": True}
         bookmark_link_result = {"checked": 0, "unreachable": 0, "disabled": True}
         contract_result = {"created": 0, "disabled": True}
+        birthday_result = {"created": 0, "disabled": True}
     if feature_enabled("messages"):
         scheduled_message_result = _guarded(
             "scheduled_messages", send_due_scheduled_messages, now=current_time
@@ -140,6 +145,7 @@ def run_scheduled_tasks(*, now=None):
         "wish_prices": wish_price_result,
         "bookmark_links": bookmark_link_result,
         "contract_reminders": contract_result,
+        "birthday_reminders": birthday_result,
         "saved_searches": saved_search_result,
         "scheduled_messages": scheduled_message_result,
         "notification_emails": notification_email_result,

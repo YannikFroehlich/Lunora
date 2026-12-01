@@ -1,0 +1,128 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}Kontakte • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/tools.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell tools-shell">
+    <div class="soft-contents" id="contacts-content" data-soft-region>
+    <header class="page-hero">
+        <div>
+            <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
+            <h1>Kontakte & Geburtstage</h1>
+            <p class="wish-total">
+                {% if upcoming %}{% with next=upcoming.0 %}<i class="fa-solid fa-cake-candles" aria-hidden="true"></i> Nächster Geburtstag: <strong>{{ next.contact.name }}</strong> {{ next.days_label }}{% endwith %}{% else %}Adressbuch mit Erinnerung an jeden Geburtstag{% endif %}
+            </p>
+        </div>
+        <i class="fa-solid fa-address-book hero-branch" aria-hidden="true"></i>
+    </header>
+
+    <details class="glass-panel wish-list-settings"{% if form_errors or not contact_total %} open{% endif %}>
+        <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Kontakt hinzufügen</summary>
+        <form class="contract-form" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="contact_save">
+            {% include "app/partials/contact_fields.html" with c=new_values %}
+            {% if form_errors %}<ul class="errorlist contract-field-wide">{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+            <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
+        </form>
+    </details>
+
+    <details class="glass-panel wish-list-settings">
+        <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren und exportieren</summary>
+        <form class="bookmark-form" method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="contact_import">
+            <label><span>vCard-Datei (.vcf)</span><input type="file" name="vcard_file" accept=".vcf,text/vcard,text/x-vcard" required></label>
+            <button class="primary-button" type="submit"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren</button>
+            <p class="bookmark-hint">Exportiere deine Kontakte aus Google Kontakte, iCloud, Outlook oder vom Handy als vCard. Kontakte, deren Namen du schon hast, werden übersprungen.</p>
+        </form>
+        {% if contact_total %}
+        <p class="bookmark-export"><a class="ghost-button" href="{% url 'contacts_export' %}" download><i class="fa-solid fa-file-export" aria-hidden="true"></i> Als vCard exportieren ({{ contact_total }})</a></p>
+        {% endif %}
+    </details>
+
+    {% if upcoming %}
+    <section class="glass-panel contact-upcoming" aria-labelledby="contact-upcoming-title">
+        <h2 id="contact-upcoming-title"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> Die nächsten 30 Tage</h2>
+        <ul>
+            {% for item in upcoming %}
+            <li{% if item.days == 0 %} class="is-today"{% endif %}>
+                <a href="#contact-{{ item.contact.id }}">{{ item.contact.name }}</a>
+                <span>{{ item.date_label }}{% if item.age %} · wird {{ item.age }}{% endif %}</span>
+                <strong>{{ item.days_label }}</strong>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if contact_total %}
+    <form class="glass-panel bookmark-search" method="get" role="search">
+        <label class="bookmark-search-field">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ query }}" placeholder="Name, E-Mail, Telefon, Adresse oder Notiz" aria-label="Kontakte durchsuchen">
+        </label>
+        <button class="ghost-button" type="submit">Suchen</button>
+    </form>
+    {% endif %}
+
+    {% if items %}
+    <ul class="wish-items">
+        {% for item in items %}
+        {% with contact=item.contact %}
+        <li class="glass-panel contract-card" id="contact-{{ contact.id }}">
+            <div class="wish-item-body">
+                <strong class="contract-name">{{ contact.name }}</strong>
+                {% if item.birthday %}
+                <p class="contract-status{% if item.next_label == 'heute' %} is-warning{% endif %}"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> {{ item.birthday }} · {% if item.next_age %}wird {{ item.next_age }} {% else %}Geburtstag {% endif %}{{ item.next_label }}{% if contact.remind_days is None %} · <span class="contact-muted">ohne Erinnerung</span>{% endif %}</p>
+                {% endif %}
+                <p class="wish-item-meta">
+                    {% if contact.email %}<a href="mailto:{{ contact.email }}"><i class="fa-regular fa-envelope" aria-hidden="true"></i> {{ contact.email }}</a>{% endif %}
+                    {% if contact.phone %}<a href="tel:{{ contact.phone }}"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ contact.phone }}</a>{% endif %}
+                </p>
+                {% if contact.address %}<p class="contract-notes"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ contact.address|linebreaksbr }}</p>{% endif %}
+                {% if contact.notes %}<p class="contract-notes">{{ contact.notes|linebreaksbr }}</p>{% endif %}
+                <details class="wish-item-edit">
+                    <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
+                    <form class="contract-form" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="contact_save">
+                        <input type="hidden" name="contact_id" value="{{ contact.id }}">
+                        {% include "app/partials/contact_fields.html" with c=contact %}
+                        <button class="primary-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Speichern</button>
+                    </form>
+                </details>
+            </div>
+            <div class="wish-item-side">
+                <form method="post" data-confirm="„{{ contact.name }}“ löschen?">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="contact_delete">
+                    <input type="hidden" name="contact_id" value="{{ contact.id }}">
+                    <button class="icon-button" type="submit" aria-label="„{{ contact.name }}“ löschen" title="Löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                </form>
+            </div>
+        </li>
+        {% endwith %}
+        {% endfor %}
+    </ul>
+    {% elif contact_total %}
+    <div class="empty-state-card uml-empty">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <strong>Kein Kontakt gefunden</strong>
+        <p><a href="{% url 'contacts' %}">Alle Kontakte anzeigen</a></p>
+    </div>
+    {% else %}
+    <div class="empty-state-card uml-empty">
+        <i class="fa-solid fa-address-book" aria-hidden="true"></i>
+        <strong>Noch keine Kontakte</strong>
+        <p>Trag Familie, Freunde und Kolleginnen ein oder importiere sie als vCard. Lunora zeigt ihre Geburtstage im Kalender und erinnert dich rechtzeitig daran.</p>
+    </div>
+    {% endif %}
+    </div>
+</section>
+{% endblock %}

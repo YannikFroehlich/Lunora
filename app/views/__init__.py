@@ -24,6 +24,7 @@ from .calendar_views import (
     calendar_feed,
     calendar_free_slots,
 )
+from .contact_views import contacts, contacts_export
 from .core_views import (
     dashboard_bookmarks,
     dashboard_countdowns,
@@ -137,6 +138,8 @@ __all__ = [
     "wrapped",
     "bookmarks",
     "bookmarks_export",
+    "contacts",
+    "contacts_export",
     "contracts",
     "calendar",
     "calendar_availability",

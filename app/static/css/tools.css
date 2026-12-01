@@ -3982,6 +3982,75 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   }
 }
 
+/* ---- Contacts & birthdays (contacts.html); forms and cards reuse the contract styles -------- */
+
+.contact-birthday {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.contact-birthday legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.contact-upcoming {
+  margin-top: 20px;
+  padding: 16px 18px;
+}
+
+.contact-upcoming h2 {
+  margin: 0 0 10px;
+  font-size: var(--text-base);
+}
+
+.contact-upcoming ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact-upcoming li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 12px;
+  font-size: var(--text-sm);
+}
+
+.contact-upcoming li > span,
+.contact-muted {
+  color: var(--color-muted);
+}
+
+.contact-upcoming li.is-today strong {
+  color: var(--color-accent-strong);
+}
+
+.contract-card .wish-item-meta a {
+  color: inherit;
+}
+
+@media (max-width: 720px) {
+  .contact-upcoming li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .contact-upcoming li > span {
+    grid-row: 2;
+  }
+}
+
 /* ---- Lunora Wrapped (wrapped.html); the deck itself comes from note_public.css --------------- */
 
 .wrapped-slide {
