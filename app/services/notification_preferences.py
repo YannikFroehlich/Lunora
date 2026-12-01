@@ -76,6 +76,7 @@ KIND_TO_CATEGORY = {
     UserNotification.KIND_NOTE_REMINDER: NotificationPreference.CATEGORY_NOTES,
     UserNotification.KIND_CONTRACT_DEADLINE: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_BIRTHDAY: NotificationPreference.CATEGORY_TOOLS,
+    UserNotification.KIND_LOAN_DUE: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_SAVED_SEARCH: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_EXPENSE_GROUP: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_HABIT_REMINDER: NotificationPreference.CATEGORY_TOOLS,

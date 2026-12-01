@@ -1,0 +1,83 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}Verliehen & geliehen • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/tools.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell tools-shell">
+    <div class="soft-contents" id="loans-content" data-soft-region>
+    <header class="page-hero">
+        <div>
+            <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
+            <h1>Verliehen & geliehen</h1>
+            <p class="wish-total">
+                {% if lent or borrowed %}{{ lent|length }} verliehen · {{ borrowed|length }} geliehen{% if due_count %} · <strong>{{ due_count }} fällig</strong>{% endif %}{% else %}Wer hat was von dir – und was hast du von wem?{% endif %}
+            </p>
+        </div>
+        <i class="fa-solid fa-handshake hero-branch" aria-hidden="true"></i>
+    </header>
+
+    <datalist id="loan-person-names">{% for name in person_names %}<option value="{{ name }}">{% endfor %}</datalist>
+
+    <details class="glass-panel wish-list-settings"{% if form_errors or not loan_total %} open{% endif %}>
+        <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</summary>
+        <form class="contract-form" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="loan_save">
+            {% include "app/partials/loan_fields.html" with c=new_values %}
+            {% if form_errors %}<ul class="errorlist contract-field-wide">{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+            <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</button>
+        </form>
+    </details>
+
+    {% if loan_total %}
+    <form class="glass-panel bookmark-search" method="get" role="search">
+        <label class="bookmark-search-field">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ query }}" placeholder="Gegenstand, Person oder Notiz" aria-label="Einträge durchsuchen">
+        </label>
+        <button class="ghost-button" type="submit">Suchen</button>
+    </form>
+    {% endif %}
+
+    {% if lent %}
+    <h2 class="loan-section-title"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Verliehen</h2>
+    <ul class="wish-items">{% for row in lent %}{% include "app/partials/loan_card.html" %}{% endfor %}</ul>
+    {% endif %}
+
+    {% if borrowed %}
+    <h2 class="loan-section-title"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i> Geliehen</h2>
+    <ul class="wish-items">{% for row in borrowed %}{% include "app/partials/loan_card.html" %}{% endfor %}</ul>
+    {% endif %}
+
+    {% if returned %}
+    <details class="loan-returned" id="loans-returned"{% if query %} open{% endif %}>
+        <summary class="loan-section-title"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Zurückgegeben ({{ returned|length }})</summary>
+        <ul class="wish-items">{% for row in returned %}{% include "app/partials/loan_card.html" %}{% endfor %}</ul>
+    </details>
+    {% endif %}
+
+    {% if not lent and not borrowed and not returned %}
+    {% if loan_total %}
+    <div class="empty-state-card uml-empty">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <strong>Nichts gefunden</strong>
+        <p><a href="{% url 'loans' %}">Alle Einträge anzeigen</a></p>
+    </div>
+    {% else %}
+    <div class="empty-state-card uml-empty">
+        <i class="fa-solid fa-handshake" aria-hidden="true"></i>
+        <strong>Noch nichts eingetragen</strong>
+        <p>Trag ein, was du verliehen oder dir geliehen hast. Mit einem Rückgabedatum erinnert dich Lunora, wenn es zurück soll.</p>
+    </div>
+    {% endif %}
+    {% elif not lent and not borrowed %}
+    <p class="contact-muted">Gerade ist nichts verliehen oder geliehen.</p>
+    {% endif %}
+    </div>
+</section>
+{% endblock %}

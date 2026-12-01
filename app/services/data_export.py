@@ -238,6 +238,13 @@ def write_user_export(user, fileobj):
         )
         _add_json(
             archive,
+            "verliehen-geliehen.json",
+            list(
+                user.loans.values("direction", "item", "person", "lent_on", "due_on", "returned_on", "notes")
+            ),
+        )
+        _add_json(
+            archive,
             "notiz-erinnerungen.json",
             [
                 {"note": reminder.note.title, "remind_at": reminder.remind_at}
