@@ -1787,6 +1787,33 @@ class Contact(models.Model):
         return self.name
 
 
+class Loan(models.Model):
+    """Something the owner lent to someone or borrowed from someone (app/services/loans.py).
+    The person is plain text (suggested from the contacts), so deleting a contact keeps the loan."""
+
+    DIRECTION_LENT = "lent"
+    DIRECTION_BORROWED = "borrowed"
+    DIRECTION_CHOICES = [(DIRECTION_LENT, "Verliehen"), (DIRECTION_BORROWED, "Geliehen")]
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="loans")
+    direction = models.CharField(max_length=8, choices=DIRECTION_CHOICES, default=DIRECTION_LENT)
+    item = models.CharField(max_length=120)
+    person = models.CharField(max_length=120)
+    lent_on = models.DateField()
+    # The inbox reminder comes on this day while the loan is open; null = no return date.
+    due_on = models.DateField(blank=True, null=True)
+    returned_on = models.DateField(blank=True, null=True)
+    notes = models.TextField(blank=True, max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-lent_on", "-id"]
+
+    def __str__(self):
+        return self.item
+
+
 class ShoppingItem(models.Model):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shopping_items"
@@ -2067,6 +2094,7 @@ class UserNotification(models.Model):
     KIND_SECURITY_ALERT = "security_alert"
     KIND_SAVED_SEARCH = "saved_search"
     KIND_BIRTHDAY = "birthday"
+    KIND_LOAN_DUE = "loan_due"
     KIND_CHOICES = [
         (KIND_CALENDAR_REMINDER, "Kalendererinnerung"),
         (KIND_TASK_DUE, "Fällige Aufgabe"),
@@ -2097,6 +2125,7 @@ class UserNotification(models.Model):
         (KIND_SECURITY_ALERT, "Sicherheitswarnung"),
         (KIND_SAVED_SEARCH, "Neue Suchtreffer"),
         (KIND_BIRTHDAY, "Geburtstag"),
+        (KIND_LOAN_DUE, "Rückgabe fällig"),
     ]
 
     recipient = models.ForeignKey(

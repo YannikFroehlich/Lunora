@@ -16,6 +16,7 @@ from app.models import (
     ExpenseShare,
     Habit,
     HabitCheck,
+    Loan,
     Note,
     NoteActivityNotification,
     NoteReminder,
@@ -82,6 +83,7 @@ NOTIFICATION_PRESENTATION = {
     UserNotification.KIND_SECURITY_ALERT: ("fa-shield-halved", "Sicherheit", "security"),
     UserNotification.KIND_SAVED_SEARCH: ("fa-magnifying-glass", "Suche", "tools"),
     UserNotification.KIND_BIRTHDAY: ("fa-cake-candles", "Geburtstag", "tools"),
+    UserNotification.KIND_LOAN_DUE: ("fa-handshake", "Verliehen & geliehen", "tools"),
 }
 
 
@@ -835,6 +837,41 @@ def materialize_due_birthday_reminders(*, user=None, now=None):
     return _create_missing_user_notifications(rows)
 
 
+def materialize_due_loan_reminders(*, user=None, now=None):
+    """One inbox row per open loan and return date once that date is reached in the owner's zone.
+    The source key carries the date, so a postponed return warns again."""
+    current_time = now or timezone.now()
+    # One day ahead of the server date covers owners in zones already past midnight.
+    loans = Loan.objects.filter(
+        returned_on__isnull=True,
+        due_on__lte=timezone.localdate(current_time) + timedelta(days=1),
+        owner__is_active=True,
+    ).select_related("owner", "owner__profile")
+    if user is not None:
+        loans = loans.filter(owner=user)
+    rows = []
+    for loan in loans:
+        if loan.due_on > localtime_for_user(current_time, loan.owner).date():
+            continue
+        due = format_user_date(loan.due_on, loan.owner)
+        lent = loan.direction == Loan.DIRECTION_LENT
+        rows.append(
+            {
+                "recipient_id": loan.owner_id,
+                "kind": UserNotification.KIND_LOAN_DUE,
+                "title": (f"Zurückholen: {loan.item}" if lent else f"Zurückgeben: {loan.item}")[:300],
+                "body": (
+                    f"{loan.person} sollte es bis {due} zurückgeben."
+                    if lent
+                    else f"Du wolltest es bis {due} an {loan.person} zurückgeben."
+                )[:300],
+                "url": f"/tools/loans/#loan-{loan.pk}",
+                "source_key": f"loan:{loan.pk}:{loan.due_on.isoformat()}",
+            }
+        )
+    return _create_missing_user_notifications(rows)
+
+
 def materialize_user_notification_sources(
     user, *, now=None, include_reminders=True, include_tasks=True, include_habits=True
 ):
@@ -882,6 +919,7 @@ def materialize_user_notification_sources(
     if include_habits:
         created += materialize_due_contract_reminders(user=user, now=now)
         created += materialize_due_birthday_reminders(user=user, now=now)
+        created += materialize_due_loan_reminders(user=user, now=now)
     return created
 
 
@@ -1415,6 +1453,7 @@ def send_pending_user_notification_emails(
             UserNotification.KIND_WISH_PRICE_ALERT,
             UserNotification.KIND_CONTRACT_DEADLINE,
             UserNotification.KIND_BIRTHDAY,
+            UserNotification.KIND_LOAN_DUE,
             UserNotification.KIND_SAVED_SEARCH,
         ]
     if include_expense_groups:

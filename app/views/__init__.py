@@ -37,6 +37,7 @@ from .core_views import (
 )
 from .expense_views import expense_group_detail, expense_groups
 from .kanban_views import kanban_board, kanban_boards
+from .loan_views import loans
 from .message_views import chat_attachment_download, chat_typing_ping, messages, messages_live_updates
 from .note_views import (
     note_action_api,
@@ -140,6 +141,7 @@ __all__ = [
     "bookmarks_export",
     "contacts",
     "contacts_export",
+    "loans",
     "contracts",
     "calendar",
     "calendar_availability",

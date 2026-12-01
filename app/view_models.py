@@ -21,6 +21,7 @@ from app.models import (
     Countdown,
     ExpenseGroupMember,
     Habit,
+    Loan,
     MealPlanEntry,
     Note,
     NoteShare,
@@ -507,6 +508,13 @@ TOOLS = (
         "url_name": "contacts",
     },
     {
+        "id": "loans",
+        "title": "Verliehen & geliehen",
+        "description": "Festhalten, wer was von dir hat und was du von wem hast – mit Erinnerung zum Rückgabedatum.",
+        "icon": "fa-handshake",
+        "url_name": "loans",
+    },
+    {
         "id": "expenses",
         "title": "Geteilte Ausgaben",
         "description": "Gemeinsame Ausgaben eintragen, sehen, wer wem was schuldet, und ausgleichen.",
@@ -574,10 +582,12 @@ def get_tools_context(user):
     contract_count = Contract.objects.filter(owner=user).count()
     bookmark_count = Bookmark.objects.filter(owner=user).count()
     contact_count = Contact.objects.filter(owner=user).count()
+    open_loans = Loan.objects.filter(owner=user, returned_on__isnull=True).count()
     meta = {
         "bookmarks": f"{bookmark_count} Lesezeichen" if bookmark_count else "Noch keine Lesezeichen",
         "contracts": f"{contract_count} Vertrag/Verträge" if contract_count else "Noch keine Verträge",
         "contacts": f"{contact_count} Kontakt(e)" if contact_count else "Noch keine Kontakte",
+        "loans": f"{open_loans} offen" if open_loans else "Nichts offen",
         "habits": f"{habit_count} Gewohnheit(en)" if habit_count else "Noch keine Gewohnheiten",
         "shopping": f"{open_shopping_items} offen" if open_shopping_items else "Nichts offen",
         "recipes": f"{recipe_count} Rezept(e)" if recipe_count else "Noch keine Rezepte",

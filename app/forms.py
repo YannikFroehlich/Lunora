@@ -29,6 +29,7 @@ from app.models import (
     Habit,
     HolidayOverride,
     KanbanCard,
+    Loan,
     Note,
     NotificationPreference,
     Profile,
@@ -1476,6 +1477,19 @@ class ContactForm(forms.ModelForm):
             clean_birthday(cleaned.get("birth_day"), cleaned.get("birth_month"), cleaned.get("birth_year"))
         except forms.ValidationError as error:
             self.add_error(None, error)
+        return cleaned
+
+
+class LoanForm(forms.ModelForm):
+    class Meta:
+        model = Loan
+        fields = ["direction", "item", "person", "lent_on", "due_on", "notes"]
+
+    def clean(self):
+        cleaned = super().clean()
+        lent_on, due_on = cleaned.get("lent_on"), cleaned.get("due_on")
+        if lent_on and due_on and due_on < lent_on:
+            self.add_error("due_on", "Die Rückgabe kann nicht vor dem Ausleihen liegen.")
         return cleaned
 
 

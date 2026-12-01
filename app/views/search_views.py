@@ -131,6 +131,7 @@ def global_search(request):
             "kanban_results": results_by_key.get("kanban", []),
             "wishlist_results": results_by_key.get("wishlists", []),
             "contact_results": results_by_key.get("contacts", []),
+            "loan_results": results_by_key.get("loans", []),
             "contract_results": results_by_key.get("contracts", []),
             "expense_results": results_by_key.get("expenses", []),
         },

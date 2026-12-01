@@ -13,6 +13,7 @@ from app.services.notifications import (
     materialize_due_birthday_reminders,
     materialize_due_contract_reminders,
     materialize_due_habit_reminders,
+    materialize_due_loan_reminders,
     materialize_due_note_reminders,
     send_due_reminder_emails,
     send_due_task_reminder_emails,
@@ -99,6 +100,9 @@ def run_scheduled_tasks(*, now=None):
         birthday_result = _guarded(
             "birthday_reminders", lambda: {"created": materialize_due_birthday_reminders(now=current_time)}
         )
+        loan_result = _guarded(
+            "loan_reminders", lambda: {"created": materialize_due_loan_reminders(now=current_time)}
+        )
     else:
         habit_reminder_result = {"created": 0, "disabled": True}
         recurring_expense_result = {"created": 0, "disabled": True}
@@ -106,6 +110,7 @@ def run_scheduled_tasks(*, now=None):
         bookmark_link_result = {"checked": 0, "unreachable": 0, "disabled": True}
         contract_result = {"created": 0, "disabled": True}
         birthday_result = {"created": 0, "disabled": True}
+        loan_result = {"created": 0, "disabled": True}
     if feature_enabled("messages"):
         scheduled_message_result = _guarded(
             "scheduled_messages", send_due_scheduled_messages, now=current_time
@@ -146,6 +151,7 @@ def run_scheduled_tasks(*, now=None):
         "bookmark_links": bookmark_link_result,
         "contract_reminders": contract_result,
         "birthday_reminders": birthday_result,
+        "loan_reminders": loan_result,
         "saved_searches": saved_search_result,
         "scheduled_messages": scheduled_message_result,
         "notification_emails": notification_email_result,

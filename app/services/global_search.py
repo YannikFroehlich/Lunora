@@ -13,6 +13,7 @@ from app.models import (
     Contact,
     Contract,
     Conversation,
+    Loan,
     Recipe,
     SavedSearch,
     UmlDiagram,
@@ -268,6 +269,24 @@ class GlobalSearch:
                 text=" · ".join(part for part in (contact.address, contact.notes) if part),
             )
             for contact in contacts
+        ]
+
+    def loans(self, limit):
+        loans = self.text_matches(Loan.objects.filter(owner=self.user), ["item", "person", "notes"]).order_by(
+            "returned_on", "-lent_on", "-id"
+        )[:limit]
+        return [
+            self.row(
+                loan.item,
+                f"{reverse('loans')}#loan-{loan.pk}",
+                icon="fa-solid fa-handshake",
+                subtitle=(
+                    f"{loan.get_direction_display()} · {loan.person}"
+                    + (" · zurückgegeben" if loan.returned_on else "")
+                ),
+                text=loan.notes,
+            )
+            for loan in loans
         ]
 
     def contracts(self, limit):

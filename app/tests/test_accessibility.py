@@ -25,6 +25,7 @@ from app.models import (
     ExpenseGroupMember,
     Habit,
     KanbanBoardShare,
+    Loan,
     MealPlanEntry,
     Note,
     Profile,
@@ -167,6 +168,17 @@ class PageAccessibilityMarkupTests(TestCase):
             birth_month=today.month,
             birth_year=1992,
         )
+        Loan.objects.create(
+            owner=self.mira, item="Bohrmaschine", person="Anna Müller", lent_on=today, due_on=today
+        )
+        Loan.objects.create(
+            owner=self.mira,
+            direction="borrowed",
+            item="Leiter",
+            person="Tom",
+            lent_on=today,
+            returned_on=today,
+        )
         SavedSearch.objects.create(owner=self.mira, query="Pack")
         SavedSearch.objects.create(owner=self.mira, query="Reise", area="bookmarks")
         self.recipe = Recipe.objects.create(
@@ -270,6 +282,8 @@ class PageAccessibilityMarkupTests(TestCase):
             "/tools/contracts/",
             "/tools/contacts/",
             "/tools/contacts/?q=Anna",
+            "/tools/loans/",
+            "/tools/loans/?q=Leiter",
             "/tools/bookmarks/",
             "/tools/bookmarks/?tag=reise&q=pack",
             "/wrapped/",

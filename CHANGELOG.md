@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Verliehen & geliehen: Ein neues Werkzeug hält fest, wer was von dir hat und was du von wem
+  geliehen hast, mit Datum und optionalem Rückgabetermin. Die Person schlägt Lunora aus deinen
+  Kontakten vor. Am Rückgabetag kommt eine Erinnerung (Inbox, E-Mail, Push); mit „Zurück“ wandert
+  der Eintrag ins Archiv. Einträge tauchen in der Suche und im Datenexport auf.
 - Kontakte & Geburtstage: Ein neues Werkzeug hält Name, E-Mail, Telefon, Adresse, Notizen und den
   Geburtstag fest – auch ohne Geburtsjahr. Geburtstage stehen im Kalender und im Kalender-Abo, die
   nächsten 30 Tage oben auf der Seite, und Lunora erinnert am Tag oder bis zu einer Woche vorher
