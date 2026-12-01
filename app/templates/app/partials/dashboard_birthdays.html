@@ -1,0 +1,16 @@
+{% url 'contacts' as contacts_url %}
+{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-cake-candles" title="Nächste Geburtstage" link_url=contacts_url link_label="Alle Kontakte öffnen" %}
+<ul class="widget-list">
+    {% for birthday in dashboard_birthdays %}
+    <li data-dashboard-item{% if forloop.counter > widget.options.limit %} hidden{% endif %}>
+        <span class="event-dot tone-violet" aria-hidden="true"></span>
+        <span class="widget-list-content">
+            <strong><a href="{{ birthday.url }}">{{ birthday.name }}</a></strong>
+            <small>{{ birthday.date_label }}{% if birthday.age %} · wird {{ birthday.age }}{% endif %}</small>
+        </span>
+        <strong class="widget-balance{% if birthday.days == 0 %} is-positive{% endif %}">{{ birthday.days_label }}</strong>
+    </li>
+    {% empty %}
+    <li class="widget-empty"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> <span>Noch keine Geburtstage eingetragen. <a href="{{ contacts_url }}">Kontakte anlegen</a></span></li>
+    {% endfor %}
+</ul>

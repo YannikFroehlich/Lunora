@@ -11,6 +11,7 @@ from app.models import (
     CalendarEventAttendee,
     CalendarEventComment,
     CalendarReminder,
+    Contact,
     UserNotification,
     VacationPeriod,
 )
@@ -255,6 +256,10 @@ def build_calendar_feed(user, *, calendar_name, now=None):
             user=user, end_date__gte=current_date - timedelta(days=FEED_LOOKBACK_DAYS)
         ).order_by("start_date", "id"):
             lines.extend(_ics_vacation_lines(period))
+    if feature_enabled("tools"):
+        birthdays = Contact.objects.filter(owner=user, birth_day__isnull=False, birth_month__isnull=False)
+        for contact in birthdays.order_by("birth_month", "birth_day", "id"):
+            lines.extend(_ics_birthday_lines(contact))
     lines.append("END:VCALENDAR")
     return "".join(f"{_ics_fold(line)}\r\n" for line in lines)
 
@@ -323,6 +328,28 @@ def _ics_vacation_lines(period):
         lines.append(f"DESCRIPTION:{_ics_escape(period.notes)}")
     lines.append("END:VEVENT")
     return lines
+
+
+def _ics_birthday_lines(contact):
+    """An address-book birthday as a yearly all-day event, starting in the birth year (2000, a leap
+    year, when it is unknown). A 29 February birthday repeats on the last day of February."""
+    start = datetime(contact.birth_year or 2000, contact.birth_month, contact.birth_day).date()
+    rule = "RRULE:FREQ=YEARLY"
+    if (contact.birth_month, contact.birth_day) == (2, 29):
+        rule += ";BYMONTH=2;BYMONTHDAY=-1"
+    return [
+        "BEGIN:VEVENT",
+        f"UID:lunora-birthday-{contact.pk}",
+        f"DTSTAMP:{_ics_utc(contact.updated_at)}",
+        f"LAST-MODIFIED:{_ics_utc(contact.updated_at)}",
+        f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
+        f"DTEND;VALUE=DATE:{start + timedelta(days=1):%Y%m%d}",
+        rule,
+        f"SUMMARY:{_ics_escape(f'Geburtstag: {contact.name}')}",
+        "CATEGORIES:Geburtstag",
+        "TRANSP:TRANSPARENT",
+        "END:VEVENT",
+    ]
 
 
 def _ics_utc(value):

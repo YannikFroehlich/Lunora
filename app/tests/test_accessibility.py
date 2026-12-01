@@ -12,12 +12,14 @@ from html.parser import HTMLParser
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
 
 from app.models import (
     Bookmark,
     CalendarEvent,
     CalendarEventAttendee,
     CalendarEventComment,
+    Contact,
     Conversation,
     ConversationMember,
     ExpenseGroupMember,
@@ -155,6 +157,16 @@ class PageAccessibilityMarkupTests(TestCase):
         Bookmark.objects.create(
             owner=self.mira, title="Packliste online", url="https://pack.example.com", tags="reise"
         )
+        # Today's birthday, so the calendar shows a birthday marker and the page an upcoming one.
+        today = timezone.localdate()
+        Contact.objects.create(
+            owner=self.mira,
+            name="Anna Müller",
+            email="anna@example.com",
+            birth_day=today.day,
+            birth_month=today.month,
+            birth_year=1992,
+        )
         SavedSearch.objects.create(owner=self.mira, query="Pack")
         SavedSearch.objects.create(owner=self.mira, query="Reise", area="bookmarks")
         self.recipe = Recipe.objects.create(
@@ -256,6 +268,8 @@ class PageAccessibilityMarkupTests(TestCase):
             *[f"/tools/retro/{retro.pk}/" for retro in self.retros],
             "/tools/wishlist/",
             "/tools/contracts/",
+            "/tools/contacts/",
+            "/tools/contacts/?q=Anna",
             "/tools/bookmarks/",
             "/tools/bookmarks/?tag=reise&q=pack",
             "/wrapped/",

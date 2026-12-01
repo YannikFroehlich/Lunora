@@ -130,6 +130,7 @@ def global_search(request):
             "recipe_results": results_by_key.get("recipes", []),
             "kanban_results": results_by_key.get("kanban", []),
             "wishlist_results": results_by_key.get("wishlists", []),
+            "contact_results": results_by_key.get("contacts", []),
             "contract_results": results_by_key.get("contracts", []),
             "expense_results": results_by_key.get("expenses", []),
         },
