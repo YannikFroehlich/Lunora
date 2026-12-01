@@ -19,6 +19,7 @@ SEARCH_AREAS = (
     ("kanban", "Kanban", "fa-solid fa-table-columns", "tools"),
     ("wishlists", "Wunschlisten", "fa-solid fa-gift", "tools"),
     ("contacts", "Kontakte", "fa-solid fa-address-book", "tools"),
+    ("loans", "Verliehen & geliehen", "fa-solid fa-handshake", "tools"),
     ("contracts", "Verträge", "fa-solid fa-file-signature", "tools"),
     ("expenses", "Ausgaben", "fa-solid fa-scale-balanced", "tools"),
     ("tools", "Weitere Werkzeuge", "fa-solid fa-toolbox", "tools"),

@@ -1,0 +1,27 @@
+{% comment %}Fields of a loan form, shared by "Eintragen" and every card's edit form; `c` is a loan or a dict of the same keys. No ids, because the page holds one such form per loan; the person field suggests contact names from the page's one datalist.{% endcomment %}
+<label class="vocab-field">
+    <span>Richtung</span>
+    <select name="direction">
+        {% for value, label in directions %}<option value="{{ value }}"{% if value == c.direction %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+</label>
+<label class="vocab-field">
+    <span>Was</span>
+    <input type="text" name="item" value="{{ c.item|default:'' }}" maxlength="120" required autocomplete="off" placeholder="z. B. Bohrmaschine">
+</label>
+<label class="vocab-field">
+    <span>Wer</span>
+    <input type="text" name="person" value="{{ c.person|default:'' }}" maxlength="120" required autocomplete="off" list="loan-person-names" placeholder="Name">
+</label>
+<label class="vocab-field">
+    <span>Seit</span>
+    <input type="date" name="lent_on" value="{{ c.lent_on|date:'Y-m-d'|default:c.lent_on }}" required>
+</label>
+<label class="vocab-field">
+    <span>Zurück bis (optional)</span>
+    <input type="date" name="due_on" value="{% if c.due_on %}{{ c.due_on|date:'Y-m-d'|default:c.due_on }}{% endif %}">
+</label>
+<label class="vocab-field contract-field-wide">
+    <span>Notizen</span>
+    <textarea name="notes" rows="2" maxlength="500" placeholder="z. B. mit Koffer und Bohrern">{{ c.notes|default:'' }}</textarea>
+</label>

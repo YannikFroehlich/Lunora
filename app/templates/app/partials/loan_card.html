@@ -1,0 +1,44 @@
+{% with loan=row.loan %}
+<li class="glass-panel contract-card{% if loan.returned_on %} is-ended{% endif %}" id="loan-{{ loan.id }}">
+    <div class="wish-item-body">
+        <strong class="contract-name">{{ loan.item }}</strong>
+        <p class="wish-item-meta">
+            <span><i class="fa-solid fa-user" aria-hidden="true"></i> {% if loan.direction == "lent" %}bei{% else %}von{% endif %} {{ loan.person }}</span>
+            <span>seit {{ row.lent_label }}</span>
+        </p>
+        {% if loan.returned_on %}
+        <p class="contract-status is-muted"><i class="fa-solid fa-check" aria-hidden="true"></i> zurück am {{ row.returned_label }}</p>
+        {% elif row.due_label %}
+        <p class="contract-status{% if row.is_due %} is-warning{% endif %}">{% if row.is_due %}<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {% endif %}{{ row.due_label }}</p>
+        {% endif %}
+        {% if loan.notes %}<p class="contract-notes">{{ loan.notes|linebreaksbr }}</p>{% endif %}
+        <details class="wish-item-edit">
+            <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
+            <form class="contract-form" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="loan_save">
+                <input type="hidden" name="loan_id" value="{{ loan.id }}">
+                {% include "app/partials/loan_fields.html" with c=loan %}
+                <button class="primary-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Speichern</button>
+            </form>
+        </details>
+    </div>
+    <div class="wish-item-side">
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="loan_id" value="{{ loan.id }}">
+            {% if loan.returned_on %}
+            <button class="ghost-button" type="submit" name="form_name" value="loan_reopen"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Wieder offen</button>
+            {% else %}
+            <button class="ghost-button" type="submit" name="form_name" value="loan_return"><i class="fa-solid fa-check" aria-hidden="true"></i> Zurück</button>
+            {% endif %}
+        </form>
+        <form method="post" data-confirm="„{{ loan.item }}“ löschen?">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="loan_delete">
+            <input type="hidden" name="loan_id" value="{{ loan.id }}">
+            <button class="icon-button" type="submit" aria-label="„{{ loan.item }}“ löschen" title="Löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+        </form>
+    </div>
+</li>
+{% endwith %}

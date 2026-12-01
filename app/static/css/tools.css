@@ -4051,6 +4051,28 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   }
 }
 
+/* ---- Lent & borrowed (loans.html); cards and forms reuse the contract styles ------------------ */
+
+/* Sits on the page background, so it carries its own surface (readable in dark mode). */
+.loan-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 24px 0 0;
+  padding: 6px 14px;
+  color: var(--color-heading);
+  font-size: var(--text-lg);
+  background: var(--surface-panel);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-radius: var(--radius-pill);
+}
+
+.loan-returned > summary {
+  cursor: pointer;
+}
+
 /* ---- Lunora Wrapped (wrapped.html); the deck itself comes from note_public.css --------------- */
 
 .wrapped-slide {
