@@ -233,3 +233,31 @@ class BirthdayReminderTests(TestCase):
 
         response = self.client.get("/search/?q=0170")
         self.assertEqual([row["title"] for row in response.context["contact_results"]], ["Anna"])
+
+
+class BirthdayWidgetTests(TestCase):
+    def setUp(self):
+        self.lea = User.objects.create_user(
+            username="lea@example.com", email="lea@example.com", password="pw"
+        )
+        Profile.objects.create(user=self.lea, timezone_name="Europe/Berlin")
+        self.client.force_login(self.lea)
+
+    def test_lists_the_next_birthdays_soonest_first(self):
+        today = timezone.localdate()
+        Contact.objects.create(owner=self.lea, name="Später", birth_day=1, birth_month=today.month % 12 + 1)
+        Contact.objects.create(
+            owner=self.lea, name="Heute", birth_day=today.day, birth_month=today.month, birth_year=2000
+        )
+        Contact.objects.create(owner=self.lea, name="Ohne Datum")
+        other = User.objects.create_user(username="tom@example.com", email="tom@example.com", password="pw")
+        Contact.objects.create(owner=other, name="Fremd", birth_day=today.day, birth_month=today.month)
+
+        response = self.client.get("/home/")
+        rows = response.context["dashboard_birthdays"]
+        self.assertEqual([row["name"] for row in rows], ["Heute", "Später"])
+        self.assertEqual((rows[0]["days_label"], rows[0]["age"]), ("heute", today.year - 2000))
+        self.assertContains(response, "Nächste Geburtstage")
+
+    def test_empty_state(self):
+        self.assertContains(self.client.get("/home/"), "Noch keine Geburtstage eingetragen.")

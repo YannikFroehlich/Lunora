@@ -36,7 +36,7 @@ from app.models import (
 )
 from app.services.bookmarks import DASHBOARD_BOOKMARKS
 from app.services.calendar_service import location_link
-from app.services.contacts import birthdays_between
+from app.services.contacts import birthdays_between, upcoming_birthdays
 from app.services.dashboard import (
     ITEM_LIMITS,
     MAX_WIDGET_ITEMS,
@@ -128,6 +128,9 @@ def get_dashboard_context(user=None):
         _dashboard_meal_plan(user, now.date()) if user and "meal_plan" in visible_widget_ids else {}
     )
     dashboard_expenses = _dashboard_expenses(user) if user and "expenses" in visible_widget_ids else []
+    dashboard_birthdays = (
+        _dashboard_birthdays(user, now.date()) if user and "birthdays" in visible_widget_ids else []
+    )
     dashboard_bookmarks = (
         [
             {"id": item.pk, "title": item.title, "url": item.url, "host": urlparse(item.url).hostname or ""}
@@ -176,6 +179,7 @@ def get_dashboard_context(user=None):
         "dashboard_shopping": dashboard_shopping,
         "dashboard_meal_plan": dashboard_meal_plan,
         "dashboard_expenses": dashboard_expenses,
+        "dashboard_birthdays": dashboard_birthdays,
         "bookmark_form": BookmarkForm(),
         "dashboard_countdowns": dashboard_countdowns,
         "dashboard_saved_searches": dashboard_saved_searches,
@@ -703,6 +707,22 @@ def _dashboard_meal_plan(user, today):
         ]
 
     return {"today": planned(today), "tomorrow": planned(today + timedelta(days=1))}
+
+
+def _dashboard_birthdays(user, today):
+    """The next birthdays from the address book within a year, soonest first."""
+    contacts_url = reverse("contacts")
+    return [
+        {
+            "name": item["contact"].name,
+            "url": f"{contacts_url}#contact-{item['contact'].pk}",
+            "date_label": format_user_date(item["date"], user, include_year=False),
+            "days": item["days"],
+            "days_label": item["days_label"],
+            "age": item["age"],
+        }
+        for item in upcoming_birthdays(Contact.objects.filter(owner=user), today, days=366)[:MAX_WIDGET_ITEMS]
+    ]
 
 
 def _dashboard_expenses(user):
