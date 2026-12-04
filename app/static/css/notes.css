@@ -1270,7 +1270,7 @@ body[data-page="notes"] {
 }
 
 [data-theme="dark"] .note-editor-scroll {
-  background: #141416;
+  background: #121214;
 }
 
 .note-outline-panel {
@@ -1445,15 +1445,15 @@ body[data-page="notes"] {
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Dark paper: pure black (#000000 via inverting #ffffff) on which document colors flip their
-   lightness while keeping their hue. Applies in dark mode (unless pinned to light) or when the user
-   explicitly switches the sheet to dark via the Blattfarbe button. */
+/* Dark paper: Microsoft Word dark gray (#262626 via inverting #d9d9d9) on which document colors flip
+   their lightness while keeping their hue. Applies in dark mode (unless pinned to light) or when the
+   user explicitly switches the sheet to dark via the Blattfarbe button. */
 [data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page,
 .notes-shell[data-note-paper="dark"] .note-editor-page {
   filter: invert(1) hue-rotate(180deg);
-  /* #ffffff inverts to #000000 (pure black) with pure white text, zero tint. */
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.16);
+  /* #d9d9d9 inverts to #262626 (Microsoft Word's dark gray sheet), zero tint. */
+  background: #d9d9d9;
+  border-color: rgba(0, 0, 0, 0.10);
   box-shadow: none;
 }
 
