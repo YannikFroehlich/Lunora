@@ -1763,9 +1763,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .mention-suggestion-popup[hidden] {
@@ -1804,9 +1803,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .note-link-suggestion-popup[hidden] {
@@ -1845,9 +1843,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .slash-menu-popup[hidden] {
@@ -1899,9 +1896,8 @@
   padding: 12px;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .table-size-picker-label {
@@ -2646,29 +2642,16 @@
   }
 }
 
-/* Notes-only layout: the shared floating-nav moves to a left-side column so the
-   editor gains vertical room instead of losing it to the top offset every other
-   page reserves. Scoped to body[data-page="notes"] (set in base.html) so no
-   other page is affected; reverts to the shared horizontal nav on narrow
-   viewports where notes.html already switches to its own mobile layout. */
+/* Notes-only layout: maximize vertical room below the shared .site-header on wide screens. */
 @media (min-width: 761px) {
-  body[data-page="notes"] .floating-nav {
-    top: 16px;
-    left: 12px;
-    flex-direction: column;
-  }
-
   body[data-page="notes"] .site-main {
-    padding: clamp(20px, 2vw, 28px) clamp(24px, 3vw, 56px) clamp(24px, 3vw, 40px) clamp(76px, 6vw, 96px);
+    padding: 8px clamp(16px, 3vw, 48px) 20px;
   }
 
   body[data-page="notes"] .notes-shell {
-    height: calc(100dvh - 60px);
+    height: calc(100dvh - 116px);
   }
 
-  /* The left nav column eats into the width of the title/actions row, so the actions may wrap
-     onto their own row; on wide screens they stay next to the title and the page keeps its
-     height. */
   body[data-page="notes"] .note-document-header {
     flex-wrap: wrap;
   }
@@ -2698,9 +2681,9 @@
   height: 30px;
   place-items: center;
   background: var(--tone, var(--surface-control));
-  border: 3px solid rgba(255, 255, 255, 0.62);
+  border: 3px solid var(--yf-surface);
   border-radius: 50%;
-  box-shadow: 0 3px 10px rgba(75, 56, 31, 0.16);
+  box-shadow: 0 0 0 1px var(--yf-line-2);
   cursor: pointer;
 }
 
@@ -2971,7 +2954,7 @@
 /* Focus mode: just the title and the page over the whole screen; the line being written is kept in the
    middle (centerCursor in notes.js), so the page gets room above and below. */
 .notes-shell.is-focus-mode .notes-sidebar,
-html:has(.notes-shell.is-focus-mode) .floating-nav {
+html:has(.notes-shell.is-focus-mode) :is(.site-header, .site-footer) {
   display: none;
 }
 .notes-shell.is-focus-mode .note-workspace {

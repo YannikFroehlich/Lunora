@@ -202,10 +202,8 @@
   padding: 10px;
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .task-list-manage-popover form {
@@ -742,10 +740,8 @@
   padding: 6px;
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .task-more-popover button {

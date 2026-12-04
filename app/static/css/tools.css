@@ -28,23 +28,27 @@
   display: grid;
   align-content: start;
   gap: 10px;
-  min-height: 190px;
+  min-height: 184px;
   padding: 24px;
-  color: var(--color-text);
+  color: var(--yf-text);
   text-decoration: none;
   transition:
-    transform 180ms ease,
-    border-color 180ms ease;
+    transform 0.45s var(--yf-ease),
+    box-shadow 0.45s var(--yf-ease),
+    border-color 0.35s var(--yf-ease);
 }
 
 a.tool-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--color-accent-strong) 36%, transparent);
+  transform: translateY(-3px);
+  box-shadow: var(--yf-shadow);
+  border-color: var(--yf-line-2);
 }
 
 .tool-card strong {
-  color: var(--color-heading);
+  color: var(--yf-text);
   font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .tool-card p {
@@ -431,10 +435,9 @@ a.tool-card:hover {
   min-width: 220px;
   padding: 6px;
   background: color-mix(in srgb, var(--surface-panel) 97%, transparent);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--yf-line-2);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: var(--yf-shadow);
 }
 
 .uml-export-list button {
@@ -554,6 +557,10 @@ a.tool-card:hover {
 
 .site-main:has([data-whiteboard-editor].is-fullscreen) {
   z-index: 50;
+}
+
+html:has([data-whiteboard-editor].is-fullscreen) :is(.site-header, .site-footer) {
+  display: none;
 }
 
 html:has([data-whiteboard-editor].is-fullscreen) {
@@ -1252,9 +1259,8 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   padding: 8px 14px;
   color: var(--color-heading);
   font-size: var(--text-lg);
-  background: var(--surface-panel);
+  background: var(--yf-surface);
   border-radius: var(--radius-pill);
-  backdrop-filter: blur(var(--glass-blur));
 }
 
 .vocab-danger-actions {
@@ -2142,10 +2148,9 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   max-width: 100%;
   margin-bottom: 16px;
   padding: 3px;
-  background: var(--surface-panel);
-  border: 1px solid var(--glass-border-soft);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line);
   border-radius: var(--radius-sm);
-  backdrop-filter: blur(var(--glass-blur));
 }
 
 .shopping-tabs a {
@@ -4061,11 +4066,9 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   width: fit-content;
   margin: 24px 0 0;
   padding: 6px 14px;
-  color: var(--color-heading);
+  color: var(--yf-text);
   font-size: var(--text-lg);
-  background: var(--surface-panel);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
+  background: var(--yf-surface);
   border-radius: var(--radius-pill);
 }
 

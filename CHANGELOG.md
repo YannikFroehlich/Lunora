@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Lunora nutzt jetzt das gemeinsame yfserver-Design-System v2 (Geist-Schrift, ruhige
+  Karten mit feinen Haarlinien, oberes Seitenlicht in deiner Akzentfarbe, klassische Kopfzeile mit
+  `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Erscheinungsbild-Einstellungen wurden auf
+  Farbmodus (Hell/Dunkel/System) und Akzentfarbe vereinfacht.
 - Verliehen & geliehen: Ein neues Werkzeug hält fest, wer was von dir hat und was du von wem
   geliehen hast, mit Datum und optionalem Rückgabetermin. Die Person schlägt Lunora aus deinen
   Kontakten vor. Am Rückgabetag kommt eine Erinnerung (Inbox, E-Mail, Push); mit „Zurück“ wandert

@@ -75,21 +75,21 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 86px;
+  min-height: 82px;
   padding: 16px;
   color: inherit;
   text-decoration: none;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
-  transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-md);
+  transition: transform 0.35s var(--yf-ease), box-shadow 0.35s var(--yf-ease), border-color 0.25s ease;
 }
 
 .search-shortcut-card:hover,
 .search-shortcut-card:focus-visible {
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--surface-control));
-  border-color: color-mix(in srgb, var(--color-accent-strong) 28%, var(--glass-border-soft));
-  transform: translateY(-1px);
+  border-color: var(--yf-line-2);
+  box-shadow: var(--yf-shadow);
+  transform: translateY(-2px);
 }
 
 .search-shortcut-card i {
@@ -191,13 +191,14 @@
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  color: var(--color-text);
+  color: var(--yf-text);
   font-size: var(--text-sm);
+  font-weight: 500;
   text-decoration: none;
-  background: var(--surface-panel);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border-soft);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line-2);
   border-radius: var(--radius-pill);
+  transition: border-color 0.25s, background-color 0.25s, color 0.25s;
 }
 
 .search-area-chip i {
@@ -205,13 +206,13 @@
 }
 
 .search-area-chip small {
-  color: var(--color-muted);
+  color: var(--yf-muted);
 }
 
 .search-area-chip.is-active {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-  border-color: transparent;
+  color: var(--yf-bg);
+  background: var(--yf-text);
+  border-color: var(--yf-text);
 }
 
 .search-saved {

@@ -35,56 +35,50 @@
 
 .settings-section-tabs {
   display: flex;
-  gap: 7px;
-  padding: 7px;
-  background: var(--surface-panel);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 14px 34px rgba(75, 56, 31, 0.07);
-  backdrop-filter: blur(18px);
+  gap: 4px;
+  padding: 4px;
+  background: var(--yf-soft);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-pill);
 }
 
 .settings-section-tab {
   display: inline-flex;
   min-width: 0;
-  min-height: 46px;
+  min-height: 40px;
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 13px;
-  color: var(--color-muted);
+  padding: 0 14px;
+  color: var(--yf-muted);
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   font: inherit;
   font-size: var(--text-md);
-  font-weight: 800;
+  font-weight: 500;
   white-space: nowrap;
-  transition: color 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: color 0.25s, background-color 0.3s var(--yf-ease), box-shadow 0.3s var(--yf-ease);
 }
 
 .settings-section-tab i {
   color: currentColor;
-  font-size: var(--text-base);
+  font-size: var(--text-md);
 }
 
 @media (hover: hover) {
   .settings-section-tab:not(.is-active):hover {
-    color: var(--color-heading);
-    background: var(--surface-control-hover);
+    color: var(--yf-text);
   }
 }
 
 .settings-section-tab.is-active,
 .settings-section-tab[aria-selected="true"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 82%, #fff);
-  box-shadow: 0 9px 20px color-mix(in srgb, var(--color-accent) 24%, transparent);
+  color: var(--yf-text);
+  background: var(--yf-surface);
+  box-shadow: var(--yf-shadow), inset 0 0 0 1px var(--yf-line-2);
 }
 
 .settings-section-tab:focus-visible {
@@ -127,14 +121,7 @@
 }
 
 [data-theme="dark"] .settings-section-tabs {
-  border-color: rgba(255, 248, 237, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 34px rgba(0, 0, 0, 0.14);
-}
-
-@media (hover: hover) {
-  [data-theme="dark"] .settings-section-tab:not(.is-active):hover {
-    background: rgba(255, 248, 237, 0.08);
-  }
+  border-color: var(--yf-line);
 }
 
 .settings-grid {
@@ -468,9 +455,9 @@
   height: 34px;
   place-items: center;
   background: var(--dot-color);
-  border: 4px solid rgba(255, 255, 255, 0.62);
+  border: 3px solid var(--yf-surface);
   border-radius: 50%;
-  box-shadow: 0 4px 12px rgba(75, 56, 31, 0.18);
+  box-shadow: 0 0 0 1px var(--yf-line-2);
   cursor: pointer;
 }
 
@@ -519,8 +506,9 @@
   height: 78px;
   place-items: center;
   overflow: hidden;
-  color: var(--color-accent-strong);
-  background: linear-gradient(145deg, #ead8bd, #fff8ed);
+  color: var(--yf-text);
+  background: var(--yf-soft);
+  border: 1px solid var(--yf-line-2);
   border-radius: 50%;
 }
 
@@ -912,14 +900,13 @@
 [data-theme="dark"] .profile-form input[type="email"],
 [data-theme="dark"] .profile-form input[type="password"],
 [data-theme="dark"] .preference-field input[type="text"] {
-  background: rgba(255, 248, 237, 0.10);
-  border-color: rgba(255, 248, 237, 0.14);
+  background: var(--yf-soft);
+  border-color: var(--yf-line-2);
 }
 
 [data-theme="dark"] .calendar-input-pill {
-  background: rgba(255, 248, 237, 0.12);
-  border-color: rgba(255, 248, 237, 0.10);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 28px rgba(0, 0, 0, 0.18);
+  background: var(--yf-soft);
+  border-color: var(--yf-line-2);
 }
 
 .setting-line {
@@ -1234,9 +1221,9 @@
 }
 
 [data-theme="dark"] .region-select {
-  color: var(--color-text);
-  background: rgba(255, 248, 237, 0.10);
-  border-color: rgba(255, 248, 237, 0.12);
+  color: var(--yf-text);
+  background: var(--yf-soft);
+  border-color: var(--yf-line-2);
 }
 
 @media (max-width: 520px) {

@@ -21,14 +21,14 @@
     <div class="tool-catalog">
         {% for tool in tools %}
         {% if tool.url_name %}
-        <a class="glass-panel tool-card" href="{% url tool.url_name %}">
+        <a class="glass-panel tool-card yf-rise" style="--i: {{ forloop.counter0 }}" href="{% url tool.url_name %}">
             <span class="tool-card-icon" aria-hidden="true"><i class="fa-solid {{ tool.icon }}"></i></span>
             <strong>{{ tool.title }}</strong>
             <p>{{ tool.description }}</p>
             {% if tool.meta %}<small>{{ tool.meta }}</small>{% endif %}
         </a>
         {% else %}
-        <div class="glass-panel tool-card is-upcoming" aria-disabled="true">
+        <div class="glass-panel tool-card is-upcoming yf-rise" style="--i: {{ forloop.counter0 }}" aria-disabled="true">
             <span class="tool-card-icon" aria-hidden="true"><i class="fa-solid {{ tool.icon }}"></i></span>
             <strong>{{ tool.title }}</strong>
             <p>{{ tool.description }}</p>

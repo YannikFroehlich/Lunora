@@ -18,12 +18,9 @@
   gap: 12px;
 }
 
-/* The bar sits on the page background, so its buttons need a glass surface to stay readable. */
 .dashboard-customizer-bar .ghost-button {
   background: var(--surface-panel);
-  border-color: var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-color: var(--yf-line-2);
 }
 
 .dashboard-edit-actions {
@@ -34,17 +31,15 @@
   gap: 10px;
 }
 
-/* Edit panel: presets, visibility chips and a short hint. Sits on the page background too. */
+/* Edit panel: presets, visibility chips and a short hint. */
 .dashboard-edit-panel {
   display: grid;
   gap: 14px;
   margin-top: 12px;
   padding: 16px 18px;
   background: var(--surface-panel);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-md);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-lg);
 }
 
 .dashboard-edit-group {
@@ -156,12 +151,17 @@
   --widget-tone-strong: var(--color-accent-strong);
   container-type: inline-size;
   padding: 24px 26px;
+  transition: border-color 0.35s var(--yf-ease), box-shadow 0.45s var(--yf-ease);
+}
+
+.dashboard-widget:hover {
+  border-color: var(--yf-line-2);
 }
 
 .dashboard-widget.has-tone {
   --widget-tone: var(--tone);
   --widget-tone-strong: color-mix(in srgb, var(--tone) 68%, var(--color-heading));
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--tone) 16%, transparent), transparent 140px);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--tone) 8%, transparent), transparent 140px);
 }
 
 .dashboard-grid.is-editing .dashboard-widget {
@@ -465,36 +465,36 @@
 }
 
 .brand-line {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: fit-content;
   margin-top: 14px !important;
-  padding: 8px 16px;
-  color: var(--widget-tone-strong) !important;
+  padding: 6px 14px;
+  color: var(--yf-text) !important;
   font-family: var(--font-display);
-  font-size: var(--text-2xl) !important;
-  font-weight: 700;
-  background: color-mix(in srgb, var(--widget-tone) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--widget-tone-strong) 18%, transparent);
+  font-size: var(--text-md) !important;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  background: var(--yf-soft);
+  border: 1px solid var(--yf-line);
   border-radius: var(--radius-pill);
 }
 
 .brand-logo {
-  width: 26px;
-  height: 26px;
+  width: 20px;
+  height: 20px;
   color: var(--widget-tone);
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-accent-strong) 55%, transparent));
 }
 
 .hero-logo {
   position: absolute;
-  right: 40px;
+  right: 36px;
   bottom: 18px;
   z-index: 1;
-  width: 128px;
-  height: 128px;
-  opacity: 0.92;
+  width: 112px;
+  height: 112px;
+  opacity: 0.16;
   pointer-events: none;
 }
 
@@ -504,40 +504,13 @@
   width: 100%;
   height: 100%;
   color: var(--widget-tone);
-  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--color-accent-strong) 38%, transparent))
-          drop-shadow(0 0 30px color-mix(in srgb, var(--color-accent) 20%, transparent));
 }
 
-/* The pulse cross-fades a pre-rendered strong glow via opacity (compositor-only)
-   instead of animating filter, which repainted both drop-shadows every frame. */
 .hero-logo .hero-logo-glow {
-  opacity: 0;
-  will-change: opacity;
-  filter: drop-shadow(0 0 26px color-mix(in srgb, var(--color-accent-strong) 68%, transparent))
-          drop-shadow(0 0 52px color-mix(in srgb, var(--color-accent) 42%, transparent));
-  animation: hero-logo-glow 3600ms ease-in-out infinite alternate;
-}
-
-@keyframes hero-logo-glow {
-  to {
-    opacity: 1;
-  }
+  display: none;
 }
 
 /* Clock */
-.clock-panel::before {
-  position: absolute;
-  right: -42px;
-  bottom: -58px;
-  width: 58%;
-  height: 156px;
-  content: "";
-  background: linear-gradient(160deg, color-mix(in srgb, var(--widget-tone) 18%, transparent), rgba(255, 255, 255, 0.08));
-  border-radius: 58% 42% 0 0;
-  transform: rotate(-4deg);
-  pointer-events: none;
-}
-
 .clock-panel [data-home-clock] {
   position: relative;
   z-index: 1;
@@ -558,7 +531,9 @@
   font-family: var(--font-display);
   font-size: clamp(3.4rem, 6vw, 5.2rem);
   font-weight: 500;
-  line-height: 0.9;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.92;
 }
 
 .clock-face span {
