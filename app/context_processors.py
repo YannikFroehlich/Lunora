@@ -10,6 +10,7 @@ def _appearance_from_profile(profile):
     softness = max(0, min(100, profile.background_softness))
     normalized = softness / 100
     return {
+        "display_name": profile.display_name,
         "theme": profile.theme,
         "accent_color": profile.accent_color,
         "color_theme": profile.color_theme,

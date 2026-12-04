@@ -135,12 +135,13 @@ class StaticVersioningTests(SimpleTestCase):
         self.assertTrue((BASE_DIR / "app" / "static" / "img" / "favicon.ico").is_file())
 
     def test_css_subresources_are_explicitly_versioned(self):
-        base_css = (BASE_DIR / "app" / "static" / "css" / "base.css").read_text(encoding="utf-8")
+        yfserver_css = (BASE_DIR / "app" / "static" / "yfserver" / "yfserver.css").read_text(encoding="utf-8")
         fontawesome_css = (
             BASE_DIR / "app" / "static" / "vendor" / "fontawesome" / "css" / "all.min.css"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("inter-latin-variable.woff2?v=inter-1", base_css)
+        self.assertRegex(yfserver_css, r"logo\.svg\?v=[0-9a-f]{10}")
+        self.assertIn("fonts/geist-latin.woff2", yfserver_css)
         self.assertIn("fa-solid-900.woff2?v=fontawesome-7.2.0", fontawesome_css)
         self.assertIn("fa-regular-400.woff2?v=fontawesome-7.2.0", fontawesome_css)
         self.assertIn("fa-brands-400.woff2?v=fontawesome-7.2.0", fontawesome_css)

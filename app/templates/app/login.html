@@ -15,6 +15,10 @@
     <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
     <style>
         :root { --yf-glow: color-mix(in srgb, var(--yf-lunora) 38%, transparent); }
+        .yf-top-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .yf-top-slash { color: var(--yf-line-2); font-size: 18px; }
+        .yf-top-app { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }
+        .yf-top-app img { width: 22px; height: 22px; flex: none; }
         .passkey { margin-top: 10px; }
         .passkey .yf-btn { margin-top: 0; }
         [data-passkey-status]:empty { display: none; }
@@ -22,7 +26,14 @@
 </head>
 <body class="yf-page yf-auth">
     <header class="yf-top yf-rise" style="--i:0">
-        <a class="yf-mark" href="https://my.yfserver.de">yfserver<span>.</span></a>
+        <div class="yf-top-brand">
+            <a class="yf-mark" href="https://my.yfserver.de" title="Alle Apps">yfserver<span>.</span></a>
+            <span class="yf-top-slash" aria-hidden="true">/</span>
+            <a class="yf-top-app" href="{% url 'home' %}" aria-label="Lunora Startseite">
+                <img src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
+                <span>Lunora</span>
+            </a>
+        </div>
         <span class="yf-spacer"></span>
         <button class="yf-icon-btn" type="button" data-yf-theme></button>
     </header>

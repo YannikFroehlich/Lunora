@@ -1,7 +1,7 @@
 {% load static static_versioning %}
 
 <!DOCTYPE html>
-<html lang="de" data-theme="{% if appearance.theme == 'dark' %}dark{% else %}light{% endif %}" data-theme-preference="{{ appearance.theme }}" data-color-theme="{{ appearance.color_theme }}"data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}" data-notification-claim-url="{% if request.user.is_authenticated %}{% url 'notification_claim' %}{% endif %}" data-web-push-public-key="{{ web_push_public_key }}" data-web-push-subscription-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_subscription' %}{% endif %}" data-web-push-test-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_test' %}{% endif %}" data-service-worker-url="{% url 'service_worker' %}" style="--color-accent: {{ appearance.accent_color }}; --theme-strength: {{ appearance.theme_strength_ratio }}; --background-overlay-alpha: {{ appearance.background_overlay_alpha }}; --background-highlight-alpha: {{ appearance.background_highlight_alpha }}; --glass-blur: {{ appearance.glass_blur }};">
+<html lang="de" data-theme="{% if appearance.theme == 'dark' %}dark{% else %}light{% endif %}" data-theme-preference="{{ appearance.theme }}" data-color-theme="{{ appearance.color_theme }}" data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}" data-notification-claim-url="{% if request.user.is_authenticated %}{% url 'notification_claim' %}{% endif %}" data-web-push-public-key="{{ web_push_public_key }}" data-web-push-subscription-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_subscription' %}{% endif %}" data-web-push-test-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_test' %}{% endif %}" data-service-worker-url="{% url 'service_worker' %}" style="--color-accent: {{ appearance.accent_color }}; --theme-strength: {{ appearance.theme_strength_ratio }}; --background-overlay-alpha: {{ appearance.background_overlay_alpha }}; --background-highlight-alpha: {{ appearance.background_highlight_alpha }}; --glass-blur: {{ appearance.glass_blur }};">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,6 +9,9 @@
 
     <title>{% block title %}Lunora{% endblock %}{{ title_suffix }}</title>
 
+    <link rel="preload" href="{% static 'yfserver/fonts/geist-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
+    <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
     <link rel="stylesheet" href="{% versioned_static 'css/base.css' %}">
     {% block page_css %}{% endblock %}
 
@@ -17,12 +20,11 @@
     <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16.png' %}?v=brand-4">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}?v=brand-4">
     <link rel="manifest" href="{% static 'site.webmanifest' %}?v=pwa-2">
-    <meta name="theme-color" content="#c2a276">
+    <meta name="theme-color" content="#fafaf9">
     <meta name="apple-mobile-web-app-title" content="Lunora">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
 
-    <link rel="preload" href="{% static 'vendor/inter/inter-latin-variable.woff2' %}?v=inter-1" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{% versioned_static 'vendor/fontawesome/css/all.min.css' %}" media="print" data-late-stylesheet>
     <noscript><link rel="stylesheet" href="{% versioned_static 'vendor/fontawesome/css/all.min.css' %}"></noscript>
 
@@ -35,70 +37,127 @@
             if (stylesheet.sheet) apply();
         })();
 
-        // Apply the saved theme early to avoid a visible theme flash while loading.
+        // Resolve the active theme early so yfserver.css and Lunora's [data-theme="dark"] rules
+        // always agree without a light/dark flash on load.
         (function () {
-            const storageKey = "lunora-theme";
-            let savedTheme = null;
-
+            let stored = null;
             try {
-                savedTheme = localStorage.getItem(storageKey);
-            } catch (error) {
-                savedTheme = null;
+                stored = localStorage.getItem("yf-theme");
+            } catch (_error) {
+                stored = null;
             }
 
             const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
             const preference = document.documentElement.dataset.themePreference;
             const isAuthenticated = document.documentElement.dataset.authenticated === "true";
-            const theme = isAuthenticated && ["light", "dark"].includes(preference)
-                ? preference
-                : !isAuthenticated && ["light", "dark"].includes(savedTheme)
-                ? savedTheme
-                : (prefersDark ? "dark" : "light");
 
-            document.documentElement.dataset.theme = theme;
-            document.documentElement.style.colorScheme = theme;
+            let mode = stored;
+            if (!["light", "dark", "auto"].includes(mode)) {
+                mode = isAuthenticated && ["light", "dark"].includes(preference) ? preference : "auto";
+            }
+
+            const resolved = mode === "auto" ? (prefersDark ? "dark" : "light") : mode;
+            document.documentElement.dataset.theme = resolved;
+            document.documentElement.style.colorScheme = resolved;
         })();
     </script>
 </head>
-<body data-page="{{ active_page }}">
-{% include 'app/partials/page_background.html' %}
+<body class="yf-page" data-page="{{ active_page }}">
 <a class="skip-link" href="#main-content">Zum Inhalt springen</a>
-{% if request.user.is_authenticated %}
-<nav class="floating-nav" aria-label="Hauptnavigation">
-    <a class="nav-orb {% if active_page == 'home' %}is-active{% endif %}" href="{% url 'home' %}" aria-label="Dashboard">
-        <i class="fa-solid fa-house" aria-hidden="true"></i>
-    </a>
-    <a class="nav-orb {% if active_page == 'search' %}is-active{% endif %}" href="{% url 'global_search' %}" aria-label="Suche" aria-keyshortcuts="Control+K Meta+K" title="Suche (Strg+K)">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-    </a>
-    <a class="nav-orb nav-notification-orb {% if active_page == 'notifications' %}is-active{% endif %}" href="{% url 'notification_center' %}">
-        <i class="fa-solid fa-bell" aria-hidden="true"></i>
-        <span class="visually-hidden">Benachrichtigungen</span>
-        {% comment %}A soft region of its own, so in-place actions anywhere update the count; it sits
-        inside the link because a region drops its own focus ring.{% endcomment %}
-        <span class="soft-contents" id="nav-notification-count" data-soft-region data-unread-count="{{ unread_notification_count }}">
-            {% if unread_notification_count %}
-            <span class="visually-hidden">{{ unread_notification_count }} ungelesen</span>
-            <span class="nav-notification-badge" aria-hidden="true">{% if unread_notification_count > 99 %}99+{% else %}{{ unread_notification_count }}{% endif %}</span>
+
+<header class="site-header">
+    <div class="site-header__brand">
+        <a class="yf-mark" href="https://my.yfserver.de" title="Alle Apps">yfserver<span>.</span></a>
+        <span class="site-header__slash" aria-hidden="true">/</span>
+        <a class="header-logo" href="{% url 'home' %}" aria-label="Lunora Startseite" {% if active_page == 'home' %}aria-current="page"{% endif %}>
+            <img class="header-logo__image" src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
+            <span class="header-logo__text">Lunora</span>
+        </a>
+    </div>
+
+    {% if request.user.is_authenticated %}
+    <button
+        type="button"
+        id="mobile-menu-toggle"
+        class="mobile-menu-toggle yf-icon-btn"
+        aria-label="Navigation öffnen"
+        aria-controls="header-menu"
+        aria-expanded="false"
+        data-open-label="Navigation öffnen"
+        data-close-label="Navigation schließen"
+    >
+        <span class="mobile-menu-toggle__icon" aria-hidden="true"></span>
+    </button>
+
+    <div class="header-menu" id="header-menu">
+        <nav class="site-header__nav" aria-label="Hauptnavigation">
+            <a class="yf-nav{% if active_page == 'home' %} is-on{% endif %}" href="{% url 'home' %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>Dashboard</a>
+            {% if feature_flags.notes %}
+            <a class="yf-nav{% if active_page == 'notes' %} is-on{% endif %}" href="{% url 'notes' %}" {% if active_page == 'notes' %}aria-current="page"{% endif %}>Notizen</a>
             {% endif %}
-        </span>
-    </a>
-    {% url 'settings' as settings_url %}
-    <a class="nav-orb {% if active_page == 'settings' %}is-active{% endif %}" href="{% if active_page == 'settings' %}{{ settings_url }}{% else %}{{ settings_url }}?next={{ request.get_full_path|urlencode }}{% endif %}" aria-label="Einstellungen">
-        <i class="fa-solid fa-gear" aria-hidden="true"></i>
-    </a>
-    {% if request.user.is_superuser %}
-    <a class="nav-orb {% if active_page == 'administration' %}is-active{% endif %}" href="{% url 'administration' %}" aria-label="Administration">
-        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-    </a>
+            <a class="yf-nav{% if active_page == 'calendar' %} is-on{% endif %}" href="{% url 'calendar' %}" {% if active_page == 'calendar' %}aria-current="page"{% endif %}>Kalender</a>
+            {% if feature_flags.tasks %}
+            <a class="yf-nav{% if active_page == 'tasks' %} is-on{% endif %}" href="{% url 'tasks' %}" {% if active_page == 'tasks' %}aria-current="page"{% endif %}>Aufgaben</a>
+            {% endif %}
+            {% if feature_flags.messages %}
+            <a class="yf-nav{% if active_page == 'messages' %} is-on{% endif %}" href="{% url 'messages' %}" {% if active_page == 'messages' %}aria-current="page"{% endif %}>Nachrichten</a>
+            {% endif %}
+            {% if feature_flags.weather %}
+            <a class="yf-nav{% if active_page == 'weather' %} is-on{% endif %}" href="{% url 'weather' %}" {% if active_page == 'weather' %}aria-current="page"{% endif %}>Wetter</a>
+            {% endif %}
+            {% if feature_flags.tools %}
+            <a class="yf-nav{% if active_page == 'tools' %} is-on{% endif %}" href="{% url 'tools' %}" {% if active_page == 'tools' %}aria-current="page"{% endif %}>Tools</a>
+            {% endif %}
+        </nav>
+
+        <div class="site-header__controls">
+            <a class="yf-icon-btn{% if active_page == 'search' %} is-on{% endif %}" href="{% url 'global_search' %}" aria-label="Suche" aria-keyshortcuts="Control+K Meta+K" title="Suche (Strg+K)">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            </a>
+            <a class="yf-icon-btn nav-notification-orb{% if active_page == 'notifications' %} is-on{% endif %}" href="{% url 'notification_center' %}" title="Benachrichtigungen">
+                <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                <span class="visually-hidden">Benachrichtigungen</span>
+                {% comment %}A soft region of its own, so in-place actions anywhere update the count; it sits
+                inside the link because a region drops its own focus ring.{% endcomment %}
+                <span class="soft-contents" id="nav-notification-count" data-soft-region data-unread-count="{{ unread_notification_count }}">
+                    {% if unread_notification_count %}
+                    <span class="visually-hidden">{{ unread_notification_count }} ungelesen</span>
+                    <span class="nav-notification-badge" aria-hidden="true">{% if unread_notification_count > 99 %}99+{% else %}{{ unread_notification_count }}{% endif %}</span>
+                    {% endif %}
+                </span>
+            </a>
+
+            <button type="button" class="yf-icon-btn" data-yf-theme></button>
+
+            {% url 'settings' as settings_url %}
+            <details class="account-menu">
+                <summary class="yf-avatar" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{{ appearance.display_name|default:request.user.get_username|first|upper }}</summary>
+                <div class="account-menu__panel">
+                    <p class="account-menu__user">Angemeldet als <strong>{{ appearance.display_name|default:request.user.get_username }}</strong></p>
+                    <a class="account-menu__item{% if active_page == 'settings' %} is-active{% endif %}" href="{% if active_page == 'settings' %}{{ settings_url }}{% else %}{{ settings_url }}?next={{ request.get_full_path|urlencode }}{% endif %}">Einstellungen</a>
+                    {% if feature_flags.tasks or feature_flags.calendar_event_creation or feature_flags.tools %}
+                    <a class="account-menu__item{% if active_page == 'trash' %} is-active{% endif %}" href="{% url 'trash' %}">Papierkorb</a>
+                    {% endif %}
+                    {% if request.user.is_superuser %}
+                    <a class="account-menu__item{% if active_page == 'administration' %} is-active{% endif %}" href="{% url 'administration' %}">Administration</a>
+                    {% endif %}
+                    <form class="nav-form" method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                        <button class="account-menu__item" type="submit">Abmelden</button>
+                    </form>
+                </div>
+            </details>
+        </div>
+    </div>
+    {% else %}
+    <div class="site-header__controls">
+        <button type="button" class="yf-icon-btn" data-yf-theme></button>
+        <a class="yf-btn is-inline is-primary account-button" href="{% url 'login' %}">Anmelden</a>
+    </div>
     {% endif %}
-    <form class="nav-form" method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button class="nav-orb" type="submit" aria-label="Abmelden">
-            <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
-        </button>
-    </form>
-</nav>
+</header>
+
+{% if request.user.is_authenticated %}
 {% include 'app/partials/command_palette.html' %}
 {% endif %}
 
@@ -128,6 +187,11 @@
     {% endif %}
     {% block content %}{% endblock %}
 </main>
+
+<footer class="site-footer yf-foot">
+    <a class="yf-link" href="https://my.yfserver.de">← Alle Apps</a>
+    <span>Lunora · Teil von <a href="https://my.yfserver.de">yfserver.de</a></span>
+</footer>
 
 <script src="{% versioned_static 'js/base.js' %}"></script>
 {% block page_js %}{% endblock %}

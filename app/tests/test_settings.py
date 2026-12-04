@@ -58,7 +58,7 @@ class SettingsProfileTests(TestCase):
 
         self.assertNotIn("fonts.googleapis.com", content)
         self.assertNotIn("cdn.jsdelivr.net", content)
-        self.assertIn("/static/vendor/inter/inter-latin-variable.woff2", content)
+        self.assertIn("/static/yfserver/fonts/geist-latin.woff2", content)
         self.assertIn(
             f'<link rel="stylesheet" href="{icon_stylesheet}" media="print" data-late-stylesheet>',
             content,
@@ -474,7 +474,7 @@ class SettingsProfileTests(TestCase):
 
         self.assertContains(response, 'data-color-theme="slate"')
         self.assertContains(response, "--theme-strength: 0.25;")
-        self.assertContains(response, 'class="page-background"')
+        self.assertContains(response, 'class="yf-page"')
 
     def test_logged_in_user_can_save_appearance_settings(self):
         user = User.objects.create_user(

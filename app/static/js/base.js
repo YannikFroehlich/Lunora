@@ -90,9 +90,32 @@ window.addEventListener("scroll", scheduleScrollSave, { passive: true });
 document.addEventListener("submit", saveScrollPosition, { capture: true });
 window.addEventListener("pagehide", saveScrollPosition);
 
-// Signed-in users choose light, dark or "system" in their profile; anonymous visitors keep a
-// per-browser choice in localStorage and otherwise follow the system.
+// Signed-in users choose light, dark or "system" in their profile; the header button toggles
+// yfserver.js's localStorage("yf-theme") between auto, light and dark. Resolve both into an
+// explicit light/dark data-theme attribute so yfserver.css and Lunora's [data-theme="dark"] rules
+// always stay in sync.
+function readYfThemeMode() {
+  try {
+    const mode = localStorage.getItem("yf-theme");
+    return ["auto", "light", "dark"].includes(mode) ? mode : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function saveYfThemeMode(mode) {
+  try {
+    localStorage.setItem("yf-theme", mode);
+  } catch (_error) {
+    // Theme still changes for this page even if storage is unavailable.
+  }
+}
+
 function getThemePreference() {
+  const yfMode = readYfThemeMode();
+  if (yfMode) {
+    return yfMode === "auto" ? "system" : yfMode;
+  }
   if (isAuthenticated) {
     return document.documentElement.dataset.themePreference || "light";
   }
@@ -213,12 +236,25 @@ themeChoiceButtons.forEach((button) => {
     if (input) {
       input.checked = true;
     }
+    const choice = button.dataset.themeChoice;
+    saveYfThemeMode(choice === "system" ? "auto" : choice);
     if (isAuthenticated) {
-      document.documentElement.dataset.themePreference = button.dataset.themeChoice;
+      document.documentElement.dataset.themePreference = choice;
       applyTheme(getInitialTheme());
     } else {
-      applyTheme(button.dataset.themeChoice, { persist: true });
+      applyTheme(choice === "system" ? getSystemTheme() : choice, { persist: true });
     }
+  });
+});
+
+// Sync after yfserver.js cycles auto -> light -> dark on [data-yf-theme] buttons.
+document.querySelectorAll("[data-yf-theme]").forEach((button) => {
+  button.addEventListener("click", () => {
+    window.setTimeout(() => {
+      const mode = readYfThemeMode() || "auto";
+      const resolved = mode === "auto" ? getSystemTheme() : mode;
+      applyTheme(resolved);
+    }, 0);
   });
 });
 
@@ -227,6 +263,44 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
     applyTheme(getInitialTheme());
   }
 });
+
+// Responsive header menu & account dropdown (matching Nexora's yfserver header).
+function initSiteHeader() {
+  const header = document.querySelector(".site-header");
+  const toggle = document.getElementById("mobile-menu-toggle");
+  if (header && toggle) {
+    header.classList.add("has-mobile-menu");
+    const setOpen = (open) => {
+      header.classList.toggle("is-menu-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? toggle.dataset.closeLabel : toggle.dataset.openLabel);
+    };
+    toggle.addEventListener("click", () => setOpen(!header.classList.contains("is-menu-open")));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && header.classList.contains("is-menu-open")) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+  }
+
+  const accountMenu = document.querySelector(".account-menu");
+  if (accountMenu) {
+    document.addEventListener("click", (event) => {
+      if (accountMenu.open && !accountMenu.contains(event.target)) {
+        accountMenu.open = false;
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && accountMenu.open) {
+        accountMenu.open = false;
+        accountMenu.querySelector("summary")?.focus();
+      }
+    });
+  }
+}
+
+initSiteHeader();
 
 window.addEventListener("pageshow", () => {
   applyTheme(getInitialTheme());
