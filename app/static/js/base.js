@@ -247,6 +247,12 @@ themeChoiceButtons.forEach((button) => {
   });
 });
 
+// Re-apply resolved light/dark data-theme after yfserver.js's DOMContentLoaded listener runs,
+// because yfserver.js removes data-theme in "auto" mode while Lunora's CSS relies on [data-theme="dark"].
+document.addEventListener("DOMContentLoaded", () => {
+  applyTheme(getInitialTheme());
+});
+
 // Sync after yfserver.js cycles auto -> light -> dark on [data-yf-theme] buttons.
 document.querySelectorAll("[data-yf-theme]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -257,6 +263,54 @@ document.querySelectorAll("[data-yf-theme]").forEach((button) => {
     }, 0);
   });
 });
+
+// Notes sheet background: strictly white ("light") or dark ("dark"), defaulting to the page theme.
+const NOTE_PAPER_STORAGE_KEY = "lunora-note-paper";
+
+function initNotePaperToggle() {
+  const shell = document.querySelector(".notes-shell");
+  if (!shell) return;
+  const button = shell.querySelector("[data-note-paper-toggle]");
+
+  const readPaper = () => {
+    try {
+      const stored = localStorage.getItem(NOTE_PAPER_STORAGE_KEY);
+      return stored === "light" || stored === "dark" ? stored : null;
+    } catch (_error) {
+      return null;
+    }
+  };
+
+  const applyPaper = (mode) => {
+    const resolved = mode || getCurrentTheme();
+    shell.dataset.notePaper = resolved;
+    if (!button) return;
+    const isDark = resolved === "dark";
+    button.setAttribute("aria-pressed", String(isDark));
+    const label = isDark ? "Blattfarbe: Dunkel (auf Weiß wechseln)" : "Blattfarbe: Weiß (auf Dunkel wechseln)";
+    button.setAttribute("aria-label", label);
+    button.setAttribute("title", label);
+  };
+
+  applyPaper(readPaper());
+
+  button?.addEventListener("click", () => {
+    const next = shell.dataset.notePaper === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(NOTE_PAPER_STORAGE_KEY, next);
+    } catch (_error) {
+      // Still switches paper color for this session if storage is unavailable.
+    }
+    applyPaper(next);
+  });
+
+  // Follow theme switches when the user hasn't pinned a sheet color manually.
+  new MutationObserver(() => {
+    if (!readPaper()) applyPaper(null);
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+initNotePaperToggle();
 
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   if (getThemePreference() === "system") {

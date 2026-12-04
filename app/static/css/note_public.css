@@ -113,7 +113,7 @@
 .note-public-body blockquote {
   margin: 1em 0;
   padding-left: 16px;
-  border-left: 3px solid var(--color-accent);
+  border-left: 3px solid var(--yf-line-2);
 }
 
 .note-public-body a {
@@ -124,8 +124,8 @@
   margin: 1em 0;
   padding: 14px 16px;
   overflow-x: auto;
-  color: #e9e1d8;
-  background: #2d2925;
+  color: #ededeb;
+  background: #18181b;
   border-radius: var(--radius-sm);
   font-size: 0.88em;
   line-height: 1.5;
@@ -166,7 +166,7 @@
 }
 
 .note-public-body th {
-  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  background: var(--yf-soft);
 }
 
 .note-public-body th > p:first-child,

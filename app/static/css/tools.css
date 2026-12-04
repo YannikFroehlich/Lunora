@@ -471,7 +471,7 @@ a.tool-card:hover {
 
 .uml-canvas-wrap {
   min-height: 0;
-  background: #fbfaf7;
+  background: #ffffff;
 }
 
 .uml-canvas-wrap:focus-within {
@@ -517,7 +517,7 @@ a.tool-card:hover {
   width: 96px;
   height: 64px;
   padding: 4px;
-  background: #fbfaf7;
+  background: #ffffff;
   border: 1px solid var(--glass-border-soft);
   border-radius: var(--radius-xs);
 }

@@ -1262,6 +1262,11 @@
   flex: 1;
   overflow: auto;
   padding: 24px clamp(18px, 4vw, 56px) 48px;
+  background: #f4f4f5;
+}
+
+[data-theme="dark"] .note-editor-scroll {
+  background: #0d0d0f;
 }
 
 .note-outline-panel {
@@ -1413,15 +1418,14 @@
   flex-direction: column;
   margin: 0 auto;
   padding: 68px 72px 72px;
-  /* Plain paper like a word processor: white with black text, untouched by the color theme, so text
-     colors look as they did in Word (dark mode below works like Word's, too). */
+  /* Plain paper strictly white (#ffffff) or neutral dark (#1f1f1f), never beige/tinted. */
   --color-text: #000000;
   --color-heading: #000000;
   color: var(--color-text);
   background: #ffffff;
-  border: 1px solid var(--color-line);
+  border: 1px solid rgba(0, 0, 0, 0.10);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-soft);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
 /* Highlights are light colors, so their text stays black like in Word, also on the dark page.
@@ -1433,32 +1437,38 @@
 /* Focus ring belongs on the rounded page, not the borderless contenteditable
    area — see the "Focus rings on wrapped inputs" rule in base.css. */
 .note-editor-page:focus-within {
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: rgba(0, 0, 0, 0.24);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Dark mode like Word's: a dark grey page on which the document's colors flip their lightness but
-   keep their hue (black text turns white, a dark blue heading light blue, a light green cell dark
-   green). The page keeps its light colors and is inverted as a whole; inverting .tiptap instead
-   would make it the containing block of floating images and shift them by the page padding.
-   Everything drawn on the page that isn't document color is set so it comes out unchanged. */
-[data-theme="dark"] .note-editor-page {
+/* Dark paper: neutral dark grey (#1f1f1f via inverting #e0e0e0) on which document colors flip their
+   lightness while keeping their hue. Applies in dark mode (unless pinned to light) or when the user
+   explicitly switches the sheet to dark via the Blattfarbe button. */
+[data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page,
+.notes-shell[data-note-paper="dark"] .note-editor-page {
   filter: invert(1) hue-rotate(180deg);
-  /* #d9d9d9 shows as #262626, Word's dark page. */
-  background: #d9d9d9;
-  border-color: rgba(0, 0, 0, 0.06);
+  /* #e0e0e0 shows as #1f1f1f, neutral dark paper without any beige tint. */
+  background: #e0e0e0;
+  border-color: rgba(0, 0, 0, 0.10);
   box-shadow: none;
 }
 
-[data-theme="dark"] .note-editor-page:focus-within {
-  /* The accent with its lightness flipped comes out as the accent after the inversion. */
-  --page-ring: hsl(from var(--color-accent) h s calc(100 - l));
-  border-color: color-mix(in srgb, var(--page-ring) 55%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--page-ring) 14%, transparent);
+[data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page:focus-within,
+.notes-shell[data-note-paper="dark"] .note-editor-page:focus-within {
+  border-color: rgba(0, 0, 0, 0.26);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.10);
+}
+
+/* Explicit white paper override (even when the rest of Lunora is in dark mode). */
+.notes-shell[data-note-paper="light"] .note-editor-page {
+  filter: none;
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
 }
 
 /* Inverting twice restores pictures, code blocks and the app's own chips and menus. */
-[data-theme="dark"]
+:is([data-theme="dark"] .notes-shell:not([data-note-paper="light"]), .notes-shell[data-note-paper="dark"])
   .note-editor-page
   :is(
     img,
@@ -1519,11 +1529,11 @@
   align-self: flex-start;
   margin-top: 0.35em;
   padding: 1px 8px;
-  color: #6b6259;
+  color: #52525b;
   font-size: var(--text-xs);
   white-space: nowrap;
   content: "fällig " attr(data-due-label);
-  background: #f2ede6;
+  background: #f1f1f3;
   border-radius: var(--radius-pill);
 }
 .note-editor-page .tiptap li[data-due-state="today"]::after {
@@ -1544,7 +1554,7 @@
 .note-editor-page .tiptap blockquote {
   margin-left: 0;
   padding-left: 16px;
-  border-left: 3px solid var(--color-accent);
+  border-left: 3px solid #d4d4d8;
 }
 .note-editor-page .tiptap table {
   width: 100%;
@@ -1556,12 +1566,12 @@
 .note-editor-page .tiptap td {
   min-width: 32px;
   padding: 4px 7px;
-  border: 1px solid rgba(120, 99, 76, 0.28);
+  border: 1px solid rgba(0, 0, 0, 0.16);
   vertical-align: top;
 }
 .note-editor-page .tiptap th {
   text-align: left;
-  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  background: #f4f4f5;
 }
 /* Like Word's cell margins: no extra paragraph gap at the cell's top and bottom. */
 .note-editor-page .tiptap :is(td, th) > :first-child {
@@ -1578,8 +1588,8 @@
   margin: 1em 0;
   padding: 14px 16px;
   overflow-x: auto;
-  color: #e9e1d8;
-  background: #2d2925;
+  color: #ededeb;
+  background: #18181b;
   border-radius: var(--radius-sm);
   font-family: "Courier New", monospace;
   font-size: 0.88em;
@@ -2890,7 +2900,7 @@
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
-  color: #6f645a;
+  color: #52525b;
   cursor: pointer;
 }
 .note-details-toggle i {
@@ -2900,7 +2910,7 @@
   transform: rotate(90deg);
 }
 .note-details-toggle:hover {
-  background: rgba(120, 99, 76, 0.12);
+  background: rgba(0, 0, 0, 0.07);
 }
 .note-details-summary {
   flex: 1;
@@ -2915,7 +2925,7 @@
 }
 .note-details-summary:hover,
 .note-details-summary:focus {
-  border-bottom-color: rgba(120, 99, 76, 0.4);
+  border-bottom-color: rgba(0, 0, 0, 0.3);
   outline: none;
   box-shadow: none;
 }
