@@ -1,3 +1,7 @@
+body[data-page="notes"] {
+  --yf-glow: transparent;
+}
+
 .notes-shell {
   max-width: 1760px;
   height: calc(100dvh - 112px);
@@ -953,9 +957,9 @@
 
 .note-header-actions button:hover,
 .note-header-actions button[aria-pressed="true"] {
-  color: var(--color-accent-strong);
-  background: var(--surface-control);
-  border-color: var(--glass-border-soft);
+  color: var(--yf-text);
+  background: var(--yf-soft);
+  border-color: var(--yf-line-2);
 }
 
 .note-header-actions .is-danger:hover {
@@ -1039,8 +1043,8 @@
 }
 
 .note-toolbar .toolbar-tab.is-active {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  color: var(--yf-bg);
+  background: var(--yf-text);
 }
 
 .toolbar-panel {
@@ -1266,7 +1270,7 @@
 }
 
 [data-theme="dark"] .note-editor-scroll {
-  background: #0d0d0f;
+  background: #141416;
 }
 
 .note-outline-panel {
@@ -1441,21 +1445,21 @@
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Dark paper: neutral dark grey (#1f1f1f via inverting #e0e0e0) on which document colors flip their
+/* Dark paper: pure black (#000000 via inverting #ffffff) on which document colors flip their
    lightness while keeping their hue. Applies in dark mode (unless pinned to light) or when the user
    explicitly switches the sheet to dark via the Blattfarbe button. */
 [data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page,
 .notes-shell[data-note-paper="dark"] .note-editor-page {
   filter: invert(1) hue-rotate(180deg);
-  /* #e0e0e0 shows as #1f1f1f, neutral dark paper without any beige tint. */
-  background: #e0e0e0;
-  border-color: rgba(0, 0, 0, 0.10);
+  /* #ffffff inverts to #000000 (pure black) with pure white text, zero tint. */
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.16);
   box-shadow: none;
 }
 
 [data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page:focus-within,
 .notes-shell[data-note-paper="dark"] .note-editor-page:focus-within {
-  border-color: rgba(0, 0, 0, 0.26);
+  border-color: rgba(0, 0, 0, 0.28);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.10);
 }
 
