@@ -9,12 +9,12 @@
     <link rel="icon" href="{% static 'img/favicon.ico' %}?v=brand-4" sizes="any">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}?v=brand-4">
     <link rel="manifest" href="{% static 'site.webmanifest' %}?v=pwa-2">
-    <meta name="theme-color" content="#c2a276">
+    <meta name="theme-color" content="#fafaf9">
     <link rel="preload" href="{% static 'yfserver/fonts/geist-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
     <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
     <style>
-        :root { --yf-glow: color-mix(in srgb, var(--yf-lunora) 38%, transparent); }
+        :root { --yf-glow: var(--yf-rest); }
         .yf-top-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .yf-top-slash { color: var(--yf-line-2); font-size: 18px; }
         .yf-top-app { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }

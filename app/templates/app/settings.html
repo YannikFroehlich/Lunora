@@ -88,18 +88,8 @@
 
                 <input type="hidden" name="{{ appearance_form.color_theme.html_name }}" value="{{ appearance_form.color_theme.value|default:'sand' }}">
                 <input type="hidden" name="{{ appearance_form.theme_strength.html_name }}" value="{{ appearance_form.theme_strength.value|default:0 }}">
+                <input type="hidden" name="{{ appearance_form.accent_color.html_name }}" value="{{ appearance_form.accent_color.value|default:'#c2a276' }}">
                 <input type="hidden" name="{{ appearance_form.background_softness.html_name }}" value="{{ appearance_form.background_softness.value|default:55 }}">
-
-                <span class="field-label" id="appearance-accent-label">Akzentfarbe</span>
-                <div class="color-row" role="radiogroup" aria-labelledby="appearance-accent-label">
-                    {% for color, label in appearance_form.accent_color.field.choices %}
-                    <label class="color-dot {% if appearance_form.accent_color.value == color %}is-active{% endif %}" style="--dot-color: {{ color }}" aria-label="Akzentfarbe {{ label }}" title="{{ label }}">
-                        <input type="radio" name="{{ appearance_form.accent_color.html_name }}" value="{{ color }}" {% if appearance_form.accent_color.value == color %}checked{% endif %}>
-                    </label>
-                    {% endfor %}
-                </div>
-                <span class="field-hint">Tönt das obere Seitenlicht und aktive Hervorhebungen dezent im yfserver-Design.</span>
-                {{ appearance_form.accent_color.errors }}
 
                 <button class="primary-button settings-panel-submit" type="submit">
                     <i class="fa-solid fa-floppy-disk"></i>

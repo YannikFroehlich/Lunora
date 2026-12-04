@@ -12,10 +12,9 @@
   --font-main: var(--yf-font);
   --font-display: var(--yf-font);
 
-  --color-accent: #c2a276;
-  --yf-glow: color-mix(in srgb, var(--color-accent) 36%, transparent);
-  /* Derived from the profile accent (set inline on <html>) so it keeps contrast in light and dark mode. */
-  --color-accent-strong: color-mix(in srgb, var(--color-accent) 55%, var(--yf-text));
+  --color-accent: var(--yf-text);
+  --yf-glow: var(--yf-rest);
+  --color-accent-strong: var(--yf-text);
   --background-overlay-alpha: 0;
   --background-highlight-alpha: 0;
   --glass-blur: 0px;
@@ -38,7 +37,7 @@
   --surface-panel-solid: var(--yf-surface);
   --surface-control: var(--yf-soft);
   --surface-control-hover: color-mix(in srgb, var(--yf-text) 7%, transparent);
-  --surface-selected: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --surface-selected: color-mix(in srgb, var(--yf-text) 9%, transparent);
 
   --shadow-panel: var(--yf-shadow);
   --shadow-soft: 0 1px 1px rgba(0, 0, 0, 0.03), 0 8px 24px -14px rgba(0, 0, 0, 0.12);
@@ -62,7 +61,7 @@
 
   /* Semantic status colors mapped to yfserver tokens. */
   --color-on-solid: #fafaf9;
-  --color-on-accent: #181613;
+  --color-on-accent: var(--yf-bg);
   --color-danger: var(--yf-down);
   --color-danger-solid: #c93b40;
   --color-success: var(--yf-ok);
@@ -80,8 +79,6 @@
 }
 
 [data-theme="dark"] {
-  --color-accent-strong: color-mix(in srgb, var(--color-accent) 68%, var(--yf-text));
-  --color-on-accent: #181613;
   --shadow-soft: 0 1px 1px rgba(0, 0, 0, 0.32), 0 12px 28px -16px rgba(0, 0, 0, 0.7);
   --focus-ring-color: color-mix(in srgb, var(--yf-text) 32%, transparent);
   --focus-border: color-mix(in srgb, var(--yf-text) 44%, transparent);
@@ -218,7 +215,7 @@ button:disabled,
 
 ::selection {
   color: var(--yf-text);
-  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--yf-text) 14%, transparent);
 }
 
 /* Header & footer in the yfserver v2 look (matching Nexora and my.yfserver.de):

@@ -2076,7 +2076,7 @@ body[data-page="notes"] {
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xs);
-  box-shadow: 0 10px 28px rgba(35, 29, 23, 0.2);
+  box-shadow: var(--yf-shadow);
   backdrop-filter: blur(14px);
   opacity: 0;
   pointer-events: none;
@@ -2207,7 +2207,7 @@ body[data-page="notes"] {
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  box-shadow: 0 20px 55px rgba(35, 29, 23, 0.24);
+  box-shadow: var(--yf-shadow);
   backdrop-filter: blur(18px);
 }
 
@@ -2936,7 +2936,7 @@ body[data-page="notes"] {
 .note-details-content {
   margin-left: 1.6em;
   padding-left: 10px;
-  border-left: 2px solid rgba(120, 99, 76, 0.18);
+  border-left: 2px solid rgba(0, 0, 0, 0.14);
 }
 
 .note-editor-page .tiptap .note-audio {
@@ -2951,7 +2951,7 @@ body[data-page="notes"] {
   height: 40px;
 }
 .note-audio a {
-  color: #6f645a;
+  color: #52525b;
   font-size: 0.85em;
 }
 
