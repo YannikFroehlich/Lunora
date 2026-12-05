@@ -926,8 +926,7 @@
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent-strong) 28%, transparent);
   border-radius: var(--radius-md);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  box-shadow: var(--yf-shadow);
 }
 
 .message-context-menu[hidden] {

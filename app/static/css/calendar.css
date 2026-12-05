@@ -671,7 +671,7 @@ fieldset.event-form-field > legend {
 [data-theme="dark"] .event-form-field input,
 [data-theme="dark"] .event-form-field select {
   background: var(--surface-control);
-  border-color: rgba(255, 248, 237, 0.12);
+  border-color: var(--yf-line-2);
 }
 
 .event-row-actions {
@@ -830,7 +830,7 @@ fieldset.event-form-field > legend {
 [data-theme="dark"] .reminder-add-form input[type="text"],
 [data-theme="dark"] .reminder-date-field {
   background: var(--surface-control);
-  border-color: rgba(255, 248, 237, 0.12);
+  border-color: var(--yf-line-2);
 }
 
 @media (max-width: 1120px) {

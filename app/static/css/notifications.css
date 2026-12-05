@@ -10,16 +10,15 @@
   position: relative;
   z-index: 2;
   display: grid;
-  width: 82px;
-  height: 82px;
+  width: 64px;
+  height: 64px;
   flex: 0 0 auto;
   place-items: center;
   color: var(--color-accent-strong);
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-accent-strong) 18%, transparent);
-  border-radius: 28px;
-  font-size: var(--text-3xl);
-  transform: rotate(7deg);
+  background: var(--yf-soft);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-2xl);
 }
 
 .notification-panel {
@@ -42,18 +41,18 @@
 
 .notification-filter {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 38px;
   align-items: center;
   gap: 8px;
-  padding: 0 15px;
-  color: var(--color-muted);
+  padding: 0 14px;
+  color: var(--yf-muted);
   text-decoration: none;
-  background: color-mix(in srgb, var(--surface-panel-soft) 72%, transparent);
-  border: 1px solid var(--glass-border);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line);
   border-radius: var(--radius-pill);
   font-size: var(--text-md);
-  font-weight: 700;
-  transition: 160ms ease;
+  font-weight: 500;
+  transition: background-color 0.25s, border-color 0.25s, color 0.25s;
 }
 
 .notification-filter span {
@@ -62,36 +61,45 @@
   height: 22px;
   padding: 0 6px;
   place-items: center;
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  background: var(--yf-soft);
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
 }
 
-.notification-filter:hover,
+.notification-filter:hover {
+  color: var(--yf-text);
+  border-color: var(--yf-line-2);
+}
+
 .notification-filter.is-active {
-  color: var(--color-heading);
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--surface-panel-soft));
-  border-color: color-mix(in srgb, var(--color-accent-strong) 28%, var(--glass-border));
+  color: var(--yf-bg);
+  background: var(--yf-text);
+  border-color: var(--yf-text);
+}
+
+.notification-filter.is-active span {
+  background: color-mix(in srgb, var(--yf-bg) 18%, transparent);
 }
 
 .mark-all-button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 38px;
   align-items: center;
   gap: 8px;
-  padding: 0 14px;
-  color: var(--color-accent-strong);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--color-accent-strong) 24%, var(--glass-border));
-  border-radius: var(--radius-sm);
+  padding: 0 16px;
+  color: var(--yf-text);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
   font: inherit;
   font-size: var(--text-sm);
-  font-weight: 750;
+  font-weight: 500;
   cursor: pointer;
+  transition: box-shadow 0.3s var(--yf-ease), border-color 0.25s;
 }
 
 .mark-all-button:not(:disabled):hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  box-shadow: var(--yf-shadow);
 }
 
 .notification-list {
@@ -103,22 +111,21 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--surface-panel-soft) 74%, transparent);
-  border: 1px solid var(--glass-border);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line);
   border-radius: var(--radius-md);
-  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+  transition: transform 0.3s var(--yf-ease), border-color 0.25s ease, box-shadow 0.35s var(--yf-ease);
 }
 
 .notification-row:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--color-accent-strong) 24%, var(--glass-border));
+  border-color: var(--yf-line-2);
+  box-shadow: var(--yf-shadow);
 }
 
 .notification-row.is-unread {
-  background:
-    linear-gradient(100deg, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 55%),
-    color-mix(in srgb, var(--surface-panel-soft) 86%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent-strong) 25%, var(--glass-border));
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--yf-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 28%, var(--yf-line));
 }
 
 .notification-open-form {

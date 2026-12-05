@@ -86,37 +86,10 @@
                 </div>
                 {{ appearance_form.theme.errors }}
 
-                <span class="field-label" id="appearance-palette-label">Farbthema</span>
-                <div class="theme-options palette-options" role="radiogroup" aria-labelledby="appearance-palette-label">
-                    {% for value, label in appearance_form.color_theme.field.choices %}
-                    <label class="choice-card {% if appearance_form.color_theme.value == value %}is-active{% endif %}" data-color-theme-choice="{{ value }}">
-                        <input type="radio" name="{{ appearance_form.color_theme.html_name }}" value="{{ value }}" {% if appearance_form.color_theme.value == value %}checked{% endif %}>
-                        <span class="palette-swatch" data-color-theme="{{ value }}" aria-hidden="true"></span>
-                        {{ label }}
-                    </label>
-                    {% endfor %}
-                </div>
-                {{ appearance_form.color_theme.errors }}
-
-                <label class="field-label" for="{{ appearance_form.theme_strength.id_for_label }}">Farbstärke</label>
-                {{ appearance_form.theme_strength }}
-                <div class="slider-labels"><span>Dezent</span><span>Ausgeglichen</span><span>Kräftig</span></div>
-                {{ appearance_form.theme_strength.errors }}
-
-                <span class="field-label" id="appearance-accent-label">Akzentfarbe</span>
-                <div class="color-row" role="radiogroup" aria-labelledby="appearance-accent-label">
-                    {% for color, label in appearance_form.accent_color.field.choices %}
-                    <label class="color-dot {% if appearance_form.accent_color.value == color %}is-active{% endif %}" style="--dot-color: {{ color }}" aria-label="Akzentfarbe {{ label }}" title="{{ label }}">
-                        <input type="radio" name="{{ appearance_form.accent_color.html_name }}" value="{{ color }}" {% if appearance_form.accent_color.value == color %}checked{% endif %}>
-                    </label>
-                    {% endfor %}
-                </div>
-                {{ appearance_form.accent_color.errors }}
-
-                <label class="field-label" for="{{ appearance_form.background_softness.id_for_label }}">Hintergrund-Weichheit</label>
-                {{ appearance_form.background_softness }}
-                <div class="slider-labels"><span>Subtil</span><span>Ausgeglichen</span><span>Reich</span></div>
-                {{ appearance_form.background_softness.errors }}
+                <input type="hidden" name="{{ appearance_form.color_theme.html_name }}" value="{{ appearance_form.color_theme.value|default:'sand' }}">
+                <input type="hidden" name="{{ appearance_form.theme_strength.html_name }}" value="{{ appearance_form.theme_strength.value|default:0 }}">
+                <input type="hidden" name="{{ appearance_form.accent_color.html_name }}" value="{{ appearance_form.accent_color.value|default:'#c2a276' }}">
+                <input type="hidden" name="{{ appearance_form.background_softness.html_name }}" value="{{ appearance_form.background_softness.value|default:55 }}">
 
                 <button class="primary-button settings-panel-submit" type="submit">
                     <i class="fa-solid fa-floppy-disk"></i>

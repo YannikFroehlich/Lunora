@@ -1,3 +1,7 @@
+body[data-page="notes"] {
+  --yf-glow: transparent;
+}
+
 .notes-shell {
   max-width: 1760px;
   height: calc(100dvh - 112px);
@@ -953,9 +957,9 @@
 
 .note-header-actions button:hover,
 .note-header-actions button[aria-pressed="true"] {
-  color: var(--color-accent-strong);
-  background: var(--surface-control);
-  border-color: var(--glass-border-soft);
+  color: var(--yf-text);
+  background: var(--yf-soft);
+  border-color: var(--yf-line-2);
 }
 
 .note-header-actions .is-danger:hover {
@@ -1039,8 +1043,8 @@
 }
 
 .note-toolbar .toolbar-tab.is-active {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  color: var(--yf-bg);
+  background: var(--yf-text);
 }
 
 .toolbar-panel {
@@ -1262,6 +1266,11 @@
   flex: 1;
   overflow: auto;
   padding: 24px clamp(18px, 4vw, 56px) 48px;
+  background: #f4f4f5;
+}
+
+[data-theme="dark"] .note-editor-scroll {
+  background: #121214;
 }
 
 .note-outline-panel {
@@ -1413,15 +1422,14 @@
   flex-direction: column;
   margin: 0 auto;
   padding: 68px 72px 72px;
-  /* Plain paper like a word processor: white with black text, untouched by the color theme, so text
-     colors look as they did in Word (dark mode below works like Word's, too). */
+  /* Plain paper strictly white (#ffffff) or neutral dark (#1f1f1f), never beige/tinted. */
   --color-text: #000000;
   --color-heading: #000000;
   color: var(--color-text);
   background: #ffffff;
-  border: 1px solid var(--color-line);
+  border: 1px solid rgba(0, 0, 0, 0.10);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-soft);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
 /* Highlights are light colors, so their text stays black like in Word, also on the dark page.
@@ -1433,32 +1441,38 @@
 /* Focus ring belongs on the rounded page, not the borderless contenteditable
    area — see the "Focus rings on wrapped inputs" rule in base.css. */
 .note-editor-page:focus-within {
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: rgba(0, 0, 0, 0.24);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Dark mode like Word's: a dark grey page on which the document's colors flip their lightness but
-   keep their hue (black text turns white, a dark blue heading light blue, a light green cell dark
-   green). The page keeps its light colors and is inverted as a whole; inverting .tiptap instead
-   would make it the containing block of floating images and shift them by the page padding.
-   Everything drawn on the page that isn't document color is set so it comes out unchanged. */
-[data-theme="dark"] .note-editor-page {
+/* Dark paper: Microsoft Word dark gray (#262626 via inverting #d9d9d9) on which document colors flip
+   their lightness while keeping their hue. Applies in dark mode (unless pinned to light) or when the
+   user explicitly switches the sheet to dark via the Blattfarbe button. */
+[data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page,
+.notes-shell[data-note-paper="dark"] .note-editor-page {
   filter: invert(1) hue-rotate(180deg);
-  /* #d9d9d9 shows as #262626, Word's dark page. */
+  /* #d9d9d9 inverts to #262626 (Microsoft Word's dark gray sheet), zero tint. */
   background: #d9d9d9;
-  border-color: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.10);
   box-shadow: none;
 }
 
-[data-theme="dark"] .note-editor-page:focus-within {
-  /* The accent with its lightness flipped comes out as the accent after the inversion. */
-  --page-ring: hsl(from var(--color-accent) h s calc(100 - l));
-  border-color: color-mix(in srgb, var(--page-ring) 55%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--page-ring) 14%, transparent);
+[data-theme="dark"] .notes-shell:not([data-note-paper="light"]) .note-editor-page:focus-within,
+.notes-shell[data-note-paper="dark"] .note-editor-page:focus-within {
+  border-color: rgba(0, 0, 0, 0.28);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.10);
+}
+
+/* Explicit white paper override (even when the rest of Lunora is in dark mode). */
+.notes-shell[data-note-paper="light"] .note-editor-page {
+  filter: none;
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
 }
 
 /* Inverting twice restores pictures, code blocks and the app's own chips and menus. */
-[data-theme="dark"]
+:is([data-theme="dark"] .notes-shell:not([data-note-paper="light"]), .notes-shell[data-note-paper="dark"])
   .note-editor-page
   :is(
     img,
@@ -1519,11 +1533,11 @@
   align-self: flex-start;
   margin-top: 0.35em;
   padding: 1px 8px;
-  color: #6b6259;
+  color: #52525b;
   font-size: var(--text-xs);
   white-space: nowrap;
   content: "fällig " attr(data-due-label);
-  background: #f2ede6;
+  background: #f1f1f3;
   border-radius: var(--radius-pill);
 }
 .note-editor-page .tiptap li[data-due-state="today"]::after {
@@ -1544,7 +1558,7 @@
 .note-editor-page .tiptap blockquote {
   margin-left: 0;
   padding-left: 16px;
-  border-left: 3px solid var(--color-accent);
+  border-left: 3px solid #d4d4d8;
 }
 .note-editor-page .tiptap table {
   width: 100%;
@@ -1556,12 +1570,12 @@
 .note-editor-page .tiptap td {
   min-width: 32px;
   padding: 4px 7px;
-  border: 1px solid rgba(120, 99, 76, 0.28);
+  border: 1px solid rgba(0, 0, 0, 0.16);
   vertical-align: top;
 }
 .note-editor-page .tiptap th {
   text-align: left;
-  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  background: #f4f4f5;
 }
 /* Like Word's cell margins: no extra paragraph gap at the cell's top and bottom. */
 .note-editor-page .tiptap :is(td, th) > :first-child {
@@ -1578,8 +1592,8 @@
   margin: 1em 0;
   padding: 14px 16px;
   overflow-x: auto;
-  color: #e9e1d8;
-  background: #2d2925;
+  color: #ededeb;
+  background: #18181b;
   border-radius: var(--radius-sm);
   font-family: "Courier New", monospace;
   font-size: 0.88em;
@@ -1763,9 +1777,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .mention-suggestion-popup[hidden] {
@@ -1804,9 +1817,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .note-link-suggestion-popup[hidden] {
@@ -1845,9 +1857,8 @@
   overflow-y: auto;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .slash-menu-popup[hidden] {
@@ -1899,9 +1910,8 @@
   padding: 12px;
   background: var(--surface-panel-solid);
   border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 24px 60px rgba(58, 45, 29, 0.18);
-  backdrop-filter: blur(18px);
+  border-radius: var(--radius-md);
+  box-shadow: var(--yf-shadow);
 }
 
 .table-size-picker-label {
@@ -2066,7 +2076,7 @@
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xs);
-  box-shadow: 0 10px 28px rgba(35, 29, 23, 0.2);
+  box-shadow: var(--yf-shadow);
   backdrop-filter: blur(14px);
   opacity: 0;
   pointer-events: none;
@@ -2197,7 +2207,7 @@
   background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  box-shadow: 0 20px 55px rgba(35, 29, 23, 0.24);
+  box-shadow: var(--yf-shadow);
   backdrop-filter: blur(18px);
 }
 
@@ -2646,29 +2656,16 @@
   }
 }
 
-/* Notes-only layout: the shared floating-nav moves to a left-side column so the
-   editor gains vertical room instead of losing it to the top offset every other
-   page reserves. Scoped to body[data-page="notes"] (set in base.html) so no
-   other page is affected; reverts to the shared horizontal nav on narrow
-   viewports where notes.html already switches to its own mobile layout. */
+/* Notes-only layout: maximize vertical room below the shared .site-header on wide screens. */
 @media (min-width: 761px) {
-  body[data-page="notes"] .floating-nav {
-    top: 16px;
-    left: 12px;
-    flex-direction: column;
-  }
-
   body[data-page="notes"] .site-main {
-    padding: clamp(20px, 2vw, 28px) clamp(24px, 3vw, 56px) clamp(24px, 3vw, 40px) clamp(76px, 6vw, 96px);
+    padding: 8px clamp(16px, 3vw, 48px) 20px;
   }
 
   body[data-page="notes"] .notes-shell {
-    height: calc(100dvh - 60px);
+    height: calc(100dvh - 116px);
   }
 
-  /* The left nav column eats into the width of the title/actions row, so the actions may wrap
-     onto their own row; on wide screens they stay next to the title and the page keeps its
-     height. */
   body[data-page="notes"] .note-document-header {
     flex-wrap: wrap;
   }
@@ -2698,9 +2695,9 @@
   height: 30px;
   place-items: center;
   background: var(--tone, var(--surface-control));
-  border: 3px solid rgba(255, 255, 255, 0.62);
+  border: 3px solid var(--yf-surface);
   border-radius: 50%;
-  box-shadow: 0 3px 10px rgba(75, 56, 31, 0.16);
+  box-shadow: 0 0 0 1px var(--yf-line-2);
   cursor: pointer;
 }
 
@@ -2907,7 +2904,7 @@
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
-  color: #6f645a;
+  color: #52525b;
   cursor: pointer;
 }
 .note-details-toggle i {
@@ -2917,7 +2914,7 @@
   transform: rotate(90deg);
 }
 .note-details-toggle:hover {
-  background: rgba(120, 99, 76, 0.12);
+  background: rgba(0, 0, 0, 0.07);
 }
 .note-details-summary {
   flex: 1;
@@ -2932,14 +2929,14 @@
 }
 .note-details-summary:hover,
 .note-details-summary:focus {
-  border-bottom-color: rgba(120, 99, 76, 0.4);
+  border-bottom-color: rgba(0, 0, 0, 0.3);
   outline: none;
   box-shadow: none;
 }
 .note-details-content {
   margin-left: 1.6em;
   padding-left: 10px;
-  border-left: 2px solid rgba(120, 99, 76, 0.18);
+  border-left: 2px solid rgba(0, 0, 0, 0.14);
 }
 
 .note-editor-page .tiptap .note-audio {
@@ -2954,7 +2951,7 @@
   height: 40px;
 }
 .note-audio a {
-  color: #6f645a;
+  color: #52525b;
   font-size: 0.85em;
 }
 
@@ -2971,7 +2968,7 @@
 /* Focus mode: just the title and the page over the whole screen; the line being written is kept in the
    middle (centerCursor in notes.js), so the page gets room above and below. */
 .notes-shell.is-focus-mode .notes-sidebar,
-html:has(.notes-shell.is-focus-mode) .floating-nav {
+html:has(.notes-shell.is-focus-mode) :is(.site-header, .site-footer) {
   display: none;
 }
 .notes-shell.is-focus-mode .note-workspace {

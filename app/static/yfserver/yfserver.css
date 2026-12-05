@@ -17,6 +17,7 @@
 :root {
   --yf-font: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --yf-lunora: #c2a276; --yf-mytools: #3b82f6; --yf-roundrush: #ff916b; --yf-nexora: #14b8a6;
+  --yf-brand: #22c55e; /* Punkt im Logo (logo.svg) */
   --yf-bg: #fafaf9; --yf-surface: #ffffff; --yf-soft: rgba(17, 17, 17, .035);
   --yf-line: rgba(17, 17, 17, .07); --yf-line-2: rgba(17, 17, 17, .13);
   --yf-text: #111111; --yf-muted: #6f6f6c; --yf-faint: #727270;
@@ -59,6 +60,15 @@ html:has(.yf-page) { background: var(--yf-bg); color: var(--yf-text); transition
 :where(.yf-page) h1 { margin: 0; font-weight: 500; letter-spacing: -.045em; line-height: 1.04; }
 .yf-page ::selection { background: color-mix(in srgb, var(--yf-text) 14%, transparent); }
 .yf-page :focus-visible { outline: 2px solid color-mix(in srgb, var(--yf-text) 50%, transparent); outline-offset: 3px; border-radius: 8px; }
+/* Scrollleisten: dünn, rund, ohne Pfeile, in den Farben des Themes. Chromium/Safari über ::-webkit-scrollbar, Firefox über scrollbar-color */
+:is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar { width: 12px; height: 12px; }
+:is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar-track, :is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar-corner { background: transparent; }
+:is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--yf-text) 20%, transparent) padding-box; border: 4px solid transparent; border-radius: 999px; }
+:is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--yf-text) 38%, transparent); }
+:is(html:has(.yf-page), .yf-page *)::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+  html:has(.yf-page), .yf-page * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--yf-text) 22%, transparent) transparent; }
+}
 /* Ein weiches Licht oben. Es nimmt die Farbe der App an, auf die man zeigt (yfserver.js) */
 .yf-page::before {
   content: ''; position: fixed; left: 50%; top: -42vh; width: 120vw; height: 84vh; translate: -50% 0; z-index: -1; pointer-events: none;
@@ -84,9 +94,12 @@ html:has(.yf-page) { background: var(--yf-bg); color: var(--yf-text); transition
 /* ---------- 3. Kopfzeile ---------- */
 .yf-top { display: flex; align-items: center; gap: 20px; height: 72px; }
 .yf-spacer { flex: 1; }
-.yf-mark { font-weight: 600; font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }
+.yf-mark { display: inline-flex; align-items: center; font-weight: 600; font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }
+/* Logo vor dem Schriftzug; logo.svg liegt neben dieser Datei. Die Linie hält die dunkle Kachel auch im Dark Mode sichtbar */
+/* Abstand nur am Logo: ein gap stünde auch zwischen Schriftzug und Punkt */
+.yf-mark::before { content: ''; flex: none; margin-right: 10px; width: 24px; height: 24px; border-radius: 6px; background: url('logo.svg?v=9c8bbc415f') center / contain no-repeat; box-shadow: inset 0 0 0 1px var(--yf-line-2); }
 .yf-mark span { color: var(--yf-faint); transition: color .4s; }
-.yf-mark:hover span { color: var(--yf-text); }
+.yf-mark:hover span { color: var(--yf-brand); }
 .yf-nav { color: var(--yf-muted); font-size: 14px; transition: color .3s; }
 .yf-nav:hover, .yf-nav.is-on { color: var(--yf-text); }
 .yf-icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--yf-muted); cursor: pointer; transition: background .3s, color .3s; }
@@ -96,7 +109,8 @@ html:has(.yf-page) { background: var(--yf-bg); color: var(--yf-text); transition
 .yf-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--yf-soft); border: 1px solid var(--yf-line); font-size: 12px; font-weight: 600; }
 .yf-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--yf-soft); font-size: 12px; font-weight: 500; }
 .yf-seg > * { border: 0; background: none; color: var(--yf-muted); font: inherit; padding: 4px 10px; border-radius: 999px; cursor: pointer; transition: background .35s var(--yf-ease), color .35s; }
-.yf-seg > .is-on { background: var(--yf-surface); color: var(--yf-text); box-shadow: var(--yf-shadow); }
+/* Hairline: in dark mode surface and background are nearly the same and the shadow does not show */
+.yf-seg > .is-on { background: var(--yf-surface); color: var(--yf-text); box-shadow: var(--yf-shadow), inset 0 0 0 1px var(--yf-line-2); }
 .yf-seg select { padding-right: 6px; }
 
 /* ---------- 4. Status ---------- */
