@@ -185,13 +185,6 @@ a.tool-card:hover {
   flex-basis: 100%;
 }
 
-.whiteboard-share summary {
-  width: fit-content;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
 .whiteboard-share p {
   margin: 10px 0;
   color: var(--color-muted);
@@ -1208,19 +1201,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   border-top: 1px solid var(--color-line);
 }
 
-.vocab-details summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--color-heading);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.vocab-details summary i {
-  color: var(--color-accent-strong);
-}
-
 .vocab-details form {
   display: grid;
   gap: 12px;
@@ -1973,14 +1953,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   font-size: var(--text-sm);
 }
 
-.shopping-product summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  cursor: pointer;
-}
-
 .shopping-product p {
   margin: 6px 0 0;
 }
@@ -2356,13 +2328,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   min-width: 0;
 }
 
-.habit-stats summary {
-  width: fit-content;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
 .habit-stat-numbers {
   display: flex;
   flex-wrap: wrap;
@@ -2686,12 +2651,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   font-size: clamp(1.4rem, 3.4vw, 2.4rem);
   line-height: 1.45;
   overflow-wrap: anywhere;
-}
-
-.cook-mode-ingredients summary {
-  color: var(--color-accent-strong);
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .cook-mode-ingredients ul {
@@ -3126,13 +3085,6 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   color: var(--color-warning);
 }
 
-.wish-item-edit summary {
-  width: fit-content;
-  color: var(--color-accent-strong);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
 .wish-edit-form {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(7em, 1fr) minmax(5em, 0.7fr);
@@ -3266,20 +3218,8 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 }
 
 .wish-list-settings {
-  display: grid;
-  gap: 14px;
   margin-top: 20px;
   padding: 16px 18px;
-}
-
-.wish-list-settings summary {
-  color: var(--color-heading);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.wish-list-settings[open] summary {
-  margin-bottom: 14px;
 }
 
 .wish-list-settings form + form {
@@ -3372,7 +3312,6 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   flex: 1 1 100%;
 }
 
-.kanban-settings > summary,
 .kanban-menu > summary {
   color: var(--color-heading);
   font-size: var(--text-sm);
@@ -4070,10 +4009,6 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   font-size: var(--text-lg);
   background: var(--yf-surface);
   border-radius: var(--radius-pill);
-}
-
-.loan-returned > summary {
-  cursor: pointer;
 }
 
 /* ---- Lunora Wrapped (wrapped.html); the deck itself comes from note_public.css --------------- */

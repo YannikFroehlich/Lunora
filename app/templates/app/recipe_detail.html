@@ -78,7 +78,7 @@
             <p class="uml-muted">Noch keine Zubereitung eingetragen.</p>
             {% endif %}
 
-            <details class="vocab-details" {% if edit_open %}open{% endif %}>
+            <details class="vocab-details disclosure" {% if edit_open %}open{% endif %}>
                 <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Rezept bearbeiten</summary>
                 <form class="vocab-edit-form" method="post">
                     {% csrf_token %}
@@ -127,7 +127,7 @@
             <div class="cook-mode-body">
                 <p class="cook-mode-step" data-cook-step></p>
                 {% if ingredients %}
-                <details class="cook-mode-ingredients">
+                <details class="cook-mode-ingredients disclosure">
                     <summary>Zutaten{% if is_scaled %} für {{ servings }} Portion(en){% endif %}</summary>
                     <ul>
                         {% for row in ingredients %}

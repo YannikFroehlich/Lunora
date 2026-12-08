@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Alle aufklappbaren Bereiche (z. B. „Kontakt hinzufügen“, „Bearbeiten“, Statistiken,
+  Kommentare und Teilen) sehen jetzt überall gleich aus, mit einem Pfeil, der sich beim Öffnen
+  dreht, und klappen weich auf und zu. Wer in den Systemeinstellungen weniger Bewegung wünscht,
+  bekommt sie ohne Animation.
 - Design: Lunora nutzt jetzt das gemeinsame yfserver-Design-System v2 (Geist-Schrift, ruhige
   Karten mit feinen Haarlinien, oberes Seitenlicht in deiner Akzentfarbe, klassische Kopfzeile mit
   `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Erscheinungsbild-Einstellungen wurden auf

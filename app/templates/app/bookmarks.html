@@ -19,7 +19,7 @@
     </header>
 
     <div class="soft-contents" id="bookmarks-content" data-soft-region>
-    <details class="glass-panel wish-list-settings"{% if not bookmark_total %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if not bookmark_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Lesezeichen hinzufügen</summary>
         <form class="bookmark-form" method="post">
             {% csrf_token %}
@@ -32,7 +32,7 @@
         </form>
     </details>
 
-    <details class="glass-panel wish-list-settings">
+    <details class="glass-panel wish-list-settings disclosure">
         <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren und exportieren</summary>
         <form class="bookmark-form" method="post" enctype="multipart/form-data">
             {% csrf_token %}
@@ -88,7 +88,7 @@
                 {% if bookmark.tag_list %}
                 <p class="bookmark-card-tags">{% for tag in bookmark.tag_list %}<a class="bookmark-tag" href="?tag={{ tag|urlencode }}">#{{ tag }}</a>{% endfor %}</p>
                 {% endif %}
-                <details class="wish-item-edit">
+                <details class="wish-item-edit disclosure disclosure--compact">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="bookmark-form" method="post">
                         {% csrf_token %}
