@@ -344,7 +344,7 @@ button:disabled,
   transform: rotate(-45deg);
 }
 
-/* Disclosures. Every <details> except menus (.details-menu: popovers keeping their own behavior)
+/* Disclosures. Every <details> except menus (.details-menu: popovers, animated further below)
    opens and closes smoothly: its ::details-content transitions to height: auto (interpolate-size),
    fades, and stays rendered until it has closed (allow-discrete). Browsers without
    interpolate-size get the height animated by base.js instead. Transitions start only once base.js
@@ -390,6 +390,38 @@ button:disabled,
         content-visibility 0.35s allow-discrete,
         overflow 0s 0.35s allow-discrete;
     }
+  }
+}
+
+/* Menus (.details-menu) drop into place when opened and fade out when closed, unclickable while
+   they fade. Only opacity goes on ::details-content: a transform there would become the containing
+   block of the absolutely positioned panels. */
+:where(details.details-menu)::details-content {
+  opacity: 0;
+  pointer-events: none;
+}
+
+:where(details.details-menu[open])::details-content {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.disclosures-ready details.details-menu)::details-content {
+    transition:
+      opacity 0.15s var(--yf-ease),
+      content-visibility 0.15s allow-discrete;
+  }
+
+  :where(details.details-menu[open]) > summary ~ * {
+    animation: menu-in 0.22s var(--yf-ease);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
   }
 }
 
@@ -781,6 +813,40 @@ dialog * {
 dialog::backdrop {
   background: rgba(10, 10, 11, 0.48);
   backdrop-filter: blur(6px);
+}
+
+/* Dialogs rise and fade in over a fading backdrop and fade out again: overlay and display keep a
+   closed dialog in the top layer until its transition has ended. Scripts that empty a dialog on
+   "close" wait for dialog.getAnimations() first (vacation_planner.js). */
+@media (prefers-reduced-motion: no-preference) {
+  dialog,
+  dialog::backdrop {
+    transition:
+      opacity 0.25s var(--yf-ease),
+      translate 0.25s var(--yf-ease),
+      overlay 0.25s allow-discrete,
+      display 0.25s allow-discrete;
+  }
+
+  dialog:not([open]) {
+    opacity: 0;
+    translate: 0 10px;
+  }
+
+  dialog:not([open])::backdrop {
+    opacity: 0;
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      translate: 0 10px;
+    }
+
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
 }
 
 dialog.glass-panel,
