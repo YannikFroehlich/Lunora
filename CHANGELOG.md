@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Die Rechtsklick-Menüs in Nachrichten, Notizen und im Urlaubsplaner gleiten jetzt wie die
+  übrigen Menüs weich herein und blenden beim Schließen an Ort und Stelle aus. Mit reduzierter
+  Bewegung bleibt es ohne Animation.
 - Design: Was du ohne Neuladen speicherst (z. B. eine Aufgabe abhaken, etwas auf die
   Einkaufsliste setzen, eine Gewohnheit abhaken), blendet jetzt weich vom alten in den neuen Stand
   über, statt hart zu springen. Mit reduzierter Bewegung in den Systemeinstellungen bleibt es ohne
