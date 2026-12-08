@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Die Rechtsklick-Menüs in Nachrichten, Notizen und im Urlaubsplaner gleiten jetzt wie die
+  übrigen Menüs weich herein und blenden beim Schließen an Ort und Stelle aus. Mit reduzierter
+  Bewegung bleibt es ohne Animation.
 - Design: Verschwindet eine Statusmeldung (z. B. „Gespeichert“), rücken die übrigen jetzt weich
   nach, statt zu springen. Auf dem Handy, wo die Meldungen unten stehen, gleiten sie von unten
   herein. Zeigst du auf eine Meldung oder steht der Fokus darin (etwa auf „Rückgängig“), bleibt sie

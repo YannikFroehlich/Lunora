@@ -109,7 +109,7 @@
                 {% include "app/partials/messages_stream.html" %}
             </div>
 
-            <div class="message-context-menu" id="message-context-menu" role="menu" aria-label="Nachrichtenaktionen" hidden>
+            <div class="message-context-menu context-menu" id="message-context-menu" role="menu" aria-label="Nachrichtenaktionen" hidden>
                 <div class="context-reactions" data-context-reactions role="group" aria-label="Reaktionen">
                     {% for emoji in reaction_emojis %}
                     <button type="button" role="menuitem" data-menu-action="reaction" data-emoji="{{ emoji }}" aria-label="Mit {{ emoji }} reagieren">{{ emoji }}</button>
