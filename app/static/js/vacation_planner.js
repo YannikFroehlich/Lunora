@@ -325,8 +325,13 @@
 
   if (menu && dialog) {
     dialog.addEventListener("close", () => {
-      restoreDialogContent();
       clearSelection();
+      // Move the content back only once the closing fade (base.css) has ended, so it doesn't vanish
+      // from a dialog that is still visible. Opening the dialog again restores it right away anyway.
+      const closing = moved;
+      Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(() => {
+        if (moved === closing && !dialog.open) restoreDialogContent();
+      });
     });
     dialog.querySelector("[data-calendar-dialog-close]").addEventListener("click", () => dialog.close());
 
