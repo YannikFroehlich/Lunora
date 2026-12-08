@@ -1056,7 +1056,19 @@ async function softSubmit(form, submitter) {
     form.closest("dialog")?.close();
     if (!inRegion) form.reset();
   }
-  swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
+  const freshDocument = new DOMParser().parseFromString(html, "text/html");
+  // The old state cross-fades into the new one, like page loads do (@view-transition in base.css).
+  // Not from a dialog, which fades out on its own, and not for the background refreshes of shared
+  // boards, which call swapSoftRegions directly and shouldn't flicker while someone works.
+  if (
+    document.startViewTransition &&
+    !form.closest("dialog") &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.startViewTransition(() => swapSoftRegions(freshDocument));
+  } else {
+    swapSoftRegions(freshDocument);
+  }
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
   }
