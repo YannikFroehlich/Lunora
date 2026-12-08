@@ -211,11 +211,6 @@ function applyTheme(theme, { persist = false } = {}) {
   syncThemeColorMeta();
 }
 
-function setAccentPreview(color) {
-  if (!color) return;
-  document.documentElement.style.setProperty("--color-accent", color);
-}
-
 applyTheme(getInitialTheme());
 
 themeToggleButton?.addEventListener("click", () => {
@@ -372,20 +367,6 @@ document.querySelectorAll(".switch").forEach((control) => {
 
   syncSwitchState();
   checkbox.addEventListener("change", syncSwitchState);
-});
-
-document.querySelectorAll(".color-dot").forEach((control) => {
-  control.addEventListener("click", () => {
-    const input = control.querySelector("input[type='radio']");
-    if (input) {
-      input.checked = true;
-    }
-    document.querySelectorAll(".color-dot").forEach((dot) => dot.classList.remove("is-active"));
-    control.classList.add("is-active");
-    const nextColor = getComputedStyle(control).getPropertyValue("--dot-color").trim();
-    setAccentPreview(nextColor);
-    syncThemeColorMeta();
-  });
 });
 
 document.querySelector("#appearance-form")?.addEventListener("reset", () => {

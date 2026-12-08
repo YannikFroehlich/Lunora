@@ -10,7 +10,6 @@ def _appearance_from_profile(profile):
     return {
         "display_name": profile.display_name,
         "theme": profile.theme,
-        "accent_color": profile.accent_color,
         "date_format": profile.date_format,
         "time_format": profile.time_format,
         "timezone_name": profile.timezone_name,
@@ -21,7 +20,6 @@ def appearance_settings(request):
     default_profile = Profile(
         display_name="",
         theme="light",
-        accent_color="#c2a276",
         date_format="de_numeric",
         time_format="24h",
         timezone_name="Europe/Berlin",

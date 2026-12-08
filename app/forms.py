@@ -421,11 +421,8 @@ class ProfileForm(forms.ModelForm):
 class AppearanceForm(forms.ModelForm):
     class Meta:
         model = Profile
-        fields = ["theme", "accent_color"]
-        widgets = {
-            "theme": forms.RadioSelect(),
-            "accent_color": forms.RadioSelect(),
-        }
+        fields = ["theme"]
+        widgets = {"theme": forms.RadioSelect()}
 
 
 class RegionPreferencesForm(forms.ModelForm):

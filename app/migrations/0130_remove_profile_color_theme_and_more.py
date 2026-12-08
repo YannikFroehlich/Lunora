@@ -12,6 +12,10 @@ class Migration(migrations.Migration):
     operations = [
         migrations.RemoveField(
             model_name='profile',
+            name='accent_color',
+        ),
+        migrations.RemoveField(
+            model_name='profile',
             name='background_softness',
         ),
         migrations.RemoveField(

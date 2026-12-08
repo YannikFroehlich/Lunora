@@ -90,7 +90,6 @@ Erstellt am {created}.
 PROFILE_FIELDS = [
     "display_name",
     "theme",
-    "accent_color",
     "date_format",
     "time_format",
     "timezone_name",

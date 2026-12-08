@@ -409,7 +409,6 @@ class SettingsProfileTests(TestCase):
             {
                 "form_name": "appearance",
                 "theme": "system",
-                "accent_color": "#c2a276",
             },
         )
         user.profile.refresh_from_db()
@@ -449,14 +448,12 @@ class SettingsProfileTests(TestCase):
             {
                 "form_name": "appearance",
                 "theme": "dark",
-                "accent_color": "#7f916b",
             },
         )
 
         self.assertEqual(response["Location"], "/settings/?next=%2Fhome%2F#settings-appearance")
         user.profile.refresh_from_db()
         self.assertEqual(user.profile.theme, "dark")
-        self.assertEqual(user.profile.accent_color, "#7f916b")
         self.assertEqual(user.profile.date_format, "iso")
         self.assertEqual(user.profile.time_format, "12h")
         self.assertEqual(user.profile.timezone_name, "UTC")
@@ -465,12 +462,7 @@ class SettingsProfileTests(TestCase):
         user = User.objects.create_user(
             username="mira@example.com", email="mira@example.com", password="secret-12345"
         )
-        Profile.objects.create(
-            user=user,
-            display_name="Mira",
-            theme="dark",
-            accent_color="#7f916b",
-        )
+        Profile.objects.create(user=user, display_name="Mira", theme="dark")
         self.client.login(username="mira@example.com", password="secret-12345")
 
         response = self.client.post(
@@ -489,7 +481,6 @@ class SettingsProfileTests(TestCase):
         self.assertEqual(user.profile.time_format, "12h")
         self.assertEqual(user.profile.timezone_name, "UTC")
         self.assertEqual(user.profile.theme, "dark")
-        self.assertEqual(user.profile.accent_color, "#7f916b")
 
     def test_logged_in_user_can_save_notification_preferences_without_changing_weather(self):
         user = User.objects.create_user(
@@ -570,13 +561,12 @@ class SettingsProfileTests(TestCase):
             "/settings/",
             {
                 "form_name": "appearance",
-                "theme": "dark",
-                "accent_color": "#000000",
+                "theme": "neon",
             },
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("accent_color", response.context["appearance_form"].errors)
+        self.assertIn("theme", response.context["appearance_form"].errors)
         profile.refresh_from_db()
         self.assertEqual(profile.theme, "light")
 

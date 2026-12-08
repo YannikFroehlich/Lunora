@@ -448,7 +448,6 @@
   pointer-events: none;
 }
 
-.color-dot.is-active,
 .calendar-subscription-form .color-dot:has(input:checked) {
   outline: 3px solid color-mix(in srgb, var(--dot-color) 70%, #ffffff);
   outline-offset: 3px;
