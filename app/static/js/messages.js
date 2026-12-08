@@ -671,9 +671,8 @@
   };
 
   const hideContextMenu = () => {
+    // Keeps its position: it fades out where it was (placeContextMenu resets it on the next open).
     contextMenu.hidden = true;
-    contextMenu.style.left = "";
-    contextMenu.style.top = "";
     activeBubble = null;
   };
 

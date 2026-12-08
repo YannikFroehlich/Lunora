@@ -491,14 +491,15 @@ function initFlashMessages() {
     message.dataset.flashClosing = "true";
     message.classList.add("is-leaving");
 
-    window.setTimeout(() => {
+    // None under reduced motion, so the message goes at once.
+    Promise.allSettled(message.getAnimations().map((animation) => animation.finished)).then(() => {
       const currentStack = message.closest("[data-flash-stack]");
       message.remove();
 
       if (currentStack && !currentStack.querySelector("[data-flash-message]")) {
         currentStack.remove();
       }
-    }, 220);
+    });
   };
 
   if (stack.dataset.flashReady !== "true") {
@@ -520,7 +521,14 @@ function initFlashMessages() {
     let timeout = 4200;
     if (message.classList.contains("is-error")) timeout = 7000;
     if (message.querySelector(".flash-undo")) timeout = 10000;
-    window.setTimeout(() => removeMessage(message), timeout);
+    // Stays while it is pointed at or focused (being read, or "Rückgängig" about to be pressed).
+    const dismissLater = (delay) => {
+      window.setTimeout(() => {
+        if (message.matches(":hover, :focus-within")) dismissLater(2000);
+        else removeMessage(message);
+      }, delay);
+    };
+    dismissLater(timeout);
   });
 }
 
@@ -1056,7 +1064,19 @@ async function softSubmit(form, submitter) {
     form.closest("dialog")?.close();
     if (!inRegion) form.reset();
   }
-  swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
+  const freshDocument = new DOMParser().parseFromString(html, "text/html");
+  // The old state cross-fades into the new one, like page loads do (@view-transition in base.css).
+  // Not from a dialog, which fades out on its own, and not for the background refreshes of shared
+  // boards, which call swapSoftRegions directly and shouldn't flicker while someone works.
+  if (
+    document.startViewTransition &&
+    !form.closest("dialog") &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.startViewTransition(() => swapSoftRegions(freshDocument));
+  } else {
+    swapSoftRegions(freshDocument);
+  }
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
   }
