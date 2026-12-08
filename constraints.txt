@@ -9,7 +9,7 @@ charset-normalizer==3.5.2
 cryptography==51.0.1
 Django==6.1.2
 frozenlist==1.8.0
-gunicorn==26.2.0
+gunicorn==27.0.1
 holidays==0.107
 http_ece==1.2.1
 idna==3.20
