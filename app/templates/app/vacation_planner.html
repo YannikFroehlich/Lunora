@@ -150,7 +150,7 @@
                     {% if item.calculation.overlaps %}
                     <p class="overlap-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Überschneidung mit {% for overlap in item.calculation.overlaps %}{{ overlap.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
                     {% endif %}
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                         <form class="vacation-form compact-form" method="post" action="{% url 'vacation_period_save' %}" data-preview-form>
                             {% csrf_token %}
@@ -289,7 +289,7 @@
                 {% for holiday in holiday_items.custom %}
                 <article data-holiday-date="{{ holiday.date|date:'Y-m-d' }}" data-holiday-kind="custom" data-holiday-label="{{ holiday.name }}">
                     <span><strong>{{ holiday.name }}</strong><small>{{ holiday.date }} · {{ holiday.day_value|floatformat:1 }} Tag(e)</small></span>
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                         <form method="post" action="{% url 'custom_holiday_save' %}">
                             {% csrf_token %}
@@ -337,7 +337,7 @@
                 {% for item in holiday_items.official %}
                 <article class="{% if item.is_disabled %}is-disabled{% endif %}" data-holiday-date="{{ item.holiday.date|date:'Y-m-d' }}" data-holiday-kind="official" data-holiday-label="{{ item.name }}">
                     <span><strong>{{ item.name }}</strong><small>{{ item.holiday.date }} · {{ item.day_value|floatformat:1 }} Tag(e)</small></span>
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Anpassen</summary>
                         <form method="post" action="{% url 'official_holiday_override_save' %}">
                             {% csrf_token %}

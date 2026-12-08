@@ -99,20 +99,6 @@
   border-radius: var(--radius-md);
 }
 
-.new-chat-card summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--color-accent-strong);
-  font-weight: 700;
-  list-style: none;
-  cursor: pointer;
-}
-
-.new-chat-card summary::-webkit-details-marker {
-  display: none;
-}
-
 .new-chat-card form {
   display: grid;
   gap: 10px;

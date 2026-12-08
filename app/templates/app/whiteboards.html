@@ -76,7 +76,7 @@
                 {% endif %}
             </div>
             {% if board.is_own %}
-            <details class="whiteboard-share">
+            <details class="whiteboard-share disclosure disclosure--compact">
                 <summary><i class="fa-solid fa-user-group" aria-hidden="true"></i> Teilen{% if board.members %} ({{ board.members|length }}){% endif %}</summary>
                 <p>Alle, mit denen du teilst, zeichnen und benennen mit. Was jemand ändert, sehen die anderen nach ein paar Sekunden.</p>
                 {% if board.members %}
