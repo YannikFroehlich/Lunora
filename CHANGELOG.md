@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Menüs (Konto, Aufgaben-Optionen, Export) gleiten beim Öffnen weich herein und blenden
+  beim Schließen aus. Dialogfenster wie „Termin bearbeiten“, die Befehlspalette oder der Kochmodus
+  blenden samt abgedunkeltem Hintergrund weich ein und aus. Mit reduzierter Bewegung in den
+  Systemeinstellungen bleibt es ohne Animation.
 - Design: Alle aufklappbaren Bereiche (z. B. „Kontakt hinzufügen“, „Bearbeiten“, Statistiken,
   Kommentare und Teilen) sehen jetzt überall gleich aus, mit einem Pfeil, der sich beim Öffnen
   dreht, und klappen weich auf und zu. Wer in den Systemeinstellungen weniger Bewegung wünscht,
