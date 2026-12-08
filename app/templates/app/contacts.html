@@ -87,6 +87,12 @@
                 </p>
                 {% if contact.address %}<p class="contract-notes"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ contact.address|linebreaksbr }}</p>{% endif %}
                 {% if contact.notes %}<p class="contract-notes">{{ contact.notes|linebreaksbr }}</p>{% endif %}
+                <p class="wish-item-meta">
+                    {% for row in item.loans %}
+                    <a href="{% url 'loans' %}#loan-{{ row.loan.id }}"><i class="fa-solid {% if row.loan.direction == 'lent' %}fa-arrow-right-from-bracket{% else %}fa-arrow-right-to-bracket{% endif %}" aria-hidden="true"></i> {{ row.loan.get_direction_display }}: {{ row.loan.item }}{% if row.due_label %} · {% if row.is_due %}<strong>{{ row.due_label }}</strong>{% else %}{{ row.due_label }}{% endif %}{% endif %}</a>
+                    {% endfor %}
+                    <a href="{% url 'loans' %}?contact={{ contact.id }}"><i class="fa-solid fa-handshake" aria-hidden="true"></i> Verleihen oder leihen</a>
+                </p>
                 <details class="wish-item-edit">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="contract-form" method="post">

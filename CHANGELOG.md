@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kontakte & Verliehen: Auf jeder Kontaktkarte steht, was die Person gerade von dir hat oder du
+  von ihr – mit Rückgabetermin und Hinweis, wenn er überschritten ist. „Verleihen oder leihen“
+  öffnet das Eintragen mit der Person schon ausgefüllt, und in „Verliehen & geliehen“ führt der
+  Name zum passenden Kontakt.
 - Design: Lunora nutzt jetzt das gemeinsame yfserver-Design-System v2 (Geist-Schrift, ruhige
   Karten mit feinen Haarlinien, oberes Seitenlicht in deiner Akzentfarbe, klassische Kopfzeile mit
   `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Erscheinungsbild-Einstellungen wurden auf

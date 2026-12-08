@@ -3,7 +3,7 @@
     <div class="wish-item-body">
         <strong class="contract-name">{{ loan.item }}</strong>
         <p class="wish-item-meta">
-            <span><i class="fa-solid fa-user" aria-hidden="true"></i> {% if loan.direction == "lent" %}bei{% else %}von{% endif %} {{ loan.person }}</span>
+            <span><i class="fa-solid fa-user" aria-hidden="true"></i> {% if loan.direction == "lent" %}bei{% else %}von{% endif %} {% if row.contact_id %}<a href="{% url 'contacts' %}#contact-{{ row.contact_id }}">{{ loan.person }}</a>{% else %}{{ loan.person }}{% endif %}</span>
             <span>seit {{ row.lent_label }}</span>
         </p>
         {% if loan.returned_on %}

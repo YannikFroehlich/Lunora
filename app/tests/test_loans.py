@@ -88,6 +88,43 @@ class LoanPageTests(TestCase):
         response = self.client.get("/search/?q=Anna")
         self.assertEqual([row["title"] for row in response.context["loan_results"]], ["Bohrmaschine"])
 
+    def test_contacts_and_loans_link_each_other_by_name(self):
+        anna = Contact.objects.create(owner=self.lea, name="Anna Müller")
+        foreign = Contact.objects.create(owner=self.tom, name="Bernd")
+        drill = Loan.objects.create(
+            owner=self.lea,
+            item="Bohrmaschine",
+            person="  anna   MÜLLER ",
+            lent_on=date(2026, 1, 1),
+            due_on=date(2026, 1, 2),
+        )
+        Loan.objects.create(
+            owner=self.lea,
+            direction="borrowed",
+            item="Leiter",
+            person="Anna Müller",
+            lent_on=date(2026, 1, 1),
+            returned_on=date(2026, 2, 1),
+        )
+        Loan.objects.create(owner=self.lea, item="Zelt", person="Bernd", lent_on=date(2026, 1, 1))
+        Loan.objects.create(owner=self.tom, item="Kamera", person="Anna Müller", lent_on=date(2026, 1, 1))
+
+        response = self.client.get("/tools/contacts/")
+        [item] = response.context["items"]
+        self.assertEqual([row["loan"] for row in item["loans"]], [drill])
+        self.assertContains(response, f'href="/tools/loans/#loan-{drill.pk}"')
+        self.assertContains(response, "Tagen überfällig")
+        self.assertContains(response, f'href="/tools/loans/?contact={anna.pk}"')
+
+        response = self.client.get("/tools/loans/")
+        self.assertEqual([row["contact_id"] for row in response.context["lent"]], [anna.pk, None])
+        self.assertContains(response, f'href="/tools/contacts/#contact-{anna.pk}"')
+
+        response = self.client.get(f"/tools/loans/?contact={anna.pk}")
+        self.assertEqual(response.context["new_values"]["person"], "Anna Müller")
+        response = self.client.get(f"/tools/loans/?contact={foreign.pk}")
+        self.assertNotIn("person", response.context["new_values"])
+
 
 class LoanReminderTests(TestCase):
     def test_reminder_comes_on_the_due_day_and_again_after_postponing(self):
