@@ -32,7 +32,7 @@
             <input type="text" name="title" maxlength="{{ column_title_max_length }}" placeholder="Neue Swimlane …" aria-label="Name der neuen Swimlane" autocomplete="off" required>
             <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Swimlane</button>
         </form>
-        <details class="kanban-settings" id="kanban-settings">
+        <details class="kanban-settings disclosure disclosure--compact" id="kanban-settings">
             <summary><i class="fa-solid fa-gear" aria-hidden="true"></i> Board{% if is_owner %} &amp; Teilen{% if members %} ({{ members|length }}){% endif %}{% endif %}</summary>
             <div class="kanban-menu-panel kanban-settings-panel">
                 <form class="kanban-menu-form" method="post">

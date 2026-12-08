@@ -22,7 +22,7 @@
         <i class="fa-solid fa-file-signature hero-branch" aria-hidden="true"></i>
     </header>
 
-    <details class="glass-panel wish-list-settings"{% if form_errors or not cards %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if form_errors or not cards %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Vertrag hinzufügen</summary>
         <form class="contract-form" method="post">
             {% csrf_token %}
@@ -58,7 +58,7 @@
                 </p>
                 <p class="contract-status{% if card.tone %} is-{{ card.tone }}{% endif %}">{% if card.tone == "warning" %}<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {% endif %}{{ card.status }}</p>
                 {% if contract.notes %}<p class="contract-notes">{{ contract.notes|linebreaksbr }}</p>{% endif %}
-                <details class="wish-item-edit">
+                <details class="wish-item-edit disclosure disclosure--compact">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="contract-form" method="post">
                         {% csrf_token %}

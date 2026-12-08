@@ -87,7 +87,7 @@
                 <input type="hidden" name="habit_id" value="{{ habit.id }}">
                 <button class="icon-button" type="submit" aria-label="„{{ habit.title }}“ löschen" title="Löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
             </form>
-            <details class="habit-stats" id="habit-stats-{{ habit.id }}">
+            <details class="habit-stats disclosure disclosure--compact" id="habit-stats-{{ habit.id }}">
                 <summary><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Statistik</summary>
                 <dl class="habit-stat-numbers">
                     <div><dt>Abgehakt im letzten Jahr</dt><dd>{{ habit.stats.total }}</dd></div>

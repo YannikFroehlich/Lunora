@@ -1907,7 +1907,7 @@ class RecipeTests(TestCase):
         self.assertRedirects(response, f"/tools/recipes/{recipe.pk}/")
         self.assertEqual(recipe.owner, self.lea)
         self.assertContains(
-            self.client.get(f"/tools/recipes/{recipe.pk}/"), '<details class="vocab-details" open>'
+            self.client.get(f"/tools/recipes/{recipe.pk}/"), '<details class="vocab-details disclosure" open>'
         )
 
     def test_shopping_list_suggests_recipes_its_items_already_cook(self):

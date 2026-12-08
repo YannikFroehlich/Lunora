@@ -337,28 +337,6 @@
   margin-top: 10px;
 }
 
-.task-add-more > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 2px;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.task-add-more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.task-add-more > summary:hover {
-  color: var(--color-text);
-}
-
-.task-add-more[open] > summary i {
-  transform: rotate(180deg);
-}
-
 .task-add-more-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -945,13 +923,6 @@
   gap: 8px;
   margin-left: 30px;
   padding: 0 4px;
-}
-
-.task-comments summary {
-  width: fit-content;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
 }
 
 .task-comments ol {

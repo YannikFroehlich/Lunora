@@ -63,7 +63,7 @@
             </form>
             <p class="uml-muted vocab-hint">Mehrere Bedeutungen mit Komma oder Schrägstrich trennen, z. B. <code>Haus, Gebäude</code> – beim Eintippen zählt jede davon.</p>
 
-            <details class="vocab-details" {% if bulk_text %}open{% endif %}>
+            <details class="vocab-details disclosure" {% if bulk_text %}open{% endif %}>
                 <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Viele Vokabeln auf einmal einfügen</summary>
                 <form method="post">
                     {% csrf_token %}
@@ -76,7 +76,7 @@
                 </form>
             </details>
 
-            <details class="vocab-details">
+            <details class="vocab-details disclosure">
                 <summary><i class="fa-solid fa-gear" aria-hidden="true"></i> Liste bearbeiten</summary>
                 <form class="vocab-card-form" method="post">
                     {% csrf_token %}
@@ -97,7 +97,7 @@
                 </div>
             </details>
 
-            <details class="vocab-details" id="teilen" {% if shares %}open{% endif %}>
+            <details class="vocab-details disclosure" id="teilen" {% if shares %}open{% endif %}>
                 <summary><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Liste teilen</summary>
                 <form class="vocab-card-form" method="post">
                     {% csrf_token %}

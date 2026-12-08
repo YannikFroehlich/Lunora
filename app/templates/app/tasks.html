@@ -56,7 +56,7 @@
             <div class="task-lists-section">
                 <div class="task-lists-heading">
                     <span>Listen</span>
-                    <details class="task-inline-add">
+                    <details class="task-inline-add details-menu">
                         <summary aria-label="Liste hinzufügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
                         <form method="post" class="task-inline-add-form">
                             {% csrf_token %}
@@ -91,7 +91,7 @@
                             <span>{{ list.name }}</span>
                             <em id="task-list-count-{{ list.id }}" data-soft-region>{{ list.open_count }}</em>
                         </button>
-                        <details class="task-list-manage">
+                        <details class="task-list-manage details-menu">
                             <summary aria-label="{{ list.name }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                             <div class="task-list-manage-popover">
                                 <form method="post" class="task-list-rename-form">
@@ -134,7 +134,7 @@
                                 {% if template.subtask_count %}<em title="{{ template.subtask_count }} Punkte auf der Checkliste">{{ template.subtask_count }}</em>{% endif %}
                             </button>
                         </form>
-                        <details class="task-list-manage">
+                        <details class="task-list-manage details-menu">
                             <summary aria-label="{{ template.title }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
                             <div class="task-list-manage-popover">
                                 <form method="post" class="task-list-rename-form">
@@ -197,8 +197,8 @@
                     </button>
                 </div>
 
-                <details class="task-add-more">
-                    <summary>Weitere Optionen <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                <details class="task-add-more disclosure disclosure--compact">
+                    <summary>Weitere Optionen</summary>
                     <div class="task-add-more-grid">
                         <label class="task-add-more-field is-full">
                             <span>{{ task_form.description.label }}</span>
@@ -247,7 +247,7 @@
                             <div class="task-label-checks">
                                 {{ task_form.labels }}
                             </div>
-                            <details class="task-inline-add">
+                            <details class="task-inline-add details-menu">
                                 <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Neues Label</summary>
                                 <div class="task-inline-add-form">
                                     <input type="text" name="name" form="task-label-quick-add" placeholder="Neues Label …" autocomplete="off" maxlength="40" required aria-label="Name des neuen Labels">
@@ -340,7 +340,7 @@
                         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                     </label>
 
-                    <details class="task-more-menu">
+                    <details class="task-more-menu details-menu">
                         <summary aria-label="Weitere Ansichtsoptionen">
                             <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                         </summary>
@@ -475,7 +475,7 @@
                 </form>
 
                 {% if item.comments is not None %}
-                <details class="task-comments" id="task-comments-{{ item.task.id }}">
+                <details class="task-comments disclosure disclosure--compact" id="task-comments-{{ item.task.id }}">
                     <summary>
                         <i class="fa-regular fa-comment" aria-hidden="true"></i>
                         {% if item.comments %}{{ item.comments|length }} Kommentar{{ item.comments|length|pluralize:"e" }}{% else %}Kommentieren{% endif %}
@@ -490,7 +490,7 @@
                             </span>
                             <p>{{ comment.body|linebreaksbr }}</p>
                             {% if comment.is_own %}
-                            <details class="task-comment-manage">
+                            <details class="task-comment-manage disclosure disclosure--compact">
                                 <summary>Bearbeiten</summary>
                                 <form method="post" class="task-subtask-add-form task-comment-form">
                                     {% csrf_token %}
@@ -526,7 +526,7 @@
                 {% endif %}
 
                 {% if item.assigned_to_me and not item.is_own %}
-                <details class="task-comments task-return" id="task-return-{{ item.task.id }}">
+                <details class="task-comments task-return disclosure disclosure--compact" id="task-return-{{ item.task.id }}">
                     <summary><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Ablehnen oder zurückgeben</summary>
                     <form method="post" class="task-subtask-add-form task-comment-form" data-confirm="„{{ item.title }}“ an {{ item.owner_name }} zurückgeben?">
                         {% csrf_token %}
