@@ -491,14 +491,15 @@ function initFlashMessages() {
     message.dataset.flashClosing = "true";
     message.classList.add("is-leaving");
 
-    window.setTimeout(() => {
+    // None under reduced motion, so the message goes at once.
+    Promise.allSettled(message.getAnimations().map((animation) => animation.finished)).then(() => {
       const currentStack = message.closest("[data-flash-stack]");
       message.remove();
 
       if (currentStack && !currentStack.querySelector("[data-flash-message]")) {
         currentStack.remove();
       }
-    }, 220);
+    });
   };
 
   if (stack.dataset.flashReady !== "true") {
@@ -520,7 +521,14 @@ function initFlashMessages() {
     let timeout = 4200;
     if (message.classList.contains("is-error")) timeout = 7000;
     if (message.querySelector(".flash-undo")) timeout = 10000;
-    window.setTimeout(() => removeMessage(message), timeout);
+    // Stays while it is pointed at or focused (being read, or "Rückgängig" about to be pressed).
+    const dismissLater = (delay) => {
+      window.setTimeout(() => {
+        if (message.matches(":hover, :focus-within")) dismissLater(2000);
+        else removeMessage(message);
+      }, delay);
+    };
+    dismissLater(timeout);
   });
 }
 
