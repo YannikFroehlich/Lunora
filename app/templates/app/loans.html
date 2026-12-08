@@ -23,7 +23,7 @@
 
     <datalist id="loan-person-names">{% for name in person_names %}<option value="{{ name }}">{% endfor %}</datalist>
 
-    <details class="glass-panel wish-list-settings"{% if form_errors or new_values.person or not loan_total %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if form_errors or new_values.person or not loan_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</summary>
         <form class="contract-form" method="post">
             {% csrf_token %}
@@ -55,7 +55,7 @@
     {% endif %}
 
     {% if returned %}
-    <details class="loan-returned" id="loans-returned"{% if query %} open{% endif %}>
+    <details class="loan-returned disclosure" id="loans-returned"{% if query %} open{% endif %}>
         <summary class="loan-section-title"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Zurückgegeben ({{ returned|length }})</summary>
         <ul class="wish-items">{% for row in returned %}{% include "app/partials/loan_card.html" %}{% endfor %}</ul>
     </details>

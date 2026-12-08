@@ -21,7 +21,7 @@
         <i class="fa-solid fa-address-book hero-branch" aria-hidden="true"></i>
     </header>
 
-    <details class="glass-panel wish-list-settings"{% if form_errors or not contact_total %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if form_errors or not contact_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Kontakt hinzufügen</summary>
         <form class="contract-form" method="post">
             {% csrf_token %}
@@ -32,7 +32,7 @@
         </form>
     </details>
 
-    <details class="glass-panel wish-list-settings">
+    <details class="glass-panel wish-list-settings disclosure">
         <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren und exportieren</summary>
         <form class="bookmark-form" method="post" enctype="multipart/form-data">
             {% csrf_token %}
@@ -93,7 +93,7 @@
                     {% endfor %}
                     <a href="{% url 'loans' %}?contact={{ contact.id }}"><i class="fa-solid fa-handshake" aria-hidden="true"></i> Verleihen oder leihen</a>
                 </p>
-                <details class="wish-item-edit">
+                <details class="wish-item-edit disclosure disclosure--compact">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="contract-form" method="post">
                         {% csrf_token %}
