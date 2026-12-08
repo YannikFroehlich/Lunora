@@ -10,6 +10,13 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   von ihr – mit Rückgabetermin und Hinweis, wenn er überschritten ist. „Verleihen oder leihen“
   öffnet das Eintragen mit der Person schon ausgefüllt, und in „Verliehen & geliehen“ führt der
   Name zum passenden Kontakt.
+- Design: Die Rechtsklick-Menüs in Nachrichten, Notizen und im Urlaubsplaner gleiten jetzt wie die
+  übrigen Menüs weich herein und blenden beim Schließen an Ort und Stelle aus. Mit reduzierter
+  Bewegung bleibt es ohne Animation.
+- Design: Verschwindet eine Statusmeldung (z. B. „Gespeichert“), rücken die übrigen jetzt weich
+  nach, statt zu springen. Auf dem Handy, wo die Meldungen unten stehen, gleiten sie von unten
+  herein. Zeigst du auf eine Meldung oder steht der Fokus darin (etwa auf „Rückgängig“), bleibt sie
+  stehen, bis du weitergehst. Mit reduzierter Bewegung erscheinen und verschwinden sie ohne Animation.
 - Design: Was du ohne Neuladen speicherst (z. B. eine Aufgabe abhaken, etwas auf die
   Einkaufsliste setzen, eine Gewohnheit abhaken), blendet jetzt weich vom alten in den neuen Stand
   über, statt hart zu springen. Mit reduzierter Bewegung in den Systemeinstellungen bleibt es ohne
