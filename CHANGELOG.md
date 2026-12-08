@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Design: Was du ohne Neuladen speicherst (z. B. eine Aufgabe abhaken, etwas auf die
+  Einkaufsliste setzen, eine Gewohnheit abhaken), blendet jetzt weich vom alten in den neuen Stand
+  über, statt hart zu springen. Mit reduzierter Bewegung in den Systemeinstellungen bleibt es ohne
+  Übergang.
 - Design: Menüs (Konto, Aufgaben-Optionen, Export) gleiten beim Öffnen weich herein und blenden
   beim Schließen aus. Dialogfenster wie „Termin bearbeiten“, die Befehlspalette oder der Kochmodus
   blenden samt abgedunkeltem Hintergrund weich ein und aus. Mit reduzierter Bewegung in den
