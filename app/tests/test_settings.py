@@ -374,18 +374,20 @@ class SettingsProfileTests(TestCase):
             self.assertFalse(profile.profile_image)
             self.assertFalse(default_storage.exists(old_image_name))
 
-    def test_appearance_post_without_color_theme_keeps_the_current_theme(self):
+    def test_appearance_post_from_a_cached_page_with_removed_fields_still_saves(self):
         user = User.objects.create_user(
             username="tilo@example.com", email="tilo@example.com", password="secret-12345"
         )
-        Profile.objects.create(user=user, display_name="Tilo", color_theme="forest", theme_strength=40)
+        Profile.objects.create(user=user, display_name="Tilo")
         self.client.login(username="tilo@example.com", password="secret-12345")
 
         response = self.client.post(
             "/settings/",
             {
                 "form_name": "appearance",
-                "theme": "light",
+                "theme": "dark",
+                "color_theme": "forest",
+                "theme_strength": "40",
                 "accent_color": "#c2a276",
                 "background_softness": "50",
             },
@@ -393,52 +395,7 @@ class SettingsProfileTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         user.profile.refresh_from_db()
-        self.assertEqual(user.profile.color_theme, "forest")
-        self.assertEqual(user.profile.theme_strength, 40)
-
-    def test_unknown_color_theme_is_rejected(self):
-        user = User.objects.create_user(
-            username="ute@example.com", email="ute@example.com", password="secret-12345"
-        )
-        Profile.objects.create(user=user, display_name="Ute")
-        self.client.login(username="ute@example.com", password="secret-12345")
-
-        response = self.client.post(
-            "/settings/",
-            {
-                "form_name": "appearance",
-                "theme": "light",
-                "color_theme": "neon",
-                "accent_color": "#c2a276",
-                "background_softness": "50",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        user.profile.refresh_from_db()
-        self.assertEqual(user.profile.color_theme, "sand")
-
-    def test_theme_strength_above_100_is_rejected(self):
-        user = User.objects.create_user(
-            username="ole@example.com", email="ole@example.com", password="secret-12345"
-        )
-        Profile.objects.create(user=user, display_name="Ole")
-        self.client.login(username="ole@example.com", password="secret-12345")
-
-        response = self.client.post(
-            "/settings/",
-            {
-                "form_name": "appearance",
-                "theme": "light",
-                "theme_strength": "150",
-                "accent_color": "#c2a276",
-                "background_softness": "50",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        user.profile.refresh_from_db()
-        self.assertEqual(user.profile.theme_strength, 0)
+        self.assertEqual(user.profile.theme, "dark")
 
     def test_system_theme_is_saved_and_resolved_in_the_browser(self):
         user = User.objects.create_user(
@@ -453,7 +410,6 @@ class SettingsProfileTests(TestCase):
                 "form_name": "appearance",
                 "theme": "system",
                 "accent_color": "#c2a276",
-                "background_softness": "50",
             },
         )
         user.profile.refresh_from_db()
@@ -463,18 +419,17 @@ class SettingsProfileTests(TestCase):
         # The server can't know the OS setting: it renders a light fallback that the head script resolves.
         self.assertContains(response, 'data-theme="light" data-theme-preference="system"')
 
-    def test_color_theme_is_rendered_on_the_html_element(self):
+    def test_settings_page_renders_in_the_yfserver_layout(self):
         user = User.objects.create_user(
             username="rana@example.com", email="rana@example.com", password="secret-12345"
         )
-        Profile.objects.create(user=user, display_name="Rana", color_theme="slate", theme_strength=25)
+        Profile.objects.create(user=user, display_name="Rana")
         self.client.login(username="rana@example.com", password="secret-12345")
 
         response = self.client.get("/settings/")
 
-        self.assertContains(response, 'data-color-theme="slate"')
-        self.assertContains(response, "--theme-strength: 0.25;")
         self.assertContains(response, 'class="yf-page"')
+        self.assertNotContains(response, "data-color-theme")
 
     def test_logged_in_user_can_save_appearance_settings(self):
         user = User.objects.create_user(
@@ -494,20 +449,14 @@ class SettingsProfileTests(TestCase):
             {
                 "form_name": "appearance",
                 "theme": "dark",
-                "color_theme": "white",
-                "theme_strength": "70",
                 "accent_color": "#7f916b",
-                "background_softness": "82",
             },
         )
 
         self.assertEqual(response["Location"], "/settings/?next=%2Fhome%2F#settings-appearance")
         user.profile.refresh_from_db()
         self.assertEqual(user.profile.theme, "dark")
-        self.assertEqual(user.profile.color_theme, "white")
-        self.assertEqual(user.profile.theme_strength, 70)
         self.assertEqual(user.profile.accent_color, "#7f916b")
-        self.assertEqual(user.profile.background_softness, 82)
         self.assertEqual(user.profile.date_format, "iso")
         self.assertEqual(user.profile.time_format, "12h")
         self.assertEqual(user.profile.timezone_name, "UTC")
@@ -521,7 +470,6 @@ class SettingsProfileTests(TestCase):
             display_name="Mira",
             theme="dark",
             accent_color="#7f916b",
-            background_softness=82,
         )
         self.client.login(username="mira@example.com", password="secret-12345")
 
@@ -542,7 +490,6 @@ class SettingsProfileTests(TestCase):
         self.assertEqual(user.profile.timezone_name, "UTC")
         self.assertEqual(user.profile.theme, "dark")
         self.assertEqual(user.profile.accent_color, "#7f916b")
-        self.assertEqual(user.profile.background_softness, 82)
 
     def test_logged_in_user_can_save_notification_preferences_without_changing_weather(self):
         user = User.objects.create_user(
@@ -616,7 +563,7 @@ class SettingsProfileTests(TestCase):
         user = User.objects.create_user(
             username="mira@example.com", email="mira@example.com", password="secret-12345"
         )
-        profile = Profile.objects.create(user=user, display_name="Mira", background_softness=55)
+        profile = Profile.objects.create(user=user, display_name="Mira", theme="light")
         self.client.force_login(user)
 
         response = self.client.post(
@@ -624,15 +571,14 @@ class SettingsProfileTests(TestCase):
             {
                 "form_name": "appearance",
                 "theme": "dark",
-                "accent_color": "#7f916b",
-                "background_softness": "101",
+                "accent_color": "#000000",
             },
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("background_softness", response.context["appearance_form"].errors)
+        self.assertIn("accent_color", response.context["appearance_form"].errors)
         profile.refresh_from_db()
-        self.assertEqual(profile.background_softness, 55)
+        self.assertEqual(profile.theme, "light")
 
     def test_invalid_region_settings_render_without_changing_profile(self):
         user = User.objects.create_user(

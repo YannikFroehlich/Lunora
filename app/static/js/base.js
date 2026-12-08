@@ -216,13 +216,6 @@ function setAccentPreview(color) {
   document.documentElement.style.setProperty("--color-accent", color);
 }
 
-function applySoftnessPreview(value) {
-  const normalized = Math.max(0, Math.min(100, Number(value))) / 100;
-  document.documentElement.style.setProperty("--background-overlay-alpha", (0.14 + normalized * 0.34).toFixed(2));
-  document.documentElement.style.setProperty("--background-highlight-alpha", (0.2 + normalized * 0.28).toFixed(2));
-  document.documentElement.style.setProperty("--glass-blur", `${18 + normalized * 18}px`);
-}
-
 applyTheme(getInitialTheme());
 
 themeToggleButton?.addEventListener("click", () => {
@@ -393,32 +386,6 @@ document.querySelectorAll(".color-dot").forEach((control) => {
     setAccentPreview(nextColor);
     syncThemeColorMeta();
   });
-});
-
-document.querySelectorAll("[data-color-theme-choice]").forEach((control) => {
-  control.addEventListener("click", () => {
-    const input = control.querySelector("input[type='radio']");
-    if (input) {
-      input.checked = true;
-    }
-    document
-      .querySelectorAll("[data-color-theme-choice]")
-      .forEach((choice) => choice.classList.toggle("is-active", choice === control));
-    document.documentElement.dataset.colorTheme = control.dataset.colorThemeChoice;
-    syncThemeColorMeta();
-  });
-});
-
-document.querySelectorAll(".theme-strength-slider").forEach((slider) => {
-  slider.addEventListener("input", () => {
-    const ratio = Math.max(0, Math.min(100, Number(slider.value))) / 100;
-    document.documentElement.style.setProperty("--theme-strength", ratio.toFixed(2));
-    syncThemeColorMeta();
-  });
-});
-
-document.querySelectorAll(".softness-slider").forEach((slider) => {
-  slider.addEventListener("input", () => applySoftnessPreview(slider.value));
 });
 
 document.querySelector("#appearance-form")?.addEventListener("reset", () => {

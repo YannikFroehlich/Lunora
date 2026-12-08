@@ -7,18 +7,10 @@ from app.services.system_settings import feature_flags, get_system_settings
 
 
 def _appearance_from_profile(profile):
-    softness = max(0, min(100, profile.background_softness))
-    normalized = softness / 100
     return {
         "display_name": profile.display_name,
         "theme": profile.theme,
         "accent_color": profile.accent_color,
-        "color_theme": profile.color_theme,
-        "theme_strength_ratio": f"{max(0, min(100, profile.theme_strength)) / 100:.2f}",
-        "background_softness": softness,
-        "background_overlay_alpha": f"{0.14 + normalized * 0.34:.2f}",
-        "background_highlight_alpha": f"{0.20 + normalized * 0.28:.2f}",
-        "glass_blur": f"{18 + normalized * 18:.0f}px",
         "date_format": profile.date_format,
         "time_format": profile.time_format,
         "timezone_name": profile.timezone_name,
@@ -30,9 +22,6 @@ def appearance_settings(request):
         display_name="",
         theme="light",
         accent_color="#c2a276",
-        color_theme="sand",
-        theme_strength=0,
-        background_softness=55,
         date_format="de_numeric",
         time_format="24h",
         timezone_name="Europe/Berlin",
