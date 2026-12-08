@@ -21,7 +21,7 @@ psycopg==3.3.6
 psycopg-binary==3.3.6
 py-vapid==1.9.6
 pycparser==3.12
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
 pywebpush==2.5.0
 redis==8.1.0
 reportlab==5.1.0
