@@ -125,15 +125,17 @@
                 <button class="icon-button" type="button" data-cook-close aria-label="Kochmodus beenden"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </header>
             <div class="cook-mode-body">
+                {% if ingredients %}
+                <section class="cook-mode-overview" aria-labelledby="cook-mode-overview-title" data-cook-overview hidden>
+                    <h3 id="cook-mode-overview-title">Das brauchst du{% if is_scaled %} für {{ servings }} Portion(en){% endif %}</h3>
+                    {% include 'app/partials/cook_ingredients.html' with compact=False %}
+                </section>
+                {% endif %}
                 <p class="cook-mode-step" data-cook-step></p>
                 {% if ingredients %}
-                <details class="cook-mode-ingredients disclosure">
+                <details class="cook-mode-ingredients disclosure" data-cook-ingredients>
                     <summary>Zutaten{% if is_scaled %} für {{ servings }} Portion(en){% endif %}</summary>
-                    <ul>
-                        {% for row in ingredients %}
-                        {% if row.heading %}<li class="recipe-ingredient-heading">{{ row.heading }}</li>{% else %}<li>{{ row.text }}</li>{% endif %}
-                        {% endfor %}
-                    </ul>
+                    {% include 'app/partials/cook_ingredients.html' with compact=True %}
                 </details>
                 {% endif %}
             </div>

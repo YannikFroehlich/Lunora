@@ -142,7 +142,7 @@ CATALOG = {
             ),
         ),
         ("Butter", "🧈", "butter margarine rama kerrygold lätta becel ghee schmalz"),
-        ("Eier", "🥚", "eier"),
+        ("Eier", "🥚", "eier eigelb eiweiß eiklar"),
         (
             "Joghurt",
             "🥛",
