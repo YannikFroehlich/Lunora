@@ -100,26 +100,6 @@ class Profile(models.Model):
         ("dark", "Dunkler Modus"),
         ("system", "System"),
     ]
-    ACCENT_COLOR_CHOICES = [
-        ("#c2a276", "Sand"),
-        ("#7f916b", "Salbei"),
-        ("#a5aa74", "Olive"),
-        ("#9eb1b6", "Nebelblau"),
-        ("#aaa2be", "Lavendel"),
-        ("#c1a09a", "Rose"),
-    ]
-    # Base palette for background, surfaces and text; the token blocks live in base.css.
-    COLOR_THEME_CHOICES = [
-        ("sand", "Sand"),
-        ("white", "Weiß"),
-        ("clay", "Terrakotta"),
-        ("rose", "Rosé"),
-        ("lavender", "Lavendel"),
-        ("ocean", "Ozean"),
-        ("lagoon", "Lagune"),
-        ("forest", "Wald"),
-        ("slate", "Schiefer"),
-    ]
     DATE_FORMAT_CHOICES = [
         ("de_numeric", "31.12.2026"),
         ("de_long", "31. Dezember 2026"),
@@ -144,11 +124,6 @@ class Profile(models.Model):
         upload_to="profiles/", blank=True, validators=[validate_profile_image_file]
     )
     theme = models.CharField(max_length=12, choices=THEME_CHOICES, default="light")
-    accent_color = models.CharField(max_length=7, choices=ACCENT_COLOR_CHOICES, default="#c2a276")
-    color_theme = models.CharField(max_length=12, choices=COLOR_THEME_CHOICES, default="sand")
-    # 0-100: how strongly the theme tone tints page and panels (0 = the theme as defined).
-    theme_strength = models.PositiveSmallIntegerField(default=0)
-    background_softness = models.PositiveSmallIntegerField(default=55)
     date_format = models.CharField(max_length=24, choices=DATE_FORMAT_CHOICES, default="de_numeric")
     time_format = models.CharField(max_length=12, choices=TIME_FORMAT_CHOICES, default="24h")
     timezone_name = models.CharField(max_length=64, choices=timezone_choices, default="Europe/Berlin")

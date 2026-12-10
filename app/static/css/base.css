@@ -15,10 +15,6 @@
   --color-accent: var(--yf-text);
   --yf-glow: var(--yf-rest);
   --color-accent-strong: var(--yf-text);
-  --background-overlay-alpha: 0;
-  --background-highlight-alpha: 0;
-  --glass-blur: 0px;
-  --theme-strength: 0;
 
   --color-bg: var(--yf-bg);
   --bg-base: var(--yf-bg);
@@ -83,18 +79,6 @@
   --focus-ring-color: color-mix(in srgb, var(--yf-text) 32%, transparent);
   --focus-border: color-mix(in srgb, var(--yf-text) 44%, transparent);
 }
-
-/* Preview swatches kept for backward compatibility with settings data attributes. */
-:root,
-[data-color-theme="sand"] { --theme-swatch: #c9ad85; }
-[data-color-theme="ocean"] { --theme-swatch: #6f9cc4; }
-[data-color-theme="forest"] { --theme-swatch: #7fa274; }
-[data-color-theme="slate"] { --theme-swatch: #8c96a3; }
-[data-color-theme="clay"] { --theme-swatch: #c98463; }
-[data-color-theme="rose"] { --theme-swatch: #d48a98; }
-[data-color-theme="lavender"] { --theme-swatch: #9a8cc9; }
-[data-color-theme="lagoon"] { --theme-swatch: #5fa8a0; }
-[data-color-theme="white"] { --theme-swatch: #c9ccd1; }
 
 /* Shared color tones for user-picked colors (calendars, task lists, labels, notes). */
 .tone-blue { --tone: #8bb3cf; }

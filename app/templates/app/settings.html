@@ -86,11 +86,6 @@
                 </div>
                 {{ appearance_form.theme.errors }}
 
-                <input type="hidden" name="{{ appearance_form.color_theme.html_name }}" value="{{ appearance_form.color_theme.value|default:'sand' }}">
-                <input type="hidden" name="{{ appearance_form.theme_strength.html_name }}" value="{{ appearance_form.theme_strength.value|default:0 }}">
-                <input type="hidden" name="{{ appearance_form.accent_color.html_name }}" value="{{ appearance_form.accent_color.value|default:'#c2a276' }}">
-                <input type="hidden" name="{{ appearance_form.background_softness.html_name }}" value="{{ appearance_form.background_softness.value|default:55 }}">
-
                 <button class="primary-button settings-panel-submit" type="submit">
                     <i class="fa-solid fa-floppy-disk"></i>
                     Darstellung speichern

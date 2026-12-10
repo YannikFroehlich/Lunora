@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kontakte & Verliehen: Auf jeder Kontaktkarte steht, was die Person gerade von dir hat oder du
+  von ihr – mit Rückgabetermin und Hinweis, wenn er überschritten ist. „Verleihen oder leihen“
+  öffnet das Eintragen mit der Person schon ausgefüllt, und in „Verliehen & geliehen“ führt der
+  Name zum passenden Kontakt.
 - Schulferien automatisch: Bei den Arbeits- und Schultagen (Einstellungen → Kalender) wählst du jetzt
   dein Bundesland, und Lunora lädt dessen Schulferien selbst (Quelle: OpenHolidays API, einmal pro
   Woche für dieses und nächstes Jahr). In den Ferien wird aus jedem Schultag ein Arbeitstag, genau wie
@@ -89,9 +93,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   dreht, und klappen weich auf und zu. Wer in den Systemeinstellungen weniger Bewegung wünscht,
   bekommt sie ohne Animation.
 - Design: Lunora nutzt jetzt das gemeinsame yfserver-Design-System v2 (Geist-Schrift, ruhige
-  Karten mit feinen Haarlinien, oberes Seitenlicht in deiner Akzentfarbe, klassische Kopfzeile mit
-  `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Erscheinungsbild-Einstellungen wurden auf
-  Farbmodus (Hell/Dunkel/System) und Akzentfarbe vereinfacht.
+  Karten mit feinen Haarlinien, dezentes oberes Seitenlicht, klassische Kopfzeile mit
+  `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Farben sind neutral; bei der Darstellung wählst
+  du nur noch den Farbmodus (Hell/Dunkel/System).
 - Verliehen & geliehen: Ein neues Werkzeug hält fest, wer was von dir hat und was du von wem
   geliehen hast, mit Datum und optionalem Rückgabetermin. Die Person schlägt Lunora aus deinen
   Kontakten vor. Am Rückgabetag kommt eine Erinnerung (Inbox, E-Mail, Push); mit „Zurück“ wandert
