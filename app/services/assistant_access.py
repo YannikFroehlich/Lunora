@@ -32,6 +32,7 @@ from app.models import (
     Task,
     TaskLabel,
     TaskList,
+    VacationYear,
     WishList,
     WishListItem,
 )
@@ -73,6 +74,7 @@ from app.services.user_preferences import (
     get_user_zoneinfo,
     localtime_for_user,
 )
+from app.services.vacation_planner import annual_summary, calendar_day_markers, period_items
 from app.services.wishlist import MAX_LISTS, accessible_wish_lists, add_item, money, sorted_items
 
 # Newest first; an unknown version asked for by a client gets the newest one.
@@ -535,7 +537,7 @@ TOOLS += [
         "description": (
             "Zeigt die Termine des Nutzers in einem Zeitraum, Tag für Tag mit event_id, Uhrzeit, Ort "
             "und Kategorie: eigene, Einladungen anderer (mit seiner Antwort) und abonnierte Kalender "
-            "(nur lesbar). Dazu das heutige Datum."
+            "(nur lesbar), dazu Feiertage und Urlaube aus dem Urlaubsplaner und das heutige Datum."
         ),
         "inputSchema": {
             "type": "object",
@@ -548,6 +550,21 @@ TOOLS += [
                     "description": "Wie viele Tage ab from (Standard 7)",
                 },
             },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "vacation_get",
+        "title": "Urlaub anzeigen",
+        "description": (
+            "Zeigt den Urlaub des Nutzers aus Lunoras Urlaubsplaner für ein Jahr: Anspruch, verplante "
+            "und übrige Tage sowie jeden eingetragenen Urlaub (Tarifurlaub, Sonderurlaub, "
+            "Überstundenabbau) mit Zeitraum, benötigten Urlaubstagen und ob er genommen, aktuell oder "
+            "geplant ist."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"year": {"type": "integer", "description": "Jahr (Standard: das aktuelle)"}},
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
@@ -1376,6 +1393,9 @@ def _calendar_events_get(user, arguments):
     span = format_user_date(first_day, user)
     if days > 1:
         span += f" bis {format_user_date(last_day, user)}"
+    # Holidays and vacations from the planner, as the calendar page shows them on each day.
+    markers = calendar_day_markers(user, first_day, last_day) if feature_enabled("vacation_planner") else {}
+    marker_labels = {"holiday": "Feiertag", "vacation": "Urlaub"}
     lines = [_today_line(user), f"Termine {span}:"]
     shown = False
     for offset in range(days):
@@ -1383,13 +1403,47 @@ def _calendar_events_get(user, arguments):
         day_start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
         day_end = day_start + timedelta(days=1)
         todays = [event for event in events if event.start_at < day_end and event.end_at > day_start]
-        if not todays:
+        day_markers = markers.get(day, [])
+        if not todays and not day_markers:
             continue
         shown = True
         lines.append(f"{get_user_weekday_name(day, user)}, {format_user_date(day, user)}:")
+        lines += [f"- {marker_labels[marker['kind']]}: {marker['label']}" for marker in day_markers]
         lines += [f"- {_event_line(user, event, day, invitations)}" for event in todays]
     if not shown:
         lines.append("Keine Termine.")
+    return "\n".join(lines)
+
+
+def _vacation_get(user, arguments):
+    today = localtime_for_user(profile_or_user=user).date()
+    year = arguments.get("year", today.year)
+    if not isinstance(year, int) or isinstance(year, bool) or not 2000 <= year <= 2100:
+        raise ToolError("year muss eine Jahreszahl sein, z. B. 2027.")
+    summary = annual_summary(user, year)
+    lines = [_today_line(user), f"Urlaub {year}:"]
+    if VacationYear.objects.filter(user=user, year=year).exists():
+        lines.append(
+            f"Anspruch {summary['allowance_label']} Tage, verplant {summary['planned_label']}, "
+            f"übrig {summary['remaining_label']}" + (" (überbucht)" if summary["is_overbooked"] else "") + "."
+        )
+    else:
+        lines.append("Für dieses Jahr ist im Urlaubsplaner noch kein Urlaubsanspruch eingerichtet.")
+    items = period_items(user, year)
+    if not items:
+        lines.append("Keine Urlaube eingetragen.")
+    for item in items:
+        period = item["period"]
+        span = format_user_date(period.start_date, user)
+        if period.end_date != period.start_date:
+            span += f" bis {format_user_date(period.end_date, user)}"
+        line = (
+            f"- {period.get_name_display()}: {span} ({item['calculation']['required_days_label']} Urlaubstage, "
+            f"{item['status']['label'].lower()})"
+        )
+        if period.notes:
+            line += f" – {' '.join(period.notes.split())[:200]}"
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -1613,6 +1667,7 @@ TOOL_HANDLERS = {
     "task_delete": _task_delete,
     "task_reschedule": _task_reschedule,
     "calendar_events_get": _calendar_events_get,
+    "vacation_get": _vacation_get,
     "calendar_event_add": _calendar_event_add,
     "calendar_event_move": _calendar_event_move,
     "calendar_event_delete": _calendar_event_delete,
@@ -1637,6 +1692,7 @@ TOOL_ACCESS = {
     "task_delete": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
     "calendar_events_get": ("calendar", READ),
+    "vacation_get": ("calendar", READ),
     "calendar_event_add": ("calendar", WRITE),
     "calendar_event_move": ("calendar", WRITE),
     "calendar_event_delete": ("calendar", WRITE),
@@ -1647,6 +1703,7 @@ TOOL_ACCESS = {
 }
 # Tools that also need a feature flag beyond their area's (the area itself may have none).
 TOOL_FEATURES = {
+    "vacation_get": "vacation_planner",
     "calendar_event_add": "calendar_event_creation",
     "calendar_event_move": "calendar_event_creation",
     "calendar_event_delete": "calendar_event_creation",
@@ -1661,6 +1718,8 @@ def _refusal_reason(user, name):
     if feature and not feature_enabled(feature):
         return f"{label} ist in Lunora gerade deaktiviert."
     if name in TOOL_FEATURES and not feature_enabled(TOOL_FEATURES[name]):
+        if TOOL_FEATURES[name] == "vacation_planner":
+            return "Der Urlaubsplaner ist in Lunora gerade deaktiviert."
         return "Termine anlegen und ändern ist in Lunora gerade deaktiviert."
     if not allows(area_levels(user.profile), area, needed):
         what = "ändern" if needed == WRITE else "lesen"
