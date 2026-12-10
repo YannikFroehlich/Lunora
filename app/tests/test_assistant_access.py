@@ -82,6 +82,8 @@ class AssistantAccessTests(TestCase):
             data = self.client.get(path).json()
             self.assertEqual(data["resource"], "http://testserver/mcp")
             self.assertEqual(data["authorization_servers"], [ISSUER])
+            # Only scopes the Keycloak client has: otherwise Claude asks for all and Keycloak refuses.
+            self.assertEqual(data["scopes_supported"], ["openid"])
 
     def test_request_without_token_is_sent_to_the_metadata(self):
         # Claude drops the trailing slash of the address it was given; both spellings must answer.
@@ -92,6 +94,7 @@ class AssistantAccessTests(TestCase):
                 'resource_metadata="http://testserver/.well-known/oauth-protected-resource/mcp"',
                 response["WWW-Authenticate"],
             )
+            self.assertIn('scope="openid"', response["WWW-Authenticate"])
 
     def test_address_without_trailing_slash_serves_tools(self):
         response = self.client.post(
