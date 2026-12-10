@@ -1,6 +1,7 @@
 import base64
 import json
 import time
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -9,12 +10,16 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from app.models import (
     Profile,
     ShoppingItem,
     ShoppingListShare,
     SystemSettings,
+    Task,
+    TaskList,
+    TaskShare,
     WishList,
     WishListItem,
     WishListReservation,
@@ -316,7 +321,7 @@ class AssistantPermissionTests(TestCase):
     def test_unknown_or_broken_stored_values_fall_back_to_the_default(self):
         from app.services.assistant_permissions import area_levels
 
-        defaults = {"shopping": "write", "wishlist": "none"}
+        defaults = {"shopping": "write", "wishlist": "none", "tasks": "none"}
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
         self.profile.assistant_permissions = ["shopping"]
@@ -328,16 +333,24 @@ class AssistantPermissionTests(TestCase):
         self.assertContains(response, 'id="settings-panel-assistants"')
         self.assertContains(response, "http://testserver/mcp<")
         response = self.client.post(
-            "/settings/", {"form_name": "assistant_permissions", "shopping": "read", "wishlist": "write"}
+            "/settings/",
+            {"form_name": "assistant_permissions", "shopping": "read", "wishlist": "write", "tasks": "read"},
         )
         self.assertEqual(response.status_code, 302)
         self.profile.refresh_from_db()
-        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read", "wishlist": "write"})
+        saved = {"shopping": "read", "wishlist": "write", "tasks": "read"}
+        self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
-            "/settings/", {"form_name": "assistant_permissions", "shopping": "everything", "wishlist": "none"}
+            "/settings/",
+            {
+                "form_name": "assistant_permissions",
+                "shopping": "everything",
+                "wishlist": "none",
+                "tasks": "none",
+            },
         )
         self.profile.refresh_from_db()
-        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read", "wishlist": "write"})
+        self.assertEqual(self.profile.assistant_permissions, saved)
 
     def test_settings_section_only_while_assistants_can_connect(self):
         self.client.force_login(self.user)
@@ -451,3 +464,186 @@ class AssistantWishListTests(TestCase):
         text, is_error = self.call("wish_lists_get", list_id=stranger.pk)
         self.assertTrue(is_error)
         self.assertNotIn("Geheim", text)
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantTaskTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            timezone_name="Europe/Berlin",
+            assistant_permissions={"tasks": "write"},
+        )
+        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
+        Profile.objects.create(user=self.friend, display_name="Bob")
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def call(self, name, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        return result["content"][0]["text"], result["isError"]
+
+    def test_tasks_stay_closed_until_the_user_opens_them(self):
+        self.profile.assistant_permissions = {}
+        self.profile.save()
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertFalse([name for name in names if name.startswith("task")])
+        text, is_error = self.call("tasks_get")
+        self.assertTrue(is_error)
+        self.assertIn("Aufgaben", text)
+
+    def test_read_only_lists_but_cannot_add(self):
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertEqual([name for name in names if name.startswith("task")], ["tasks_get"])
+        _text, is_error = self.call("task_add", title="Steuer")
+        self.assertTrue(is_error)
+        self.assertFalse(Task.objects.exists())
+
+    def test_tasks_follow_their_feature_flag(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"tasks_enabled": False})
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertFalse([name for name in names if name.startswith("task")])
+
+    def test_add_in_the_users_time_zone_and_list(self):
+        task_list = TaskList.objects.create(owner=self.user, name="Arbeit")
+        text, is_error = self.call(
+            "task_add",
+            title="  Bericht abgeben ",
+            due="2026-12-24T14:00",
+            priority="high",
+            list_id=task_list.pk,
+            description="Mit Anhang",
+        )
+        self.assertFalse(is_error, text)
+        task = Task.objects.get()
+        self.assertEqual(
+            (task.title, task.priority, task.task_list, task.description, task.user),
+            ("Bericht abgeben", "high", task_list, "Mit Anhang", self.user),
+        )
+        # 14:00 in Berlin is 13:00 UTC in winter.
+        self.assertEqual(task.due_at, datetime(2026, 12, 24, 13, 0, tzinfo=UTC))
+        self.assertIn(f"task_id {task.pk}", text)
+        self.assertIn("in „Arbeit“", text)
+
+    def test_add_with_a_date_only_gets_the_default_time(self):
+        self.call("task_add", title="Müll", due="2026-12-24")
+        task = Task.objects.get()
+        self.assertEqual(task.due_at, datetime(2026, 12, 24, 8, 0, tzinfo=UTC))
+        self.assertEqual(task.task_list, None)
+
+    def test_add_refuses_foreign_lists_parents_and_bad_dates(self):
+        foreign_list = TaskList.objects.create(owner=self.friend, name="Bobs")
+        foreign_task = Task.objects.create(user=self.friend, title="Bobs Aufgabe")
+        text, is_error = self.call("task_add", title="A", list_id=foreign_list.pk)
+        self.assertTrue(is_error)
+        self.assertIn("Liste", text)
+        _text, is_error = self.call("task_add", title="A", parent_id=foreign_task.pk)
+        self.assertTrue(is_error)
+        text, is_error = self.call("task_add", title="A", due="morgen")
+        self.assertTrue(is_error)
+        self.assertIn("2026-12-24", text)
+        self.assertEqual(Task.objects.filter(user=self.user).count(), 0)
+
+    def test_subtask_under_an_own_task(self):
+        parent = Task.objects.create(user=self.user, title="Umzug")
+        text, is_error = self.call("task_add", title="Kartons kaufen", parent_id=parent.pk)
+        self.assertFalse(is_error, text)
+        child = Task.objects.get(parent=parent)
+        text, _ = self.call("tasks_get")
+        self.assertIn(f"- task_id {parent.pk}: Umzug", text)
+        self.assertIn(f"  - task_id {child.pk}: Kartons kaufen", text)
+
+    def test_get_shows_own_assigned_and_shared_but_not_foreign_tasks(self):
+        task_list = TaskList.objects.create(owner=self.user, name="Haus")
+        own = Task.objects.create(
+            user=self.user,
+            title="Fenster putzen",
+            task_list=task_list,
+            priority="medium",
+            due_at=timezone.now() - timedelta(days=1),
+        )
+        assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
+        shared = Task.objects.create(user=self.friend, title="Party planen")
+        TaskShare.objects.create(task=shared, user=self.user)
+        Task.objects.create(user=self.friend, title="Geheim")
+        Task.objects.create(user=self.user, title="Erledigt", is_done=True, completed_at=timezone.now())
+        text, is_error = self.call("tasks_get")
+        self.assertFalse(is_error)
+        self.assertTrue(text.startswith("Heute ist "))
+        self.assertIn(f"task_id {own.pk}: Fenster putzen (fällig", text)
+        self.assertIn("(überfällig), Priorität mittel, Liste „Haus“)", text)
+        self.assertIn(f"task_id {assigned.pk}: Auto waschen (von Bob, dir zugewiesen)", text)
+        self.assertIn(f"task_id {shared.pk}: Party planen (von Bob)", text)
+        self.assertNotIn("Geheim", text)
+        self.assertNotIn("Erledigt", text)
+        self.assertIn(f"list_id {task_list.pk}: Haus", text)
+        # Overdue first, undated after it.
+        self.assertLess(text.index("Fenster putzen"), text.index("Auto waschen"))
+        text, _ = self.call("tasks_get", view="done")
+        self.assertIn("Erledigt", text)
+        self.assertNotIn("Fenster putzen", text)
+        text, _ = self.call("tasks_get", view="today")
+        self.assertIn("Fenster putzen", text)
+        self.assertNotIn("Auto waschen", text)
+        text, _ = self.call("tasks_get", list_id=task_list.pk)
+        self.assertIn("Fenster putzen", text)
+        self.assertNotIn("Auto waschen", text)
+
+    def test_set_status_on_visible_tasks_only(self):
+        assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
+        foreign = Task.objects.create(user=self.friend, title="Geheim")
+        text, is_error = self.call("task_set_status", task_id=assigned.pk)
+        self.assertFalse(is_error, text)
+        assigned.refresh_from_db()
+        self.assertTrue(assigned.is_done)
+        self.assertIsNotNone(assigned.completed_at)
+        self.call("task_set_status", task_id=assigned.pk, status="in_progress")
+        assigned.refresh_from_db()
+        self.assertEqual(assigned.status, "in_progress")
+        _text, is_error = self.call("task_set_status", task_id=foreign.pk)
+        self.assertTrue(is_error)
+        foreign.refresh_from_db()
+        self.assertFalse(foreign.is_done)
+
+    def test_finishing_a_recurring_task_names_the_next_one(self):
+        task = Task.objects.create(
+            user=self.user,
+            title="Pflanzen gießen",
+            due_at=datetime(2026, 12, 10, 8, 0, tzinfo=UTC),
+            recurrence_rule="WEEKLY",
+        )
+        text, is_error = self.call("task_set_status", task_id=task.pk, status="done")
+        self.assertFalse(is_error, text)
+        self.assertIn("nächste Wiederholung ist fällig 17.12.2026", text)
+        self.assertEqual(Task.objects.filter(title="Pflanzen gießen", is_done=False).count(), 1)
+
+    def test_reschedule_own_open_tasks_only(self):
+        own = Task.objects.create(
+            user=self.user, title="Zahnarzt", due_at=datetime(2026, 12, 10, 15, 30, tzinfo=UTC)
+        )
+        assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
+        text, is_error = self.call("task_reschedule", task_id=own.pk, due="2026-12-12")
+        self.assertFalse(is_error, text)
+        own.refresh_from_db()
+        # The time of day (16:30 in Berlin) stays.
+        self.assertEqual(own.due_at, datetime(2026, 12, 12, 15, 30, tzinfo=UTC))
+        self.call("task_reschedule", task_id=own.pk, due="2026-12-13T09:15")
+        own.refresh_from_db()
+        self.assertEqual(own.due_at, datetime(2026, 12, 13, 8, 15, tzinfo=UTC))
+        _text, is_error = self.call("task_reschedule", task_id=assigned.pk, due="2026-12-12")
+        self.assertTrue(is_error)
