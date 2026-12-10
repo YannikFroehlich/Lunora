@@ -226,7 +226,7 @@ Die vollständige Ubuntu-, Gunicorn-, Nginx- und Cloudflare-Reihenfolge steht in
 
 ## KI-Assistenten (MCP)
 
-Lunora bietet unter `https://<Seite>/mcp` einen MCP-Server (Model Context Protocol, Streamable HTTP) an, über den KI-Assistenten wie Claude oder Gemini den Einkaufszettel anzeigen, Artikel daraufsetzen und abhaken Wunschlisten lesen, anlegen und per Produktlink füllen sowie Aufgaben anzeigen, anlegen, abhaken und verschieben. Was sie davon dürfen, legt jeder unter Einstellungen → Sicherheit → „KI-Assistenten“ fest; neue Bereiche sind dort zunächst gesperrt. Angemeldet wird über Keycloak per OAuth; Lunora nimmt nur Access-Tokens der in `LUNORA_MCP_CLIENT_IDS` genannten Clients an und ordnet sie über die Keycloak-ID dem Lunora-Konto zu. Ein Konto muss dafür einmal über „Mit yfserver-Konto anmelden“ verknüpft worden sein; neue Konten legt der MCP-Zugang nicht an.
+Lunora bietet unter `https://<Seite>/mcp` einen MCP-Server (Model Context Protocol, Streamable HTTP) an, über den KI-Assistenten wie Claude oder Gemini den Einkaufszettel anzeigen, Artikel daraufsetzen und abhaken Wunschlisten lesen, anlegen und per Produktlink füllen Aufgaben anzeigen, anlegen, abhaken und verschieben sowie Termine anzeigen, eintragen, verschieben und löschen. Was sie davon dürfen, legt jeder unter Einstellungen → Sicherheit → „KI-Assistenten“ fest; neue Bereiche sind dort zunächst gesperrt. Angemeldet wird über Keycloak per OAuth; Lunora nimmt nur Access-Tokens der in `LUNORA_MCP_CLIENT_IDS` genannten Clients an und ordnet sie über die Keycloak-ID dem Lunora-Konto zu. Ein Konto muss dafür einmal über „Mit yfserver-Konto anmelden“ verknüpft worden sein; neue Konten legt der MCP-Zugang nicht an.
 
 Einrichtung:
 

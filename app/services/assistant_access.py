@@ -17,12 +17,23 @@ import time
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
-from django.db.models import F
+from django.db import transaction
+from django.db.models import F, Q
 from django.utils import timezone
 
-from app.forms import ShoppingItemForm, TaskForm, WishListForm
-from app.models import Profile, ShoppingItem, Task, TaskList, WishList, WishListItem
+from app.forms import CalendarEventForm, ShoppingItemForm, TaskForm, WishListForm
+from app.models import (
+    CalendarEvent,
+    CalendarEventAttendee,
+    Profile,
+    ShoppingItem,
+    Task,
+    TaskList,
+    WishList,
+    WishListItem,
+)
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
+from app.services.calendar_service import EVENT_REMINDER_MINUTES, move_calendar_event
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -36,6 +47,7 @@ from app.services.tasks import (
     set_task_status,
     visible_tasks,
 )
+from app.services.trash import trash_events
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -62,8 +74,12 @@ INSTRUCTIONS = (
     "Auf eine Wunschliste kommt ein Produkt über den Link zu seiner Seite im Shop; Titel, Preis und "
     "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get. "
     "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
-    "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben."
+    "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. "
+    "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
+    "beides in der Ortszeit des Nutzers."
 )
+MAX_CALENDAR_DAYS = 62
+MAX_EVENTS_SHOWN = 200
 MAX_TASKS_SHOWN = 100
 MAX_DONE_SHOWN = 20
 
@@ -402,6 +418,123 @@ TOOLS += [
         "annotations": {
             "readOnlyHint": False,
             "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+]
+
+
+EVENT_REPEATS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
+
+TOOLS += [
+    {
+        "name": "calendar_events_get",
+        "title": "Termine anzeigen",
+        "description": (
+            "Zeigt die Termine des Nutzers in einem Zeitraum, Tag für Tag mit event_id, Uhrzeit, Ort "
+            "und Kategorie: eigene, Einladungen anderer (mit seiner Antwort) und abonnierte Kalender "
+            "(nur lesbar). Dazu das heutige Datum."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {"type": "string", "description": "Erster Tag, „JJJJ-MM-TT“; Standard heute"},
+                "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_CALENDAR_DAYS,
+                    "description": "Wie viele Tage ab from (Standard 7)",
+                },
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "calendar_event_add",
+        "title": "Termin eintragen",
+        "description": (
+            "Trägt einen Termin in den Kalender des Nutzers ein. Ohne start ist er ganztägig; ohne "
+            "end dauert er eine Stunde. Mit end_date geht er über mehrere Tage, mit repeat und "
+            "repeat_until wiederholt er sich. Andere Personen lädt das Werkzeug nicht ein."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "z. B. „Zahnarzt“"},
+                "date": {"type": "string", "description": "Tag, „JJJJ-MM-TT“"},
+                "start": {"type": "string", "description": "Beginn, „HH:MM“; weglassen für ganztägig"},
+                "end": {"type": "string", "description": "Ende, „HH:MM“ (optional)"},
+                "end_date": {"type": "string", "description": "Letzter Tag bei mehrtägigen Terminen"},
+                "location": {"type": "string", "description": "Ort oder Link zur Videokonferenz"},
+                "category": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in CalendarEvent.CATEGORY_CHOICES],
+                    "description": "appointment = Termin (Standard), meeting, deadline, personal, other",
+                },
+                "reminder_minutes": {
+                    "type": "integer",
+                    "enum": sorted(EVENT_REMINDER_MINUTES),
+                    "description": "Erinnerung so viele Minuten vor Beginn (optional)",
+                },
+                "repeat": {"type": "string", "enum": list(EVENT_REPEATS), "description": "Wiederholung"},
+                "repeat_until": {
+                    "type": "string",
+                    "description": "Letzter Tag der Wiederholung, „JJJJ-MM-TT“",
+                },
+            },
+            "required": ["title", "date"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "calendar_event_move",
+        "title": "Termin verschieben",
+        "description": (
+            "Verschiebt einen eigenen Termin auf einen anderen Tag, auf Wunsch mit neuer "
+            "Anfangszeit; die Dauer bleibt. Bei einer Serie nur diesen einen Termin."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "integer", "description": "event_id aus calendar_events_get"},
+                "date": {"type": "string", "description": "Neuer Tag, „JJJJ-MM-TT“"},
+                "start": {
+                    "type": "string",
+                    "description": "Neuer Beginn, „HH:MM“; weglassen für die alte Uhrzeit",
+                },
+            },
+            "required": ["event_id", "date"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "calendar_event_delete",
+        "title": "Termin löschen",
+        "description": (
+            "Legt einen eigenen Termin in Lunoras Papierkorb, wo der Nutzer ihn wiederherstellen "
+            "kann. Bei einer Serie nur diesen einen Termin."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "integer", "description": "event_id aus calendar_events_get"}
+            },
+            "required": ["event_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
             "idempotentHint": True,
             "openWorldHint": False,
         },
@@ -861,6 +994,199 @@ def _task_reschedule(user, arguments):
     return f"„{task.title}“ ist jetzt fällig {format_user_datetime(task.due_at, user)}."
 
 
+def _date_argument(arguments, key, *, required=False):
+    value = arguments.get(key)
+    if value is None and not required:
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except (AttributeError, ValueError) as error:
+        raise ToolError(f"{key} muss ein Datum wie „2026-12-24“ sein.") from error
+
+
+def _time_argument(arguments, key):
+    value = arguments.get(key)
+    if value is None:
+        return None
+    try:
+        parsed = datetime.strptime(value.strip(), "%H:%M")
+    except (AttributeError, ValueError) as error:
+        raise ToolError(f"{key} muss eine Uhrzeit wie „14:30“ sein.") from error
+    return parsed.time()
+
+
+def _visible_events(user):
+    """Own events and invitations; subscribed calendars only while that feature is on (as the page)."""
+    events = CalendarEvent.objects.filter(Q(user=user) | Q(attendees__user=user))
+    if not feature_enabled("calendar_subscriptions"):
+        events = events.filter(subscription=None)
+    return events.distinct()
+
+
+def _event_when(user, event, day):
+    if event.is_all_day:
+        return "ganztägig"
+    start = localtime_for_user(event.start_at, user)
+    end = localtime_for_user(event.end_at, user)
+    if start.date() == end.date():
+        return f"{start:%H:%M}–{end:%H:%M}"
+    if start.date() == day:
+        return f"ab {start:%H:%M} bis {format_user_datetime(event.end_at, user)}"
+    if end.date() == day:
+        return f"bis {end:%H:%M}"
+    return "den ganzen Tag (mehrtägig)"
+
+
+def _event_line(user, event, day, invitations):
+    details = [_event_when(user, event, day), event.get_category_display()]
+    if event.location:
+        details.append(f"Ort: {event.location}")
+    if event.recurrence_id:
+        details.append("Serie")
+    if event.subscription_id:
+        details.append(f"aus dem abonnierten Kalender „{event.subscription.name}“, nur lesbar")
+    elif event.user_id != user.pk:
+        status = invitations.get(event.pk)
+        answer = dict(CalendarEventAttendee.STATUS_CHOICES).get(status, "eingeladen").lower()
+        details.append(f"Einladung von {_owner_name(event.user)}, {answer}")
+    return f"event_id {event.pk}: {event.title} ({', '.join(details)})"
+
+
+def _calendar_events_get(user, arguments):
+    today = localtime_for_user(profile_or_user=user).date()
+    first_day = _date_argument(arguments, "from") or today
+    days = arguments.get("days", 7)
+    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= MAX_CALENDAR_DAYS:
+        raise ToolError(f"days muss eine Zahl von 1 bis {MAX_CALENDAR_DAYS} sein.")
+    zone = get_user_zoneinfo(user)
+    range_start = datetime.combine(first_day, datetime.min.time(), tzinfo=zone)
+    range_end = datetime.combine(first_day + timedelta(days=days), datetime.min.time(), tzinfo=zone)
+    events = list(
+        _visible_events(user)
+        .filter(start_at__lt=range_end, end_at__gt=range_start)
+        .select_related("subscription", "user__profile")
+        .order_by("start_at", "title")[:MAX_EVENTS_SHOWN]
+    )
+    invitations = dict(
+        CalendarEventAttendee.objects.filter(user=user, event__in=events).values_list("event_id", "status")
+    )
+    last_day = first_day + timedelta(days=days - 1)
+    span = format_user_date(first_day, user)
+    if days > 1:
+        span += f" bis {format_user_date(last_day, user)}"
+    lines = [_today_line(user), f"Termine {span}:"]
+    shown = False
+    for offset in range(days):
+        day = first_day + timedelta(days=offset)
+        day_start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+        day_end = day_start + timedelta(days=1)
+        todays = [event for event in events if event.start_at < day_end and event.end_at > day_start]
+        if not todays:
+            continue
+        shown = True
+        lines.append(f"{get_user_weekday_name(day, user)}, {format_user_date(day, user)}:")
+        lines += [f"- {_event_line(user, event, day, invitations)}" for event in todays]
+    if not shown:
+        lines.append("Keine Termine.")
+    return "\n".join(lines)
+
+
+def _calendar_event_add(user, arguments):
+    title = arguments.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ToolError("title muss sagen, was für ein Termin es ist.")
+    event_date = _date_argument(arguments, "date", required=True)
+    end_date = _date_argument(arguments, "end_date")
+    start, end = _time_argument(arguments, "start"), _time_argument(arguments, "end")
+    if end is not None and start is None:
+        raise ToolError("end geht nur zusammen mit start; ohne start ist der Termin ganztägig.")
+    location = arguments.get("location") or ""
+    if not isinstance(location, str):
+        raise ToolError("location muss Text sein.")
+    category = arguments.get("category", CalendarEvent.CATEGORY_APPOINTMENT)
+    if category not in dict(CalendarEvent.CATEGORY_CHOICES):
+        raise ToolError("category muss appointment, meeting, deadline, personal oder other sein.")
+    reminder = arguments.get("reminder_minutes")
+    if reminder is not None and (isinstance(reminder, bool) or reminder not in EVENT_REMINDER_MINUTES):
+        raise ToolError(
+            "reminder_minutes muss einer dieser Werte sein: "
+            + ", ".join(map(str, sorted(EVENT_REMINDER_MINUTES)))
+        )
+    repeat = arguments.get("repeat")
+    if repeat is not None and repeat not in EVENT_REPEATS:
+        raise ToolError("repeat muss DAILY, WEEKLY, MONTHLY oder YEARLY sein.")
+    repeat_until = _date_argument(arguments, "repeat_until")
+    data = {
+        "title": title,
+        "event_date": event_date.isoformat(),
+        "end_date": end_date.isoformat() if end_date else "",
+        "start_time": start.strftime("%H:%M") if start else "",
+        "end_time": end.strftime("%H:%M") if end else "",
+        "is_all_day": "on" if start is None else "",
+        "category": category,
+        "location": location,
+        "reminder_minutes": "" if reminder is None else str(reminder),
+        "repeat": repeat or "none",
+        "repeat_until": repeat_until.isoformat() if repeat_until else "",
+    }
+    # The page's own form: same limits and checks, times in the user's zone, series expanded the
+    # same way and reminders synced. No attendees: inviting people stays the user's own step.
+    form = CalendarEventForm(data=data, user=user)
+    if not form.is_valid():
+        raise ToolError("; ".join(error for errors in form.errors.values() for error in errors))
+    event = form.save(user=user)
+    count = (
+        CalendarEvent.objects.filter(recurrence_id=event.recurrence_id).count() if event.recurrence_id else 1
+    )
+    text = (
+        f"Termin „{event.title}“ eingetragen (event_id {event.pk}): {format_user_date(event.start_at, user)}"
+    )
+    text += (
+        ", ganztägig"
+        if event.is_all_day
+        else f", {_event_when(user, event, localtime_for_user(event.start_at, user).date())}"
+    )
+    if count > 1:
+        text += f"; die Serie hat {count} Termine"
+    return text + "."
+
+
+def _own_event(user, arguments):
+    event_id = _id_argument(arguments, "event_id", "calendar_events_get", required=True)
+    event = CalendarEvent.objects.filter(pk=event_id, user=user).first()
+    if event is None or event.subscription_id:
+        raise ToolError(
+            "Das geht nur bei eigenen Terminen; Einladungen ändert ihr Organisator, abonnierte "
+            "Kalender ihre Quelle."
+        )
+    return event
+
+
+def _calendar_event_move(user, arguments):
+    event = _own_event(user, arguments)
+    target = _date_argument(arguments, "date", required=True)
+    start = _time_argument(arguments, "start")
+    start_minute = None if start is None else start.hour * 60 + start.minute
+    moved = move_calendar_event(user, event.pk, target_date=target, start_minute=start_minute)
+    if moved is None:
+        raise ToolError("Der Termin ließ sich nicht verschieben.")
+    when = format_user_date(moved.start_at, user)
+    if not moved.is_all_day:
+        when += f", {_event_when(user, moved, localtime_for_user(moved.start_at, user).date())}"
+    return f"„{moved.title}“ ist jetzt am {when}."
+
+
+def _calendar_event_delete(user, arguments):
+    event = _own_event(user, arguments)
+    with transaction.atomic():
+        item = trash_events(user, CalendarEvent.objects.filter(pk=event.pk))
+    if item is None:
+        raise ToolError("Der Termin ließ sich nicht löschen.")
+    return (
+        f"„{event.title}“ am {format_user_date(event.start_at, user)} liegt jetzt im Papierkorb von Lunora."
+    )
+
+
 TOOL_HANDLERS = {
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
@@ -873,6 +1199,10 @@ TOOL_HANDLERS = {
     "task_add": _task_add,
     "task_set_status": _task_set_status,
     "task_reschedule": _task_reschedule,
+    "calendar_events_get": _calendar_events_get,
+    "calendar_event_add": _calendar_event_add,
+    "calendar_event_move": _calendar_event_move,
+    "calendar_event_delete": _calendar_event_delete,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
@@ -887,6 +1217,16 @@ TOOL_ACCESS = {
     "task_add": ("tasks", WRITE),
     "task_set_status": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
+    "calendar_events_get": ("calendar", READ),
+    "calendar_event_add": ("calendar", WRITE),
+    "calendar_event_move": ("calendar", WRITE),
+    "calendar_event_delete": ("calendar", WRITE),
+}
+# Tools that also need a feature flag beyond their area's (the area itself may have none).
+TOOL_FEATURES = {
+    "calendar_event_add": "calendar_event_creation",
+    "calendar_event_move": "calendar_event_creation",
+    "calendar_event_delete": "calendar_event_creation",
 }
 
 
@@ -894,8 +1234,11 @@ def _refusal_reason(user, name):
     """Why `user` may not call tool `name` right now, or None if they may."""
     area, needed = TOOL_ACCESS[name]
     label = AREAS[area]["label"]
-    if not feature_enabled(AREAS[area]["feature"]):
+    feature = AREAS[area]["feature"]
+    if feature and not feature_enabled(feature):
         return f"{label} ist in Lunora gerade deaktiviert."
+    if name in TOOL_FEATURES and not feature_enabled(TOOL_FEATURES[name]):
+        return "Termine anlegen und ändern ist in Lunora gerade deaktiviert."
     if not allows(area_levels(user.profile), area, needed):
         what = "ändern" if needed == WRITE else "lesen"
         return (

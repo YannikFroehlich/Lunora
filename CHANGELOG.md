@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Claude oder Gemini können jetzt auch deinen Kalender nutzen: Termine eines Zeitraums
+  anzeigen (eigene, Einladungen und abonnierte Kalender), neue eintragen (auch ganztägig, mehrtägig,
+  mit Erinnerung oder als Serie), eigene Termine verschieben und löschen (sie landen im Papierkorb).
+  Einladen kann der Assistent niemanden. Freischalten musst du das selbst unter Einstellungen →
+  Sicherheit → „KI-Assistenten“, dort steht „Kalender“ erst einmal auf „Kein Zugriff“.
 - KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Aufgaben arbeiten: anzeigen (alle
   offenen, heute fällige, die nächsten Tage, überfällige oder zuletzt erledigte), neue anlegen (mit
   Fälligkeit, Priorität, Liste oder als Unteraufgabe), abhaken und verschieben („Was steht heute an?“,
