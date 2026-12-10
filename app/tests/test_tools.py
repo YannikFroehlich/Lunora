@@ -2300,3 +2300,33 @@ class RecipeCookModeTests(TestCase):
         self.assertEqual(response.context["steps"], ["Wasser kochen", "Nudeln rein"])
         empty = Recipe.objects.create(owner=user, title="Leer")
         self.assertNotContains(self.client.get(f"/tools/recipes/{empty.pk}/"), "data-cook-open")
+
+    def test_ingredients_get_a_picture_for_the_cooking_mode(self):
+        from app.services.recipes import COOK_FALLBACK_EMOJI, ingredient_emoji
+
+        self.assertEqual(ingredient_emoji("Eier"), "🥚")
+        self.assertEqual(ingredient_emoji("Ei"), "🥚")
+        self.assertEqual(ingredient_emoji("Eigelb"), "🥚")
+        self.assertEqual(ingredient_emoji("Zwiebeln"), "🧅")
+        self.assertEqual(ingredient_emoji("Eis"), ingredient_emoji("Vanilleeis"))
+        self.assertEqual(ingredient_emoji("Geheimzutat"), COOK_FALLBACK_EMOJI)
+
+    def test_cooking_mode_opens_on_the_scaled_ingredients_with_pictures(self):
+        user = User.objects.create_user(username="koch@example.com", password="pw-12345!")
+        self.client.force_login(user)
+        recipe = Recipe.objects.create(
+            owner=user,
+            title="Rührei",
+            servings=2,
+            ingredients="Teig:\n3 Eier\nSalz",
+            instructions="Verquirlen\nBraten",
+        )
+        response = self.client.get(f"/tools/recipes/{recipe.pk}/?servings=4")
+        self.assertContains(response, "data-cook-overview")
+        self.assertContains(response, "Das brauchst du für 4 Portion(en)")
+        eggs, salt = [row for row in response.context["ingredients"] if "heading" not in row]
+        self.assertEqual((eggs["amount"], eggs["label"], eggs["emoji"]), ("6", "Eier", "🥚"))
+        self.assertEqual((salt["amount"], salt["emoji"]), ("", "🧂"))
+        self.assertEqual(eggs["text"], "6 Eier")
+        self.assertContains(response, '<strong class="cook-ingredient-amount">6</strong>', count=2)
+        self.assertContains(response, '<span class="recipe-ingredient-icon" aria-hidden="true">🥚</span>')
