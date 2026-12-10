@@ -32,12 +32,12 @@ from app.services.recipes import (
     MAX_RECIPES,
     add_ingredients_to_list,
     add_week_to_list,
+    display_ingredients,
     ingredient_rows,
     instruction_steps,
     meal_plan_week,
     plan_recipe,
     recipe_suggestions,
-    scale_quantity,
 )
 from app.services.safe_fetch import FetchError
 from app.services.shopping import SUGGESTIONS, classify_item, group_items
@@ -476,12 +476,7 @@ def recipe_detail(request, recipe_id):
             "recipe": recipe,
             "source_host": urlsplit(recipe.source_url).hostname if recipe.source_url else "",
             "form": form,
-            "ingredients": [
-                {**row, "text": f"{scale_quantity(row['quantity'], factor)} {row['label']}"}
-                if factor != 1 and row.get("quantity")
-                else row
-                for row in ingredient_rows(recipe.ingredients)
-            ],
+            "ingredients": display_ingredients(recipe.ingredients, factor),
             "servings": servings or recipe.servings,
             "is_scaled": factor != 1,
             "shopping_lists": _shopping_list_options(request.user),

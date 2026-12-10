@@ -6,6 +6,7 @@ from datetime import timedelta
 from fractions import Fraction
 
 from app.models import MealPlanEntry, Recipe
+from app.services.shopping import FALLBACK_CATEGORY, classify_item
 from app.services.shopping_products import _names_for, _stem, add_shopping_item
 
 MAX_RECIPES = 500
@@ -144,6 +145,38 @@ def ingredient_rows(text):
                 "label": name,
             }
         )
+    return rows
+
+
+# A lone "Ei" can't be a catalog stem without also matching "Eis", "Ein…" and the like.
+_SINGLE_EGG_RE = re.compile(r"^ei\b", re.IGNORECASE)
+COOK_FALLBACK_EMOJI = "🥄"
+
+
+def ingredient_emoji(name):
+    """A picture for an ingredient in the cooking mode, from the shopping list's catalog; a spoon
+    where the catalog knows nothing better than its shopping cart."""
+    category, emoji = classify_item(name)
+    if category != FALLBACK_CATEGORY:
+        return emoji
+    return "🥚" if _SINGLE_EGG_RE.match(name) else COOK_FALLBACK_EMOJI
+
+
+def display_ingredients(text, factor=1):
+    """ingredient_rows for the recipe page, rescaled by `factor`: each ingredient also carries its
+    `amount` (the scaled quantity, "" without one) and an `emoji` for the cooking mode."""
+    rows = []
+    for row in ingredient_rows(text):
+        if "heading" not in row:
+            amount = (
+                scale_quantity(row["quantity"], factor)
+                if factor != 1 and row["quantity"]
+                else row["quantity"]
+            )
+            row = {**row, "amount": amount, "emoji": ingredient_emoji(row["name"])}
+            if factor != 1 and row["quantity"]:
+                row["text"] = f"{amount} {row['label']}"
+        rows.append(row)
     return rows
 
 

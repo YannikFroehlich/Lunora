@@ -2555,6 +2555,13 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   flex: 0 0 auto;
 }
 
+.recipe-ingredient-icon {
+  flex: 0 0 1.5em;
+  font-size: var(--text-lg);
+  line-height: 1;
+  text-align: center;
+}
+
 .recipe-servings-form {
   display: flex;
   flex-wrap: wrap;
@@ -2641,7 +2648,8 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 
 .cook-mode-body {
   display: grid;
-  align-content: center;
+  /* safe: a long ingredient list starts at the top and scrolls instead of being cut off above. */
+  align-content: safe center;
   gap: 24px;
   overflow-y: auto;
 }
@@ -2653,10 +2661,128 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   overflow-wrap: anywhere;
 }
 
-.cook-mode-ingredients ul {
-  margin: 10px 0 0;
-  padding-left: 20px;
-  line-height: 1.7;
+/* Ingredients as tiles with a picture, so "3 Eier" reads at a glance from the counter: large on
+   the overview before the first step, smaller in the disclosure under each step. */
+.cook-mode-overview {
+  display: grid;
+  gap: 18px;
+}
+
+.cook-mode-overview h3 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.cook-ingredients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cook-ingredient {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+}
+
+.cook-ingredient-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  font-size: 2.3rem;
+  line-height: 1;
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.cook-ingredient-text {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cook-ingredient-amount {
+  color: var(--color-accent-strong);
+  font-weight: 700;
+}
+
+.cook-ingredient-heading {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cook-ingredients--compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cook-ingredients--compact .cook-ingredient {
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.cook-ingredients--compact .cook-ingredient-icon {
+  width: 40px;
+  height: 40px;
+  font-size: var(--text-2xl);
+}
+
+.cook-ingredients--compact .cook-ingredient-text {
+  font-size: var(--text-lg);
+}
+
+.cook-ingredients--compact .cook-ingredient-heading {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+}
+
+/* Phones: two tiles per row with the picture on top, so the whole list fits in a scroll or two. */
+@media (max-width: 560px) {
+  .cook-mode-overview .cook-ingredients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cook-mode-overview .cook-ingredient {
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 10px;
+    text-align: center;
+  }
+
+  .cook-mode-overview .cook-ingredient-text {
+    font-size: var(--text-lg);
+  }
+
+  .cook-ingredients--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cook-ingredients--compact .cook-ingredient {
+    padding: 8px;
+  }
+
+  .cook-ingredients--compact .cook-ingredient-text {
+    font-size: var(--text-base);
+  }
 }
 
 .cook-mode-nav {
@@ -4994,10 +5120,10 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   text-align: center;
   background:
     linear-gradient(
-        to top,
-        color-mix(in srgb, var(--color-accent) 28%, transparent) var(--share, 0%),
-        transparent var(--share, 0%)
-      ),
+      to top,
+      color-mix(in srgb, var(--color-accent) 28%, transparent) var(--share, 0%),
+      transparent var(--share, 0%)
+    ),
     var(--surface-control);
   border: 1px solid var(--glass-border-soft);
   border-radius: var(--radius-sm);
