@@ -67,7 +67,7 @@ def assistant_mcp(request):
 
 
 def assistant_oauth_resource(request):
-    """OAuth 2.0 Protected Resource Metadata (RFC 9728) for /mcp/: Keycloak signs the assistants in."""
+    """OAuth 2.0 Protected Resource Metadata (RFC 9728) for /mcp: Keycloak signs the assistants in."""
     if not assistant_access.is_configured():
         raise Http404
     return JsonResponse(

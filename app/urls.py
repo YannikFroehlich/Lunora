@@ -12,14 +12,17 @@ urlpatterns = [
     path("share/", view.share_target, name="share_target"),
     path("share/note/", view.share_note, name="share_note"),
     path("healthz/", view.healthz, name="healthz"),
-    path("mcp/", view.assistant_mcp, name="assistant_mcp"),
-    # RFC 9728 puts the resource's path after the well-known name; both spellings are asked for.
+    # Assistants drop a trailing slash from the address they were given, so /mcp is the real one.
+    path("mcp", view.assistant_mcp, name="assistant_mcp"),
+    path("mcp/", view.assistant_mcp),
+    # RFC 9728 puts the resource's path after the well-known name; every spelling is asked for.
     path(".well-known/oauth-protected-resource", view.assistant_oauth_resource),
     path(
-        ".well-known/oauth-protected-resource/mcp/",
+        ".well-known/oauth-protected-resource/mcp",
         view.assistant_oauth_resource,
         name="assistant_oauth_resource",
     ),
+    path(".well-known/oauth-protected-resource/mcp/", view.assistant_oauth_resource),
     path("login/", login_view, name="login"),
     path("login/zwei-faktor/", view.login_two_factor, name="login_two_factor"),
     path("login/passkey/", view.login_passkey, name="login_passkey"),
