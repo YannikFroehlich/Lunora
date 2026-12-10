@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Bei Aufgaben können Claude oder Gemini jetzt auch Titel, Beschreibung, Fälligkeit,
+  Priorität, Liste und Labels ändern, Aufgaben löschen (sie landen im Papierkorb) und wiederkehrende
+  Aufgaben anlegen („jeden Montag und Donnerstag Müll rausbringen“).
 - KI-Assistenten: Claude oder Gemini können jetzt auch deinen Kalender nutzen: Termine eines Zeitraums
   anzeigen (eigene, Einladungen und abonnierte Kalender), neue eintragen (auch ganztägig, mehrtägig,
   mit Erinnerung oder als Serie), eigene Termine verschieben und löschen (sie landen im Papierkorb).
