@@ -1,6 +1,8 @@
 import base64
 import json
 import time
+from decimal import Decimal
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -8,7 +10,16 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
-from app.models import Profile, ShoppingItem, ShoppingListShare, SystemSettings
+from app.models import (
+    Profile,
+    ShoppingItem,
+    ShoppingListShare,
+    SystemSettings,
+    WishList,
+    WishListItem,
+    WishListReservation,
+    WishListShare,
+)
 from app.services import oidc_backchannel
 
 ISSUER = "https://auth.example.test/realms/yfserver"
@@ -305,23 +316,28 @@ class AssistantPermissionTests(TestCase):
     def test_unknown_or_broken_stored_values_fall_back_to_the_default(self):
         from app.services.assistant_permissions import area_levels
 
+        defaults = {"shopping": "write", "wishlist": "none"}
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
-        self.assertEqual(area_levels(self.profile), {"shopping": "write"})
+        self.assertEqual(area_levels(self.profile), defaults)
         self.profile.assistant_permissions = ["shopping"]
-        self.assertEqual(area_levels(self.profile), {"shopping": "write"})
+        self.assertEqual(area_levels(self.profile), defaults)
 
     def test_settings_page_changes_the_levels(self):
         self.client.force_login(self.user)
         response = self.client.get("/settings/")
         self.assertContains(response, 'id="settings-panel-assistants"')
         self.assertContains(response, "http://testserver/mcp<")
-        response = self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "read"})
+        response = self.client.post(
+            "/settings/", {"form_name": "assistant_permissions", "shopping": "read", "wishlist": "write"}
+        )
         self.assertEqual(response.status_code, 302)
         self.profile.refresh_from_db()
-        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read"})
-        self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "everything"})
+        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read", "wishlist": "write"})
+        self.client.post(
+            "/settings/", {"form_name": "assistant_permissions", "shopping": "everything", "wishlist": "none"}
+        )
         self.profile.refresh_from_db()
-        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read"})
+        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read", "wishlist": "write"})
 
     def test_settings_section_only_while_assistants_can_connect(self):
         self.client.force_login(self.user)
@@ -335,3 +351,103 @@ class AssistantPermissionTests(TestCase):
         SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
         with self.settings(LUNORA_MCP_CLIENT_IDS=[]):
             self.assertNotContains(self.client.get("/settings/"), "settings-panel-assistants")
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantWishListTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            assistant_permissions={"wishlist": "write"},
+        )
+        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
+        Profile.objects.create(user=self.friend, display_name="Bob")
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def call(self, name, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        return result["content"][0]["text"], result["isError"]
+
+    def test_wish_lists_stay_closed_until_the_user_opens_them(self):
+        self.profile.assistant_permissions = {}
+        self.profile.save()
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertFalse([name for name in names if name.startswith("wish")])
+        text, is_error = self.call("wish_lists_get")
+        self.assertTrue(is_error)
+        self.assertIn("Wunschlisten", text)
+
+    def test_create_add_list_and_remove(self):
+        text, is_error = self.call("wish_list_create", title="  Geburtstag  ")
+        self.assertFalse(is_error)
+        wish_list = WishList.objects.get(owner=self.user)
+        self.assertEqual(wish_list.title, "Geburtstag")
+        product = {
+            "canonical": "https://www.amazon.de/dp/B0TEST1234",
+            "title": "Kopfhörer",
+            "price": Decimal("59.99"),
+        }
+        with patch("app.services.wishlist.fetch_product", return_value=product):
+            text, is_error = self.call(
+                "wish_list_add", url="https://www.amazon.de/dp/B0TEST1234?tag=x", priority="high"
+            )
+        self.assertFalse(is_error, text)
+        item = WishListItem.objects.get()
+        self.assertEqual((item.title, item.priority, item.wish_list), ("Kopfhörer", "high", wish_list))
+        self.assertIn("Kopfhörer", text)
+        text, _ = self.call("wish_lists_get", list_id=wish_list.pk)
+        self.assertIn(f"item_id {item.pk}: Kopfhörer (Muss haben, 59,99 €)", text)
+        text, is_error = self.call("wish_list_remove", item_id=item.pk)
+        self.assertFalse(is_error)
+        self.assertFalse(WishListItem.objects.exists())
+
+    def test_add_needs_a_list_id_when_there_are_several(self):
+        self.assertTrue(self.call("wish_list_add", url="https://example.com/p")[1])
+        WishList.objects.create(owner=self.user, title="A")
+        WishList.objects.create(owner=self.user, title="B")
+        text, is_error = self.call("wish_list_add", url="https://example.com/p")
+        self.assertTrue(is_error)
+        self.assertIn("list_id", text)
+
+    def test_shared_lists_are_read_only_and_never_show_reservations(self):
+        theirs = WishList.objects.create(owner=self.friend, title="Bobs Liste")
+        item = WishListItem.objects.create(wish_list=theirs, url="https://example.com/a", title="Buch")
+        WishListItem.objects.create(wish_list=theirs, url="https://example.com/b", title="Weg", quantity=0)
+        WishListShare.objects.create(wish_list=theirs, user=self.user)
+        mine = WishList.objects.create(owner=self.user, title="Meine")
+        own_item = WishListItem.objects.create(wish_list=mine, url="https://example.com/c", title="Rad")
+        WishListShare.objects.create(wish_list=mine, user=self.friend)
+        WishListReservation.objects.create(item=own_item, user=self.friend)
+
+        overview, _ = self.call("wish_lists_get")
+        self.assertIn(f"list_id {theirs.pk}: Bobs Liste von Bob", overview)
+        text, _ = self.call("wish_lists_get", list_id=theirs.pk)
+        self.assertIn("Buch", text)
+        self.assertNotIn("Weg", text)
+        own_text, _ = self.call("wish_lists_get", list_id=mine.pk)
+        self.assertNotIn("reserv", own_text.lower())
+        self.assertNotIn("schenkt", own_text.lower())
+
+        self.assertTrue(self.call("wish_list_add", url="https://example.com/x", list_id=theirs.pk)[1])
+        self.assertTrue(self.call("wish_list_remove", item_id=item.pk)[1])
+        self.assertTrue(WishListItem.objects.filter(pk=item.pk).exists())
+
+    def test_foreign_lists_stay_invisible(self):
+        stranger = WishList.objects.create(owner=self.friend, title="Geheim")
+        text, is_error = self.call("wish_lists_get", list_id=stranger.pk)
+        self.assertTrue(is_error)
+        self.assertNotIn("Geheim", text)
