@@ -2839,6 +2839,9 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 
 .meal-plan-day {
   display: grid;
+  /* minmax(0, …): a select is as wide as its longest option (a long recipe title) and would
+     otherwise widen the column past the card. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 8px;
   padding: 12px;
@@ -2918,7 +2921,19 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 
 .meal-plan-add select {
   flex: 1;
+  width: 100%;
   min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.meal-plan-add .icon-button {
+  flex: none;
 }
 
 .meal-plan-shopping {

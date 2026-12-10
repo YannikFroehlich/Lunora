@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Fix: Im Wochenplan der Rezepte ragten die Auswahlfelder „Rezept …“ über die Tageskacheln hinaus und
+  überlappten sich, sobald ein Rezept einen langen Titel hatte. Sie bleiben jetzt in ihrer Kachel
+  und sehen aus wie die übrigen Eingabefelder.
 - Rezepte: Der Kochmodus beginnt jetzt mit einer Übersicht „Das brauchst du“: alle Zutaten groß als
   Kacheln, jede mit einem passenden Bild (🥚 bei Eiern, 🧅 bei Zwiebeln …) und der Menge fett davor,
   so dass man vom Herd aus auf einen Blick sieht, was bereitliegen muss. Auch unter den einzelnen
