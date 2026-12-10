@@ -6,7 +6,7 @@ differs from the usual Monday-to-Friday week.
 
 from datetime import timedelta
 
-from app.models import DayPlanException
+from app.models import DayPlanException, SchoolHoliday
 
 WORK = DayPlanException.KIND_WORK
 SCHOOL = DayPlanException.KIND_SCHOOL
@@ -16,8 +16,12 @@ KIND_LABELS = dict(DayPlanException.KIND_CHOICES)
 DEFAULT_WEEK_PLAN = "wwwwwff"
 
 
+def _profile(user):
+    return getattr(user, "profile", None)
+
+
 def week_plan(user):
-    profile = getattr(user, "profile", None)
+    profile = _profile(user)
     plan = profile.week_plan if profile else DEFAULT_WEEK_PLAN
     return plan if len(plan) == 7 and set(plan) <= {WORK, SCHOOL, FREE} else DEFAULT_WEEK_PLAN
 
@@ -36,6 +40,23 @@ def _resolve(user, first_day, last_day):
     while day <= last_day:
         kinds[day] = plan[day.weekday()]
         day += timedelta(days=1)
+    # The state's school holidays first, so every exception the user entered still wins.
+    profile = _profile(user)
+    subdivision = profile.school_subdivision if profile else ""
+    school_holidays = list(
+        SchoolHoliday.objects.filter(
+            subdivision=subdivision, start_date__lte=last_day, end_date__gte=first_day
+        ).values_list("start_date", "end_date")
+        if subdivision
+        else []
+    )
+    for start, end in school_holidays:
+        day = max(start, first_day)
+        while day <= min(end, last_day):
+            if kinds[day] == SCHOOL:
+                kinds[day] = WORK
+                holidays.add(day)
+            day += timedelta(days=1)
     exceptions = DayPlanException.objects.filter(
         user=user, start_date__lte=last_day, end_date__gte=first_day
     ).order_by("created_at", "id")

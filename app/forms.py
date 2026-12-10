@@ -304,10 +304,25 @@ class WeekPlanForm(forms.Form):
             self.fields[f"day_{index}"] = forms.ChoiceField(
                 label=label, choices=DayPlanException.DAY_CHOICES, initial=plan[index]
             )
+        # Until a state is picked, suggest the one from the vacation planner.
+        suggested = profile.school_subdivision or (
+            VacationYear.objects.filter(user=profile.user)
+            .order_by("-year")
+            .values_list("subdivision", flat=True)
+            .first()
+            or ""
+        )
+        self.fields["school_subdivision"] = forms.ChoiceField(
+            label="Schulferien aus Bundesland",
+            choices=[("", "Keine, nur eigene Ausnahmen"), *VacationYear.SUBDIVISION_CHOICES],
+            initial=suggested,
+            required=False,
+        )
 
     def save(self):
         self.profile.week_plan = "".join(self.cleaned_data[f"day_{index}"] for index in range(7))
-        self.profile.save(update_fields=["week_plan"])
+        self.profile.school_subdivision = self.cleaned_data["school_subdivision"]
+        self.profile.save(update_fields=["week_plan", "school_subdivision"])
         return self.profile
 
 

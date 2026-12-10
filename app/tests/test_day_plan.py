@@ -1,11 +1,16 @@
-from datetime import date
+import json
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 
-from app.models import DayPlanException, Profile, VacationPeriod, VacationYear
+from app.models import DayPlanException, Profile, SchoolHoliday, VacationPeriod, VacationYear
 from app.services.day_plan import day_kinds, unusual_days
+from app.services.safe_fetch import FetchError
+from app.services.school_holidays import refresh_due_school_holidays, refresh_subdivision
 from app.services.vacation_planner import annual_summary, calculate_period
 
 
@@ -153,3 +158,109 @@ class DayPlanTests(TestCase):
 
         agenda = self.client.get("/calendar/?view=agenda&date=2099-03-10").context["calendar_agenda"]
         self.assertEqual(agenda["days"], [])
+
+
+OPENHOLIDAYS_NW = json.dumps(
+    [
+        {
+            "startDate": "2099-03-09",
+            "endDate": "2099-03-15",
+            "name": [
+                {"language": "EN", "text": "Easter holidays"},
+                {"language": "DE", "text": "Osterferien"},
+            ],
+        },
+        {
+            "startDate": "2099-07-01",
+            "endDate": "2099-08-10",
+            "name": [{"language": "DE", "text": "Sommerferien"}],
+        },
+    ]
+).encode()
+
+
+class SchoolHolidayTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="azubi@example.com", email="azubi@example.com", password="secret-12345"
+        )
+        self.profile = Profile.objects.create(
+            user=self.user, display_name="Azubi", week_plan="wwwssff", school_subdivision="NW"
+        )
+        self.client.login(username="azubi@example.com", password="secret-12345")
+        self.now = datetime(2099, 1, 15, 12, 0, tzinfo=UTC)
+
+    def test_refresh_stores_the_state_holidays_with_german_names(self):
+        with patch("app.services.safe_fetch.fetch", return_value=OPENHOLIDAYS_NW) as fetch:
+            self.assertEqual(refresh_subdivision("NW", now=self.now), 2)
+
+        url = fetch.call_args.args[0]
+        self.assertIn("subdivisionCode=DE-NW", url)
+        self.assertIn("validFrom=2099-01-01", url)
+        self.assertIn("validTo=2100-12-31", url)
+        self.assertEqual(
+            list(SchoolHoliday.objects.values_list("name", "start_date")),
+            [("Osterferien", date(2099, 3, 9)), ("Sommerferien", date(2099, 7, 1))],
+        )
+
+    def test_unreadable_answer_keeps_the_old_rows(self):
+        with patch("app.services.safe_fetch.fetch", return_value=OPENHOLIDAYS_NW):
+            refresh_subdivision("NW", now=self.now)
+        with (
+            patch("app.services.safe_fetch.fetch", return_value=b'{"oops": 1}'),
+            self.assertRaises(FetchError),
+        ):
+            refresh_subdivision("NW", now=self.now)
+        self.assertEqual(SchoolHoliday.objects.count(), 2)
+
+    def test_state_holidays_turn_school_into_work_but_own_exceptions_win(self):
+        with patch("app.services.safe_fetch.fetch", return_value=OPENHOLIDAYS_NW):
+            refresh_subdivision("NW", now=self.now)
+        DayPlanException.objects.create(
+            user=self.user, start_date=date(2099, 3, 13), end_date=date(2099, 3, 13), kind="s"
+        )
+
+        kinds = day_kinds(self.user, date(2099, 3, 9), date(2099, 3, 15))
+
+        self.assertEqual("".join(kinds[date(2099, 3, day)] for day in range(9, 16)), "wwwwsff")
+        self.profile.school_subdivision = ""
+        self.profile.save()
+        self.user.refresh_from_db()
+        kinds = day_kinds(self.user, date(2099, 3, 9), date(2099, 3, 15))
+        self.assertEqual("".join(kinds[date(2099, 3, day)] for day in range(9, 16)), "wwwssff")
+
+    def test_automation_refreshes_weekly_and_retries_a_failure_only_later(self):
+        with patch("app.services.safe_fetch.fetch", return_value=OPENHOLIDAYS_NW) as fetch:
+            self.assertEqual(refresh_due_school_holidays(now=self.now), {"refreshed": 1, "failed": 0})
+            self.assertEqual(
+                refresh_due_school_holidays(now=self.now + timedelta(days=1)), {"refreshed": 0, "failed": 0}
+            )
+        self.assertEqual(fetch.call_count, 1)
+
+        cache.clear()
+        later = self.now + timedelta(days=8)
+        with patch("app.services.safe_fetch.fetch", side_effect=FetchError("weg")) as fetch:
+            self.assertEqual(refresh_due_school_holidays(now=later), {"refreshed": 0, "failed": 1})
+            self.assertEqual(refresh_due_school_holidays(now=later), {"refreshed": 0, "failed": 0})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(SchoolHoliday.objects.count(), 2)
+
+    def test_settings_load_the_holidays_when_a_state_is_picked(self):
+        days = {f"day_{index}": kind for index, kind in enumerate("wwwssff")}
+        with patch(
+            "app.services.safe_fetch.fetch", side_effect=FetchError("Der Ferien-Server ist nicht erreichbar.")
+        ):
+            response = self.client.post(
+                "/settings/", {"form_name": "week_plan", **days, "school_subdivision": "BY"}, follow=True
+            )
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.school_subdivision, "BY")
+        self.assertContains(response, "Die Schulferien konnten nicht geladen werden")
+
+        cache.clear()
+        with patch("app.services.safe_fetch.fetch", return_value=OPENHOLIDAYS_NW):
+            response = self.client.post(
+                "/settings/", {"form_name": "week_plan", **days, "school_subdivision": "NW"}, follow=True
+            )
+        self.assertContains(response, "Quelle: OpenHolidays API")

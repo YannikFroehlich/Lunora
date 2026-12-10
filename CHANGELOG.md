@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Schulferien automatisch: Bei den Arbeits- und Schultagen (Einstellungen → Kalender) wählst du jetzt
+  dein Bundesland, und Lunora lädt dessen Schulferien selbst (Quelle: OpenHolidays API, einmal pro
+  Woche für dieses und nächstes Jahr). In den Ferien wird aus jedem Schultag ein Arbeitstag, genau wie
+  bei einer selbst eingetragenen Ausnahme „Ferien“; eigene Ausnahmen gehen weiterhin vor.
 - Ferien bei den Arbeits- und Schultagen: Trag deine Schulferien unter Einstellungen → Kalender als
   Ausnahme „Ferien“ ein. In dem Zeitraum wird aus jedem Schultag ein Arbeitstag, alle anderen Tage
   bleiben, wie sie sind. Der Kalender zeigt diese Tage als „Ferien“, und Urlaub kostet dort auch an

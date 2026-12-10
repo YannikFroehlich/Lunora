@@ -100,6 +100,7 @@ PROFILE_FIELDS = [
     "timezone_name",
     "calendar_view",
     "week_plan",
+    "school_subdivision",
     "notify_email",
     "notify_reminders",
     "notify_desktop",

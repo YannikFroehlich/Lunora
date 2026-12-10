@@ -248,13 +248,27 @@
                     <input type="hidden" name="form_name" value="week_plan">
                     <input type="hidden" name="return_to" value="{{ return_to }}">
                     <div class="week-plan-grid">
-                        {% for field in week_plan_form %}
+                        {% for field in week_plan_form %}{% if field.name != "school_subdivision" %}
                         <label class="week-plan-day" for="{{ field.id_for_label }}">
                             <span class="field-label">{{ field.label }}</span>
                             <span class="calendar-input-pill">{{ field }}</span>
                         </label>
-                        {% endfor %}
+                        {% endif %}{% endfor %}
                     </div>
+                    <label class="settings-calendar-form" for="{{ week_plan_form.school_subdivision.id_for_label }}">
+                        <span class="field-label">{{ week_plan_form.school_subdivision.label }}</span>
+                        <span class="calendar-input-pill">
+                            <i class="fa-solid fa-school" aria-hidden="true"></i>
+                            {{ week_plan_form.school_subdivision }}
+                        </span>
+                    </label>
+                    {% if school_holiday_status %}
+                    <small class="field-hint">
+                        {% if school_holiday_status.upcoming %}Nächste Ferien in {{ school_holiday_status.state }}: {% for holiday in school_holiday_status.upcoming %}{{ holiday.name }} {% if holiday.start_date == holiday.end_date %}{{ holiday.end_date|date:"d.m.Y" }}{% elif holiday.start_date.year != holiday.end_date.year %}{{ holiday.start_date|date:"d.m.Y" }}–{{ holiday.end_date|date:"d.m.Y" }}{% else %}{{ holiday.start_date|date:"d.m." }}–{{ holiday.end_date|date:"d.m.Y" }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}.{% else %}Für {{ school_holiday_status.state }} sind noch keine Ferien geladen.{% endif %}
+                        {% if school_holiday_status.fetched_at %}Stand {{ school_holiday_status.fetched_at|date:"d.m.Y" }}, Quelle: OpenHolidays API.{% endif %}
+                    </small>
+                    {% endif %}
+                    <small class="field-hint">In den Schulferien wird aus jedem Schultag ein Arbeitstag. Lunora lädt sie einmal pro Woche neu; eigene Ausnahmen gehen vor.</small>
                     <div class="calendar-form-actions">
                         <button class="primary-button" type="submit">
                             <i class="fa-solid fa-check" aria-hidden="true"></i>
