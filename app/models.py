@@ -50,6 +50,8 @@ class SystemSettings(models.Model):
     tasks_enabled = models.BooleanField(default=True)
     tools_enabled = models.BooleanField(default=True)
     note_public_links_enabled = models.BooleanField(default=True)
+    # The MCP endpoint for AI assistants (app/services/assistant_access.py); off until an admin opts in.
+    assistant_access_enabled = models.BooleanField(default=False)
     # Per user, for files they uploaded (see app.services.storage_quota). 0 means no limit.
     user_storage_limit_mb = models.PositiveIntegerField(default=1024)
     updated_by = models.ForeignKey(
@@ -190,6 +192,9 @@ class Profile(models.Model):
     login_alerts = models.CharField(
         max_length=12, choices=LOGIN_ALERT_CHOICES, default=LOGIN_ALERT_NEW_DEVICE
     )
+    # What AI assistants may do through the MCP endpoint, per area: {"shopping": "write"}. Read
+    # through assistant_access.area_levels, which fills in each area's default and drops the rest.
+    assistant_permissions = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

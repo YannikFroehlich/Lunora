@@ -1,4 +1,5 @@
 from .administration_views import administration
+from .assistant_views import assistant_mcp, assistant_oauth_resource
 from .auth_views import (
     LunoraLoginView,
     LunoraLogoutView,
@@ -136,6 +137,8 @@ from .weather_views import dashboard_weather, weather, weather_map_tile, weather
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "assistant_mcp",
+    "assistant_oauth_resource",
     "wrapped",
     "bookmarks",
     "bookmarks_export",

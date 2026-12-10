@@ -163,6 +163,7 @@ Wichtige Variablen:
 - `LUNORA_AUTOMATION_INTERVAL_SECONDS`: Intervall des dauerhaft laufenden Automatikprozesses
 - `LUNORA_HEALTH_REQUIRE_AUTOMATIONS`: ob `/healthz/` mit `503` antwortet, wenn der Automatikprozess seit drei Intervallen (mindestens fünf Minuten) keinen Durchlauf abgeschlossen hat; standardmäßig an, sobald `DJANGO_DEBUG=false` ist
 - `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`: zentraler Login über Keycloak („Mit yfserver-Konto anmelden“), aktiv sobald alle drei gesetzt sind, z. B. `OIDC_ISSUER=https://auth.yfserver.de/realms/yfserver`; Redirect-URI im Keycloak-Client: `<Seite>/login/sso/callback/`. `OIDC_REQUIRED_GROUP` beschränkt die Anmeldung auf eine Keycloak-Gruppe (Dev-Instanz: `dev-access`). `OIDC_ONLY=true` lässt nur noch den zentralen Login zu: Passwort und Passkey bleiben Admins als Notfall-Login, Registrierung und Passwort-Reset leiten zum Login. Back-Channel Logout: Keycloak meldet eine zentrale Abmeldung per `POST /oidc/backchannel-logout/` (signiertes `logout_token`), Lunora beendet dann die passenden Sitzungen; dafür im Keycloak-Client „Backchannel logout URL“ = `https://<Seite>/oidc/backchannel-logout/` setzen und „Backchannel logout session required“ einschalten
+- `LUNORA_MCP_CLIENT_IDS`: Keycloak-Clients (kommagetrennt, z. B. `lunora-mcp`), mit deren Tokens KI-Assistenten wie Claude oder Gemini über MCP auf den Einkaufszettel zugreifen dürfen; leer: kein MCP-Endpunkt. Dazu den Schalter „KI-Assistenten …“ unter `/administration/` einschalten (Standard: aus). Einrichtung siehe „KI-Assistenten (MCP)“ unten
 - `LUNORA_CLIENT_IP_HEADER`: Header mit der echten Client-IP für das Audit-Log in der Administration, z. B. `CF-Connecting-IP` hinter Cloudflare; leer (Standard) nimmt `REMOTE_ADDR`. Nur setzen, wenn alle Anfragen über diesen Proxy kommen, sonst lässt sich die IP fälschen
 - `LUNORA_TITLE_SUFFIX`: Zusatz am Ende jedes Seitentitels, z. B. `-dev` auf der Dev-Instanz („Anmelden • Lunora-dev“); leer (Standard) in der Produktion
 - `LUNORA_WEEKLY_SUMMARY_HOUR`: lokale Montagstunde, ab der ein Wochenbericht versendet wird
@@ -221,6 +222,20 @@ Migrationen auf dem Ubuntu-Server mit `python manage.py migrate` angewendet.
 
 Die vollständige Ubuntu-, Gunicorn-, Nginx- und Cloudflare-Reihenfolge steht in
 [`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+## KI-Assistenten (MCP)
+
+Lunora bietet unter `https://<Seite>/mcp/` einen MCP-Server (Model Context Protocol, Streamable HTTP) an, über den KI-Assistenten wie Claude oder Gemini den Einkaufszettel anzeigen, Artikel daraufsetzen und abhaken. Angemeldet wird über Keycloak per OAuth; Lunora nimmt nur Access-Tokens der in `LUNORA_MCP_CLIENT_IDS` genannten Clients an und ordnet sie über die Keycloak-ID dem Lunora-Konto zu. Ein Konto muss dafür einmal über „Mit yfserver-Konto anmelden“ verknüpft worden sein; neue Konten legt der MCP-Zugang nicht an.
+
+Einrichtung:
+
+1. In Keycloak (Realm von `OIDC_ISSUER`) einen eigenen Client anlegen, z. B. `lunora-mcp`: OpenID Connect, „Client authentication“ an (vertraulich), nur „Standard flow“, PKCE-Methode `S256`. Als „Valid redirect URIs“ die Callback-Adresse des Assistenten eintragen, für Claude `https://claude.ai/api/mcp/auth_callback`, für andere die, die sie beim Einrichten nennen. Mit `OIDC_REQUIRED_GROUP` (Dev-Instanz) muss ein Gruppen-Mapper `groups` auch ins Access-Token schreiben.
+2. `LUNORA_MCP_CLIENT_IDS=lunora-mcp` in die `.env`, Dienst neu starten.
+3. Unter `/administration/` den Schalter „KI-Assistenten (Claude, Gemini) …“ einschalten.
+4. Jeder Nutzer legt unter Einstellungen → Sicherheit → „KI-Assistenten“ pro Bereich fest, was Assistenten dürfen (kein Zugriff, nur lesen, lesen und ändern); dort steht auch die Connector-Adresse. Der Einkaufszettel ist anfangs auf „lesen und ändern“, später hinzukommende Bereiche auf „kein Zugriff“.
+5. Im Assistenten einen eigenen Connector anlegen: URL `https://<Seite>/mcp/`, unter den erweiterten Einstellungen Client-ID und Client-Secret aus Keycloak. Beim Verbinden öffnet sich die Keycloak-Anmeldung.
+
+Die Anfragen kommen von den Servern des Assistenten, nicht aus einem Browser, und zwar an Lunora und beim Anmelden auch an Keycloak. Cloudflare darf sie deshalb nicht blockieren: je eine WAF-Regel mit Aktion „Skip“ (Managed Rules, Browser Integrity Check, Security Level, Super Bot Fight Mode) für `lunora.yfserver.de` mit Pfad ab `/mcp/` oder `/.well-known/oauth-protected-resource` und für `auth.yfserver.de` mit Pfad ab `/.well-known/`, `/realms/yfserver/.well-known/` oder `/realms/yfserver/protocol/openid-connect/token`. Den kostenlosen Bot Fight Mode umgeht eine Skip-Regel nicht; ist er an, scheitert die Verbindung. Die Dev-Instanz bekommt den Zugang nicht: Cloudflare Access davor lässt die Server der Assistenten nicht durch, also `LUNORA_MCP_CLIENT_IDS` dort leer lassen.
 
 ## Tests und Checks
 

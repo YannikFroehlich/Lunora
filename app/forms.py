@@ -48,6 +48,8 @@ from app.models import (
     WishListItem,
 )
 from app.services import audit_log
+from app.services.assistant_permissions import AREAS, area_levels, set_area_levels
+from app.services.assistant_permissions import LEVELS as ASSISTANT_LEVELS
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
     AVAILABILITY_MAX_SPAN,
@@ -189,6 +191,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled",
             "tools_enabled",
             "note_public_links_enabled",
+            "assistant_access_enabled",
         ]
         labels = {
             "normal_login_enabled": "Login und Registrierung für Nutzer",
@@ -204,6 +207,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": "Aufgaben",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
+            "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP den Einkaufszettel lesen und ändern",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),
@@ -219,6 +223,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": forms.CheckboxInput(),
             "tools_enabled": forms.CheckboxInput(),
             "note_public_links_enabled": forms.CheckboxInput(),
+            "assistant_access_enabled": forms.CheckboxInput(),
         }
 
 
@@ -598,6 +603,22 @@ class WeatherPreferencesForm(forms.ModelForm):
 
     def clean_weather_default_city(self):
         return self.cleaned_data.get("weather_default_city", "").strip()
+
+
+class AssistantPermissionsForm(forms.Form):
+    """One choice per area of assistant_permissions.AREAS: what AI assistants may do there."""
+
+    def __init__(self, *args, profile, **kwargs):
+        super().__init__(*args, auto_id="assistant_%s", **kwargs)
+        self.profile = profile
+        levels = area_levels(profile)
+        for area, spec in AREAS.items():
+            self.fields[area] = forms.ChoiceField(
+                label=spec["label"], choices=ASSISTANT_LEVELS, initial=levels[area]
+            )
+
+    def save(self):
+        set_area_levels(self.profile, {**area_levels(self.profile), **self.cleaned_data})
 
 
 class LoginAlertsForm(forms.ModelForm):

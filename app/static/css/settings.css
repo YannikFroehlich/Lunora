@@ -1241,3 +1241,28 @@
   width: 100%;
   accent-color: var(--color-accent);
 }
+
+/* KI-Assistenten: the connector address to copy into Claude or Gemini. */
+.assistant-mcp-url {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 14px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.assistant-mcp-url code {
+  padding: 8px 12px;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.assistant-permissions-form {
+  display: grid;
+  gap: 12px;
+}
