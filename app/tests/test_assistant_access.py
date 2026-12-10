@@ -30,6 +30,8 @@ from app.models import (
     TaskList,
     TaskShare,
     TrashedItem,
+    VacationPeriod,
+    VacationYear,
     WishList,
     WishListItem,
     WishListReservation,
@@ -989,6 +991,62 @@ class AssistantCalendarTests(TestCase):
         _text, is_error = self.call("calendar_event_delete", event_id=foreign.pk)
         self.assertTrue(is_error)
         self.assertTrue(CalendarEvent.objects.filter(pk=foreign.pk).exists())
+
+    def test_events_list_shows_vacations_and_holidays(self):
+        VacationYear.objects.create(user=self.user, year=2026, allowance_days=30, subdivision="NW")
+        VacationPeriod.objects.create(
+            user=self.user, name="tarifurlaub", start_date=date(2026, 12, 28), end_date=date(2026, 12, 30)
+        )
+        VacationPeriod.objects.create(
+            user=self.friend, name="sonderurlaub", start_date=date(2026, 12, 28), end_date=date(2026, 12, 28)
+        )
+        text, is_error = self.call("calendar_events_get", **{"from": "2026-12-24", "days": 7})
+        self.assertFalse(is_error)
+        self.assertIn("Urlaub: Tarifurlaub", text)
+        self.assertNotIn("Sonderurlaub", text)
+        self.assertIn("Feiertag:", text)
+        self.assertNotIn("Keine Termine.", text)
+
+        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": False})
+        text, _ = self.call("calendar_events_get", **{"from": "2026-12-28", "days": 1})
+        self.assertNotIn("Urlaub", text)
+        self.assertIn("Keine Termine.", text)
+
+    def test_vacation_get_returns_the_year_overview(self):
+        VacationYear.objects.create(user=self.user, year=2027, allowance_days=30, subdivision="NW")
+        VacationPeriod.objects.create(
+            user=self.user,
+            name="tarifurlaub",
+            start_date=date(2027, 7, 5),
+            end_date=date(2027, 7, 9),
+            notes="Ostsee",
+        )
+        VacationPeriod.objects.create(
+            user=self.friend, name="sonderurlaub", start_date=date(2027, 7, 5), end_date=date(2027, 7, 9)
+        )
+        text, is_error = self.call("vacation_get", year=2027)
+        self.assertFalse(is_error)
+        self.assertIn("Anspruch 30 Tage, verplant 5, übrig 25.", text)
+        self.assertIn("Tarifurlaub:", text)
+        self.assertIn("(5 Urlaubstage, geplant) – Ostsee", text)
+        self.assertNotIn("Sonderurlaub", text)
+
+        text, _ = self.call("vacation_get", year=2030)
+        self.assertIn("noch kein Urlaubsanspruch", text)
+        self.assertIn("Keine Urlaube eingetragen.", text)
+        _, is_error = self.call("vacation_get", year="nächstes")
+        self.assertTrue(is_error)
+
+    def test_vacation_get_needs_the_calendar_permission_and_the_planner(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": False})
+        text, is_error = self.call("vacation_get")
+        self.assertTrue(is_error)
+        self.assertIn("Urlaubsplaner", text)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": True})
+        self.profile.assistant_permissions = {"calendar": "none"}
+        self.profile.save()
+        _, is_error = self.call("vacation_get")
+        self.assertTrue(is_error)
 
 
 @override_settings(**MCP_SETTINGS)

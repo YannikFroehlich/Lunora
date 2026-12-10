@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten sehen jetzt auch deinen Urlaub: In der Terminübersicht stehen Urlaube und Feiertage
+  aus dem Urlaubsplaner an den jeweiligen Tagen, und auf Nachfrage nennen sie Anspruch, verplante und
+  übrige Urlaubstage sowie alle eingetragenen Urlaube eines Jahres. Das gehört zur Freigabe „Kalender“.
 - KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Notizen arbeiten: suchen (auch nach
   #Tags), ganz lesen, neue anlegen (mit Überschriften, Listen, Checklisten, Tabellen und Tags) und Text
   unten an eine Notiz anhängen („Speicher mir das als Notiz“, „Was hatte ich zu X notiert?“).
