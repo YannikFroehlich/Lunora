@@ -106,6 +106,7 @@ PROFILE_FIELDS = [
     "notification_quiet_end",
     "weekly_summary",
     "login_alerts",
+    "assistant_permissions",
     "weather_default_city",
     "dashboard_layout",
     "note_shortcuts",
