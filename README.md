@@ -234,7 +234,7 @@ Einrichtung:
 3. Unter `/administration/` den Schalter „KI-Assistenten (Claude, Gemini) …“ einschalten.
 4. Im Assistenten einen eigenen Connector anlegen: URL `https://<Seite>/mcp/`, unter den erweiterten Einstellungen Client-ID und Client-Secret aus Keycloak. Beim Verbinden öffnet sich die Keycloak-Anmeldung.
 
-Cloudflare (Access, Bot-Schutz, WAF) darf `/mcp/` und `/.well-known/oauth-protected-resource*` nicht blockieren, denn die Anfragen kommen von den Servern des Assistenten, nicht aus einem Browser. Auf der Dev-Instanz mit Cloudflare Access braucht es dafür eine Bypass-Regel für diese Pfade.
+Die Anfragen kommen von den Servern des Assistenten, nicht aus einem Browser, und zwar an Lunora und beim Anmelden auch an Keycloak. Cloudflare darf sie deshalb nicht blockieren: je eine WAF-Regel mit Aktion „Skip“ (Managed Rules, Browser Integrity Check, Security Level, Super Bot Fight Mode) für `lunora.yfserver.de` mit Pfad ab `/mcp/` oder `/.well-known/oauth-protected-resource` und für `auth.yfserver.de` mit Pfad ab `/realms/yfserver/.well-known/` oder `/realms/yfserver/protocol/openid-connect/token`. Den kostenlosen Bot Fight Mode umgeht eine Skip-Regel nicht; ist er an, scheitert die Verbindung. Die Dev-Instanz bekommt den Zugang nicht: Cloudflare Access davor lässt die Server der Assistenten nicht durch, also `LUNORA_MCP_CLIENT_IDS` dort leer lassen.
 
 ## Tests und Checks
 
