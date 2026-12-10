@@ -130,7 +130,7 @@
             <button type="button" class="yf-icon-btn" data-yf-theme></button>
 
             {% url 'settings' as settings_url %}
-            <details class="account-menu">
+            <details class="account-menu details-menu">
                 <summary class="yf-avatar" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{{ appearance.display_name|default:request.user.get_username|first|upper }}</summary>
                 <div class="account-menu__panel">
                     <p class="account-menu__user">Angemeldet als <strong>{{ appearance.display_name|default:request.user.get_username }}</strong></p>

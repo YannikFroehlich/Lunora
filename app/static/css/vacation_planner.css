@@ -525,19 +525,7 @@
 
 .vacation-item summary,
 .holiday-list summary {
-    align-items: center;
-    color: var(--color-accent-strong);
-    cursor: pointer;
-    display: flex;
-    font-weight: 700;
-    gap: 8px;
-    list-style: none;
     margin-top: 10px;
-}
-
-.vacation-item summary::-webkit-details-marker,
-.holiday-list summary::-webkit-details-marker {
-    display: none;
 }
 
 .vacation-item details form,

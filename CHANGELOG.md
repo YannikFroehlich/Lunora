@@ -6,6 +6,88 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Schulferien automatisch: Bei den Arbeits- und Schultagen (Einstellungen → Kalender) wählst du jetzt
+  dein Bundesland, und Lunora lädt dessen Schulferien selbst (Quelle: OpenHolidays API, einmal pro
+  Woche für dieses und nächstes Jahr). In den Ferien wird aus jedem Schultag ein Arbeitstag, genau wie
+  bei einer selbst eingetragenen Ausnahme „Ferien“; eigene Ausnahmen gehen weiterhin vor.
+- Ferien bei den Arbeits- und Schultagen: Trag deine Schulferien unter Einstellungen → Kalender als
+  Ausnahme „Ferien“ ein. In dem Zeitraum wird aus jedem Schultag ein Arbeitstag, alle anderen Tage
+  bleiben, wie sie sind. Der Kalender zeigt diese Tage als „Ferien“, und Urlaub kostet dort auch an
+  den sonst schulischen Tagen einen Urlaubstag.
+- Arbeits- und Schultage: Unter Einstellungen → Kalender legst du pro Wochentag fest, ob du arbeitest,
+  in der Schule bist oder frei hast (z. B. Montag bis Mittwoch Arbeit, Donnerstag und Freitag
+  Berufsschule), und trägst Ausnahmen wie Blockunterricht oder eine Samstagsschicht als Zeitraum ein.
+  Der Kalender markiert jeden Tag, der von Montag bis Freitag Arbeit abweicht, und der Urlaubsplaner
+  zieht Urlaub nur noch an Arbeitstagen ab; „Wochenende“ heißt dort jetzt „freie Tage“.
+- KI-Assistenten können jetzt das Wetter abfragen: aktuelle Werte, die nächsten Stunden und Tage sowie
+  Lunoras Unwetter-Einschätzung, für deinen Standardort, einen gespeicherten Ort oder jeden anderen Ort
+  („Brauche ich morgen einen Schirm?“). Freischalten unter Einstellungen → Sicherheit → „KI-Assistenten“,
+  dort steht „Wetter“ erst einmal auf „Kein Zugriff“; mehr als „Nur lesen“ gibt es dafür nicht.
+- KI-Assistenten sehen jetzt auch deinen Urlaub: In der Terminübersicht stehen Urlaube und Feiertage
+  aus dem Urlaubsplaner an den jeweiligen Tagen, und auf Nachfrage nennen sie Anspruch, verplante und
+  übrige Urlaubstage sowie alle eingetragenen Urlaube eines Jahres. Das gehört zur Freigabe „Kalender“.
+- KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Notizen arbeiten: suchen (auch nach
+  #Tags), ganz lesen, neue anlegen (mit Überschriften, Listen, Checklisten, Tabellen und Tags) und Text
+  unten an eine Notiz anhängen („Speicher mir das als Notiz“, „Was hatte ich zu X notiert?“).
+  Freischalten musst du das selbst unter Einstellungen → Sicherheit → „KI-Assistenten“, dort steht
+  „Notizen“ erst einmal auf „Kein Zugriff“.
+- KI-Assistenten: Bei Aufgaben können Claude oder Gemini jetzt auch Titel, Beschreibung, Fälligkeit,
+  Priorität, Liste und Labels ändern, Aufgaben löschen (sie landen im Papierkorb) und wiederkehrende
+  Aufgaben anlegen („jeden Montag und Donnerstag Müll rausbringen“).
+- KI-Assistenten: Claude oder Gemini können jetzt auch deinen Kalender nutzen: Termine eines Zeitraums
+  anzeigen (eigene, Einladungen und abonnierte Kalender), neue eintragen (auch ganztägig, mehrtägig,
+  mit Erinnerung oder als Serie), eigene Termine verschieben und löschen (sie landen im Papierkorb).
+  Einladen kann der Assistent niemanden. Freischalten musst du das selbst unter Einstellungen →
+  Sicherheit → „KI-Assistenten“, dort steht „Kalender“ erst einmal auf „Kein Zugriff“.
+- KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Aufgaben arbeiten: anzeigen (alle
+  offenen, heute fällige, die nächsten Tage, überfällige oder zuletzt erledigte), neue anlegen (mit
+  Fälligkeit, Priorität, Liste oder als Unteraufgabe), abhaken und verschieben („Was steht heute an?“,
+  „Erinnere mich Freitag ans Altpapier“). Freischalten musst du das selbst unter Einstellungen →
+  Sicherheit → „KI-Assistenten“, dort steht „Aufgaben“ erst einmal auf „Kein Zugriff“.
+- Wunschlisten: eBay-Artikel bekommen jetzt Titel, Preis, Bild und Zustand. eBay blockiert das Abrufen
+  seiner Seiten, Lunora fragt deshalb die offizielle eBay-Schnittstelle (dafür braucht der Server
+  eBay-Zugangsdaten). eBay-Links werden außerdem auf die Artikelnummer gekürzt, sodass derselbe
+  Artikel nicht doppelt auf die Liste kommt.
+- KI-Assistenten: Claude oder Gemini können jetzt auch deine Wunschlisten anzeigen, neue anlegen,
+  Produkte per Link daraufsetzen („Setz diesen Kopfhörer auf meine Geburtstagsliste“) und wieder
+  entfernen. Wer etwas schenkt, bleibt dabei geheim. Freischalten musst du das selbst unter
+  Einstellungen → Sicherheit → „KI-Assistenten“, dort steht „Wunschlisten“ erst einmal auf „Kein Zugriff“.
+- Fix: KI-Assistenten erreichen Lunora jetzt auch unter `/mcp` ohne Schrägstrich am Ende. Claude ruft
+  die Adresse so auf, die Verbindung scheiterte deshalb. Außerdem fragt Claude beim Anmelden jetzt nur
+  noch nach dem Scope `openid`; vorher verlangte es alle Scopes des Keycloak-Realms, und Keycloak lehnte ab.
+- KI-Assistenten: Claude oder Gemini können jetzt deinen Einkaufszettel anzeigen, Artikel daraufsetzen
+  und abhaken, etwa per Sprache: „Setz Milch und Eier auf den Einkaufszettel.“ Lunora bietet dafür
+  einen MCP-Server unter `/mcp` an, die Anmeldung läuft über dein yfserver-Konto (Keycloak).
+  Geteilte Zettel funktionieren auch. Admins schalten den Zugang unter „Administration“ ein (Standard: aus).
+  Unter Einstellungen → Sicherheit → „KI-Assistenten“ legst du selbst fest, was Assistenten dürfen:
+  kein Zugriff, nur lesen oder lesen und ändern. Dort steht auch die Adresse für den Connector.
+- Fix: Im Wochenplan der Rezepte ragten die Auswahlfelder „Rezept …“ über die Tageskacheln hinaus und
+  überlappten sich, sobald ein Rezept einen langen Titel hatte. Sie bleiben jetzt in ihrer Kachel
+  und sehen aus wie die übrigen Eingabefelder.
+- Rezepte: Der Kochmodus beginnt jetzt mit einer Übersicht „Das brauchst du“: alle Zutaten groß als
+  Kacheln, jede mit einem passenden Bild (🥚 bei Eiern, 🧅 bei Zwiebeln …) und der Menge fett davor,
+  so dass man vom Herd aus auf einen Blick sieht, was bereitliegen muss. Auch unter den einzelnen
+  Schritten erscheinen die Zutaten so, und die Zutatenliste der normalen Rezeptansicht zeigt die
+  Bilder ebenfalls. Auf dem Handy stehen zwei Kacheln nebeneinander.
+- Design: Die Rechtsklick-Menüs in Nachrichten, Notizen und im Urlaubsplaner gleiten jetzt wie die
+  übrigen Menüs weich herein und blenden beim Schließen an Ort und Stelle aus. Mit reduzierter
+  Bewegung bleibt es ohne Animation.
+- Design: Verschwindet eine Statusmeldung (z. B. „Gespeichert“), rücken die übrigen jetzt weich
+  nach, statt zu springen. Auf dem Handy, wo die Meldungen unten stehen, gleiten sie von unten
+  herein. Zeigst du auf eine Meldung oder steht der Fokus darin (etwa auf „Rückgängig“), bleibt sie
+  stehen, bis du weitergehst. Mit reduzierter Bewegung erscheinen und verschwinden sie ohne Animation.
+- Design: Was du ohne Neuladen speicherst (z. B. eine Aufgabe abhaken, etwas auf die
+  Einkaufsliste setzen, eine Gewohnheit abhaken), blendet jetzt weich vom alten in den neuen Stand
+  über, statt hart zu springen. Mit reduzierter Bewegung in den Systemeinstellungen bleibt es ohne
+  Übergang.
+- Design: Menüs (Konto, Aufgaben-Optionen, Export) gleiten beim Öffnen weich herein und blenden
+  beim Schließen aus. Dialogfenster wie „Termin bearbeiten“, die Befehlspalette oder der Kochmodus
+  blenden samt abgedunkeltem Hintergrund weich ein und aus. Mit reduzierter Bewegung in den
+  Systemeinstellungen bleibt es ohne Animation.
+- Design: Alle aufklappbaren Bereiche (z. B. „Kontakt hinzufügen“, „Bearbeiten“, Statistiken,
+  Kommentare und Teilen) sehen jetzt überall gleich aus, mit einem Pfeil, der sich beim Öffnen
+  dreht, und klappen weich auf und zu. Wer in den Systemeinstellungen weniger Bewegung wünscht,
+  bekommt sie ohne Animation.
 - Design: Lunora nutzt jetzt das gemeinsame yfserver-Design-System v2 (Geist-Schrift, ruhige
   Karten mit feinen Haarlinien, dezentes oberes Seitenlicht, klassische Kopfzeile mit
   `yfserver.`- und Lunora-Logo sowie Fußzeile). Die Farben sind neutral; bei der Darstellung wählst

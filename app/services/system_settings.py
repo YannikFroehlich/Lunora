@@ -22,6 +22,7 @@ FEATURE_FIELDS = {
     "tasks": "tasks_enabled",
     "tools": "tools_enabled",
     "note_public_links": "note_public_links_enabled",
+    "assistant_access": "assistant_access_enabled",
 }
 
 
@@ -38,6 +39,7 @@ FEATURE_LABELS = {
     "tasks": "Aufgaben",
     "tools": "Werkzeuge",
     "note_public_links": "Öffentliche Notiz-Links",
+    "assistant_access": "Zugriff für KI-Assistenten",
 }
 
 
@@ -56,6 +58,7 @@ class DefaultSystemSettings:
     tasks_enabled: bool = True
     tools_enabled: bool = True
     note_public_links_enabled: bool = True
+    assistant_access_enabled: bool = False
     user_storage_limit_mb: int = 1024
     updated_by: object = None
     updated_at: object = None

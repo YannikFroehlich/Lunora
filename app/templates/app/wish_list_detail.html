@@ -74,7 +74,7 @@
                     {% elif item.quantity > 1 %}<span>{{ item.quantity }} Stück gewünscht</span>{% endif %}
                 </p>
                 {% if is_owner %}
-                <details class="wish-item-edit">
+                <details class="wish-item-edit disclosure disclosure--compact">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="wish-edit-form" method="post">
                         {% csrf_token %}
@@ -188,7 +188,7 @@
     {% endif %}
 
     {% if is_owner %}
-    <details class="glass-panel wish-list-settings"{% if members %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if members %} open{% endif %}>
         <summary><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Teilen{% if members %} ({{ members|length }}){% endif %}</summary>
         <p class="wish-share-hint">Wer die Liste sieht, kann Artikel als Geschenk reservieren, damit nichts doppelt gekauft wird. Was reserviert ist, siehst du nicht – die Überraschung bleibt.</p>
         {% if members %}
@@ -217,7 +217,7 @@
         </form>
     </details>
 
-    <details class="glass-panel wish-list-settings">
+    <details class="glass-panel wish-list-settings disclosure">
         <summary><i class="fa-solid fa-gear" aria-hidden="true"></i> Liste umbenennen oder löschen</summary>
         <form class="vocab-create-form wish-create-form" method="post">
             {% csrf_token %}

@@ -18,18 +18,21 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from app.forms import (
     AppearanceForm,
+    AssistantPermissionsForm,
     BookmarkForm,
     CalendarSubscriptionForm,
     CountdownForm,
+    DayPlanExceptionForm,
     LoginAlertsForm,
     NotificationCategoryPreferencesForm,
     NotificationPreferencesForm,
     ProfileForm,
     RegionPreferencesForm,
     WeatherPreferencesForm,
+    WeekPlanForm,
 )
 from app.models import AuditLogEntry, Bookmark, Countdown, Profile
-from app.services import audit_log, passkeys, two_factor
+from app.services import assistant_access, audit_log, passkeys, two_factor
 from app.services.accounts import account_deletion_blocked_reason, delete_account
 from app.services.bookmarks import add_bookmark
 from app.services.calendar_service import disable_calendar_feed, reset_calendar_feed_token
@@ -39,6 +42,8 @@ from app.services.data_import import import_files
 from app.services.health import health_report
 from app.services.notes import display_name
 from app.services.notifications import send_weekly_summary_preview
+from app.services.safe_fetch import FetchError
+from app.services.school_holidays import refresh_if_due, school_holiday_status
 from app.services.storage_quota import storage_summary
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.user_preferences import format_user_datetime, localtime_for_user
@@ -214,6 +219,10 @@ def settings(request):
     notification_form = NotificationPreferencesForm(instance=profile)
     weather_form = WeatherPreferencesForm(instance=profile)
     login_alerts_form = LoginAlertsForm(instance=profile)
+    assistant_available = assistant_access.is_configured() and feature_enabled("assistant_access")
+    assistant_form = AssistantPermissionsForm(profile=profile)
+    week_plan_form = WeekPlanForm(profile=profile)
+    day_plan_exception_form = DayPlanExceptionForm(user=request.user)
     notification_preferences_form = NotificationCategoryPreferencesForm(user=request.user)
 
     if form_name == "profile":
@@ -258,6 +267,30 @@ def settings(request):
             audit_log.record(AuditLogEntry.ACTION_CALENDAR_FEED, request, summary="Abo-Link deaktiviert")
             django_messages.success(request, "Abo-Link deaktiviert.")
         return redirect(_settings_section_url("calendar", return_to))
+    elif form_name == "week_plan":
+        week_plan_form = WeekPlanForm(request.POST, profile=profile)
+        if week_plan_form.is_valid():
+            profile = week_plan_form.save()
+            django_messages.success(request, "Wochenplan gespeichert.")
+            if profile.school_subdivision:
+                try:
+                    refresh_if_due(profile.school_subdivision)
+                except FetchError as error:
+                    django_messages.warning(
+                        request,
+                        f"Die Schulferien konnten nicht geladen werden: {error} Lunora versucht es später erneut.",
+                    )
+            return redirect(_settings_section_url("calendar", return_to))
+    elif form_name == "day_plan_exception_add":
+        day_plan_exception_form = DayPlanExceptionForm(request.POST, user=request.user)
+        if day_plan_exception_form.is_valid():
+            day_plan_exception_form.save()
+            django_messages.success(request, "Ausnahme gespeichert.")
+            return redirect(_settings_section_url("calendar", return_to))
+    elif form_name == "day_plan_exception_delete":
+        request.user.day_plan_exceptions.filter(pk=request.POST.get("exception_id") or 0).delete()
+        django_messages.success(request, "Ausnahme gelöscht.")
+        return redirect(_settings_section_url("calendar", return_to))
     elif form_name.startswith("calendar_subscription_"):
         if not subscriptions_enabled:
             return disabled_feature_response(request, "calendar_subscriptions")
@@ -293,6 +326,12 @@ def settings(request):
         if login_alerts_form.is_valid():
             login_alerts_form.save()
             django_messages.success(request, "Anmelde-Benachrichtigung gespeichert.")
+            return redirect(_settings_section_url("security", return_to))
+    elif form_name == "assistant_permissions" and assistant_available:
+        assistant_form = AssistantPermissionsForm(request.POST, profile=profile)
+        if assistant_form.is_valid():
+            assistant_form.save()
+            django_messages.success(request, "Freigaben für KI-Assistenten gespeichert.")
             return redirect(_settings_section_url("security", return_to))
     elif form_name.startswith("two_factor_"):
         _handle_two_factor_form(request, profile, form_name)
@@ -383,10 +422,23 @@ def settings(request):
             "notification_preferences_form": notification_preferences_form,
             "weather_form": weather_form,
             "login_alerts_form": login_alerts_form,
+            "assistant_available": assistant_available,
+            "assistant_form": assistant_form,
+            "assistant_mcp_url": request.build_absolute_uri(reverse("assistant_mcp"))
+            if assistant_available
+            else "",
             "return_to": return_to,
             "calendar_feed_enabled": calendar_feed_enabled,
             "calendar_subscriptions_enabled": subscriptions_enabled,
             "calendar_subscription_form": CalendarSubscriptionForm(user=request.user),
+            "week_plan_form": week_plan_form,
+            "school_holiday_status": school_holiday_status(
+                profile.school_subdivision, localtime_for_user(profile_or_user=request.user).date()
+            ),
+            "day_plan_exception_form": day_plan_exception_form,
+            "day_plan_exceptions": request.user.day_plan_exceptions.filter(
+                end_date__gte=localtime_for_user(profile_or_user=request.user).date()
+            ),
             "calendar_subscriptions": calendar_subscription_items(request.user)
             if subscriptions_enabled
             else [],

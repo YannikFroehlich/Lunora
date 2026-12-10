@@ -12,7 +12,7 @@
         <p class="contract-status{% if row.is_due %} is-warning{% endif %}">{% if row.is_due %}<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {% endif %}{{ row.due_label }}</p>
         {% endif %}
         {% if loan.notes %}<p class="contract-notes">{{ loan.notes|linebreaksbr }}</p>{% endif %}
-        <details class="wish-item-edit">
+        <details class="wish-item-edit disclosure disclosure--compact">
             <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
             <form class="contract-form" method="post">
                 {% csrf_token %}

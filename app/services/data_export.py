@@ -22,6 +22,7 @@ from app.models import (
     ChatMessage,
     ChatMessageAttachment,
     Countdown,
+    DayPlanException,
     ExpenseGroup,
     Habit,
     KanbanBoard,
@@ -94,6 +95,8 @@ PROFILE_FIELDS = [
     "time_format",
     "timezone_name",
     "calendar_view",
+    "week_plan",
+    "school_subdivision",
     "notify_email",
     "notify_reminders",
     "notify_desktop",
@@ -102,6 +105,7 @@ PROFILE_FIELDS = [
     "notification_quiet_end",
     "weekly_summary",
     "login_alerts",
+    "assistant_permissions",
     "weather_default_city",
     "dashboard_layout",
     "note_shortcuts",
@@ -724,6 +728,9 @@ def _vacation(user):
         ],
         "periods": list(
             VacationPeriod.objects.filter(user=user).values("name", "start_date", "end_date", "notes")
+        ),
+        "day_plan_exceptions": list(
+            DayPlanException.objects.filter(user=user).values("kind", "start_date", "end_date", "note")
         ),
     }
 

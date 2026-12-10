@@ -3,7 +3,8 @@
 Shops don't offer a free product API, so the page is fetched like a browser would, through the
 SSRF-safe fetcher with an honest User-Agent. Amazon gets its own reader for a few well-known parts of
 its markup; every other shop is read from the schema.org/Product data (JSON-LD) or OpenGraph tags
-shops embed for search engines. Some shops answer automated requests with a block page; the item is
+shops embed for search engines. eBay refuses automated page requests, so its listings are read through
+eBay's own API (ebay_api.py) when Lunora has eBay app keys. Some shops answer automated requests with a block page; the item is
 kept anyway, named after its link, and title and price can be filled in by hand.
 
 Product pictures are never loaded from the shop by the browser: `thumbnail` fetches them through the
@@ -38,7 +39,7 @@ from app.models import (
     WishListReservation,
     WishListShare,
 )
-from app.services import safe_fetch
+from app.services import ebay_api, safe_fetch
 from app.services.expenses import euro
 from app.services.notifications import materialize_wish_list_share_notification, materialize_wish_price_alert
 from app.services.recipe_import import JsonLdScripts, json_ld_objects
@@ -97,6 +98,23 @@ AMAZON_DOMAINS = (
     "amazon.eg",
 )
 AMAZON_SHORT_LINK_HOSTS = ("amzn.to", "amzn.eu", "a.co")
+# eBay site → Browse API marketplace.
+EBAY_MARKETPLACES = {
+    "ebay.de": "EBAY_DE",
+    "ebay.at": "EBAY_AT",
+    "ebay.ch": "EBAY_CH",
+    "ebay.com": "EBAY_US",
+    "ebay.co.uk": "EBAY_GB",
+    "ebay.fr": "EBAY_FR",
+    "ebay.it": "EBAY_IT",
+    "ebay.es": "EBAY_ES",
+    "ebay.nl": "EBAY_NL",
+    "ebay.be": "EBAY_BE",
+    "ebay.pl": "EBAY_PL",
+    "ebay.ie": "EBAY_IE",
+    "ebay.ca": "EBAY_CA",
+    "ebay.com.au": "EBAY_AU",
+}
 TRACKING_PARAMETERS = {"gclid", "gbraid", "wbraid", "fbclid", "msclkid", "srsltid", "mc_cid", "mc_eid"}
 CURRENCY_SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥"}
 AVAILABILITY_LABELS = {
@@ -113,6 +131,8 @@ AVAILABILITY_LABELS = {
 }
 
 _ASIN_RE = re.compile(r"/(?:dp|gp/product|gp/aw/d|exec/obidos/asin)/([A-Z0-9]{10})(?=[/?#]|$)", re.IGNORECASE)
+# /itm/<number> or /itm/<title-words>/<number>
+_EBAY_ITEM_RE = re.compile(r"^/itm/(?:[^/]+/)?(\d{9,15})/?$")
 _IMAGE_SIZE_RE = re.compile(r"\._[A-Za-z0-9_,]+_\.(jpe?g|png|webp)$")
 _NUMBER_RE = re.compile(r"\d[\d.,]*")
 
@@ -131,11 +151,30 @@ def _without_tracking(url):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
 
 
+def _ebay_site(host):
+    """The eBay site of a host ("ebay.de" for www.ebay.de or m.ebay.de), or None."""
+    for prefix in ("www.", "m."):
+        host = host.removeprefix(prefix)
+    return host if host in EBAY_MARKETPLACES else None
+
+
+def ebay_listing(url):
+    """(site, item number, variation or "") of a stored eBay link, or None for any other link."""
+    parts = urlsplit(url)
+    site = _ebay_site((parts.hostname or "").lower())
+    match = _EBAY_ITEM_RE.match(parts.path) if site else None
+    if not match:
+        return None
+    variation = dict(parse_qsl(parts.query)).get("var", "")
+    return site, match.group(1), variation if variation.isdigit() else ""
+
+
 def product_url(raw_url):
     """(address to store, ASIN or "") for a product link; raises safe_fetch.FetchError.
 
     Amazon links with a known ASIN are cut down to /dp/<ASIN>, so tracking and partner parameters go;
-    Amazon short links (amzn.to …) are resolved when the page is fetched. Other shops keep their
+    Amazon short links (amzn.to …) are resolved when the page is fetched. eBay links become
+    /itm/<number>, plus the variant they point at. Other shops keep their
     address minus common tracking parameters (utm_*, gclid …).
     """
     url = safe_fetch.normalize_url(raw_url)
@@ -143,6 +182,13 @@ def product_url(raw_url):
     host = (parts.hostname or "").lower()
     if host in AMAZON_SHORT_LINK_HOSTS:
         return url, ""
+    if _ebay_site(host):
+        # eBay links carry long search and tracking parameters; only the variant (`var`) matters.
+        listing = ebay_listing(url)
+        if listing is None:
+            raise safe_fetch.FetchError("Der Link zeigt auf keinen eBay-Artikel.")
+        site, number, variation = listing
+        return f"https://www.{site}/itm/{number}" + (f"?var={variation}" if variation else ""), ""
     if not _is_amazon_host(host):
         return _without_tracking(url)[:500], ""
     match = _ASIN_RE.search(parts.path)
@@ -362,6 +408,13 @@ def _read_page(response):
 
 def fetch_product(url):
     """The details on the product page at `url`; raises safe_fetch.FetchError."""
+    if listing := ebay_listing(url):
+        if not ebay_api.is_configured():
+            raise safe_fetch.FetchError(
+                "eBay lässt sich nur über die eBay-Schnittstelle lesen, und dafür fehlen Lunora die Zugangsdaten."
+            )
+        site, number, variation = listing
+        return ebay_api.fetch_item(number, variation, EBAY_MARKETPLACES[site])
     page = safe_fetch.fetch(
         url, _read_page, user_agent=USER_AGENT, accept="text/html, application/xhtml+xml", server="Der Shop"
     )

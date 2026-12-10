@@ -119,6 +119,11 @@
             <a class="command-palette-item" id="command-settings-security" role="option" href="{{ settings_url }}#settings-security" data-command-item data-keywords="sicherheit zwei-faktor 2fa geräte sitzungen abmelden konto löschen">
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Sicherheit &amp; Geräte</span><small>Einstellungen</small>
             </a>
+            {% if feature_flags.assistant_access %}
+            <a class="command-palette-item" id="command-settings-assistants" role="option" href="{{ settings_url }}#settings-security" data-command-item data-keywords="ki assistent claude gemini mcp connector freigabe berechtigung">
+                <i class="fa-solid fa-robot" aria-hidden="true"></i><span>KI-Assistenten</span><small>Einstellungen</small>
+            </a>
+            {% endif %}
             <a class="command-palette-item" id="command-data-export" role="option" href="{% url 'data_export' %}" data-command-item data-keywords="export backup herunterladen dsgvo zip">
                 <i class="fa-solid fa-download" aria-hidden="true"></i><span>Daten herunterladen</span><small>Einstellungen</small>
             </a>

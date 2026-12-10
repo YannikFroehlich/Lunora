@@ -1,0 +1,12 @@
+<ul class="cook-ingredients{% if compact %} cook-ingredients--compact{% endif %}">
+    {% for row in ingredients %}
+    {% if row.heading %}
+    <li class="cook-ingredient-heading">{{ row.heading }}</li>
+    {% else %}
+    <li class="cook-ingredient">
+        <span class="cook-ingredient-icon" aria-hidden="true">{{ row.emoji }}</span>
+        <span class="cook-ingredient-text">{% if row.amount %}<strong class="cook-ingredient-amount">{{ row.amount }}</strong> {% endif %}<span>{{ row.label }}</span></span>
+    </li>
+    {% endif %}
+    {% endfor %}
+</ul>

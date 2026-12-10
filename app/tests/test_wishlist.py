@@ -583,3 +583,104 @@ class WishlistViewTests(TestCase):
         outsider.force_login(stranger)
         self.assertEqual(member.get(f"/tools/wishlist/image/{item.pk}/").status_code, 200)
         self.assertEqual(outsider.get(f"/tools/wishlist/image/{item.pk}/").status_code, 404)
+
+
+EBAY_ITEM = {
+    "title": "Dell OptiPlex 7070  Micro, i5-9500T",
+    "price": {"value": "129.00", "currency": "EUR"},
+    "image": {"imageUrl": "https://i.ebayimg.com/images/g/abc/s-l1600.jpg"},
+    "condition": "Gebraucht",
+    "estimatedAvailabilities": [{"estimatedAvailabilityStatus": "IN_STOCK"}],
+}
+
+
+class EbayWishlistTests(TestCase):
+    """eBay refuses page requests, so its items are read through the Browse API (ebay_api.py)."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = User.objects.create_user(username="ada", password="pw-12345!")
+        self.wish_list = WishList.objects.create(owner=self.user, title="Technik")
+        self.calls = []
+
+    def fake_request(self, responses):
+        from app.services import ebay_api
+
+        def answer(url, *, headers, data=None):
+            self.calls.append((url, headers))
+            if "oauth2/token" in url:
+                return {"access_token": "app-token", "expires_in": 7200}
+            response = responses.pop(0)
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        return patch.object(ebay_api, "_request", side_effect=answer)
+
+    def test_links_lose_their_search_and_tracking_parameters(self):
+        link = (
+            "https://www.ebay.de/itm/407411178724?_skw=optiplex&itmmeta=01M9G2Q4H915&"
+            "hash=item5edb993ce4%3Ag%3ArCgAAe&itmprp=enc%3AAQAL&var=677587447476"
+        )
+        self.assertEqual(product_url(link), ("https://www.ebay.de/itm/407411178724?var=677587447476", ""))
+        self.assertEqual(
+            product_url("https://m.ebay.de/itm/Dell-OptiPlex-7070/820461897706?hash=x"),
+            ("https://www.ebay.de/itm/820461897706", ""),
+        )
+        with self.assertRaises(FetchError):
+            product_url("https://www.ebay.de/sch/i.html?_nkw=optiplex")
+
+    @patch("app.services.wishlist.safe_fetch.fetch")
+    def test_item_is_read_through_the_api(self, page_fetch):
+        from app.services.wishlist import add_item
+
+        with self.settings(LUNORA_EBAY_CLIENT_ID="app-id", LUNORA_EBAY_CLIENT_SECRET="cert-id"):
+            with self.fake_request([dict(EBAY_ITEM)]):
+                item, problem = add_item(
+                    self.user, self.wish_list, "https://www.ebay.de/itm/407411178724?_skw=x&var=677587447476"
+                )
+        self.assertIsNone(problem)
+        page_fetch.assert_not_called()
+        self.assertEqual(item.title, "Dell OptiPlex 7070 Micro, i5-9500T")
+        self.assertEqual((item.price, item.currency), (Decimal("129.00"), "€"))
+        self.assertEqual(item.image_url, "https://i.ebayimg.com/images/g/abc/s-l500.jpg")
+        self.assertEqual(item.availability, "Gebraucht · Auf Lager")
+        url, headers = self.calls[-1]
+        self.assertIn(
+            "get_item_by_legacy_id?legacy_item_id=407411178724&legacy_variation_id=677587447476", url
+        )
+        self.assertEqual(headers["X-EBAY-C-MARKETPLACE-ID"], "EBAY_DE")
+        self.assertEqual(headers["Authorization"], "Bearer app-token")
+
+    def test_listing_with_variants_falls_back_to_its_first_variant(self):
+        from app.services import ebay_api
+        from app.services.wishlist import fetch_product
+
+        group_error = ebay_api.ApiError(400, [ebay_api.ITEM_GROUP_ERROR_ID])
+        with self.settings(LUNORA_EBAY_CLIENT_ID="app-id", LUNORA_EBAY_CLIENT_SECRET="cert-id"):
+            with self.fake_request([group_error, {"items": [dict(EBAY_ITEM)]}]):
+                product = fetch_product("https://www.ebay.de/itm/820461897706")
+        self.assertEqual(product["title"], "Dell OptiPlex 7070 Micro, i5-9500T")
+        self.assertIn("get_items_by_item_group?item_group_id=820461897706", self.calls[-1][0])
+
+    def test_unknown_item_and_missing_keys_give_a_reason(self):
+        from app.services import ebay_api
+        from app.services.wishlist import add_item, fetch_product
+
+        with self.assertRaisesMessage(FetchError, "Zugangsdaten"):
+            fetch_product("https://www.ebay.de/itm/407411178724")
+        with self.settings(LUNORA_EBAY_CLIENT_ID="app-id", LUNORA_EBAY_CLIENT_SECRET="cert-id"):
+            with self.fake_request([ebay_api.ApiError(404, [11001])]):
+                item, problem = add_item(self.user, self.wish_list, "https://www.ebay.de/itm/407411178724")
+        self.assertIn("gibt es nicht", problem)
+        self.assertEqual(item.url, "https://www.ebay.de/itm/407411178724")
+
+    def test_application_token_is_reused(self):
+        from app.services.wishlist import fetch_product
+
+        with self.settings(LUNORA_EBAY_CLIENT_ID="app-id", LUNORA_EBAY_CLIENT_SECRET="cert-id"):
+            with self.fake_request([dict(EBAY_ITEM), dict(EBAY_ITEM)]):
+                fetch_product("https://www.ebay.de/itm/407411178724")
+                fetch_product("https://www.ebay.de/itm/820461897706")
+        self.assertEqual(sum("oauth2/token" in url for url, _headers in self.calls), 1)

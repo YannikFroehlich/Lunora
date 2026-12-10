@@ -344,6 +344,62 @@ function initSiteHeader() {
 
 initSiteHeader();
 
+// Disclosures (see base.css) animate only from here on, so <details> that scripts open while the
+// page loads (remembered note folders, a linked comment thread) appear open instead of unfolding.
+document.addEventListener("DOMContentLoaded", () => {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => document.documentElement.classList.add("disclosures-ready"));
+  });
+});
+
+// Browsers without `interpolate-size` can't transition ::details-content to height: auto, so a
+// summary click animates the height of its <details> here instead; closing keeps it open until
+// the animation has ended. Enter and Space on a summary arrive as clicks too. Menus and links or
+// buttons inside a summary are left alone.
+if (!CSS.supports("interpolate-size", "allow-keywords")) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const animations = new WeakMap();
+  const timing = { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" };
+
+  const closedHeight = (details, summary) => {
+    const box = getComputedStyle(details);
+    const summaryBottom = summary.getBoundingClientRect().bottom + parseFloat(getComputedStyle(summary).marginBottom);
+    const below = parseFloat(box.paddingBottom) + parseFloat(box.borderBottomWidth);
+    return summaryBottom - details.getBoundingClientRect().top + below;
+  };
+
+  document.addEventListener("click", (event) => {
+    const summary = event.target.closest("summary");
+    const details = summary?.parentElement;
+    const control = event.target.closest("a, button, input, select, textarea, label");
+    if (
+      event.defaultPrevented ||
+      reduceMotion.matches ||
+      details?.tagName !== "DETAILS" ||
+      details.classList.contains("details-menu") ||
+      summary !== details.querySelector(":scope > summary") ||
+      summary.contains(control)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const open = !(animations.get(details)?.open ?? details.open);
+    const start = details.offsetHeight;
+    animations.get(details)?.animation.cancel();
+    details.open = true;
+    const end = open ? details.offsetHeight : closedHeight(details, summary);
+    details.style.overflow = "clip";
+    const animation = details.animate({ height: [`${start}px`, `${end}px`] }, timing);
+    animations.set(details, { animation, open });
+    animation.onfinish = () => {
+      animations.delete(details);
+      details.open = open;
+      details.style.overflow = "";
+      animation.cancel();
+    };
+  });
+}
+
 window.addEventListener("pageshow", () => {
   applyTheme(getInitialTheme());
 });
@@ -383,14 +439,15 @@ function initFlashMessages() {
     message.dataset.flashClosing = "true";
     message.classList.add("is-leaving");
 
-    window.setTimeout(() => {
+    // None under reduced motion, so the message goes at once.
+    Promise.allSettled(message.getAnimations().map((animation) => animation.finished)).then(() => {
       const currentStack = message.closest("[data-flash-stack]");
       message.remove();
 
       if (currentStack && !currentStack.querySelector("[data-flash-message]")) {
         currentStack.remove();
       }
-    }, 220);
+    });
   };
 
   if (stack.dataset.flashReady !== "true") {
@@ -412,7 +469,14 @@ function initFlashMessages() {
     let timeout = 4200;
     if (message.classList.contains("is-error")) timeout = 7000;
     if (message.querySelector(".flash-undo")) timeout = 10000;
-    window.setTimeout(() => removeMessage(message), timeout);
+    // Stays while it is pointed at or focused (being read, or "Rückgängig" about to be pressed).
+    const dismissLater = (delay) => {
+      window.setTimeout(() => {
+        if (message.matches(":hover, :focus-within")) dismissLater(2000);
+        else removeMessage(message);
+      }, delay);
+    };
+    dismissLater(timeout);
   });
 }
 
@@ -948,7 +1012,19 @@ async function softSubmit(form, submitter) {
     form.closest("dialog")?.close();
     if (!inRegion) form.reset();
   }
-  swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
+  const freshDocument = new DOMParser().parseFromString(html, "text/html");
+  // The old state cross-fades into the new one, like page loads do (@view-transition in base.css).
+  // Not from a dialog, which fades out on its own, and not for the background refreshes of shared
+  // boards, which call swapSoftRegions directly and shouldn't flicker while someone works.
+  if (
+    document.startViewTransition &&
+    !form.closest("dialog") &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    document.startViewTransition(() => swapSoftRegions(freshDocument));
+  } else {
+    swapSoftRegions(freshDocument);
+  }
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
   }

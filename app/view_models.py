@@ -51,6 +51,8 @@ from app.services.dashboard import (
     default_dashboard_layout,
     normalize_dashboard_layout,
 )
+from app.services.day_plan import KIND_LABELS as DAY_KIND_LABELS
+from app.services.day_plan import unusual_days
 from app.services.expenses import balances, euro, user_groups
 from app.services.habits import habit_items
 from app.services.kanban import accessible_boards
@@ -878,12 +880,25 @@ def _vacation_calendar_url(day):
 
 
 def _calendar_markers(user, first_day, last_day):
-    """{day: [marker]} from first_day to last_day: holidays and vacations from the vacation planner
-    and birthdays from the address book, each a link with its own tone."""
+    """{day: [marker]} from first_day to last_day: work/school/free days that differ from a plain
+    Monday-to-Friday week, holidays and vacations from the vacation planner and birthdays from the
+    address book, each a link with its own tone."""
     markers = {}
+    day_plan_url = reverse("settings") + "#settings-calendar"
+    for day, kind in unusual_days(user, first_day, last_day).items():
+        label = DAY_KIND_LABELS[kind]
+        markers[day] = [
+            {
+                "kind": "day_plan",
+                "label": label,
+                "tone": {"w": "blue", "s": "sand", "f": "green", "h": "violet"}[kind],
+                "url": day_plan_url,
+                "title": f"{label} – Arbeits- und Schultage in den Einstellungen",
+            }
+        ]
     if feature_enabled("vacation_planner"):
         for day, day_markers in calendar_day_markers(user, first_day, last_day).items():
-            markers[day] = [
+            markers.setdefault(day, []).extend(
                 {
                     **marker,
                     "tone": "red" if marker["kind"] == "holiday" else "green",
@@ -891,7 +906,7 @@ def _calendar_markers(user, first_day, last_day):
                     "title": f"{marker['label']} – im Urlaubsplaner öffnen",
                 }
                 for marker in day_markers
-            ]
+            )
     if feature_enabled("tools"):
         contacts_url = reverse("contacts")
         for day, birthdays in birthdays_between(user, first_day, last_day).items():
@@ -1133,7 +1148,8 @@ def _calendar_agenda(user, start, now, events_by_date, tasks_by_date, markers):
         day_events = events_by_date.get(day, [])
         day_tasks = tasks_by_date.get(day, [])
         day_markers = markers.get(day, [])
-        if not (day_events or day_tasks or day_markers):
+        # A school or free day alone recurs every week and would fill the agenda on its own.
+        if not (day_events or day_tasks or any(marker["kind"] != "day_plan" for marker in day_markers)):
             continue
         days.append(
             {

@@ -144,13 +144,13 @@
                     <div class="vacation-facts">
                         <span>{{ item.calculation.required_days_label }} Urlaubstage</span>
                         <span>{{ item.calculation.calendar_days }} Kalendertage</span>
-                        <span>{{ item.calculation.weekend_days }} Wochenendtage</span>
+                        <span>{{ item.calculation.weekend_days }} freie Tage</span>
                         <span>{{ item.calculation.holiday_count }} Feiertage</span>
                     </div>
                     {% if item.calculation.overlaps %}
                     <p class="overlap-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Überschneidung mit {% for overlap in item.calculation.overlaps %}{{ overlap.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
                     {% endif %}
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                         <form class="vacation-form compact-form" method="post" action="{% url 'vacation_period_save' %}" data-preview-form>
                             {% csrf_token %}
@@ -170,7 +170,7 @@
                             <div class="live-preview" data-preview-output>
                                 <span>Vorschau</span>
                                 <strong data-preview-required>{{ item.calculation.required_days_label }} Tage</strong>
-                                <small data-preview-details>{{ item.calculation.calendar_days }} Kalender · {{ item.calculation.weekend_days }} Wochenende · {{ item.calculation.holiday_count }} Feiertage</small>
+                                <small data-preview-details>{{ item.calculation.calendar_days }} Kalender · {{ item.calculation.weekend_days }} frei · {{ item.calculation.holiday_count }} Feiertage</small>
                             </div>
                             <button class="ghost-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Speichern</button>
                         </form>
@@ -237,7 +237,7 @@
                     <strong>{{ month_summary.holiday_count }}</strong>
                 </div>
                 <div class="month-stat">
-                    <span>Wochenendtage</span>
+                    <span>Freie Tage</span>
                     <strong>{{ month_summary.weekend_days }}</strong>
                 </div>
             </div>
@@ -289,7 +289,7 @@
                 {% for holiday in holiday_items.custom %}
                 <article data-holiday-date="{{ holiday.date|date:'Y-m-d' }}" data-holiday-kind="custom" data-holiday-label="{{ holiday.name }}">
                     <span><strong>{{ holiday.name }}</strong><small>{{ holiday.date }} · {{ holiday.day_value|floatformat:1 }} Tag(e)</small></span>
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                         <form method="post" action="{% url 'custom_holiday_save' %}">
                             {% csrf_token %}
@@ -337,7 +337,7 @@
                 {% for item in holiday_items.official %}
                 <article class="{% if item.is_disabled %}is-disabled{% endif %}" data-holiday-date="{{ item.holiday.date|date:'Y-m-d' }}" data-holiday-kind="official" data-holiday-label="{{ item.name }}">
                     <span><strong>{{ item.name }}</strong><small>{{ item.holiday.date }} · {{ item.day_value|floatformat:1 }} Tag(e)</small></span>
-                    <details>
+                    <details class="disclosure disclosure--compact">
                         <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Anpassen</summary>
                         <form method="post" action="{% url 'official_holiday_override_save' %}">
                             {% csrf_token %}
@@ -383,7 +383,7 @@
     </div>
     </div>
 
-    <div class="vacation-context-menu" role="menu" aria-label="Kalendertag" data-calendar-menu hidden></div>
+    <div class="vacation-context-menu context-menu" role="menu" aria-label="Kalendertag" data-calendar-menu hidden></div>
     <dialog class="vacation-dialog" aria-labelledby="vacation-dialog-title" data-calendar-dialog>
         <div class="glass-panel">
             <div class="vacation-dialog-head">

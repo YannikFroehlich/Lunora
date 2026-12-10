@@ -25,6 +25,7 @@ from app.models import (
     Contract,
     Countdown,
     CustomHoliday,
+    DayPlanException,
     Expense,
     Habit,
     HolidayOverride,
@@ -48,6 +49,7 @@ from app.models import (
     WishListItem,
 )
 from app.services import audit_log
+from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
     AVAILABILITY_MAX_SPAN,
@@ -189,6 +191,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled",
             "tools_enabled",
             "note_public_links_enabled",
+            "assistant_access_enabled",
         ]
         labels = {
             "normal_login_enabled": "Login und Registrierung für Nutzer",
@@ -204,6 +207,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": "Aufgaben",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
+            "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),
@@ -219,6 +223,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": forms.CheckboxInput(),
             "tools_enabled": forms.CheckboxInput(),
             "note_public_links_enabled": forms.CheckboxInput(),
+            "assistant_access_enabled": forms.CheckboxInput(),
         }
 
 
@@ -283,6 +288,79 @@ class VacationPeriodForm(forms.ModelForm):
         if start_date and end_date and (end_date - start_date).days > 730:
             self.add_error("end_date", "Ein Urlaub darf höchstens zwei Jahre umfassen.")
         return cleaned_data
+
+
+WEEK_PLAN_DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+class WeekPlanForm(forms.Form):
+    """Profile.week_plan as one select per weekday."""
+
+    def __init__(self, *args, profile, **kwargs):
+        super().__init__(*args, auto_id="week_plan_%s", **kwargs)
+        self.profile = profile
+        plan = profile.week_plan if len(profile.week_plan) == 7 else "wwwwwff"
+        for index, label in enumerate(WEEK_PLAN_DAYS):
+            self.fields[f"day_{index}"] = forms.ChoiceField(
+                label=label, choices=DayPlanException.DAY_CHOICES, initial=plan[index]
+            )
+        # Until a state is picked, suggest the one from the vacation planner.
+        suggested = profile.school_subdivision or (
+            VacationYear.objects.filter(user=profile.user)
+            .order_by("-year")
+            .values_list("subdivision", flat=True)
+            .first()
+            or ""
+        )
+        self.fields["school_subdivision"] = forms.ChoiceField(
+            label="Schulferien aus Bundesland",
+            choices=[("", "Keine, nur eigene Ausnahmen"), *VacationYear.SUBDIVISION_CHOICES],
+            initial=suggested,
+            required=False,
+        )
+
+    def save(self):
+        self.profile.week_plan = "".join(self.cleaned_data[f"day_{index}"] for index in range(7))
+        self.profile.school_subdivision = self.cleaned_data["school_subdivision"]
+        self.profile.save(update_fields=["week_plan", "school_subdivision"])
+        return self.profile
+
+
+class DayPlanExceptionForm(forms.ModelForm):
+    class Meta:
+        model = DayPlanException
+        fields = ["kind", "start_date", "end_date", "note"]
+        labels = {"kind": "Art", "start_date": "Von", "end_date": "Bis", "note": "Notiz"}
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "note": forms.TextInput(attrs={"placeholder": "Optional, z. B. Blockunterricht, Herbstferien"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        kwargs.setdefault("auto_id", "day_plan_%s")
+        super().__init__(*args, **kwargs)
+        self.user = user
+        # No empty "---------" choice: school days are the usual reason for an exception.
+        self.fields["kind"].choices = DayPlanException.KIND_CHOICES
+        self.fields["kind"].initial = DayPlanException.KIND_SCHOOL
+
+    def clean_note(self):
+        return self.cleaned_data.get("note", "").strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get("start_date")
+        end_date = cleaned_data.get("end_date")
+        if start_date and end_date and end_date < start_date:
+            self.add_error("end_date", "„Bis“ muss am oder nach „Von“ liegen.")
+        if start_date and end_date and (end_date - start_date).days > 730:
+            self.add_error("end_date", "Ein Zeitraum darf höchstens zwei Jahre umfassen.")
+        return cleaned_data
+
+    def save(self, commit=True):
+        self.instance.user = self.user
+        return super().save(commit=commit)
 
 
 class CustomHolidayForm(forms.ModelForm):
@@ -559,6 +637,22 @@ class WeatherPreferencesForm(forms.ModelForm):
 
     def clean_weather_default_city(self):
         return self.cleaned_data.get("weather_default_city", "").strip()
+
+
+class AssistantPermissionsForm(forms.Form):
+    """One choice per area of assistant_permissions.AREAS: what AI assistants may do there."""
+
+    def __init__(self, *args, profile, **kwargs):
+        super().__init__(*args, auto_id="assistant_%s", **kwargs)
+        self.profile = profile
+        levels = area_levels(profile)
+        for area, spec in AREAS.items():
+            self.fields[area] = forms.ChoiceField(
+                label=spec["label"], choices=area_choices(area), initial=levels[area]
+            )
+
+    def save(self):
+        set_area_levels(self.profile, {**area_levels(self.profile), **self.cleaned_data})
 
 
 class LoginAlertsForm(forms.ModelForm):
