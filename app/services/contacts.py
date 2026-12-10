@@ -14,6 +14,7 @@ from django.core.validators import validate_email
 
 from app.models import Contact
 from app.services.calendar_service import _ics_escape, _ics_fold
+from app.services.loans import open_loans_by_person, person_key
 from app.services.note_search import filter_by_query
 from app.services.user_preferences import format_user_date
 
@@ -125,9 +126,11 @@ def birthdays_between(user, first_day, last_day):
 
 
 def contacts_overview(user, today, query=""):
-    """The page's contacts (filtered by `query` with the search syntax), the next birthdays and the total."""
+    """The page's contacts (filtered by `query` with the search syntax) with their open loans, the next
+    birthdays and the total."""
     own = Contact.objects.filter(owner=user)
     shown = filter_by_query(own, query, SEARCH_FIELDS) if query else own
+    loans = open_loans_by_person(user, today)
     items = []
     for contact in shown.order_by("name", "id"):
         upcoming = next_birthday(contact, today)
@@ -137,6 +140,7 @@ def contacts_overview(user, today, query=""):
                 "birthday": birthday_label(contact, user),
                 "next_label": days_label((upcoming - today).days) if upcoming else "",
                 "next_age": age_on(contact, upcoming) if upcoming else None,
+                "loans": loans.get(person_key(contact.name), []),
             }
         )
     upcoming = [

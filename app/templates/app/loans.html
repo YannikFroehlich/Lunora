@@ -23,7 +23,7 @@
 
     <datalist id="loan-person-names">{% for name in person_names %}<option value="{{ name }}">{% endfor %}</datalist>
 
-    <details class="glass-panel wish-list-settings disclosure"{% if form_errors or not loan_total %} open{% endif %}>
+    <details class="glass-panel wish-list-settings disclosure"{% if form_errors or new_values.person or not loan_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</summary>
         <form class="contract-form" method="post">
             {% csrf_token %}

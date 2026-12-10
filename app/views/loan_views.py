@@ -4,7 +4,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from app.forms import LoanForm
-from app.models import Loan
+from app.models import Contact, Loan
 from app.services.loans import MAX_LOANS, loans_overview
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.user_preferences import localtime_for_user
@@ -18,6 +18,12 @@ def loans(request):
     today = localtime_for_user(profile_or_user=request.user).date()
     own = Loan.objects.filter(owner=request.user)
     new_values = {"direction": Loan.DIRECTION_LENT, "lent_on": today.isoformat()}
+    # "Verleihen oder leihen" on a contact card opens the form with that person filled in.
+    contact_id = request.GET.get("contact", "")
+    if contact_id.isdigit():
+        contact = Contact.objects.filter(owner=request.user, pk=contact_id).first()
+        if contact is not None:
+            new_values["person"] = contact.name
     form_errors = []
     if request.method == "POST":
         form_name = request.POST.get("form_name")
