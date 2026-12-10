@@ -556,6 +556,7 @@ def _daily_from_api(forecast):
             key,
             {
                 "day": _weekday_name(when),
+                "date": when.date(),
                 "icon": _icon_for_weather(weather.get("main", "")),
                 "description": _format_weather_description(weather.get("description"), "Bewölkt"),
                 "high": round(main.get("temp_max", 24)),

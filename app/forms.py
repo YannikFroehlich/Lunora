@@ -48,8 +48,7 @@ from app.models import (
     WishListItem,
 )
 from app.services import audit_log
-from app.services.assistant_permissions import AREAS, area_levels, set_area_levels
-from app.services.assistant_permissions import LEVELS as ASSISTANT_LEVELS
+from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
     AVAILABILITY_MAX_SPAN,
@@ -614,7 +613,7 @@ class AssistantPermissionsForm(forms.Form):
         levels = area_levels(profile)
         for area, spec in AREAS.items():
             self.fields[area] = forms.ChoiceField(
-                label=spec["label"], choices=ASSISTANT_LEVELS, initial=levels[area]
+                label=spec["label"], choices=area_choices(area), initial=levels[area]
             )
 
     def save(self):
