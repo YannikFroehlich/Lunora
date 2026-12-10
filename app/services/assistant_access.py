@@ -13,10 +13,12 @@ needs (TOOL_ACCESS); a user only sees and may call the tools their own choices o
 page allow (assistant_permissions.py), and only while the area's feature flag is on.
 """
 
+import copy
 import time
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -35,6 +37,20 @@ from app.models import (
 )
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.calendar_service import EVENT_REMINDER_MINUTES, move_calendar_event
+from app.services.data_import import create_markdown_note, markdown_blocks
+from app.services.note_markdown import render_note_markdown
+from app.services.note_search import search_notes
+from app.services.notes import (
+    NoteConflictError,
+    accessible_notes,
+    can_edit_note,
+    clean_note_tags,
+    filter_by_tags,
+    note_tags_by_note,
+    save_note,
+    set_note_tags,
+    split_tag_filters,
+)
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -78,8 +94,12 @@ INSTRUCTIONS = (
     "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
     "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. "
     "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
-    "beides in der Ortszeit des Nutzers."
+    "beides in der Ortszeit des Nutzers. "
+    "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben."
 )
+MAX_NOTES_SHOWN = 25
+MAX_NOTE_CHARS = 60_000
+MAX_NOTE_WRITE_CHARS = 100_000
 MAX_CALENDAR_DAYS = 62
 MAX_EVENTS_SHOWN = 200
 MAX_TASKS_SHOWN = 100
@@ -617,6 +637,85 @@ TOOLS += [
             "readOnlyHint": False,
             "destructiveHint": True,
             "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+]
+
+
+TOOLS += [
+    {
+        "name": "notes_search",
+        "title": "Notizen suchen",
+        "description": (
+            "Sucht in den Notizen des Nutzers (eigene und mit ihm geteilte) nach Titel und Text: alle "
+            "Wörter müssen vorkommen, „Phrase“ in Anführungszeichen, -wort schließt aus, #tag filtert "
+            "nach seinen Tags. Ohne query die zuletzt geänderten. Liefert note_id, Titel, Datum, Tags "
+            "und einen Textanfang."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "Suchbegriffe (optional)"}},
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "note_read",
+        "title": "Notiz lesen",
+        "description": "Liest eine Notiz (note_id aus notes_search) vollständig als Markdown.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"note_id": {"type": "integer", "description": "note_id aus notes_search"}},
+            "required": ["note_id"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "note_create",
+        "title": "Notiz anlegen",
+        "description": (
+            "Legt eine neue Notiz an. content ist Markdown: Überschriften (##), Listen, Checklisten "
+            "(- [ ] …), Tabellen, Zitate, Code, **fett**, *kursiv* und Links werden übernommen."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Titel der Notiz"},
+                "content": {"type": "string", "description": "Inhalt als Markdown"},
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": 'Tags, z. B. ["rezepte", "urlaub"] (optional)',
+                },
+            },
+            "required": ["title", "content"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "note_append",
+        "title": "An Notiz anhängen",
+        "description": (
+            "Hängt Markdown-Text unten an eine Notiz an, die der Nutzer bearbeiten darf; der "
+            "bisherige Inhalt bleibt unverändert."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "note_id": {"type": "integer", "description": "note_id aus notes_search"},
+                "content": {"type": "string", "description": "Anzuhängender Text als Markdown"},
+            },
+            "required": ["note_id", "content"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
             "openWorldHint": False,
         },
     },
@@ -1390,6 +1489,115 @@ def _calendar_event_delete(user, arguments):
     )
 
 
+def _note_snippet(note, length=160):
+    text = " ".join((note.plain_text or "").split())
+    return text if len(text) <= length else text[: length - 1].rstrip() + "…"
+
+
+def _notes_search(user, arguments):
+    query = arguments.get("query") or ""
+    if not isinstance(query, str):
+        raise ToolError("query muss Text sein.")
+    tags, rest = split_tag_filters(query[:500])
+    notes = filter_by_tags(accessible_notes(user), user, tags)
+    if rest:
+        notes = search_notes(notes, rest).order_by("-search_rank", "-updated_at")
+    else:
+        notes = notes.order_by("-updated_at")
+    notes = list(notes[:MAX_NOTES_SHOWN])
+    tags_by_note = note_tags_by_note(user, [note.pk for note in notes])
+    lines = [f"Notizen zu „{query.strip()}“:" if query.strip() else "Zuletzt geänderte Notizen:"]
+    if not notes:
+        lines.append("Keine gefunden.")
+    for note in notes:
+        details = [f"geändert {format_user_date(note.updated_at, user)}"]
+        if note.owner_id != user.pk:
+            details.append(f"von {_owner_name(note.owner)}")
+        details += [f"#{tag}" for tag in tags_by_note.get(note.pk, [])]
+        line = f"- note_id {note.pk}: {note.title} ({', '.join(details)})"
+        if snippet := _note_snippet(note):
+            line += f" – {snippet}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _readable_note(user, arguments):
+    note_id = _id_argument(arguments, "note_id", "notes_search", required=True)
+    note = accessible_notes(user).filter(pk=note_id).first()
+    if note is None:
+        raise ToolError("Diese Notiz gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    return note
+
+
+def _note_read(user, arguments):
+    note = _readable_note(user, arguments)
+    text = render_note_markdown(note)
+    if len(text) > MAX_NOTE_CHARS:
+        text = text[:MAX_NOTE_CHARS] + "\n\n[… gekürzt, die Notiz ist länger]"
+    tags = note_tags_by_note(user, [note.pk]).get(note.pk, [])
+    header = f"note_id {note.pk}"
+    if note.owner_id != user.pk:
+        header += f", von {_owner_name(note.owner)}, " + (
+            "bearbeitbar" if can_edit_note(note, user) else "nur lesbar"
+        )
+    if tags:
+        header += ", Tags: " + " ".join(f"#{tag}" for tag in tags)
+    return f"{header}\n\n{text}"
+
+
+def _note_content(arguments):
+    content = arguments.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ToolError("content muss der Text der Notiz sein.")
+    if len(content) > MAX_NOTE_WRITE_CHARS:
+        raise ToolError(f"content darf höchstens {MAX_NOTE_WRITE_CHARS} Zeichen lang sein.")
+    return content
+
+
+def _note_create(user, arguments):
+    title = arguments.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ToolError("title muss der Titel der Notiz sein.")
+    if len(title.strip()) > 200:
+        raise ToolError("Der Titel darf höchstens 200 Zeichen lang sein.")
+    content = _note_content(arguments)
+    tags = arguments.get("tags")
+    try:
+        clean_tags = clean_note_tags(tags) if tags is not None else []
+        with transaction.atomic():
+            note = create_markdown_note(user, content, "Notiz", title=title.strip())
+            if clean_tags:
+                set_note_tags(user, note.pk, clean_tags)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    text = f"Notiz „{note.title}“ angelegt (note_id {note.pk})"
+    if clean_tags:
+        text += ", Tags: " + " ".join(f"#{tag}" for tag in clean_tags)
+    return text + "."
+
+
+def _note_append(user, arguments):
+    note = _readable_note(user, arguments)
+    if not can_edit_note(note, user):
+        raise ToolError("Diese Notiz ist nur zum Lesen mit dir geteilt.")
+    content = _note_content(arguments)
+    try:
+        blocks = markdown_blocks(content)
+        document = copy.deepcopy(note.document) if isinstance(note.document, dict) else {"type": "doc"}
+        existing = document.get("content") or []
+        if existing == [{"type": "paragraph"}]:
+            # An empty note holds one empty paragraph; the new text takes its place.
+            existing = []
+        document["content"] = existing + blocks or [{"type": "paragraph"}]
+        with transaction.atomic():
+            save_note(user, note.pk, title=note.title, document=document, base_revision=note.revision)
+    except NoteConflictError as error:
+        raise ToolError("Die Notiz wurde gerade geändert; bitte noch einmal versuchen.") from error
+    except (ValidationError, PermissionDenied) as error:
+        raise ToolError(" ".join(getattr(error, "messages", [str(error)]))) from error
+    return f"Text an „{note.title}“ angehängt."
+
+
 TOOL_HANDLERS = {
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
@@ -1408,6 +1616,10 @@ TOOL_HANDLERS = {
     "calendar_event_add": _calendar_event_add,
     "calendar_event_move": _calendar_event_move,
     "calendar_event_delete": _calendar_event_delete,
+    "notes_search": _notes_search,
+    "note_read": _note_read,
+    "note_create": _note_create,
+    "note_append": _note_append,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
@@ -1428,6 +1640,10 @@ TOOL_ACCESS = {
     "calendar_event_add": ("calendar", WRITE),
     "calendar_event_move": ("calendar", WRITE),
     "calendar_event_delete": ("calendar", WRITE),
+    "notes_search": ("notes", READ),
+    "note_read": ("notes", READ),
+    "note_create": ("notes", WRITE),
+    "note_append": ("notes", WRITE),
 }
 # Tools that also need a feature flag beyond their area's (the area itself may have none).
 TOOL_FEATURES = {
