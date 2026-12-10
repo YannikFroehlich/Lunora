@@ -33,6 +33,7 @@ from app.models import (
     TaskLabel,
     TaskList,
     VacationYear,
+    WeatherLocation,
     WishList,
     WishListItem,
 )
@@ -75,6 +76,7 @@ from app.services.user_preferences import (
     localtime_for_user,
 )
 from app.services.vacation_planner import annual_summary, calendar_day_markers, period_items
+from app.services.weather_service import get_weather_context
 from app.services.wishlist import MAX_LISTS, accessible_wish_lists, add_item, money, sorted_items
 
 # Newest first; an unknown version asked for by a client gets the newest one.
@@ -97,7 +99,8 @@ INSTRUCTIONS = (
     "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. "
     "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
     "beides in der Ortszeit des Nutzers. "
-    "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben."
+    "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben. "
+    "Das Wetter für den Standardort oder einen genannten Ort liefert weather_get."
 )
 MAX_NOTES_SHOWN = 25
 MAX_NOTE_CHARS = 60_000
@@ -168,6 +171,21 @@ def _list_id_schema():
 
 
 TOOLS = [
+    {
+        "name": "weather_get",
+        "title": "Wetter anzeigen",
+        "description": (
+            "Zeigt das Wetter aus Lunora: aktuelle Werte, die nächsten Stunden, die Vorhersage für die "
+            "nächsten Tage und, falls es eine gibt, Lunoras Unwetter-Einschätzung. Ohne `place` gilt der "
+            "Standardort des Nutzers; `place` kann einer seiner gespeicherten Orte oder ein beliebiger "
+            "Ortsname sein („Berlin“, „Bünde,de“)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"place": {"type": "string", "description": "Ort (Standard: der Standardort)"}},
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": True},
+    },
     {
         "name": "shopping_list_get",
         "title": "Einkaufszettel anzeigen",
@@ -1415,6 +1433,102 @@ def _calendar_events_get(user, arguments):
     return "\n".join(lines)
 
 
+MAX_WEATHER_PLACE_CHARS = 120
+# Values of the weather page's summary tiles that come from the provider (the UV index and the
+# tiles' hints are fixed texts there, so they are left out).
+WEATHER_SUMMARY_LABELS = (
+    "Niederschlag",
+    "Luftfeuchtigkeit",
+    "Wind",
+    "Luftdruck",
+    "Sonnenaufgang / Sonnenuntergang",
+)
+
+
+def _weather_params(user, place):
+    """The weather page's request parameters for a saved place of the user or a free place name."""
+    if not place:
+        return {}
+    wanted = place.casefold()
+    for location in WeatherLocation.objects.filter(user=user).order_by("order", "id"):
+        names = {
+            (value or "").strip().casefold() for value in (location.name, location.label, location.query)
+        }
+        if wanted not in names:
+            continue
+        if location.lat is not None and location.lon is not None:
+            return {
+                "lat": str(location.lat),
+                "lon": str(location.lon),
+                "name": location.name,
+                "details": location.details,
+                "label": location.label or location.name,
+            }
+        return {"q": location.query or location.name}
+    return {"q": place}
+
+
+def _weather_get(user, arguments):
+    place = arguments.get("place") or ""
+    if not isinstance(place, str):
+        raise ToolError("place muss ein Ortsname sein.")
+    place = " ".join(place.split())
+    if len(place) > MAX_WEATHER_PLACE_CHARS:
+        raise ToolError("Der Ortsname ist zu lang.")
+    weather = get_weather_context(_weather_params(user, place), user=user)
+    notice = weather.get("api_notice") or ""
+    if notice.startswith("Ort nicht gefunden"):
+        raise ToolError(f"Lunora hat den Ort „{place}“ nicht gefunden.")
+    if notice:
+        # Without a key or with the provider down the page shows demo values; never pass those on.
+        raise ToolError("Lunora hat gerade keine echten Wetterdaten, nur Demo-Werte.")
+
+    current = weather["current"]
+    where = current["city"] + (f" ({current['detail']})" if current.get("detail") else "")
+    lines = [
+        _today_line(user),
+        f"Wetter in {where}, Stand {current['updated']}:",
+        f"Jetzt {current['temperature']}°, gefühlt {current['feels_like']}°, {current['description']}; "
+        f"heute {current['low']}° bis {current['high']}°.",
+    ]
+    values = [
+        f"{item['label']} {item['value']}"
+        for item in weather.get("summary", [])
+        if item.get("label") in WEATHER_SUMMARY_LABELS
+    ]
+    if values:
+        lines.append(", ".join(values) + ".")
+    alert = weather.get("weather_alert")
+    if alert:
+        lines.append(
+            f"{alert['title']} (Lunoras eigene Einschätzung, keine amtliche Warnung): {alert['text']}"
+        )
+    hours = [
+        f"{hour['time']} {hour['temperature']}° (Regen {hour['rain']} %)"
+        for hour in weather.get("hourly_forecast", [])
+    ]
+    if hours:
+        lines.append("Nächste Stunden: " + ", ".join(hours) + ".")
+    days = weather.get("daily_forecast", [])
+    if days:
+        lines.append("Nächste Tage:")
+    for day in days:
+        label = day["day"]
+        if day.get("date"):
+            label += f", {format_user_date(day['date'], user)}"
+        lines.append(
+            f"- {label}: {day['description']}, {day['low']}° bis {day['high']}°, Regen {day['rain']} %"
+        )
+    tip = (weather.get("weather_tip") or {}).get("text")
+    if tip:
+        lines.append(f"Tipp aus Lunora: {tip}")
+    saved = [location.name or location.label for location in WeatherLocation.objects.filter(user=user)]
+    saved = [name for name in saved if name]
+    if saved:
+        lines.append("Gespeicherte Orte: " + ", ".join(saved) + ".")
+    return "\n".join(lines)
+
+
 def _vacation_get(user, arguments):
     today = localtime_for_user(profile_or_user=user).date()
     year = arguments.get("year", today.year)
@@ -1653,6 +1767,7 @@ def _note_append(user, arguments):
 
 
 TOOL_HANDLERS = {
+    "weather_get": _weather_get,
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
@@ -1678,6 +1793,7 @@ TOOL_HANDLERS = {
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
+    "weather_get": ("weather", READ),
     "shopping_list_get": ("shopping", READ),
     "shopping_list_add": ("shopping", WRITE),
     "shopping_list_check": ("shopping", WRITE),
