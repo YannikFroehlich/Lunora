@@ -448,6 +448,10 @@ if OIDC_ISSUER:
     _oidc_issuer = urlsplit(OIDC_ISSUER)
     SECURE_CSP["form-action"].append(f"{_oidc_issuer.scheme}://{_oidc_issuer.netloc}")
 
+# MCP endpoint for AI assistants (app/services/assistant_access.py): Keycloak client IDs whose access
+# tokens it accepts (the token's `azp`), e.g. "lunora-mcp". Empty: the endpoint is off (404).
+LUNORA_MCP_CLIENT_IDS = env_list("LUNORA_MCP_CLIENT_IDS")
+
 # Weather API settings are kept server-side so browser code never exposes keys.
 WEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY") or os.getenv("WEATHER_API_KEY", "")
 WEATHER_API_BASE_URL = os.getenv(

@@ -189,6 +189,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled",
             "tools_enabled",
             "note_public_links_enabled",
+            "assistant_access_enabled",
         ]
         labels = {
             "normal_login_enabled": "Login und Registrierung für Nutzer",
@@ -204,6 +205,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": "Aufgaben",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
+            "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP den Einkaufszettel lesen und ändern",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),
@@ -219,6 +221,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": forms.CheckboxInput(),
             "tools_enabled": forms.CheckboxInput(),
             "note_public_links_enabled": forms.CheckboxInput(),
+            "assistant_access_enabled": forms.CheckboxInput(),
         }
 
 
