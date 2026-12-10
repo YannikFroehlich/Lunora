@@ -13,10 +13,12 @@ needs (TOOL_ACCESS); a user only sees and may call the tools their own choices o
 page allow (assistant_permissions.py), and only while the area's feature flag is on.
 """
 
+import copy
 import time
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -28,12 +30,27 @@ from app.models import (
     Profile,
     ShoppingItem,
     Task,
+    TaskLabel,
     TaskList,
     WishList,
     WishListItem,
 )
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.calendar_service import EVENT_REMINDER_MINUTES, move_calendar_event
+from app.services.data_import import create_markdown_note, markdown_blocks
+from app.services.note_markdown import render_note_markdown
+from app.services.note_search import search_notes
+from app.services.notes import (
+    NoteConflictError,
+    accessible_notes,
+    can_edit_note,
+    clean_note_tags,
+    filter_by_tags,
+    note_tags_by_note,
+    save_note,
+    set_note_tags,
+    split_tag_filters,
+)
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -43,11 +60,12 @@ from app.services.system_settings import feature_enabled, user_can_login
 from app.services.tasks import (
     DEFAULT_DUE_TIME,
     UPCOMING_WINDOW_DAYS,
+    rearm_task_reminders,
     reschedule_task,
     set_task_status,
     visible_tasks,
 )
-from app.services.trash import trash_events
+from app.services.trash import trash_events, trash_task
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -76,8 +94,12 @@ INSTRUCTIONS = (
     "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
     "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. "
     "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
-    "beides in der Ortszeit des Nutzers."
+    "beides in der Ortszeit des Nutzers. "
+    "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben."
 )
+MAX_NOTES_SHOWN = 25
+MAX_NOTE_CHARS = 60_000
+MAX_NOTE_WRITE_CHARS = 100_000
 MAX_CALENDAR_DAYS = 62
 MAX_EVENTS_SHOWN = 200
 MAX_TASKS_SHOWN = 100
@@ -310,6 +332,32 @@ def _due_schema(description):
     }
 
 
+TASK_REPEATS = [choice for choice, _label in Task.RECURRENCE_CHOICES]
+_TASK_EXTRA_PROPERTIES = {
+    "labels": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Namen vorhandener eigener Labels (tasks_get nennt sie)",
+    },
+    "repeat": {
+        "type": "string",
+        "enum": TASK_REPEATS,
+        "description": "Wiederholung: DAILY, WEEKLY, MONTHLY, YEARLY; none beendet sie",
+    },
+    "repeat_interval": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": Task.RECURRENCE_MAX_INTERVAL,
+        "description": "Alle wie viele Tage/Wochen/Monate/Jahre (Standard 1)",
+    },
+    "repeat_weekdays": {
+        "type": "array",
+        "items": {"type": "integer", "minimum": 0, "maximum": 6},
+        "description": "Bei WEEKLY: Wochentage, 0 = Montag … 6 = Sonntag",
+    },
+    "repeat_until": {"type": "string", "description": "Letzter Tag der Wiederholung, „JJJJ-MM-TT“"},
+}
+
 TASK_VIEWS = {
     "open": "Offene Aufgaben",
     "today": "Heute fällig oder überfällig",
@@ -325,7 +373,7 @@ TOOLS += [
         "description": (
             "Zeigt die Aufgaben des Nutzers (eigene, ihm zugewiesene und mit ihm geteilte) mit "
             "task_id, Fälligkeit, Priorität, Liste, Labels und Unteraufgaben, dazu seine Listen mit "
-            "list_id und das heutige Datum."
+            "list_id, seine Labels und das heutige Datum."
         ),
         "inputSchema": {
             "type": "object",
@@ -349,7 +397,8 @@ TOOLS += [
         "title": "Aufgabe anlegen",
         "description": (
             "Legt eine Aufgabe an. Ohne list_id landet sie im Eingang. Mit parent_id wird sie "
-            "Unteraufgabe einer eigenen Hauptaufgabe."
+            "Unteraufgabe einer eigenen Hauptaufgabe. Mit repeat wiederholt sie sich: beim Erledigen "
+            "entsteht die nächste."
         ),
         "inputSchema": {
             "type": "object",
@@ -364,6 +413,7 @@ TOOLS += [
                 },
                 "list_id": {"type": "integer", "description": "Eigene Liste (list_id aus tasks_get)"},
                 "parent_id": {"type": "integer", "description": "task_id einer eigenen Hauptaufgabe"},
+                **_TASK_EXTRA_PROPERTIES,
             },
             "required": ["title"],
         },
@@ -396,6 +446,57 @@ TOOLS += [
         "annotations": {
             "readOnlyHint": False,
             "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "task_update",
+        "title": "Aufgabe bearbeiten",
+        "description": (
+            'Ändert eine eigene Aufgabe; nur die angegebenen Felder ändern sich. due "" nimmt die '
+            "Fälligkeit weg, list_id 0 legt sie in den Eingang, labels ersetzt die Labels, repeat "
+            "none beendet die Wiederholung."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer", "description": "task_id aus tasks_get"},
+                "title": {"type": "string", "description": "Neuer Titel"},
+                "description": {"type": "string", "description": 'Neue Beschreibung ("" leert sie)'},
+                "due": _due_schema('Neue Fälligkeit, oder "" für keine.'),
+                "priority": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
+                    "description": "none, low, medium, high",
+                },
+                "list_id": {"type": "integer", "description": "Eigene Liste aus tasks_get; 0 = Eingang"},
+                **_TASK_EXTRA_PROPERTIES,
+            },
+            "required": ["task_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "task_delete",
+        "title": "Aufgabe löschen",
+        "description": (
+            "Legt eine eigene Aufgabe samt Unteraufgaben in Lunoras Papierkorb, wo der Nutzer sie "
+            "wiederherstellen kann."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"task_id": {"type": "integer", "description": "task_id aus tasks_get"}},
+            "required": ["task_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
             "idempotentHint": True,
             "openWorldHint": False,
         },
@@ -536,6 +637,85 @@ TOOLS += [
             "readOnlyHint": False,
             "destructiveHint": True,
             "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+]
+
+
+TOOLS += [
+    {
+        "name": "notes_search",
+        "title": "Notizen suchen",
+        "description": (
+            "Sucht in den Notizen des Nutzers (eigene und mit ihm geteilte) nach Titel und Text: alle "
+            "Wörter müssen vorkommen, „Phrase“ in Anführungszeichen, -wort schließt aus, #tag filtert "
+            "nach seinen Tags. Ohne query die zuletzt geänderten. Liefert note_id, Titel, Datum, Tags "
+            "und einen Textanfang."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "Suchbegriffe (optional)"}},
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "note_read",
+        "title": "Notiz lesen",
+        "description": "Liest eine Notiz (note_id aus notes_search) vollständig als Markdown.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"note_id": {"type": "integer", "description": "note_id aus notes_search"}},
+            "required": ["note_id"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "note_create",
+        "title": "Notiz anlegen",
+        "description": (
+            "Legt eine neue Notiz an. content ist Markdown: Überschriften (##), Listen, Checklisten "
+            "(- [ ] …), Tabellen, Zitate, Code, **fett**, *kursiv* und Links werden übernommen."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Titel der Notiz"},
+                "content": {"type": "string", "description": "Inhalt als Markdown"},
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": 'Tags, z. B. ["rezepte", "urlaub"] (optional)',
+                },
+            },
+            "required": ["title", "content"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "note_append",
+        "title": "An Notiz anhängen",
+        "description": (
+            "Hängt Markdown-Text unten an eine Notiz an, die der Nutzer bearbeiten darf; der "
+            "bisherige Inhalt bleibt unverändert."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "note_id": {"type": "integer", "description": "note_id aus notes_search"},
+                "content": {"type": "string", "description": "Anzuhängender Text als Markdown"},
+            },
+            "required": ["note_id", "content"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
             "openWorldHint": False,
         },
     },
@@ -903,38 +1083,104 @@ def _tasks_get(user, arguments):
     if lists:
         lines += ["", "Deine Listen (ohne Liste: Eingang):"]
         lines += [f"- list_id {task_list.pk}: {task_list.name}" for task_list in lists]
+    labels = list(TaskLabel.objects.filter(owner=user).values_list("name", flat=True))
+    if labels:
+        lines += ["", "Deine Labels: " + ", ".join(f"#{name}" for name in labels)]
     return "\n".join(lines)
 
 
-def _task_add(user, arguments):
-    title = arguments.get("title")
-    if not isinstance(title, str) or not title.strip():
-        raise ToolError("title muss beschreiben, was zu tun ist.")
-    description = arguments.get("description") or ""
-    if not isinstance(description, str):
-        raise ToolError("description muss Text sein.")
-    priority = arguments.get("priority", Task.PRIORITY_NONE)
-    if priority not in dict(Task.PRIORITY_CHOICES):
-        raise ToolError("priority muss none, low, medium oder high sein.")
-    list_id = _id_argument(arguments, "list_id", "tasks_get")
-    parent_id = _id_argument(arguments, "parent_id", "tasks_get")
+def _task_form_data(user, task):
+    """The edit form's data for an existing task, as the page's edit dialog would send it."""
     due_at = ""
-    if arguments.get("due") is not None:
-        due_date, due_time = _parse_due(arguments["due"])
-        due_at = datetime.combine(due_date, due_time or DEFAULT_DUE_TIME).strftime("%Y-%m-%dT%H:%M")
-    data = {
-        "title": title,
-        "description": description,
+    if task.due_at:
+        due_at = localtime_for_user(task.due_at, user).strftime("%Y-%m-%dT%H:%M")
+    return {
+        "title": task.title,
+        "description": task.description,
         "due_at": due_at,
-        "priority": priority,
-        "task_list": list_id or "",
-        "parent": parent_id or "",
-        "recurrence_rule": Task.RECURRENCE_NONE,
+        "task_list": task.task_list_id or "",
+        "parent": task.parent_id or "",
+        "priority": task.priority or Task.PRIORITY_NONE,
+        "labels": [str(pk) for pk in task.labels.values_list("pk", flat=True)],
+        "recurrence_rule": task.recurrence_rule or Task.RECURRENCE_NONE,
+        "recurrence_interval": task.recurrence_interval or 1,
+        "recurrence_weekdays": [day for day in task.recurrence_weekdays.split(",") if day],
+        "recurrence_until": task.recurrence_until.isoformat() if task.recurrence_until else "",
+        "recurrence_count": task.recurrence_count or "",
+        "assignee": task.assignee_id or "",
+        "note": task.note_id or "",
+        "shared_with": [str(pk) for pk in task.shares.values_list("user_id", flat=True)],
     }
-    # The page's own form: same limits, scoped lists and parents, and quick-add in the title. Its
-    # due date is read in the user's time zone, as the page does through UserTimezoneMiddleware.
+
+
+def _apply_task_arguments(user, arguments, data):
+    """Fill `data` (TaskForm fields) from the tool arguments that are given; ToolError on bad input."""
+    if "title" in arguments:
+        if not isinstance(arguments["title"], str) or not arguments["title"].strip():
+            raise ToolError("title muss beschreiben, was zu tun ist.")
+        data["title"] = arguments["title"]
+    if "description" in arguments:
+        if not isinstance(arguments["description"], str):
+            raise ToolError("description muss Text sein.")
+        data["description"] = arguments["description"]
+    if "priority" in arguments:
+        if arguments["priority"] not in dict(Task.PRIORITY_CHOICES):
+            raise ToolError("priority muss none, low, medium oder high sein.")
+        data["priority"] = arguments["priority"]
+    if "list_id" in arguments:
+        list_id = _id_argument(arguments, "list_id", "tasks_get")
+        data["task_list"] = list_id or ""
+    if "due" in arguments:
+        if arguments["due"] in (None, ""):
+            data["due_at"] = ""
+        else:
+            due_date, due_time = _parse_due(arguments["due"])
+            data["due_at"] = datetime.combine(due_date, due_time or DEFAULT_DUE_TIME).strftime(
+                "%Y-%m-%dT%H:%M"
+            )
+    if "labels" in arguments:
+        names = arguments["labels"]
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            raise ToolError("labels muss eine Liste von Label-Namen sein.")
+        own = {label.name.casefold(): label for label in TaskLabel.objects.filter(owner=user)}
+        unknown = [name for name in names if name.strip().lstrip("#").casefold() not in own]
+        if unknown:
+            known = ", ".join(f"#{label.name}" for label in own.values()) or "keine"
+            raise ToolError(f"Unbekannte Labels: {', '.join(unknown)}. Deine Labels: {known}.")
+        data["labels"] = [str(own[name.strip().lstrip("#").casefold()].pk) for name in names]
+    if "repeat" in arguments:
+        if arguments["repeat"] not in TASK_REPEATS:
+            raise ToolError("repeat muss none, DAILY, WEEKLY, MONTHLY oder YEARLY sein.")
+        data["recurrence_rule"] = arguments["repeat"]
+        if arguments["repeat"] == Task.RECURRENCE_NONE:
+            data.update(
+                recurrence_interval=1, recurrence_weekdays=[], recurrence_until="", recurrence_count=""
+            )
+    if "repeat_interval" in arguments:
+        interval = arguments["repeat_interval"]
+        if not isinstance(interval, int) or isinstance(interval, bool):
+            raise ToolError("repeat_interval muss eine Zahl sein.")
+        data["recurrence_interval"] = interval
+    if "repeat_weekdays" in arguments:
+        weekdays = arguments["repeat_weekdays"]
+        if not isinstance(weekdays, list) or not all(
+            isinstance(day, int) and not isinstance(day, bool) and 0 <= day <= 6 for day in weekdays
+        ):
+            raise ToolError("repeat_weekdays muss eine Liste von Zahlen 0 (Montag) bis 6 (Sonntag) sein.")
+        data["recurrence_weekdays"] = [str(day) for day in sorted(set(weekdays))]
+    if "repeat_until" in arguments:
+        until = _date_argument(arguments, "repeat_until")
+        data["recurrence_until"] = until.isoformat() if until else ""
+    return data
+
+
+def _save_task_form(user, data, instance=None):
+    """Validate `data` with the page's TaskForm (same limits, scoped lists, labels and parents, and
+    quick-add in a new title) and save it. Its due date is read in the user's time zone, as the page
+    does through UserTimezoneMiddleware."""
+    previous_due_at = instance.due_at if instance is not None else None
     with timezone.override(get_user_zoneinfo(user)):
-        form = TaskForm(data=data, user=user)
+        form = TaskForm(data=data, instance=instance, user=user)
         if not form.is_valid():
             messages = []
             for field, errors in form.errors.items():
@@ -946,16 +1192,72 @@ def _task_add(user, arguments):
                     messages += errors
             raise ToolError("; ".join(messages))
         task = form.save(commit=False)
-        task.user = user
+        if instance is None:
+            task.user = user
+        else:
+            rearm_task_reminders(task, previous_due_at)
         task.priority = task.priority or Task.PRIORITY_NONE
         task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
         task.save()
         form.save_m2m()
-    text = f"Aufgabe „{task.title}“ angelegt (task_id {task.pk})"
+    return task
+
+
+def _task_summary(user, task):
+    text = f"„{task.title}“ (task_id {task.pk})"
     if task.due_at:
         text += f", fällig {format_user_datetime(task.due_at, user)}"
-    text += f", in „{task.task_list.name}“." if task.task_list_id else ", im Eingang."
+    text += f", in „{task.task_list.name}“" if task.task_list_id else ", im Eingang"
+    labels = [f"#{label.name}" for label in task.labels.all()]
+    if labels:
+        text += ", " + " ".join(labels)
+    if task.recurrence_rule != Task.RECURRENCE_NONE:
+        text += f", wiederholt sich {task.get_recurrence_rule_display().lower()}"
     return text
+
+
+def _task_add(user, arguments):
+    if not isinstance(arguments.get("title"), str) or not arguments["title"].strip():
+        raise ToolError("title muss beschreiben, was zu tun ist.")
+    data = {
+        "title": "",
+        "description": "",
+        "due_at": "",
+        "priority": Task.PRIORITY_NONE,
+        "task_list": "",
+        "parent": _id_argument(arguments, "parent_id", "tasks_get") or "",
+        "recurrence_rule": Task.RECURRENCE_NONE,
+    }
+    task = _save_task_form(user, _apply_task_arguments(user, arguments, data))
+    return f"Aufgabe {_task_summary(user, task)} angelegt."
+
+
+def _own_task(user, arguments):
+    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    task = Task.objects.filter(user=user, pk=task_id).first()
+    if task is None:
+        raise ToolError("Das geht nur bei eigenen Aufgaben; zugewiesene oder geteilte ändert ihr Besitzer.")
+    return task
+
+
+def _task_update(user, arguments):
+    task = _own_task(user, arguments)
+    changes = set(arguments) - {"task_id"}
+    if not changes:
+        raise ToolError("Nichts zu ändern: gib mindestens ein Feld an.")
+    data = _apply_task_arguments(user, arguments, _task_form_data(user, task))
+    task = _save_task_form(user, data, instance=task)
+    return f"Aufgabe {_task_summary(user, task)} geändert."
+
+
+def _task_delete(user, arguments):
+    task = _own_task(user, arguments)
+    with transaction.atomic():
+        item = trash_task(user, task.pk)
+    if item is None:
+        raise ToolError("Die Aufgabe ließ sich nicht löschen.")
+    extra = f" mit {item.item_count - 1} Unteraufgaben" if item.item_count > 1 else ""
+    return f"„{task.title}“{extra} liegt jetzt im Papierkorb von Lunora."
 
 
 def _task_set_status(user, arguments):
@@ -1187,6 +1489,115 @@ def _calendar_event_delete(user, arguments):
     )
 
 
+def _note_snippet(note, length=160):
+    text = " ".join((note.plain_text or "").split())
+    return text if len(text) <= length else text[: length - 1].rstrip() + "…"
+
+
+def _notes_search(user, arguments):
+    query = arguments.get("query") or ""
+    if not isinstance(query, str):
+        raise ToolError("query muss Text sein.")
+    tags, rest = split_tag_filters(query[:500])
+    notes = filter_by_tags(accessible_notes(user), user, tags)
+    if rest:
+        notes = search_notes(notes, rest).order_by("-search_rank", "-updated_at")
+    else:
+        notes = notes.order_by("-updated_at")
+    notes = list(notes[:MAX_NOTES_SHOWN])
+    tags_by_note = note_tags_by_note(user, [note.pk for note in notes])
+    lines = [f"Notizen zu „{query.strip()}“:" if query.strip() else "Zuletzt geänderte Notizen:"]
+    if not notes:
+        lines.append("Keine gefunden.")
+    for note in notes:
+        details = [f"geändert {format_user_date(note.updated_at, user)}"]
+        if note.owner_id != user.pk:
+            details.append(f"von {_owner_name(note.owner)}")
+        details += [f"#{tag}" for tag in tags_by_note.get(note.pk, [])]
+        line = f"- note_id {note.pk}: {note.title} ({', '.join(details)})"
+        if snippet := _note_snippet(note):
+            line += f" – {snippet}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _readable_note(user, arguments):
+    note_id = _id_argument(arguments, "note_id", "notes_search", required=True)
+    note = accessible_notes(user).filter(pk=note_id).first()
+    if note is None:
+        raise ToolError("Diese Notiz gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    return note
+
+
+def _note_read(user, arguments):
+    note = _readable_note(user, arguments)
+    text = render_note_markdown(note)
+    if len(text) > MAX_NOTE_CHARS:
+        text = text[:MAX_NOTE_CHARS] + "\n\n[… gekürzt, die Notiz ist länger]"
+    tags = note_tags_by_note(user, [note.pk]).get(note.pk, [])
+    header = f"note_id {note.pk}"
+    if note.owner_id != user.pk:
+        header += f", von {_owner_name(note.owner)}, " + (
+            "bearbeitbar" if can_edit_note(note, user) else "nur lesbar"
+        )
+    if tags:
+        header += ", Tags: " + " ".join(f"#{tag}" for tag in tags)
+    return f"{header}\n\n{text}"
+
+
+def _note_content(arguments):
+    content = arguments.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ToolError("content muss der Text der Notiz sein.")
+    if len(content) > MAX_NOTE_WRITE_CHARS:
+        raise ToolError(f"content darf höchstens {MAX_NOTE_WRITE_CHARS} Zeichen lang sein.")
+    return content
+
+
+def _note_create(user, arguments):
+    title = arguments.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ToolError("title muss der Titel der Notiz sein.")
+    if len(title.strip()) > 200:
+        raise ToolError("Der Titel darf höchstens 200 Zeichen lang sein.")
+    content = _note_content(arguments)
+    tags = arguments.get("tags")
+    try:
+        clean_tags = clean_note_tags(tags) if tags is not None else []
+        with transaction.atomic():
+            note = create_markdown_note(user, content, "Notiz", title=title.strip())
+            if clean_tags:
+                set_note_tags(user, note.pk, clean_tags)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    text = f"Notiz „{note.title}“ angelegt (note_id {note.pk})"
+    if clean_tags:
+        text += ", Tags: " + " ".join(f"#{tag}" for tag in clean_tags)
+    return text + "."
+
+
+def _note_append(user, arguments):
+    note = _readable_note(user, arguments)
+    if not can_edit_note(note, user):
+        raise ToolError("Diese Notiz ist nur zum Lesen mit dir geteilt.")
+    content = _note_content(arguments)
+    try:
+        blocks = markdown_blocks(content)
+        document = copy.deepcopy(note.document) if isinstance(note.document, dict) else {"type": "doc"}
+        existing = document.get("content") or []
+        if existing == [{"type": "paragraph"}]:
+            # An empty note holds one empty paragraph; the new text takes its place.
+            existing = []
+        document["content"] = existing + blocks or [{"type": "paragraph"}]
+        with transaction.atomic():
+            save_note(user, note.pk, title=note.title, document=document, base_revision=note.revision)
+    except NoteConflictError as error:
+        raise ToolError("Die Notiz wurde gerade geändert; bitte noch einmal versuchen.") from error
+    except (ValidationError, PermissionDenied) as error:
+        raise ToolError(" ".join(getattr(error, "messages", [str(error)]))) from error
+    return f"Text an „{note.title}“ angehängt."
+
+
 TOOL_HANDLERS = {
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
@@ -1198,11 +1609,17 @@ TOOL_HANDLERS = {
     "tasks_get": _tasks_get,
     "task_add": _task_add,
     "task_set_status": _task_set_status,
+    "task_update": _task_update,
+    "task_delete": _task_delete,
     "task_reschedule": _task_reschedule,
     "calendar_events_get": _calendar_events_get,
     "calendar_event_add": _calendar_event_add,
     "calendar_event_move": _calendar_event_move,
     "calendar_event_delete": _calendar_event_delete,
+    "notes_search": _notes_search,
+    "note_read": _note_read,
+    "note_create": _note_create,
+    "note_append": _note_append,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
@@ -1216,11 +1633,17 @@ TOOL_ACCESS = {
     "tasks_get": ("tasks", READ),
     "task_add": ("tasks", WRITE),
     "task_set_status": ("tasks", WRITE),
+    "task_update": ("tasks", WRITE),
+    "task_delete": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
     "calendar_events_get": ("calendar", READ),
     "calendar_event_add": ("calendar", WRITE),
     "calendar_event_move": ("calendar", WRITE),
     "calendar_event_delete": ("calendar", WRITE),
+    "notes_search": ("notes", READ),
+    "note_read": ("notes", READ),
+    "note_create": ("notes", WRITE),
+    "note_append": ("notes", WRITE),
 }
 # Tools that also need a feature flag beyond their area's (the area itself may have none).
 TOOL_FEATURES = {

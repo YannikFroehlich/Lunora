@@ -6,6 +6,14 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Notizen arbeiten: suchen (auch nach
+  #Tags), ganz lesen, neue anlegen (mit Überschriften, Listen, Checklisten, Tabellen und Tags) und Text
+  unten an eine Notiz anhängen („Speicher mir das als Notiz“, „Was hatte ich zu X notiert?“).
+  Freischalten musst du das selbst unter Einstellungen → Sicherheit → „KI-Assistenten“, dort steht
+  „Notizen“ erst einmal auf „Kein Zugriff“.
+- KI-Assistenten: Bei Aufgaben können Claude oder Gemini jetzt auch Titel, Beschreibung, Fälligkeit,
+  Priorität, Liste und Labels ändern, Aufgaben löschen (sie landen im Papierkorb) und wiederkehrende
+  Aufgaben anlegen („jeden Montag und Donnerstag Müll rausbringen“).
 - KI-Assistenten: Claude oder Gemini können jetzt auch deinen Kalender nutzen: Termine eines Zeitraums
   anzeigen (eigene, Einladungen und abonnierte Kalender), neue eintragen (auch ganztägig, mehrtägig,
   mit Erinnerung oder als Serie), eigene Termine verschieben und löschen (sie landen im Papierkorb).

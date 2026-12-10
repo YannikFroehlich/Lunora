@@ -315,11 +315,24 @@ def parse_blocks(lines):
     return blocks
 
 
-def markdown_to_note(text, fallback_title):
-    """Return (title, document); a leading "# Heading" becomes the title, as in the export."""
+def _markdown_lines(text):
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if sum(len(line) ** 2 for line in lines if len(line) <= MAX_INLINE_CHARS) > MAX_INLINE_COST:
         raise ValidationError("Die Datei enthält zu viele sehr lange Zeilen.")
+    return lines
+
+
+def markdown_blocks(text):
+    """The document blocks for Markdown `text`, every line kept (no title taken out)."""
+    try:
+        return parse_blocks(_markdown_lines(text))
+    except RecursionError as error:
+        raise ValidationError("Der Text ist zu tief verschachtelt.") from error
+
+
+def markdown_to_note(text, fallback_title):
+    """Return (title, document); a leading "# Heading" becomes the title, as in the export."""
+    lines = _markdown_lines(text)
     # An index instead of lines.pop(0), which would shift the whole list for every leading blank line.
     start = next((index for index, line in enumerate(lines) if line.strip()), len(lines))
     lines = lines[start:]
@@ -351,8 +364,12 @@ def import_shared_note(user, title, text, url=""):
     return create_markdown_note(user, text, title.strip() or "Geteilte Notiz")
 
 
-def create_markdown_note(user, text, fallback_title):
-    title, document = markdown_to_note(text, fallback_title)
+def create_markdown_note(user, text, fallback_title, *, title=None):
+    """A new note from Markdown `text`; with `title` the text is kept whole and named that way."""
+    if title is None:
+        title, document = markdown_to_note(text, fallback_title)
+    else:
+        document = {"type": "doc", "content": markdown_blocks(text) or [{"type": "paragraph"}]}
     validate_note_document(document)
     with transaction.atomic():
         note = create_note(user, title=title)

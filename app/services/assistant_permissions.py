@@ -24,6 +24,7 @@ AREAS = {
     # The calendar has no switch of its own; creating and changing events hangs on
     # calendar_event_creation (assistant_access.TOOL_FEATURES).
     "calendar": {"label": "Kalender", "feature": None, "default": NONE},
+    "notes": {"label": "Notizen", "feature": "notes", "default": NONE},
 }
 
 

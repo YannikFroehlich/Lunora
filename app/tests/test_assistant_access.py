@@ -1,7 +1,7 @@
 import base64
 import json
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -18,11 +18,15 @@ from app.models import (
     CalendarEventAttendee,
     CalendarReminder,
     CalendarSubscription,
+    Note,
+    NoteShare,
+    NoteTag,
     Profile,
     ShoppingItem,
     ShoppingListShare,
     SystemSettings,
     Task,
+    TaskLabel,
     TaskList,
     TaskShare,
     TrashedItem,
@@ -327,7 +331,13 @@ class AssistantPermissionTests(TestCase):
     def test_unknown_or_broken_stored_values_fall_back_to_the_default(self):
         from app.services.assistant_permissions import area_levels
 
-        defaults = {"shopping": "write", "wishlist": "none", "tasks": "none", "calendar": "none"}
+        defaults = {
+            "shopping": "write",
+            "wishlist": "none",
+            "tasks": "none",
+            "calendar": "none",
+            "notes": "none",
+        }
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
         self.profile.assistant_permissions = ["shopping"]
@@ -346,11 +356,18 @@ class AssistantPermissionTests(TestCase):
                 "wishlist": "write",
                 "tasks": "read",
                 "calendar": "write",
+                "notes": "read",
             },
         )
         self.assertEqual(response.status_code, 302)
         self.profile.refresh_from_db()
-        saved = {"shopping": "read", "wishlist": "write", "tasks": "read", "calendar": "write"}
+        saved = {
+            "shopping": "read",
+            "wishlist": "write",
+            "tasks": "read",
+            "calendar": "write",
+            "notes": "read",
+        }
         self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
             "/settings/",
@@ -660,6 +677,99 @@ class AssistantTaskTests(TestCase):
         _text, is_error = self.call("task_reschedule", task_id=assigned.pk, due="2026-12-12")
         self.assertTrue(is_error)
 
+    def test_add_with_labels_and_weekly_recurrence(self):
+        TaskLabel.objects.create(owner=self.user, name="Haushalt")
+        TaskLabel.objects.create(owner=self.friend, name="Fremd")
+        text, is_error = self.call(
+            "task_add",
+            title="Müll rausbringen",
+            due="2026-12-14T19:00",
+            labels=["#haushalt"],
+            repeat="WEEKLY",
+            repeat_weekdays=[0, 3],
+            repeat_until="2027-03-01",
+        )
+        self.assertFalse(is_error, text)
+        task = Task.objects.get()
+        self.assertEqual([label.name for label in task.labels.all()], ["Haushalt"])
+        self.assertEqual(
+            (task.recurrence_rule, task.recurrence_weekdays, task.recurrence_until),
+            ("WEEKLY", "0,3", date(2027, 3, 1)),
+        )
+        self.assertIn("#Haushalt", text)
+        self.assertIn("wiederholt sich wöchentlich", text)
+        text, is_error = self.call("task_add", title="X", labels=["Fremd"])
+        self.assertTrue(is_error)
+        self.assertIn("Deine Labels: #Haushalt", text)
+        text, _ = self.call("tasks_get")
+        self.assertIn("Deine Labels: #Haushalt", text)
+
+    def test_update_changes_only_the_given_fields(self):
+        home = TaskList.objects.create(owner=self.user, name="Haus")
+        label = TaskLabel.objects.create(owner=self.user, name="Dringend")
+        task = Task.objects.create(
+            user=self.user,
+            title="Fenster putzen",
+            description="Alle",
+            priority="low",
+            task_list=home,
+            due_at=datetime(2026, 12, 14, 8, 0, tzinfo=UTC),
+            assignee=self.friend,
+        )
+        task.labels.add(label)
+        TaskShare.objects.create(task=task, user=self.friend)
+        text, is_error = self.call(
+            "task_update", task_id=task.pk, title="Fenster putzen (innen)", priority="high"
+        )
+        self.assertFalse(is_error, text)
+        task.refresh_from_db()
+        self.assertEqual(
+            (task.title, task.description, task.priority, task.task_list, task.assignee),
+            ("Fenster putzen (innen)", "Alle", "high", home, self.friend),
+        )
+        self.assertEqual(task.due_at, datetime(2026, 12, 14, 8, 0, tzinfo=UTC))
+        self.assertEqual(list(task.labels.all()), [label])
+        self.assertTrue(TaskShare.objects.filter(task=task, user=self.friend).exists())
+        self.call("task_update", task_id=task.pk, due="", list_id=0, labels=[], description="")
+        task.refresh_from_db()
+        self.assertEqual((task.due_at, task.task_list, task.description), (None, None, ""))
+        self.assertFalse(task.labels.exists())
+
+    def test_update_due_later_rearms_reminders_and_stops_recurrence(self):
+        task = Task.objects.create(
+            user=self.user,
+            title="Pflanzen",
+            due_at=datetime(2026, 12, 10, 8, 0, tzinfo=UTC),
+            recurrence_rule="DAILY",
+            email_notified_at=timezone.now(),
+        )
+        self.call("task_update", task_id=task.pk, due="2026-12-20", repeat="none")
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, datetime(2026, 12, 20, 8, 0, tzinfo=UTC))
+        self.assertIsNone(task.email_notified_at)
+        self.assertEqual(task.recurrence_rule, "none")
+
+    def test_update_and_delete_only_own_tasks(self):
+        assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
+        for name, arguments in (("task_update", {"title": "Weg"}), ("task_delete", {})):
+            text, is_error = self.call(name, task_id=assigned.pk, **arguments)
+            self.assertTrue(is_error)
+            self.assertIn("eigenen Aufgaben", text)
+        assigned.refresh_from_db()
+        self.assertEqual(assigned.title, "Auto waschen")
+        own = Task.objects.create(user=self.user, title="Eigenes")
+        _text, is_error = self.call("task_update", task_id=own.pk)
+        self.assertTrue(is_error)
+
+    def test_delete_moves_the_task_and_its_subtasks_to_the_trash(self):
+        parent = Task.objects.create(user=self.user, title="Umzug")
+        Task.objects.create(user=self.user, title="Kartons", parent=parent)
+        text, is_error = self.call("task_delete", task_id=parent.pk)
+        self.assertFalse(is_error, text)
+        self.assertIn("mit 1 Unteraufgaben", text)
+        self.assertFalse(Task.objects.exists())
+        self.assertEqual(TrashedItem.objects.get(user=self.user).item_count, 2)
+
 
 def berlin(*args):
     return datetime(*args, tzinfo=ZoneInfo("Europe/Berlin"))
@@ -879,3 +989,145 @@ class AssistantCalendarTests(TestCase):
         _text, is_error = self.call("calendar_event_delete", event_id=foreign.pk)
         self.assertTrue(is_error)
         self.assertTrue(CalendarEvent.objects.filter(pk=foreign.pk).exists())
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantNoteTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            assistant_permissions={"notes": "write"},
+        )
+        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
+        Profile.objects.create(user=self.friend, display_name="Bob")
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def call(self, name, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        return result["content"][0]["text"], result["isError"]
+
+    def note(self, owner, title, text):
+        from app.services.data_import import create_markdown_note
+
+        return create_markdown_note(owner, text, title, title=title)
+
+    def test_notes_stay_closed_until_the_user_opens_them(self):
+        self.profile.assistant_permissions = {}
+        self.profile.save()
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertFalse([name for name in names if "note" in name])
+        _text, is_error = self.call("notes_search", query="x")
+        self.assertTrue(is_error)
+        self.profile.assistant_permissions = {"notes": "write"}
+        self.profile.save()
+        SystemSettings.objects.update_or_create(pk=1, defaults={"notes_enabled": False})
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertFalse([name for name in names if "note" in name])
+
+    def test_create_from_markdown_with_tags_and_read_it_back(self):
+        text, is_error = self.call(
+            "note_create",
+            title="Urlaub Italien",
+            content="## Packliste\n\n- [ ] Pass\n- [x] Sonnencreme\n\nIdeen: **Rom** und *Florenz*",
+            tags=["#Urlaub", "reise"],
+        )
+        self.assertFalse(is_error, text)
+        note = Note.objects.get()
+        self.assertEqual((note.title, note.owner), ("Urlaub Italien", self.user))
+        self.assertEqual(
+            [block["type"] for block in note.document["content"]], ["heading", "taskList", "paragraph"]
+        )
+        self.assertIn("Sonnencreme", note.plain_text)
+        self.assertEqual(
+            set(NoteTag.objects.filter(note=note, user=self.user).values_list("name", flat=True)),
+            {"urlaub", "reise"},
+        )
+        self.assertIn(f"note_id {note.pk}", text)
+        text, is_error = self.call("note_read", note_id=note.pk)
+        self.assertFalse(is_error, text)
+        self.assertIn("## Packliste", text)
+        self.assertIn("- [x] Sonnencreme", text)
+        self.assertIn("**Rom**", text)
+        self.assertIn("#reise #urlaub", text)
+
+    def test_create_refuses_bad_input_without_leaving_a_note(self):
+        for arguments in (
+            {"title": "", "content": "x"},
+            {"title": "A", "content": "  "},
+            {"title": "A", "content": "x", "tags": ["nicht erlaubt!"]},
+        ):
+            with self.subTest(arguments=arguments):
+                _text, is_error = self.call("note_create", **arguments)
+                self.assertTrue(is_error)
+        self.assertFalse(Note.objects.exists())
+
+    def test_search_finds_own_and_shared_notes_but_not_foreign_or_trashed_ones(self):
+        own = self.note(self.user, "Rezept Lasagne", "Nudelplatten, Hackfleisch und Tomaten")
+        shared = self.note(self.friend, "Lasagne von Oma", "Mit Bechamel")
+        NoteShare.objects.create(note=shared, user=self.user, role=NoteShare.ROLE_READER)
+        self.note(self.friend, "Bobs Lasagne", "geheim")
+        trashed = self.note(self.user, "Alte Lasagne", "weg")
+        trashed.deleted_at = timezone.now()
+        trashed.save(update_fields=["deleted_at"])
+        NoteTag.objects.create(note=own, user=self.user, name="kochen")
+        text, is_error = self.call("notes_search", query="lasagne")
+        self.assertFalse(is_error, text)
+        self.assertIn(f"note_id {own.pk}: Rezept Lasagne (geändert", text)
+        self.assertIn("#kochen) – Nudelplatten, Hackfleisch und Tomaten", text)
+        self.assertIn(f"note_id {shared.pk}: Lasagne von Oma (geändert", text)
+        self.assertIn("von Bob", text)
+        self.assertNotIn("Bobs Lasagne", text)
+        self.assertNotIn("Alte Lasagne", text)
+        text, _ = self.call("notes_search", query="#kochen")
+        self.assertIn("Rezept Lasagne", text)
+        self.assertNotIn("Oma", text)
+        text, _ = self.call("notes_search")
+        self.assertTrue(text.startswith("Zuletzt geänderte Notizen:"))
+        text, _ = self.call("notes_search", query="lasagne -bechamel")
+        self.assertNotIn("Oma", text)
+
+    def test_read_refuses_foreign_notes(self):
+        foreign = self.note(self.friend, "Geheim", "streng geheim")
+        text, is_error = self.call("note_read", note_id=foreign.pk)
+        self.assertTrue(is_error)
+        self.assertNotIn("streng", text)
+
+    def test_append_keeps_the_existing_content(self):
+        note = self.note(self.user, "Einkauf", "Erster Absatz")
+        revision = note.revision
+        text, is_error = self.call("note_append", note_id=note.pk, content="## Nachtrag\n\n- Milch")
+        self.assertFalse(is_error, text)
+        note.refresh_from_db()
+        self.assertEqual(
+            [block["type"] for block in note.document["content"]], ["paragraph", "heading", "bulletList"]
+        )
+        self.assertIn("Erster Absatz", note.plain_text)
+        self.assertIn("Milch", note.plain_text)
+        self.assertEqual(note.revision, revision + 1)
+
+    def test_append_needs_edit_rights(self):
+        shared = self.note(self.friend, "Bobs Liste", "Start")
+        share = NoteShare.objects.create(note=shared, user=self.user, role=NoteShare.ROLE_READER)
+        text, is_error = self.call("note_append", note_id=shared.pk, content="Hallo")
+        self.assertTrue(is_error)
+        self.assertIn("nur zum Lesen", text)
+        share.role = NoteShare.ROLE_EDITOR
+        share.save()
+        _text, is_error = self.call("note_append", note_id=shared.pk, content="Hallo")
+        self.assertFalse(is_error)
+        shared.refresh_from_db()
+        self.assertIn("Hallo", shared.plain_text)
