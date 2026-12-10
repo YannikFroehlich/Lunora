@@ -7,7 +7,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 ## Unreleased
 
 - Fix: KI-Assistenten erreichen Lunora jetzt auch unter `/mcp` ohne Schrägstrich am Ende. Claude ruft
-  die Adresse so auf, die Verbindung scheiterte deshalb.
+  die Adresse so auf, die Verbindung scheiterte deshalb. Außerdem fragt Claude beim Anmelden jetzt nur
+  noch nach dem Scope `openid`; vorher verlangte es alle Scopes des Keycloak-Realms, und Keycloak lehnte ab.
 - KI-Assistenten: Claude oder Gemini können jetzt deinen Einkaufszettel anzeigen, Artikel daraufsetzen
   und abhaken, etwa per Sprache: „Setz Milch und Eier auf den Einkaufszettel.“ Lunora bietet dafür
   einen MCP-Server unter `/mcp` an, die Anmeldung läuft über dein yfserver-Konto (Keycloak).

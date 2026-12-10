@@ -44,7 +44,9 @@ def assistant_mcp(request):
     scheme, _space, token = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token:
         response = _refusal(request, 401, "Anmeldung erforderlich.")
-        response["WWW-Authenticate"] = f'Bearer resource_metadata="{_metadata_url(request)}"'
+        response["WWW-Authenticate"] = (
+            f'Bearer resource_metadata="{_metadata_url(request)}", scope="{" ".join(assistant_access.SCOPES)}"'
+        )
         return response
     try:
         user = assistant_access.user_for_access_token(token.strip())
@@ -74,6 +76,7 @@ def assistant_oauth_resource(request):
         {
             "resource": request.build_absolute_uri(reverse("assistant_mcp")),
             "authorization_servers": [settings.OIDC_ISSUER],
+            "scopes_supported": list(assistant_access.SCOPES),
             "bearer_methods_supported": ["header"],
             "resource_name": "Lunora",
         }
