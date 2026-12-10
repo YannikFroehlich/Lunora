@@ -192,6 +192,9 @@ class Profile(models.Model):
     login_alerts = models.CharField(
         max_length=12, choices=LOGIN_ALERT_CHOICES, default=LOGIN_ALERT_NEW_DEVICE
     )
+    # What AI assistants may do through the MCP endpoint, per area: {"shopping": "write"}. Read
+    # through assistant_access.area_levels, which fills in each area's default and drops the rest.
+    assistant_permissions = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

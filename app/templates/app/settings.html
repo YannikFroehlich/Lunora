@@ -43,7 +43,7 @@
                 <i class="fa-solid fa-cloud-sun" aria-hidden="true"></i>
                 <span>Wetter</span>
             </button>
-            <button class="settings-section-tab" type="button" role="tab" id="settings-tab-security" aria-selected="false" aria-controls="settings-panel-security settings-panel-devices settings-panel-storage settings-panel-export settings-panel-delete" tabindex="-1" data-settings-tab="security">
+            <button class="settings-section-tab" type="button" role="tab" id="settings-tab-security" aria-selected="false" aria-controls="settings-panel-security settings-panel-devices{% if assistant_available %} settings-panel-assistants{% endif %} settings-panel-storage settings-panel-export settings-panel-delete" tabindex="-1" data-settings-tab="security">
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                 <span>Sicherheit</span>
             </button>
@@ -685,6 +685,31 @@
                     <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
                 </form>
             </section>
+
+            {% if assistant_available %}
+            <section id="settings-panel-assistants" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
+                <div class="panel-title"><i class="fa-solid fa-robot" aria-hidden="true"></i><h2>KI-Assistenten</h2></div>
+                <p class="panel-description">Assistenten wie Claude oder Gemini können über diese Adresse auf Lunora zugreifen, nachdem du dich dort mit deinem yfserver-Konto angemeldet hast. Hier legst du fest, was sie dürfen.</p>
+                <p class="assistant-mcp-url"><span>Connector-Adresse</span> <code>{{ assistant_mcp_url }}</code></p>
+                <form class="assistant-permissions-form" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="assistant_permissions">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    {% for field in assistant_form %}
+                    <label class="region-field" for="{{ field.id_for_label }}">
+                        <span><strong>{{ field.label }}</strong></span>
+                        <select class="region-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}" data-auto-submit>
+                            {% for value, label in field.field.choices %}
+                            <option value="{{ value }}" {% if field.value == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    {{ field.errors }}
+                    {% endfor %}
+                    <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
+                </form>
+            </section>
+            {% endif %}
 
             <section id="settings-panel-storage" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
                 <div class="panel-title"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i><h2>Speicher</h2></div>

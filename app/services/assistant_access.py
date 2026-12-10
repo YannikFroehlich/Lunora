@@ -8,7 +8,9 @@ Each request then brings a realm access token, which must carry the realm's sign
 `LUNORA_MCP_CLIENT_IDS`; its `sub` finds the Lunora account like the SSO sign-in does, but an
 unlinked account is refused rather than created.
 
-The tools work on the shopping list only, through the same service functions as the page.
+The tools work through the same service functions as the pages. Each names the area and level it
+needs (TOOL_ACCESS); a user only sees and may call the tools their own choices on the settings
+page allow (assistant_permissions.py), and only while the area's feature flag is on.
 """
 
 import time
@@ -17,6 +19,7 @@ from django.conf import settings
 
 from app.forms import ShoppingItemForm
 from app.models import Profile, ShoppingItem
+from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.shopping import CATEGORIES, classify_item
 from app.services.shopping_lists import list_owner_for, shopping_list_owners
@@ -302,6 +305,32 @@ TOOL_HANDLERS = {
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
 }
+# tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
+TOOL_ACCESS = {
+    "shopping_list_get": ("shopping", READ),
+    "shopping_list_add": ("shopping", WRITE),
+    "shopping_list_check": ("shopping", WRITE),
+}
+
+
+def _refusal_reason(user, name):
+    """Why `user` may not call tool `name` right now, or None if they may."""
+    area, needed = TOOL_ACCESS[name]
+    label = AREAS[area]["label"]
+    if not feature_enabled(AREAS[area]["feature"]):
+        return f"{label} ist in Lunora gerade deaktiviert."
+    if not allows(area_levels(user.profile), area, needed):
+        what = "ändern" if needed == WRITE else "lesen"
+        return (
+            f"Du hast Assistenten nicht erlaubt, den Bereich „{label}“ zu {what}. Das lässt sich in "
+            "Lunora unter Einstellungen → Sicherheit → KI-Assistenten ändern."
+        )
+    return None
+
+
+def visible_tools(user):
+    """The tools `user` may call: what tools/list shows, so the assistant doesn't offer the rest."""
+    return [tool for tool in TOOLS if _refusal_reason(user, tool["name"]) is None]
 
 
 def _tool_result(text, *, is_error=False):
@@ -309,8 +338,9 @@ def _tool_result(text, *, is_error=False):
 
 
 def call_tool(user, name, arguments):
-    if not feature_enabled("tools"):
-        return _tool_result("Der Einkaufszettel ist in Lunora gerade deaktiviert.", is_error=True)
+    # Checked again here: the assistant may still hold a tool list from before a setting changed.
+    if reason := _refusal_reason(user, name):
+        return _tool_result(reason, is_error=True)
     try:
         return _tool_result(TOOL_HANDLERS[name](user, arguments))
     except ToolError as error:
@@ -343,14 +373,14 @@ def handle_message(user, message):
         asked = params.get("protocolVersion")
         result = {
             "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-            "capabilities": {"tools": {"listChanged": False}},
+            "capabilities": {"tools": {}},
             "serverInfo": SERVER_INFO,
             "instructions": INSTRUCTIONS,
         }
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": TOOLS}
+        result = {"tools": visible_tools(user)}
     elif method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}

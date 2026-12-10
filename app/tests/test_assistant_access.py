@@ -226,3 +226,93 @@ class AssistantAccessTests(TestCase):
         for _ in range(60):
             self.rpc("ping")
         self.assertEqual(self.rpc("ping").status_code, 429)
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantPermissionTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(user=self.user, display_name="Ada", oidc_subject="kc-user-1")
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp/",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def tool_names(self):
+        return [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+
+    def set_shopping(self, level):
+        self.profile.assistant_permissions = {"shopping": level}
+        self.profile.save()
+
+    def test_every_tool_names_its_area_and_level(self):
+        from app.services.assistant_access import TOOL_ACCESS, TOOL_HANDLERS, TOOLS
+        from app.services.assistant_permissions import AREAS
+
+        self.assertEqual({tool["name"] for tool in TOOLS}, set(TOOL_HANDLERS))
+        self.assertEqual(set(TOOL_ACCESS), set(TOOL_HANDLERS))
+        self.assertTrue({area for area, _level in TOOL_ACCESS.values()} <= set(AREAS))
+
+    def test_shopping_list_is_open_by_default(self):
+        self.assertEqual(self.tool_names(), ["shopping_list_get", "shopping_list_add", "shopping_list_check"])
+
+    def test_read_only_hides_and_refuses_the_changing_tools(self):
+        self.set_shopping("read")
+        self.assertEqual(self.tool_names(), ["shopping_list_get"])
+        result = self.rpc(
+            "tools/call", {"name": "shopping_list_add", "arguments": {"items": [{"name": "Milch"}]}}
+        )
+        self.assertTrue(result["isError"])
+        self.assertIn("Einstellungen → Sicherheit → KI-Assistenten", result["content"][0]["text"])
+        self.assertFalse(ShoppingItem.objects.exists())
+
+    def test_no_access_hides_the_area(self):
+        self.set_shopping("none")
+        self.assertEqual(self.tool_names(), [])
+        self.assertTrue(self.rpc("tools/call", {"name": "shopping_list_get", "arguments": {}})["isError"])
+
+    def test_disabled_area_disappears_from_the_list(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"tools_enabled": False})
+        self.assertEqual(self.tool_names(), [])
+
+    def test_unknown_or_broken_stored_values_fall_back_to_the_default(self):
+        from app.services.assistant_permissions import area_levels
+
+        self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
+        self.assertEqual(area_levels(self.profile), {"shopping": "write"})
+        self.profile.assistant_permissions = ["shopping"]
+        self.assertEqual(area_levels(self.profile), {"shopping": "write"})
+
+    def test_settings_page_changes_the_levels(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/settings/")
+        self.assertContains(response, 'id="settings-panel-assistants"')
+        self.assertContains(response, "http://testserver/mcp/")
+        response = self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "read"})
+        self.assertEqual(response.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read"})
+        self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "everything"})
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.assistant_permissions, {"shopping": "read"})
+
+    def test_settings_section_only_while_assistants_can_connect(self):
+        self.client.force_login(self.user)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": False})
+        response = self.client.get("/settings/")
+        self.assertNotContains(response, 'id="settings-panel-assistants"')
+        self.assertNotContains(response, "settings-panel-assistants")
+        self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "none"})
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.assistant_permissions, {})
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        with self.settings(LUNORA_MCP_CLIENT_IDS=[]):
+            self.assertNotContains(self.client.get("/settings/"), "settings-panel-assistants")

@@ -10,6 +10,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   und abhaken, etwa per Sprache: „Setz Milch und Eier auf den Einkaufszettel.“ Lunora bietet dafür
   einen MCP-Server unter `/mcp/` an, die Anmeldung läuft über dein yfserver-Konto (Keycloak).
   Geteilte Zettel funktionieren auch. Admins schalten den Zugang unter „Administration“ ein (Standard: aus).
+  Unter Einstellungen → Sicherheit → „KI-Assistenten“ legst du selbst fest, was Assistenten dürfen:
+  kein Zugriff, nur lesen oder lesen und ändern. Dort steht auch die Adresse für den Connector.
 - Fix: Im Wochenplan der Rezepte ragten die Auswahlfelder „Rezept …“ über die Tageskacheln hinaus und
   überlappten sich, sobald ein Rezept einen langen Titel hatte. Sie bleiben jetzt in ihrer Kachel
   und sehen aus wie die übrigen Eingabefelder.

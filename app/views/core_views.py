@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from app.forms import (
     AppearanceForm,
+    AssistantPermissionsForm,
     BookmarkForm,
     CalendarSubscriptionForm,
     CountdownForm,
@@ -29,7 +30,7 @@ from app.forms import (
     WeatherPreferencesForm,
 )
 from app.models import AuditLogEntry, Bookmark, Countdown, Profile
-from app.services import audit_log, passkeys, two_factor
+from app.services import assistant_access, audit_log, passkeys, two_factor
 from app.services.accounts import account_deletion_blocked_reason, delete_account
 from app.services.bookmarks import add_bookmark
 from app.services.calendar_service import disable_calendar_feed, reset_calendar_feed_token
@@ -214,6 +215,8 @@ def settings(request):
     notification_form = NotificationPreferencesForm(instance=profile)
     weather_form = WeatherPreferencesForm(instance=profile)
     login_alerts_form = LoginAlertsForm(instance=profile)
+    assistant_available = assistant_access.is_configured() and feature_enabled("assistant_access")
+    assistant_form = AssistantPermissionsForm(profile=profile)
     notification_preferences_form = NotificationCategoryPreferencesForm(user=request.user)
 
     if form_name == "profile":
@@ -293,6 +296,12 @@ def settings(request):
         if login_alerts_form.is_valid():
             login_alerts_form.save()
             django_messages.success(request, "Anmelde-Benachrichtigung gespeichert.")
+            return redirect(_settings_section_url("security", return_to))
+    elif form_name == "assistant_permissions" and assistant_available:
+        assistant_form = AssistantPermissionsForm(request.POST, profile=profile)
+        if assistant_form.is_valid():
+            assistant_form.save()
+            django_messages.success(request, "Freigaben für KI-Assistenten gespeichert.")
             return redirect(_settings_section_url("security", return_to))
     elif form_name.startswith("two_factor_"):
         _handle_two_factor_form(request, profile, form_name)
@@ -383,6 +392,11 @@ def settings(request):
             "notification_preferences_form": notification_preferences_form,
             "weather_form": weather_form,
             "login_alerts_form": login_alerts_form,
+            "assistant_available": assistant_available,
+            "assistant_form": assistant_form,
+            "assistant_mcp_url": request.build_absolute_uri(reverse("assistant_mcp"))
+            if assistant_available
+            else "",
             "return_to": return_to,
             "calendar_feed_enabled": calendar_feed_enabled,
             "calendar_subscriptions_enabled": subscriptions_enabled,
