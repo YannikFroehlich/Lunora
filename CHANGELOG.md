@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Claude oder Gemini können jetzt auch deine Wunschlisten anzeigen, neue anlegen,
+  Produkte per Link daraufsetzen („Setz diesen Kopfhörer auf meine Geburtstagsliste“) und wieder
+  entfernen. Wer etwas schenkt, bleibt dabei geheim. Freischalten musst du das selbst unter
+  Einstellungen → Sicherheit → „KI-Assistenten“, dort steht „Wunschlisten“ erst einmal auf „Kein Zugriff“.
 - Fix: KI-Assistenten erreichen Lunora jetzt auch unter `/mcp` ohne Schrägstrich am Ende. Claude ruft
   die Adresse so auf, die Verbindung scheiterte deshalb. Außerdem fragt Claude beim Anmelden jetzt nur
   noch nach dem Scope `openid`; vorher verlangte es alle Scopes des Keycloak-Realms, und Keycloak lehnte ab.

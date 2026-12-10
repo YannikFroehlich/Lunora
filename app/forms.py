@@ -207,7 +207,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": "Aufgaben",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
-            "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP den Einkaufszettel lesen und ändern",
+            "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),

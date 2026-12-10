@@ -19,6 +19,7 @@ _RANK = {NONE: 0, READ: 1, WRITE: 2}
 # area: label, feature flag the area hangs on, default level.
 AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tools", "default": WRITE},
+    "wishlist": {"label": "Wunschlisten", "feature": "tools", "default": NONE},
 }
 
 
