@@ -6,6 +6,19 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Schulferien automatisch: Bei den Arbeits- und Schultagen (Einstellungen → Kalender) wählst du jetzt
+  dein Bundesland, und Lunora lädt dessen Schulferien selbst (Quelle: OpenHolidays API, einmal pro
+  Woche für dieses und nächstes Jahr). In den Ferien wird aus jedem Schultag ein Arbeitstag, genau wie
+  bei einer selbst eingetragenen Ausnahme „Ferien“; eigene Ausnahmen gehen weiterhin vor.
+- Ferien bei den Arbeits- und Schultagen: Trag deine Schulferien unter Einstellungen → Kalender als
+  Ausnahme „Ferien“ ein. In dem Zeitraum wird aus jedem Schultag ein Arbeitstag, alle anderen Tage
+  bleiben, wie sie sind. Der Kalender zeigt diese Tage als „Ferien“, und Urlaub kostet dort auch an
+  den sonst schulischen Tagen einen Urlaubstag.
+- Arbeits- und Schultage: Unter Einstellungen → Kalender legst du pro Wochentag fest, ob du arbeitest,
+  in der Schule bist oder frei hast (z. B. Montag bis Mittwoch Arbeit, Donnerstag und Freitag
+  Berufsschule), und trägst Ausnahmen wie Blockunterricht oder eine Samstagsschicht als Zeitraum ein.
+  Der Kalender markiert jeden Tag, der von Montag bis Freitag Arbeit abweicht, und der Urlaubsplaner
+  zieht Urlaub nur noch an Arbeitstagen ab; „Wochenende“ heißt dort jetzt „freie Tage“.
 - KI-Assistenten können jetzt das Wetter abfragen: aktuelle Werte, die nächsten Stunden und Tage sowie
   Lunoras Unwetter-Einschätzung, für deinen Standardort, einen gespeicherten Ort oder jeden anderen Ort
   („Brauche ich morgen einen Schirm?“). Freischalten unter Einstellungen → Sicherheit → „KI-Assistenten“,
