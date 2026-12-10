@@ -150,6 +150,7 @@ Wichtige Variablen:
 - `DJANGO_SECURE_HSTS_SECONDS`: HSTS-Dauer in Sekunden, standardmaessig `31536000` wenn `DJANGO_DEBUG=false`
 - `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` und `DJANGO_SECURE_HSTS_PRELOAD`: nur aktivieren, wenn alle Subdomains dauerhaft HTTPS-only sind
 - `DJANGO_USE_X_FORWARDED_PROTO`: fuer Deployments hinter einem vertrauenswuerdigen HTTPS-Reverse-Proxy
+- `LUNORA_EBAY_CLIENT_ID`, `LUNORA_EBAY_CLIENT_SECRET`: eBay-Artikel auf Wunschlisten. eBay blockiert das Abrufen der Artikelseiten, deshalb liest Lunora Titel, Preis und Bild über die offizielle Browse API. Dafür auf developer.ebay.com ein kostenloses Konto anlegen, unter „Application Keys“ ein **Production**-Keyset erzeugen und dessen App ID (Client ID) und Cert ID (Client Secret) hier eintragen. Ohne die beiden bleiben eBay-Artikel mit Platzhaltertitel stehen
 - `OPENWEATHER_API_KEY` oder `WEATHER_API_KEY`: aktiviert echte Wetterdaten und Radar-Layer
 - `WEATHER_CACHE_SECONDS`: Cache-Dauer fuer OpenWeather-JSON-Antworten
 - `WEATHER_DEFAULT_CITY`: Standardort für Wetterdaten

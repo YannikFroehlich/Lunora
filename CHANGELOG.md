@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Wunschlisten: eBay-Artikel bekommen jetzt Titel, Preis, Bild und Zustand. eBay blockiert das Abrufen
+  seiner Seiten, Lunora fragt deshalb die offizielle eBay-Schnittstelle (dafür braucht der Server
+  eBay-Zugangsdaten). eBay-Links werden außerdem auf die Artikelnummer gekürzt, sodass derselbe
+  Artikel nicht doppelt auf die Liste kommt.
 - KI-Assistenten: Claude oder Gemini können jetzt auch deine Wunschlisten anzeigen, neue anlegen,
   Produkte per Link daraufsetzen („Setz diesen Kopfhörer auf meine Geburtstagsliste“) und wieder
   entfernen. Wer etwas schenkt, bleibt dabei geheim. Freischalten musst du das selbst unter

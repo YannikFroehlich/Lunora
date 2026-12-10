@@ -452,6 +452,11 @@ if OIDC_ISSUER:
 # tokens it accepts (the token's `azp`), e.g. "lunora-mcp". Empty: the endpoint is off (404).
 LUNORA_MCP_CLIENT_IDS = env_list("LUNORA_MCP_CLIENT_IDS")
 
+# eBay Browse API keys (app/services/ebay_api.py) for wish list items from eBay, which refuses
+# automated page requests. App ID and Cert ID of a "Production" keyset on developer.ebay.com.
+LUNORA_EBAY_CLIENT_ID = os.getenv("LUNORA_EBAY_CLIENT_ID", "").strip()
+LUNORA_EBAY_CLIENT_SECRET = os.getenv("LUNORA_EBAY_CLIENT_SECRET", "").strip()
+
 # Weather API settings are kept server-side so browser code never exposes keys.
 WEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY") or os.getenv("WEATHER_API_KEY", "")
 WEATHER_API_BASE_URL = os.getenv(
