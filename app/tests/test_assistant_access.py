@@ -1,7 +1,7 @@
 import base64
 import json
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -23,6 +23,7 @@ from app.models import (
     ShoppingListShare,
     SystemSettings,
     Task,
+    TaskLabel,
     TaskList,
     TaskShare,
     TrashedItem,
@@ -659,6 +660,99 @@ class AssistantTaskTests(TestCase):
         self.assertEqual(own.due_at, datetime(2026, 12, 13, 8, 15, tzinfo=UTC))
         _text, is_error = self.call("task_reschedule", task_id=assigned.pk, due="2026-12-12")
         self.assertTrue(is_error)
+
+    def test_add_with_labels_and_weekly_recurrence(self):
+        TaskLabel.objects.create(owner=self.user, name="Haushalt")
+        TaskLabel.objects.create(owner=self.friend, name="Fremd")
+        text, is_error = self.call(
+            "task_add",
+            title="Müll rausbringen",
+            due="2026-12-14T19:00",
+            labels=["#haushalt"],
+            repeat="WEEKLY",
+            repeat_weekdays=[0, 3],
+            repeat_until="2027-03-01",
+        )
+        self.assertFalse(is_error, text)
+        task = Task.objects.get()
+        self.assertEqual([label.name for label in task.labels.all()], ["Haushalt"])
+        self.assertEqual(
+            (task.recurrence_rule, task.recurrence_weekdays, task.recurrence_until),
+            ("WEEKLY", "0,3", date(2027, 3, 1)),
+        )
+        self.assertIn("#Haushalt", text)
+        self.assertIn("wiederholt sich wöchentlich", text)
+        text, is_error = self.call("task_add", title="X", labels=["Fremd"])
+        self.assertTrue(is_error)
+        self.assertIn("Deine Labels: #Haushalt", text)
+        text, _ = self.call("tasks_get")
+        self.assertIn("Deine Labels: #Haushalt", text)
+
+    def test_update_changes_only_the_given_fields(self):
+        home = TaskList.objects.create(owner=self.user, name="Haus")
+        label = TaskLabel.objects.create(owner=self.user, name="Dringend")
+        task = Task.objects.create(
+            user=self.user,
+            title="Fenster putzen",
+            description="Alle",
+            priority="low",
+            task_list=home,
+            due_at=datetime(2026, 12, 14, 8, 0, tzinfo=UTC),
+            assignee=self.friend,
+        )
+        task.labels.add(label)
+        TaskShare.objects.create(task=task, user=self.friend)
+        text, is_error = self.call(
+            "task_update", task_id=task.pk, title="Fenster putzen (innen)", priority="high"
+        )
+        self.assertFalse(is_error, text)
+        task.refresh_from_db()
+        self.assertEqual(
+            (task.title, task.description, task.priority, task.task_list, task.assignee),
+            ("Fenster putzen (innen)", "Alle", "high", home, self.friend),
+        )
+        self.assertEqual(task.due_at, datetime(2026, 12, 14, 8, 0, tzinfo=UTC))
+        self.assertEqual(list(task.labels.all()), [label])
+        self.assertTrue(TaskShare.objects.filter(task=task, user=self.friend).exists())
+        self.call("task_update", task_id=task.pk, due="", list_id=0, labels=[], description="")
+        task.refresh_from_db()
+        self.assertEqual((task.due_at, task.task_list, task.description), (None, None, ""))
+        self.assertFalse(task.labels.exists())
+
+    def test_update_due_later_rearms_reminders_and_stops_recurrence(self):
+        task = Task.objects.create(
+            user=self.user,
+            title="Pflanzen",
+            due_at=datetime(2026, 12, 10, 8, 0, tzinfo=UTC),
+            recurrence_rule="DAILY",
+            email_notified_at=timezone.now(),
+        )
+        self.call("task_update", task_id=task.pk, due="2026-12-20", repeat="none")
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, datetime(2026, 12, 20, 8, 0, tzinfo=UTC))
+        self.assertIsNone(task.email_notified_at)
+        self.assertEqual(task.recurrence_rule, "none")
+
+    def test_update_and_delete_only_own_tasks(self):
+        assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
+        for name, arguments in (("task_update", {"title": "Weg"}), ("task_delete", {})):
+            text, is_error = self.call(name, task_id=assigned.pk, **arguments)
+            self.assertTrue(is_error)
+            self.assertIn("eigenen Aufgaben", text)
+        assigned.refresh_from_db()
+        self.assertEqual(assigned.title, "Auto waschen")
+        own = Task.objects.create(user=self.user, title="Eigenes")
+        _text, is_error = self.call("task_update", task_id=own.pk)
+        self.assertTrue(is_error)
+
+    def test_delete_moves_the_task_and_its_subtasks_to_the_trash(self):
+        parent = Task.objects.create(user=self.user, title="Umzug")
+        Task.objects.create(user=self.user, title="Kartons", parent=parent)
+        text, is_error = self.call("task_delete", task_id=parent.pk)
+        self.assertFalse(is_error, text)
+        self.assertIn("mit 1 Unteraufgaben", text)
+        self.assertFalse(Task.objects.exists())
+        self.assertEqual(TrashedItem.objects.get(user=self.user).item_count, 2)
 
 
 def berlin(*args):
