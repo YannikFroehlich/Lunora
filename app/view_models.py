@@ -790,7 +790,6 @@ def _dashboard_weather_placeholder(user=None):
 def get_settings_context(notification_form=None, notification_preferences_form=None):
     context = {
         "active_page": "settings",
-        "accent_colors": ["#c2a276", "#7f916b", "#a5aa74", "#9eb1b6", "#aaa2be", "#c1a09a"],
         "region_rows": [
             {"label": "Sprache", "value": "Deutsch"},
             {"label": "Datumsformat", "value": "25. Juni 2026"},
