@@ -144,7 +144,7 @@
                     <div class="vacation-facts">
                         <span>{{ item.calculation.required_days_label }} Urlaubstage</span>
                         <span>{{ item.calculation.calendar_days }} Kalendertage</span>
-                        <span>{{ item.calculation.weekend_days }} Wochenendtage</span>
+                        <span>{{ item.calculation.weekend_days }} freie Tage</span>
                         <span>{{ item.calculation.holiday_count }} Feiertage</span>
                     </div>
                     {% if item.calculation.overlaps %}
@@ -170,7 +170,7 @@
                             <div class="live-preview" data-preview-output>
                                 <span>Vorschau</span>
                                 <strong data-preview-required>{{ item.calculation.required_days_label }} Tage</strong>
-                                <small data-preview-details>{{ item.calculation.calendar_days }} Kalender · {{ item.calculation.weekend_days }} Wochenende · {{ item.calculation.holiday_count }} Feiertage</small>
+                                <small data-preview-details>{{ item.calculation.calendar_days }} Kalender · {{ item.calculation.weekend_days }} frei · {{ item.calculation.holiday_count }} Feiertage</small>
                             </div>
                             <button class="ghost-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Speichern</button>
                         </form>
@@ -237,7 +237,7 @@
                     <strong>{{ month_summary.holiday_count }}</strong>
                 </div>
                 <div class="month-stat">
-                    <span>Wochenendtage</span>
+                    <span>Freie Tage</span>
                     <strong>{{ month_summary.weekend_days }}</strong>
                 </div>
             </div>

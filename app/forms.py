@@ -25,6 +25,7 @@ from app.models import (
     Contract,
     Countdown,
     CustomHoliday,
+    DayPlanException,
     Expense,
     Habit,
     HolidayOverride,
@@ -287,6 +288,64 @@ class VacationPeriodForm(forms.ModelForm):
         if start_date and end_date and (end_date - start_date).days > 730:
             self.add_error("end_date", "Ein Urlaub darf höchstens zwei Jahre umfassen.")
         return cleaned_data
+
+
+WEEK_PLAN_DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+class WeekPlanForm(forms.Form):
+    """Profile.week_plan as one select per weekday."""
+
+    def __init__(self, *args, profile, **kwargs):
+        super().__init__(*args, auto_id="week_plan_%s", **kwargs)
+        self.profile = profile
+        plan = profile.week_plan if len(profile.week_plan) == 7 else "wwwwwff"
+        for index, label in enumerate(WEEK_PLAN_DAYS):
+            self.fields[f"day_{index}"] = forms.ChoiceField(
+                label=label, choices=DayPlanException.KIND_CHOICES, initial=plan[index]
+            )
+
+    def save(self):
+        self.profile.week_plan = "".join(self.cleaned_data[f"day_{index}"] for index in range(7))
+        self.profile.save(update_fields=["week_plan"])
+        return self.profile
+
+
+class DayPlanExceptionForm(forms.ModelForm):
+    class Meta:
+        model = DayPlanException
+        fields = ["kind", "start_date", "end_date", "note"]
+        labels = {"kind": "Art", "start_date": "Von", "end_date": "Bis", "note": "Notiz"}
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "note": forms.TextInput(attrs={"placeholder": "Optional, z. B. Blockunterricht"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        kwargs.setdefault("auto_id", "day_plan_%s")
+        super().__init__(*args, **kwargs)
+        self.user = user
+        # No empty "---------" choice: school days are the usual reason for an exception.
+        self.fields["kind"].choices = DayPlanException.KIND_CHOICES
+        self.fields["kind"].initial = DayPlanException.KIND_SCHOOL
+
+    def clean_note(self):
+        return self.cleaned_data.get("note", "").strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get("start_date")
+        end_date = cleaned_data.get("end_date")
+        if start_date and end_date and end_date < start_date:
+            self.add_error("end_date", "„Bis“ muss am oder nach „Von“ liegen.")
+        if start_date and end_date and (end_date - start_date).days > 730:
+            self.add_error("end_date", "Ein Zeitraum darf höchstens zwei Jahre umfassen.")
+        return cleaned_data
+
+    def save(self, commit=True):
+        self.instance.user = self.user
+        return super().save(commit=commit)
 
 
 class CustomHolidayForm(forms.ModelForm):
