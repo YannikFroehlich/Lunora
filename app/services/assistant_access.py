@@ -17,14 +17,16 @@ import time
 
 from django.conf import settings
 
-from app.forms import ShoppingItemForm
-from app.models import Profile, ShoppingItem
+from app.forms import ShoppingItemForm, WishListForm
+from app.models import Profile, ShoppingItem, WishList, WishListItem
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.oidc_backchannel import TokenError, verify_signed_token
+from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
 from app.services.shopping_lists import list_owner_for, shopping_list_owners
 from app.services.shopping_products import add_shopping_item
 from app.services.system_settings import feature_enabled, user_can_login
+from app.services.wishlist import MAX_LISTS, accessible_wish_lists, add_item, money, sorted_items
 
 # Newest first; an unknown version asked for by a client gets the newest one.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -39,7 +41,9 @@ INSTRUCTIONS = (
     "Lunora ist das persönliche Dashboard des Nutzers. Mit diesen Werkzeugen liest und ändert der "
     "Assistent seinen Einkaufszettel. Artikel heißen wie im Laden, auf Deutsch („Eier“, „Milch“, "
     "„Zwiebeln“); die Menge gehört nicht in den Namen, sondern in `quantity` („6 Stück“, „1 l“). "
-    "Ohne `list_id` gilt der eigene Zettel; geteilte Zettel nennt shopping_list_get."
+    "Ohne `list_id` gilt der eigene Zettel; geteilte Zettel nennt shopping_list_get. "
+    "Auf eine Wunschliste kommt ein Produkt über den Link zu seiner Seite im Shop; Titel, Preis und "
+    "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get."
 )
 
 PARSE_ERROR = -32700
@@ -178,6 +182,89 @@ TOOLS = [
 ]
 
 
+def _wish_list_id_schema(description):
+    return {"type": "integer", "description": description}
+
+
+TOOLS += [
+    {
+        "name": "wish_lists_get",
+        "title": "Wunschlisten anzeigen",
+        "description": (
+            "Ohne list_id: die eigenen Wunschlisten und die mit dir geteilten, jeweils mit list_id. "
+            "Mit list_id: die Artikel dieser Liste, die wichtigsten zuerst, mit Preis, Anzahl, Link "
+            "und item_id."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"list_id": _wish_list_id_schema("Nummer einer Liste aus wish_lists_get")},
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "wish_list_create",
+        "title": "Wunschliste anlegen",
+        "description": "Legt eine neue, leere Wunschliste an, z. B. „Geburtstag“ oder „Weihnachten“.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"title": {"type": "string", "description": "Name der Liste"}},
+            "required": ["title"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "wish_list_add",
+        "title": "Auf die Wunschliste setzen",
+        "description": (
+            "Setzt ein Produkt auf eine eigene Wunschliste. Nötig ist der Link zur Produktseite im "
+            "Shop (z. B. Amazon); Titel, Preis und Bild liest Lunora selbst von der Seite. Ohne "
+            "list_id geht es auf die einzige eigene Liste; bei mehreren muss list_id gesetzt sein."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Link zur Produktseite"},
+                "list_id": _wish_list_id_schema("Nummer einer eigenen Liste aus wish_lists_get"),
+                "priority": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in WishListItem.PRIORITY_CHOICES],
+                    "description": "high = muss haben, normal (Standard), low = wäre schön",
+                },
+            },
+            "required": ["url"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            # Lunora fetches the shop's page.
+            "openWorldHint": True,
+        },
+    },
+    {
+        "name": "wish_list_remove",
+        "title": "Von der Wunschliste nehmen",
+        "description": "Entfernt einen Artikel (item_id aus wish_lists_get) von einer eigenen Wunschliste.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"item_id": {"type": "integer", "description": "item_id aus wish_lists_get"}},
+            "required": ["item_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+]
+
+
 class ToolError(Exception):
     """A tool call that can't be done; the assistant sees the message and can try otherwise."""
 
@@ -303,16 +390,149 @@ def _shopping_list_check(user, arguments):
     return "\n".join(lines)
 
 
+def _integer_argument(arguments, key, *, required=False):
+    value = arguments.get(key)
+    if value is None and not required:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ToolError(f"{key} muss eine Zahl aus wish_lists_get sein.")
+    return value
+
+
+def _owner_name(owner):
+    return (
+        getattr(getattr(owner, "profile", None), "display_name", "")
+        or owner.get_full_name()
+        or owner.username
+    )
+
+
+def _priority_label(item):
+    return dict(WishListItem.PRIORITY_CHOICES).get(item.priority, "Normal")
+
+
+def _wish_lists_get(user, arguments):
+    list_id = _integer_argument(arguments, "list_id")
+    lists = accessible_wish_lists(user).select_related("owner__profile")
+    if list_id is None:
+        lists = list(lists.prefetch_related("items"))
+        own = [wish_list for wish_list in lists if wish_list.owner_id == user.pk]
+        shared = [wish_list for wish_list in lists if wish_list.owner_id != user.pk]
+        lines = ["Deine Wunschlisten:"] if own else ["Du hast noch keine Wunschliste."]
+        lines += [f"- list_id {w.pk}: {w.title} ({len(w.items.all())} Artikel)" for w in own]
+        if shared:
+            lines += ["", "Mit dir geteilt:"]
+            lines += [f"- list_id {w.pk}: {w.title} von {_owner_name(w.owner)}" for w in shared]
+        return "\n".join(lines)
+    wish_list = lists.filter(pk=list_id).first()
+    if wish_list is None:
+        raise ToolError("Diese Wunschliste gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    is_owner = wish_list.owner_id == user.pk
+    items = sorted_items(wish_list.items.all())
+    if not is_owner:
+        # Members don't see items set to 0, as on the page. Reservations are never read here.
+        items = [item for item in items if item.quantity > 0]
+    title = wish_list.title if is_owner else f"{wish_list.title} von {_owner_name(wish_list.owner)}"
+    lines = [f"Wunschliste „{title}“:"]
+    if not items:
+        lines.append("Noch keine Artikel.")
+    for item in items:
+        details = [_priority_label(item)]
+        if item.price is not None:
+            details.append(money(item.price, item.currency))
+        if item.quantity != 1:
+            details.append(f"{item.quantity}×")
+        if is_owner and item.target_price is not None:
+            details.append(f"Preisalarm bei {money(item.target_price, item.currency)}")
+        lines.append(f"- item_id {item.pk}: {item.title} ({', '.join(details)}) {item.url}")
+    return "\n".join(lines)
+
+
+def _wish_list_create(user, arguments):
+    title = arguments.get("title")
+    if not isinstance(title, str):
+        raise ToolError("title muss der Name der Liste sein.")
+    if WishList.objects.filter(owner=user).count() >= MAX_LISTS:
+        raise ToolError(f"Du kannst höchstens {MAX_LISTS} Wunschlisten anlegen.")
+    # The page's own form: same trimming and length limit.
+    form = WishListForm(data={"title": title})
+    if not form.is_valid():
+        raise ToolError("; ".join(error for errors in form.errors.values() for error in errors))
+    wish_list = form.save(commit=False)
+    wish_list.owner = user
+    wish_list.save()
+    return f"Wunschliste „{wish_list.title}“ angelegt (list_id {wish_list.pk})."
+
+
+def _own_wish_list(user, list_id):
+    own = WishList.objects.filter(owner=user)
+    if list_id is not None:
+        wish_list = own.filter(pk=list_id).first()
+        if wish_list is None:
+            raise ToolError(
+                "Das ist keine deiner Wunschlisten; geteilte Listen kann nur ihr Besitzer ändern."
+            )
+        return wish_list
+    lists = list(own[:2])
+    if not lists:
+        raise ToolError("Du hast noch keine Wunschliste. Leg zuerst eine an (wish_list_create).")
+    if len(lists) > 1:
+        raise ToolError("Du hast mehrere Wunschlisten: gib list_id an (siehe wish_lists_get).")
+    return lists[0]
+
+
+def _wish_list_add(user, arguments):
+    url = arguments.get("url")
+    if not isinstance(url, str) or not url.strip():
+        raise ToolError("url muss der Link zur Produktseite sein.")
+    priority = arguments.get("priority", WishListItem.PRIORITY_NORMAL)
+    if priority not in dict(WishListItem.PRIORITY_CHOICES):
+        raise ToolError("priority muss high, normal oder low sein.")
+    wish_list = _own_wish_list(user, _integer_argument(arguments, "list_id"))
+    try:
+        item, problem = add_item(user, wish_list, url.strip()[:500])
+    except FetchError as error:
+        raise ToolError(str(error)) from error
+    if priority != item.priority:
+        item.priority = priority
+        item.save(update_fields=["priority"])
+    text = f"„{item.title}“ steht jetzt auf der Wunschliste „{wish_list.title}“ (item_id {item.pk})"
+    if item.price is not None:
+        text += f", {money(item.price, item.currency)}"
+    text += "."
+    if problem:
+        text += f" Die Angaben ließen sich nicht lesen ({problem}); Titel und Preis lassen sich in Lunora nachtragen."
+    return text
+
+
+def _wish_list_remove(user, arguments):
+    item_id = _integer_argument(arguments, "item_id", required=True)
+    item = WishListItem.objects.filter(pk=item_id, wish_list__owner=user).select_related("wish_list").first()
+    if item is None:
+        raise ToolError("Diesen Artikel gibt es auf keiner deiner Wunschlisten.")
+    title, list_title = item.title, item.wish_list.title
+    item.delete()
+    return f"„{title}“ von der Wunschliste „{list_title}“ genommen."
+
+
 TOOL_HANDLERS = {
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
+    "wish_lists_get": _wish_lists_get,
+    "wish_list_create": _wish_list_create,
+    "wish_list_add": _wish_list_add,
+    "wish_list_remove": _wish_list_remove,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
     "shopping_list_get": ("shopping", READ),
     "shopping_list_add": ("shopping", WRITE),
     "shopping_list_check": ("shopping", WRITE),
+    "wish_lists_get": ("wishlist", READ),
+    "wish_list_create": ("wishlist", WRITE),
+    "wish_list_add": ("wishlist", WRITE),
+    "wish_list_remove": ("wishlist", WRITE),
 }
 
 
