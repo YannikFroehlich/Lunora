@@ -44,6 +44,7 @@
                     <li>
                         <label class="recipe-ingredient">
                             <input type="checkbox" name="ingredient" value="{{ row.index }}" checked>
+                            <span class="recipe-ingredient-icon" aria-hidden="true">{{ row.emoji }}</span>
                             <span>{{ row.text }}</span>
                         </label>
                     </li>

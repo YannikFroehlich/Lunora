@@ -2555,6 +2555,13 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   flex: 0 0 auto;
 }
 
+.recipe-ingredient-icon {
+  flex: 0 0 1.5em;
+  font-size: var(--text-lg);
+  line-height: 1;
+  text-align: center;
+}
+
 .recipe-servings-form {
   display: flex;
   flex-wrap: wrap;

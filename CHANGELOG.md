@@ -9,7 +9,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 - Rezepte: Der Kochmodus beginnt jetzt mit einer Übersicht „Das brauchst du“: alle Zutaten groß als
   Kacheln, jede mit einem passenden Bild (🥚 bei Eiern, 🧅 bei Zwiebeln …) und der Menge fett davor,
   so dass man vom Herd aus auf einen Blick sieht, was bereitliegen muss. Auch unter den einzelnen
-  Schritten erscheinen die Zutaten so. Auf dem Handy stehen zwei Kacheln nebeneinander.
+  Schritten erscheinen die Zutaten so, und die Zutatenliste der normalen Rezeptansicht zeigt die
+  Bilder ebenfalls. Auf dem Handy stehen zwei Kacheln nebeneinander.
 - Design: Die Rechtsklick-Menüs in Nachrichten, Notizen und im Urlaubsplaner gleiten jetzt wie die
   übrigen Menüs weich herein und blenden beim Schließen an Ort und Stelle aus. Mit reduzierter
   Bewegung bleibt es ohne Animation.

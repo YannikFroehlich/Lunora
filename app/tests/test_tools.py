@@ -2329,3 +2329,4 @@ class RecipeCookModeTests(TestCase):
         self.assertEqual((salt["amount"], salt["emoji"]), ("", "🧂"))
         self.assertEqual(eggs["text"], "6 Eier")
         self.assertContains(response, '<strong class="cook-ingredient-amount">6</strong>', count=2)
+        self.assertContains(response, '<span class="recipe-ingredient-icon" aria-hidden="true">🥚</span>')
