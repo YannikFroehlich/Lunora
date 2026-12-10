@@ -225,7 +225,7 @@ Die vollständige Ubuntu-, Gunicorn-, Nginx- und Cloudflare-Reihenfolge steht in
 
 ## KI-Assistenten (MCP)
 
-Lunora bietet unter `https://<Seite>/mcp/` einen MCP-Server (Model Context Protocol, Streamable HTTP) an, über den KI-Assistenten wie Claude oder Gemini den Einkaufszettel anzeigen, Artikel daraufsetzen und abhaken. Angemeldet wird über Keycloak per OAuth; Lunora nimmt nur Access-Tokens der in `LUNORA_MCP_CLIENT_IDS` genannten Clients an und ordnet sie über die Keycloak-ID dem Lunora-Konto zu. Ein Konto muss dafür einmal über „Mit yfserver-Konto anmelden“ verknüpft worden sein; neue Konten legt der MCP-Zugang nicht an.
+Lunora bietet unter `https://<Seite>/mcp` einen MCP-Server (Model Context Protocol, Streamable HTTP) an, über den KI-Assistenten wie Claude oder Gemini den Einkaufszettel anzeigen, Artikel daraufsetzen und abhaken. Angemeldet wird über Keycloak per OAuth; Lunora nimmt nur Access-Tokens der in `LUNORA_MCP_CLIENT_IDS` genannten Clients an und ordnet sie über die Keycloak-ID dem Lunora-Konto zu. Ein Konto muss dafür einmal über „Mit yfserver-Konto anmelden“ verknüpft worden sein; neue Konten legt der MCP-Zugang nicht an.
 
 Einrichtung:
 
@@ -233,9 +233,9 @@ Einrichtung:
 2. `LUNORA_MCP_CLIENT_IDS=lunora-mcp` in die `.env`, Dienst neu starten.
 3. Unter `/administration/` den Schalter „KI-Assistenten (Claude, Gemini) …“ einschalten.
 4. Jeder Nutzer legt unter Einstellungen → Sicherheit → „KI-Assistenten“ pro Bereich fest, was Assistenten dürfen (kein Zugriff, nur lesen, lesen und ändern); dort steht auch die Connector-Adresse. Der Einkaufszettel ist anfangs auf „lesen und ändern“, später hinzukommende Bereiche auf „kein Zugriff“.
-5. Im Assistenten einen eigenen Connector anlegen: URL `https://<Seite>/mcp/`, unter den erweiterten Einstellungen Client-ID und Client-Secret aus Keycloak. Beim Verbinden öffnet sich die Keycloak-Anmeldung.
+5. Im Assistenten einen eigenen Connector anlegen: URL `https://<Seite>/mcp`, unter den erweiterten Einstellungen Client-ID und Client-Secret aus Keycloak. Beim Verbinden öffnet sich die Keycloak-Anmeldung.
 
-Die Anfragen kommen von den Servern des Assistenten, nicht aus einem Browser, und zwar an Lunora und beim Anmelden auch an Keycloak. Cloudflare darf sie deshalb nicht blockieren: je eine WAF-Regel mit Aktion „Skip“ (Managed Rules, Browser Integrity Check, Security Level, Super Bot Fight Mode) für `lunora.yfserver.de` mit Pfad ab `/mcp/` oder `/.well-known/oauth-protected-resource` und für `auth.yfserver.de` mit Pfad ab `/.well-known/`, `/realms/yfserver/.well-known/` oder `/realms/yfserver/protocol/openid-connect/token`. Den kostenlosen Bot Fight Mode umgeht eine Skip-Regel nicht; ist er an, scheitert die Verbindung. Die Dev-Instanz bekommt den Zugang nicht: Cloudflare Access davor lässt die Server der Assistenten nicht durch, also `LUNORA_MCP_CLIENT_IDS` dort leer lassen.
+Die Anfragen kommen von den Servern des Assistenten, nicht aus einem Browser, und zwar an Lunora und beim Anmelden auch an Keycloak. Cloudflare darf sie deshalb nicht blockieren: je eine WAF-Regel mit Aktion „Skip“ (Managed Rules, Browser Integrity Check, Security Level, Super Bot Fight Mode) für `lunora.yfserver.de` mit Pfad ab `/mcp` oder `/.well-known/oauth-protected-resource` und für `auth.yfserver.de` mit Pfad ab `/.well-known/`, `/realms/yfserver/.well-known/` oder `/realms/yfserver/protocol/openid-connect/token`. Den kostenlosen Bot Fight Mode umgeht eine Skip-Regel nicht; ist er an, scheitert die Verbindung. Assistenten rufen die Adresse ohne abschließenden Schrägstrich auf, eine Regel auf `/mcp/` greift deshalb nicht. Die Dev-Instanz bekommt den Zugang nicht: Cloudflare Access davor lässt die Server der Assistenten nicht durch, also `LUNORA_MCP_CLIENT_IDS` dort leer lassen.
 
 ## Tests und Checks
 

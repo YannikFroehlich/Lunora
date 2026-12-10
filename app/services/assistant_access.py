@@ -1,6 +1,6 @@
 """MCP (Model Context Protocol) endpoint for AI assistants such as Claude or Gemini.
 
-Streamable HTTP without sessions or server-sent events: every POST to /mcp/ carries one JSON-RPC
+Streamable HTTP without sessions or server-sent events: every POST to /mcp carries one JSON-RPC
 message and gets one JSON answer (a notification gets 202 and no body). The assistant signs in
 through the Keycloak realm's own OAuth flow; /.well-known/oauth-protected-resource points it there.
 Each request then brings a realm access token, which must carry the realm's signature

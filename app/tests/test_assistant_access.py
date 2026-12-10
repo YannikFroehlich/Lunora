@@ -74,18 +74,34 @@ class AssistantAccessTests(TestCase):
         return result["content"][0]["text"], result["isError"]
 
     def test_metadata_points_assistants_to_keycloak(self):
-        for path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp/"):
+        for path in (
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-protected-resource/mcp/",
+        ):
             data = self.client.get(path).json()
-            self.assertEqual(data["resource"], "http://testserver/mcp/")
+            self.assertEqual(data["resource"], "http://testserver/mcp")
             self.assertEqual(data["authorization_servers"], [ISSUER])
 
     def test_request_without_token_is_sent_to_the_metadata(self):
-        response = self.client.post("/mcp/", data="{}", content_type="application/json")
-        self.assertEqual(response.status_code, 401)
-        self.assertIn(
-            'resource_metadata="http://testserver/.well-known/oauth-protected-resource/mcp/"',
-            response["WWW-Authenticate"],
+        # Claude drops the trailing slash of the address it was given; both spellings must answer.
+        for path in ("/mcp", "/mcp/"):
+            response = self.client.post(path, data="{}", content_type="application/json")
+            self.assertEqual(response.status_code, 401)
+            self.assertIn(
+                'resource_metadata="http://testserver/.well-known/oauth-protected-resource/mcp"',
+                response["WWW-Authenticate"],
+            )
+
+    def test_address_without_trailing_slash_serves_tools(self):
+        response = self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
         )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("shopping_list_add", [tool["name"] for tool in response.json()["result"]["tools"]])
 
     def test_tokens_that_are_not_good_enough_are_refused(self):
         foreign_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -295,7 +311,7 @@ class AssistantPermissionTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get("/settings/")
         self.assertContains(response, 'id="settings-panel-assistants"')
-        self.assertContains(response, "http://testserver/mcp/")
+        self.assertContains(response, "http://testserver/mcp<")
         response = self.client.post("/settings/", {"form_name": "assistant_permissions", "shopping": "read"})
         self.assertEqual(response.status_code, 302)
         self.profile.refresh_from_db()
