@@ -32,6 +32,7 @@ from app.models import (
     TrashedItem,
     VacationPeriod,
     VacationYear,
+    WeatherLocation,
     WishList,
     WishListItem,
     WishListReservation,
@@ -339,6 +340,7 @@ class AssistantPermissionTests(TestCase):
             "tasks": "none",
             "calendar": "none",
             "notes": "none",
+            "weather": "none",
         }
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
@@ -359,6 +361,7 @@ class AssistantPermissionTests(TestCase):
                 "tasks": "read",
                 "calendar": "write",
                 "notes": "read",
+                "weather": "read",
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -369,6 +372,7 @@ class AssistantPermissionTests(TestCase):
             "tasks": "read",
             "calendar": "write",
             "notes": "read",
+            "weather": "read",
         }
         self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
@@ -382,6 +386,17 @@ class AssistantPermissionTests(TestCase):
         )
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.assistant_permissions, saved)
+
+    def test_read_only_area_offers_no_write_level(self):
+        from app.services.assistant_permissions import area_levels
+
+        self.profile.assistant_permissions = {"weather": "write"}
+        self.assertEqual(area_levels(self.profile)["weather"], "read")
+        self.client.force_login(self.user)
+        response = self.client.get("/settings/")
+        self.assertContains(response, 'id="assistant_weather"')
+        form = response.context["assistant_form"]
+        self.assertEqual([value for value, _label in form.fields["weather"].choices], ["none", "read"])
 
     def test_settings_section_only_while_assistants_can_connect(self):
         self.client.force_login(self.user)
@@ -1189,3 +1204,150 @@ class AssistantNoteTests(TestCase):
         self.assertFalse(is_error)
         shared.refresh_from_db()
         self.assertIn("Hallo", shared.plain_text)
+
+
+def weather_context(**overrides):
+    context = {
+        "current": {
+            "city": "Bünde",
+            "detail": "Nordrhein-Westfalen, DE",
+            "temperature": 4,
+            "feels_like": 1,
+            "description": "Leichter Regen",
+            "high": 6,
+            "low": 2,
+            "updated": "heute, 15:40 Uhr",
+        },
+        "summary": [
+            {"label": "Niederschlag", "value": "70 %", "hint": "Geringe Chance"},
+            {"label": "Wind", "value": "18 km/h", "hint": "W - Mäßig"},
+            {"label": "UV-Index", "value": "4", "hint": "Mäßig"},
+        ],
+        "hourly_forecast": [
+            {"time": "Jetzt", "temperature": 4, "rain": 70},
+            {"time": "18:00", "temperature": 3, "rain": 40},
+        ],
+        "daily_forecast": [
+            {
+                "day": "Freitag",
+                "date": date(2026, 12, 11),
+                "description": "Bewölkt",
+                "high": 7,
+                "low": 1,
+                "rain": 20,
+            }
+        ],
+        "weather_tip": {"text": "Nimm einen Schirm mit."},
+        "weather_alert": None,
+        "api_notice": "",
+    }
+    context.update(overrides)
+    return context
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantWeatherTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            timezone_name="Europe/Berlin",
+            assistant_permissions={"weather": "read"},
+        )
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def call(self, name, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        return result["content"][0]["text"], result["isError"]
+
+    def test_weather_stays_closed_until_the_user_opens_it(self):
+        self.profile.assistant_permissions = {}
+        self.profile.save()
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertNotIn("weather_get", names)
+        with patch("app.services.assistant_access.get_weather_context") as lookup:
+            _text, is_error = self.call("weather_get")
+        self.assertTrue(is_error)
+        lookup.assert_not_called()
+
+    def test_weather_follows_the_feature_flag(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"weather_enabled": False})
+        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
+        self.assertNotIn("weather_get", names)
+
+    def test_default_place_weather(self):
+        with patch(
+            "app.services.assistant_access.get_weather_context", return_value=weather_context()
+        ) as lookup:
+            text, is_error = self.call("weather_get")
+        self.assertFalse(is_error, text)
+        lookup.assert_called_once_with({}, user=self.user)
+        self.assertIn("Wetter in Bünde (Nordrhein-Westfalen, DE), Stand heute, 15:40 Uhr:", text)
+        self.assertIn("Jetzt 4°, gefühlt 1°, Leichter Regen; heute 2° bis 6°.", text)
+        self.assertIn("Niederschlag 70 %, Wind 18 km/h.", text)
+        self.assertNotIn("UV-Index", text)
+        self.assertIn("Nächste Stunden: Jetzt 4° (Regen 70 %), 18:00 3° (Regen 40 %).", text)
+        self.assertIn("- Freitag, 11.12.2026: Bewölkt, 1° bis 7°, Regen 20 %", text)
+        self.assertIn("Tipp aus Lunora: Nimm einen Schirm mit.", text)
+
+    def test_alert_is_marked_as_lunoras_own_assessment(self):
+        alert = {"title": "Sturmwarnung", "text": "Wind um 70 km/h."}
+        with patch(
+            "app.services.assistant_access.get_weather_context",
+            return_value=weather_context(weather_alert=alert),
+        ):
+            text, _ = self.call("weather_get")
+        self.assertIn(
+            "Sturmwarnung (Lunoras eigene Einschätzung, keine amtliche Warnung): Wind um 70 km/h.", text
+        )
+
+    def test_saved_place_by_name_and_free_place(self):
+        WeatherLocation.objects.create(
+            user=self.user, name="Büro", label="Bielefeld, NRW, DE", details="NRW, DE", lat=52.02, lon=8.53
+        )
+        with patch(
+            "app.services.assistant_access.get_weather_context", return_value=weather_context()
+        ) as lookup:
+            text, _ = self.call("weather_get", place="büro")
+            self.assertEqual(
+                lookup.call_args.args[0],
+                {
+                    "lat": "52.02",
+                    "lon": "8.53",
+                    "name": "Büro",
+                    "details": "NRW, DE",
+                    "label": "Bielefeld, NRW, DE",
+                },
+            )
+            self.assertIn("Gespeicherte Orte: Büro.", text)
+            self.call("weather_get", place="  Hamburg ")
+            self.assertEqual(lookup.call_args.args[0], {"q": "Hamburg"})
+
+    def test_demo_data_and_unknown_places_are_errors(self):
+        with patch(
+            "app.services.assistant_access.get_weather_context",
+            return_value=weather_context(api_notice="Ort nicht gefunden. Demo-Daten werden angezeigt."),
+        ):
+            text, is_error = self.call("weather_get", place="Atlantis")
+        self.assertTrue(is_error)
+        self.assertIn("nicht gefunden", text)
+        # Without a key the real service answers with demo values, which must not reach the assistant.
+        with self.settings(WEATHER_API_KEY=""):
+            text, is_error = self.call("weather_get")
+        self.assertTrue(is_error)
+        self.assertIn("keine echten Wetterdaten", text)
+        _text, is_error = self.call("weather_get", place="x" * 200)
+        self.assertTrue(is_error)

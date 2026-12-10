@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten können jetzt das Wetter abfragen: aktuelle Werte, die nächsten Stunden und Tage sowie
+  Lunoras Unwetter-Einschätzung, für deinen Standardort, einen gespeicherten Ort oder jeden anderen Ort
+  („Brauche ich morgen einen Schirm?“). Freischalten unter Einstellungen → Sicherheit → „KI-Assistenten“,
+  dort steht „Wetter“ erst einmal auf „Kein Zugriff“; mehr als „Nur lesen“ gibt es dafür nicht.
 - KI-Assistenten sehen jetzt auch deinen Urlaub: In der Terminübersicht stehen Urlaube und Feiertage
   aus dem Urlaubsplaner an den jeweiligen Tagen, und auf Nachfrage nennen sie Anspruch, verplante und
   übrige Urlaubstage sowie alle eingetragenen Urlaube eines Jahres. Das gehört zur Freigabe „Kalender“.
