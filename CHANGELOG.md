@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Arbeits- und Schultage: Unter Einstellungen → Kalender legst du pro Wochentag fest, ob du arbeitest,
+  in der Schule bist oder frei hast (z. B. Montag bis Mittwoch Arbeit, Donnerstag und Freitag
+  Berufsschule), und trägst Ausnahmen wie Blockunterricht oder eine Samstagsschicht als Zeitraum ein.
+  Der Kalender markiert jeden Tag, der von Montag bis Freitag Arbeit abweicht, und der Urlaubsplaner
+  zieht Urlaub nur noch an Arbeitstagen ab; „Wochenende“ heißt dort jetzt „freie Tage“.
 - KI-Assistenten können jetzt das Wetter abfragen: aktuelle Werte, die nächsten Stunden und Tage sowie
   Lunoras Unwetter-Einschätzung, für deinen Standardort, einen gespeicherten Ort oder jeden anderen Ort
   („Brauche ich morgen einen Schirm?“). Freischalten unter Einstellungen → Sicherheit → „KI-Assistenten“,

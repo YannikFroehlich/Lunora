@@ -237,6 +237,75 @@
                     <small class="field-hint">Die Adresse wirkt wie ein Passwort: Lunora nutzt sie nur zum Abrufen und zeigt sie nicht wieder an.</small>
                 </form>
                 {% endif %}
+
+                <div class="panel-title calendar-subscriptions-title">
+                    <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
+                    <h2>Arbeits- und Schultage</h2>
+                </div>
+                <p class="panel-description">Lege fest, an welchen Wochentagen du arbeitest oder in der Schule bist. Der Kalender markiert alles, was von Montag bis Freitag Arbeit abweicht, und der Urlaubsplaner zieht Urlaub nur an Arbeitstagen ab.</p>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="week_plan">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    <div class="week-plan-grid">
+                        {% for field in week_plan_form %}
+                        <label class="week-plan-day" for="{{ field.id_for_label }}">
+                            <span class="field-label">{{ field.label }}</span>
+                            <span class="calendar-input-pill">{{ field }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div class="calendar-form-actions">
+                        <button class="primary-button" type="submit">
+                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+                            Wochenplan speichern
+                        </button>
+                    </div>
+                </form>
+
+                <h3 class="day-plan-subtitle">Ausnahmen</h3>
+                <p class="panel-description">Einzelne Tage oder Zeiträume, die anders laufen als der Wochenplan, z. B. Blockunterricht oder eine Samstagsschicht.</p>
+                {% if day_plan_exceptions %}
+                <ul class="calendar-subscription-list">
+                    {% for exception in day_plan_exceptions %}
+                    <li class="calendar-subscription tone-{% if exception.kind == 'w' %}blue{% elif exception.kind == 's' %}sand{% else %}green{% endif %}">
+                        <span class="calendar-subscription-dot" aria-hidden="true"></span>
+                        <span class="calendar-subscription-copy">
+                            <strong>{{ exception.get_kind_display }}</strong>
+                            <small>{{ exception.start_date|date:"d.m.Y" }}{% if exception.end_date != exception.start_date %} – {{ exception.end_date|date:"d.m.Y" }}{% endif %}{% if exception.note %} · {{ exception.note }}{% endif %}</small>
+                        </span>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="day_plan_exception_delete">
+                            <input type="hidden" name="exception_id" value="{{ exception.id }}">
+                            <input type="hidden" name="return_to" value="{{ return_to }}">
+                            <button class="icon-button danger-button" type="submit" aria-label="Ausnahme {{ exception.get_kind_display }} ab {{ exception.start_date|date:'d.m.Y' }} löschen" title="Löschen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                <form class="calendar-subscription-form" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="day_plan_exception_add">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    {% if day_plan_exception_form.non_field_errors %}<small class="form-error">{{ day_plan_exception_form.non_field_errors|join:" " }}</small>{% endif %}
+                    <div class="week-plan-grid is-exception">
+                        {% for field in day_plan_exception_form %}
+                        <label class="week-plan-day" for="{{ field.id_for_label }}">
+                            <span class="field-label">{{ field.label }}</span>
+                            <span class="calendar-input-pill">{{ field }}</span>
+                            {% for error in field.errors %}<small class="form-error">{{ error }}</small>{% endfor %}
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div class="calendar-form-actions">
+                        <button class="primary-button" type="submit">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            Ausnahme hinzufügen
+                        </button>
+                    </div>
+                </form>
             </section>
 
             <section id="settings-panel-notifications" class="glass-panel notifications-panel" role="tabpanel" aria-labelledby="settings-tab-notifications" data-settings-panel="notifications">

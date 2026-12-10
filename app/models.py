@@ -154,6 +154,8 @@ class Profile(models.Model):
     timezone_name = models.CharField(max_length=64, choices=timezone_choices, default="Europe/Berlin")
     # The calendar view last picked with the view switch; /calendar/ without a period opens it.
     calendar_view = models.CharField(max_length=12, choices=CALENDAR_VIEW_CHOICES, default="month")
+    # Monday to Sunday, one letter per day: w = work, s = school, f = free (app/services/day_plan.py).
+    week_plan = models.CharField(max_length=7, default="wwwwwff")
     notify_email = models.BooleanField(default=False)
     notify_reminders = models.BooleanField(default=True)
     notify_desktop = models.BooleanField(default=False)
@@ -2421,6 +2423,34 @@ class HolidayOverride(models.Model):
 
     def __str__(self):
         return self.name or self.official_holiday.name
+
+
+class DayPlanException(models.Model):
+    """Days from start_date to end_date that differ from Profile.week_plan (block teaching, a
+    Saturday shift); the newest exception wins where several overlap."""
+
+    KIND_WORK = "w"
+    KIND_SCHOOL = "s"
+    KIND_FREE = "f"
+    KIND_CHOICES = [(KIND_WORK, "Arbeit"), (KIND_SCHOOL, "Schule"), (KIND_FREE, "Frei")]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="day_plan_exceptions"
+    )
+    start_date = models.DateField()
+    end_date = models.DateField()
+    kind = models.CharField(max_length=1, choices=KIND_CHOICES)
+    note = models.CharField(max_length=160, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_date", "id"]
+        indexes = [
+            models.Index(fields=["user", "start_date", "end_date"], name="app_dayplanexc_user_range_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.start_date:%d.%m.%Y}–{self.end_date:%d.%m.%Y}"
 
 
 class Note(models.Model):
