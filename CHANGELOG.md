@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ferien bei den Arbeits- und Schultagen: Trag deine Schulferien unter Einstellungen → Kalender als
+  Ausnahme „Ferien“ ein. In dem Zeitraum wird aus jedem Schultag ein Arbeitstag, alle anderen Tage
+  bleiben, wie sie sind. Der Kalender zeigt diese Tage als „Ferien“, und Urlaub kostet dort auch an
+  den sonst schulischen Tagen einen Urlaubstag.
 - Arbeits- und Schultage: Unter Einstellungen → Kalender legst du pro Wochentag fest, ob du arbeitest,
   in der Schule bist oder frei hast (z. B. Montag bis Mittwoch Arbeit, Donnerstag und Freitag
   Berufsschule), und trägst Ausnahmen wie Blockunterricht oder eine Samstagsschicht als Zeitraum ein.

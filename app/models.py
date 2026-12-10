@@ -2427,12 +2427,16 @@ class HolidayOverride(models.Model):
 
 class DayPlanException(models.Model):
     """Days from start_date to end_date that differ from Profile.week_plan (block teaching, a
-    Saturday shift); the newest exception wins where several overlap."""
+    Saturday shift); the newest exception wins where several overlap. School holidays only turn
+    school days into work days and leave every other day as it is."""
 
     KIND_WORK = "w"
     KIND_SCHOOL = "s"
     KIND_FREE = "f"
-    KIND_CHOICES = [(KIND_WORK, "Arbeit"), (KIND_SCHOOL, "Schule"), (KIND_FREE, "Frei")]
+    KIND_SCHOOL_HOLIDAYS = "h"
+    # The kinds a weekday of Profile.week_plan can have.
+    DAY_CHOICES = [(KIND_WORK, "Arbeit"), (KIND_SCHOOL, "Schule"), (KIND_FREE, "Frei")]
+    KIND_CHOICES = [*DAY_CHOICES, (KIND_SCHOOL_HOLIDAYS, "Ferien")]
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="day_plan_exceptions"
