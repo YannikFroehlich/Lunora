@@ -31,6 +31,9 @@ PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 CLOCK_SKEW = 60  # seconds an access token is still taken after its `exp`
 CALLS_PER_MINUTE = 60
 MAX_ITEMS_PER_CALL = 50
+# The scopes assistants ask Keycloak for. Without them a client asks for every scope the realm lists
+# (service_account, kc-admin-api …) and Keycloak refuses the sign-in with "Invalid scopes".
+SCOPES = ("openid",)
 SERVER_INFO = {"name": "lunora", "title": "Lunora", "version": "1.0"}
 INSTRUCTIONS = (
     "Lunora ist das persönliche Dashboard des Nutzers. Mit diesen Werkzeugen liest und ändert der "
