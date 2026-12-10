@@ -302,7 +302,7 @@ class WeekPlanForm(forms.Form):
         plan = profile.week_plan if len(profile.week_plan) == 7 else "wwwwwff"
         for index, label in enumerate(WEEK_PLAN_DAYS):
             self.fields[f"day_{index}"] = forms.ChoiceField(
-                label=label, choices=DayPlanException.KIND_CHOICES, initial=plan[index]
+                label=label, choices=DayPlanException.DAY_CHOICES, initial=plan[index]
             )
 
     def save(self):
@@ -319,7 +319,7 @@ class DayPlanExceptionForm(forms.ModelForm):
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-            "note": forms.TextInput(attrs={"placeholder": "Optional, z. B. Blockunterricht"}),
+            "note": forms.TextInput(attrs={"placeholder": "Optional, z. B. Blockunterricht, Herbstferien"}),
         }
 
     def __init__(self, *args, user, **kwargs):

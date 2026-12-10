@@ -892,7 +892,7 @@ def _calendar_markers(user, first_day, last_day):
             {
                 "kind": "day_plan",
                 "label": label,
-                "tone": {"w": "blue", "s": "sand", "f": "green"}[kind],
+                "tone": {"w": "blue", "s": "sand", "f": "green", "h": "violet"}[kind],
                 "url": day_plan_url,
                 "title": f"{label} – Arbeits- und Schultage in den Einstellungen",
             }

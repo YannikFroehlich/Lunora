@@ -39,6 +39,42 @@ class DayPlanTests(TestCase):
             {date(2099, 3, 12): "s", date(2099, 3, 13): "s"},
         )
 
+    def test_school_holidays_turn_school_days_into_work_days_only(self):
+        DayPlanException.objects.create(
+            user=self.user, start_date=date(2099, 3, 9), end_date=date(2099, 3, 22), kind="h"
+        )
+        # Block teaching entered later still wins inside the holidays.
+        DayPlanException.objects.create(
+            user=self.user, start_date=date(2099, 3, 19), end_date=date(2099, 3, 19), kind="s"
+        )
+
+        kinds = day_kinds(self.user, date(2099, 3, 9), date(2099, 3, 22))
+
+        self.assertEqual("".join(kinds[date(2099, 3, day)] for day in range(9, 16)), "wwwwwff")
+        self.assertEqual("".join(kinds[date(2099, 3, day)] for day in range(16, 23)), "wwwswff")
+        self.assertEqual(
+            unusual_days(self.user, date(2099, 3, 9), date(2099, 3, 22)),
+            {date(2099, 3, 12): "h", date(2099, 3, 13): "h", date(2099, 3, 19): "s", date(2099, 3, 20): "h"},
+        )
+
+    def test_vacation_in_school_holidays_costs_the_former_school_days_too(self):
+        VacationYear.objects.create(user=self.user, year=2099, allowance_days=Decimal("30.0"))
+        DayPlanException.objects.create(
+            user=self.user, start_date=date(2099, 3, 9), end_date=date(2099, 3, 15), kind="h"
+        )
+
+        calculation = calculate_period(self.user, date(2099, 3, 9), date(2099, 3, 15))
+
+        self.assertEqual(calculation["required_days"], Decimal("5.0"))
+
+    def test_week_plan_has_no_holiday_choice(self):
+        days = {f"day_{index}": kind for index, kind in enumerate("hwwwwff")}
+
+        self.client.post("/settings/", {"form_name": "week_plan", **days})
+
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.week_plan, "wwwssff")
+
     def test_vacation_is_charged_on_work_days_only(self):
         VacationYear.objects.create(user=self.user, year=2099, allowance_days=Decimal("30.0"))
         VacationPeriod.objects.create(user=self.user, start_date=date(2099, 3, 9), end_date=date(2099, 3, 15))

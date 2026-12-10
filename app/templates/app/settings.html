@@ -264,11 +264,11 @@
                 </form>
 
                 <h3 class="day-plan-subtitle">Ausnahmen</h3>
-                <p class="panel-description">Einzelne Tage oder Zeiträume, die anders laufen als der Wochenplan, z. B. Blockunterricht oder eine Samstagsschicht.</p>
+                <p class="panel-description">Einzelne Tage oder Zeiträume, die anders laufen als der Wochenplan, z. B. Blockunterricht oder eine Samstagsschicht. In den Ferien wird aus jedem Schultag ein Arbeitstag; nimmst du dort Urlaub, kostet er also auch an diesen Tagen einen Urlaubstag.</p>
                 {% if day_plan_exceptions %}
                 <ul class="calendar-subscription-list">
                     {% for exception in day_plan_exceptions %}
-                    <li class="calendar-subscription tone-{% if exception.kind == 'w' %}blue{% elif exception.kind == 's' %}sand{% else %}green{% endif %}">
+                    <li class="calendar-subscription tone-{% if exception.kind == 'w' %}blue{% elif exception.kind == 's' %}sand{% elif exception.kind == 'h' %}violet{% else %}green{% endif %}">
                         <span class="calendar-subscription-dot" aria-hidden="true"></span>
                         <span class="calendar-subscription-copy">
                             <strong>{{ exception.get_kind_display }}</strong>
