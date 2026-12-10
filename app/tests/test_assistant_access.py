@@ -4,6 +4,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -13,6 +14,10 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import (
+    CalendarEvent,
+    CalendarEventAttendee,
+    CalendarReminder,
+    CalendarSubscription,
     Profile,
     ShoppingItem,
     ShoppingListShare,
@@ -20,6 +25,7 @@ from app.models import (
     Task,
     TaskList,
     TaskShare,
+    TrashedItem,
     WishList,
     WishListItem,
     WishListReservation,
@@ -321,7 +327,7 @@ class AssistantPermissionTests(TestCase):
     def test_unknown_or_broken_stored_values_fall_back_to_the_default(self):
         from app.services.assistant_permissions import area_levels
 
-        defaults = {"shopping": "write", "wishlist": "none", "tasks": "none"}
+        defaults = {"shopping": "write", "wishlist": "none", "tasks": "none", "calendar": "none"}
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
         self.profile.assistant_permissions = ["shopping"]
@@ -334,11 +340,17 @@ class AssistantPermissionTests(TestCase):
         self.assertContains(response, "http://testserver/mcp<")
         response = self.client.post(
             "/settings/",
-            {"form_name": "assistant_permissions", "shopping": "read", "wishlist": "write", "tasks": "read"},
+            {
+                "form_name": "assistant_permissions",
+                "shopping": "read",
+                "wishlist": "write",
+                "tasks": "read",
+                "calendar": "write",
+            },
         )
         self.assertEqual(response.status_code, 302)
         self.profile.refresh_from_db()
-        saved = {"shopping": "read", "wishlist": "write", "tasks": "read"}
+        saved = {"shopping": "read", "wishlist": "write", "tasks": "read", "calendar": "write"}
         self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
             "/settings/",
@@ -647,3 +659,223 @@ class AssistantTaskTests(TestCase):
         self.assertEqual(own.due_at, datetime(2026, 12, 13, 8, 15, tzinfo=UTC))
         _text, is_error = self.call("task_reschedule", task_id=assigned.pk, due="2026-12-12")
         self.assertTrue(is_error)
+
+
+def berlin(*args):
+    return datetime(*args, tzinfo=ZoneInfo("Europe/Berlin"))
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantCalendarTests(TestCase):
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            timezone_name="Europe/Berlin",
+            assistant_permissions={"calendar": "write"},
+        )
+        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
+        Profile.objects.create(user=self.friend, display_name="Bob")
+
+    def rpc(self, method, params=None):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        ).json()["result"]
+
+    def call(self, name, **arguments):
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+        return result["content"][0]["text"], result["isError"]
+
+    def calendar_tools(self):
+        return [
+            tool["name"] for tool in self.rpc("tools/list")["tools"] if tool["name"].startswith("calendar")
+        ]
+
+    def event(self, user=None, **fields):
+        fields.setdefault("title", "Termin")
+        fields.setdefault("start_at", berlin(2026, 12, 14, 10, 0))
+        fields.setdefault("end_at", fields["start_at"] + timedelta(hours=1))
+        return CalendarEvent.objects.create(user=user or self.user, **fields)
+
+    def test_calendar_stays_closed_until_the_user_opens_it(self):
+        self.profile.assistant_permissions = {}
+        self.profile.save()
+        self.assertEqual(self.calendar_tools(), [])
+        _text, is_error = self.call("calendar_events_get")
+        self.assertTrue(is_error)
+
+    def test_read_only_and_creation_switch(self):
+        self.profile.assistant_permissions = {"calendar": "read"}
+        self.profile.save()
+        self.assertEqual(self.calendar_tools(), ["calendar_events_get"])
+        self.profile.assistant_permissions = {"calendar": "write"}
+        self.profile.save()
+        SystemSettings.objects.update_or_create(pk=1, defaults={"calendar_event_creation_enabled": False})
+        self.assertEqual(self.calendar_tools(), ["calendar_events_get"])
+        text, is_error = self.call("calendar_event_add", title="Zahnarzt", date="2026-12-14")
+        self.assertTrue(is_error)
+        self.assertIn("deaktiviert", text)
+        self.assertFalse(CalendarEvent.objects.exists())
+
+    def test_get_lists_own_invited_and_subscribed_events_per_day(self):
+        own = self.event(title="Zahnarzt", location="Praxis Weber", category="personal")
+        invited = self.event(
+            user=self.friend,
+            title="Teamessen",
+            start_at=berlin(2026, 12, 15, 19, 0),
+            category="meeting",
+        )
+        CalendarEventAttendee.objects.create(event=invited, user=self.user, status="accepted")
+        subscription = CalendarSubscription.objects.create(
+            user=self.user, name="Schule", url="https://x.test/a.ics"
+        )
+        subscribed = self.event(
+            title="Elternabend", subscription=subscription, start_at=berlin(2026, 12, 15, 20, 0)
+        )
+        self.event(user=self.friend, title="Geheim")
+        holiday = self.event(
+            title="Urlaub",
+            is_all_day=True,
+            start_at=berlin(2026, 12, 16, 0, 0),
+            end_at=berlin(2026, 12, 18, 0, 0),
+        )
+        self.event(title="Später", start_at=berlin(2026, 12, 30, 9, 0))
+        text, is_error = self.call("calendar_events_get", **{"from": "2026-12-14", "days": 4})
+        self.assertFalse(is_error, text)
+        self.assertTrue(text.startswith("Heute ist "))
+        self.assertIn("Montag, 14.12.2026:", text)
+        self.assertIn(f"event_id {own.pk}: Zahnarzt (10:00–11:00, Privat, Ort: Praxis Weber)", text)
+        self.assertIn(
+            f"event_id {invited.pk}: Teamessen (19:00–20:00, Meeting, Einladung von Bob, zugesagt)", text
+        )
+        self.assertIn(f"event_id {subscribed.pk}: Elternabend (", text)
+        self.assertIn("„Schule“, nur lesbar", text)
+        # An all-day event over two days shows on both.
+        self.assertEqual(text.count(f"event_id {holiday.pk}: Urlaub (ganztägig"), 2)
+        self.assertNotIn("Geheim", text)
+        self.assertNotIn("Später", text)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"calendar_subscriptions_enabled": False})
+        text, _ = self.call("calendar_events_get", **{"from": "2026-12-14", "days": 4})
+        self.assertNotIn("Elternabend", text)
+
+    def test_get_refuses_bad_ranges(self):
+        _text, is_error = self.call("calendar_events_get", days=400)
+        self.assertTrue(is_error)
+        _text, is_error = self.call("calendar_events_get", **{"from": "Montag"})
+        self.assertTrue(is_error)
+
+    def test_add_timed_event_in_the_users_zone_with_reminder(self):
+        text, is_error = self.call(
+            "calendar_event_add",
+            title=" Zahnarzt ",
+            date="2026-12-14",
+            start="10:30",
+            end="11:15",
+            location="Praxis",
+            category="personal",
+            reminder_minutes=60,
+        )
+        self.assertFalse(is_error, text)
+        event = CalendarEvent.objects.get()
+        self.assertEqual(
+            (event.title, event.start_at, event.end_at, event.location, event.category, event.is_all_day),
+            (
+                "Zahnarzt",
+                berlin(2026, 12, 14, 10, 30),
+                berlin(2026, 12, 14, 11, 15),
+                "Praxis",
+                "personal",
+                False,
+            ),
+        )
+        self.assertEqual(event.reminder_minutes, 60)
+        self.assertTrue(CalendarReminder.objects.filter(event=event, user=self.user).exists())
+        self.assertFalse(CalendarEventAttendee.objects.exists())
+        self.assertIn(f"event_id {event.pk}", text)
+
+    def test_add_all_day_series_and_defaults(self):
+        self.call("calendar_event_add", title="Urlaub", date="2026-12-20", end_date="2026-12-22")
+        event = CalendarEvent.objects.get()
+        self.assertTrue(event.is_all_day)
+        self.assertEqual(event.end_at, berlin(2026, 12, 23, 0, 0))
+        text, is_error = self.call(
+            "calendar_event_add",
+            title="Sport",
+            date="2026-12-14",
+            start="18:00",
+            repeat="WEEKLY",
+            repeat_until="2027-01-04",
+        )
+        self.assertFalse(is_error, text)
+        self.assertEqual(CalendarEvent.objects.filter(title="Sport").count(), 4)
+        self.assertIn("Serie hat 4 Termine", text)
+        sport = CalendarEvent.objects.filter(title="Sport").first()
+        self.assertEqual(sport.end_at - sport.start_at, timedelta(hours=1))
+
+    def test_add_refuses_bad_input(self):
+        for arguments in (
+            {"title": "A", "date": "morgen"},
+            {"title": "A", "date": "2026-12-14", "start": "10 Uhr"},
+            {"title": "A", "date": "2026-12-14", "end": "11:00"},
+            {"title": "A", "date": "2026-12-14", "start": "11:00", "end": "10:00"},
+            {"title": "A", "date": "2026-12-14", "reminder_minutes": 7},
+            {"title": "A", "date": "2026-12-14", "repeat": "WEEKLY"},
+        ):
+            with self.subTest(arguments=arguments):
+                _text, is_error = self.call("calendar_event_add", **arguments)
+                self.assertTrue(is_error)
+        self.assertFalse(CalendarEvent.objects.exists())
+
+    def test_move_keeps_the_length_and_only_touches_own_events(self):
+        own = self.event(title="Zahnarzt", end_at=berlin(2026, 12, 14, 11, 30))
+        text, is_error = self.call("calendar_event_move", event_id=own.pk, date="2026-12-17")
+        self.assertFalse(is_error, text)
+        own.refresh_from_db()
+        self.assertEqual(
+            (own.start_at, own.end_at), (berlin(2026, 12, 17, 10, 0), berlin(2026, 12, 17, 11, 30))
+        )
+        self.call("calendar_event_move", event_id=own.pk, date="2026-12-18", start="08:15")
+        own.refresh_from_db()
+        self.assertEqual(
+            (own.start_at, own.end_at), (berlin(2026, 12, 18, 8, 15), berlin(2026, 12, 18, 9, 45))
+        )
+        invited = self.event(user=self.friend, title="Teamessen")
+        CalendarEventAttendee.objects.create(event=invited, user=self.user)
+        subscription = CalendarSubscription.objects.create(
+            user=self.user, name="Schule", url="https://x.test/a.ics"
+        )
+        subscribed = self.event(title="Elternabend", subscription=subscription)
+        for event in (invited, subscribed):
+            _text, is_error = self.call("calendar_event_move", event_id=event.pk, date="2026-12-20")
+            self.assertTrue(is_error)
+            event.refresh_from_db()
+            self.assertEqual(event.start_at, berlin(2026, 12, 14, 10, 0))
+
+    def test_delete_goes_to_the_trash_one_occurrence_at_a_time(self):
+        self.call(
+            "calendar_event_add",
+            title="Sport",
+            date="2026-12-14",
+            start="18:00",
+            repeat="WEEKLY",
+            repeat_until="2026-12-28",
+        )
+        first = CalendarEvent.objects.filter(title="Sport").first()
+        text, is_error = self.call("calendar_event_delete", event_id=first.pk)
+        self.assertFalse(is_error, text)
+        self.assertIn("Papierkorb", text)
+        self.assertEqual(CalendarEvent.objects.filter(title="Sport").count(), 2)
+        self.assertEqual(TrashedItem.objects.filter(user=self.user).count(), 1)
+        foreign = self.event(user=self.friend, title="Geheim")
+        _text, is_error = self.call("calendar_event_delete", event_id=foreign.pk)
+        self.assertTrue(is_error)
+        self.assertTrue(CalendarEvent.objects.filter(pk=foreign.pk).exists())
