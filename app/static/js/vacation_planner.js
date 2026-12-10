@@ -56,7 +56,7 @@
       setPreview(
         form,
         `${data.required_days_label} Tage`,
-        `${data.calendar_days} Kalender · ${data.weekend_days} Wochenende · ${data.holiday_count} Feiertage${missingYears}${overlapLabel(data.overlaps)}`,
+        `${data.calendar_days} Kalender · ${data.weekend_days} frei · ${data.holiday_count} Feiertage${missingYears}${overlapLabel(data.overlaps)}`,
       );
     } catch (_error) {
       setPreview(form, "-", "Vorschau konnte nicht geladen werden");

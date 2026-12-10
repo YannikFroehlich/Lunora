@@ -43,7 +43,7 @@
                 <i class="fa-solid fa-cloud-sun" aria-hidden="true"></i>
                 <span>Wetter</span>
             </button>
-            <button class="settings-section-tab" type="button" role="tab" id="settings-tab-security" aria-selected="false" aria-controls="settings-panel-security settings-panel-devices settings-panel-storage settings-panel-export settings-panel-delete" tabindex="-1" data-settings-tab="security">
+            <button class="settings-section-tab" type="button" role="tab" id="settings-tab-security" aria-selected="false" aria-controls="settings-panel-security settings-panel-devices{% if assistant_available %} settings-panel-assistants{% endif %} settings-panel-storage settings-panel-export settings-panel-delete" tabindex="-1" data-settings-tab="security">
                 <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                 <span>Sicherheit</span>
             </button>
@@ -237,6 +237,89 @@
                     <small class="field-hint">Die Adresse wirkt wie ein Passwort: Lunora nutzt sie nur zum Abrufen und zeigt sie nicht wieder an.</small>
                 </form>
                 {% endif %}
+
+                <div class="panel-title calendar-subscriptions-title">
+                    <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
+                    <h2>Arbeits- und Schultage</h2>
+                </div>
+                <p class="panel-description">Lege fest, an welchen Wochentagen du arbeitest oder in der Schule bist. Der Kalender markiert alles, was von Montag bis Freitag Arbeit abweicht, und der Urlaubsplaner zieht Urlaub nur an Arbeitstagen ab.</p>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="week_plan">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    <div class="week-plan-grid">
+                        {% for field in week_plan_form %}{% if field.name != "school_subdivision" %}
+                        <label class="week-plan-day" for="{{ field.id_for_label }}">
+                            <span class="field-label">{{ field.label }}</span>
+                            <span class="calendar-input-pill">{{ field }}</span>
+                        </label>
+                        {% endif %}{% endfor %}
+                    </div>
+                    <label class="settings-calendar-form" for="{{ week_plan_form.school_subdivision.id_for_label }}">
+                        <span class="field-label">{{ week_plan_form.school_subdivision.label }}</span>
+                        <span class="calendar-input-pill">
+                            <i class="fa-solid fa-school" aria-hidden="true"></i>
+                            {{ week_plan_form.school_subdivision }}
+                        </span>
+                    </label>
+                    {% if school_holiday_status %}
+                    <small class="field-hint">
+                        {% if school_holiday_status.upcoming %}Nächste Ferien in {{ school_holiday_status.state }}: {% for holiday in school_holiday_status.upcoming %}{{ holiday.name }} {% if holiday.start_date == holiday.end_date %}{{ holiday.end_date|date:"d.m.Y" }}{% elif holiday.start_date.year != holiday.end_date.year %}{{ holiday.start_date|date:"d.m.Y" }}–{{ holiday.end_date|date:"d.m.Y" }}{% else %}{{ holiday.start_date|date:"d.m." }}–{{ holiday.end_date|date:"d.m.Y" }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}.{% else %}Für {{ school_holiday_status.state }} sind noch keine Ferien geladen.{% endif %}
+                        {% if school_holiday_status.fetched_at %}Stand {{ school_holiday_status.fetched_at|date:"d.m.Y" }}, Quelle: OpenHolidays API.{% endif %}
+                    </small>
+                    {% endif %}
+                    <small class="field-hint">In den Schulferien wird aus jedem Schultag ein Arbeitstag. Lunora lädt sie einmal pro Woche neu; eigene Ausnahmen gehen vor.</small>
+                    <div class="calendar-form-actions">
+                        <button class="primary-button" type="submit">
+                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+                            Wochenplan speichern
+                        </button>
+                    </div>
+                </form>
+
+                <h3 class="day-plan-subtitle">Ausnahmen</h3>
+                <p class="panel-description">Einzelne Tage oder Zeiträume, die anders laufen als der Wochenplan, z. B. Blockunterricht oder eine Samstagsschicht. In den Ferien wird aus jedem Schultag ein Arbeitstag; nimmst du dort Urlaub, kostet er also auch an diesen Tagen einen Urlaubstag.</p>
+                {% if day_plan_exceptions %}
+                <ul class="calendar-subscription-list">
+                    {% for exception in day_plan_exceptions %}
+                    <li class="calendar-subscription tone-{% if exception.kind == 'w' %}blue{% elif exception.kind == 's' %}sand{% elif exception.kind == 'h' %}violet{% else %}green{% endif %}">
+                        <span class="calendar-subscription-dot" aria-hidden="true"></span>
+                        <span class="calendar-subscription-copy">
+                            <strong>{{ exception.get_kind_display }}</strong>
+                            <small>{{ exception.start_date|date:"d.m.Y" }}{% if exception.end_date != exception.start_date %} – {{ exception.end_date|date:"d.m.Y" }}{% endif %}{% if exception.note %} · {{ exception.note }}{% endif %}</small>
+                        </span>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="day_plan_exception_delete">
+                            <input type="hidden" name="exception_id" value="{{ exception.id }}">
+                            <input type="hidden" name="return_to" value="{{ return_to }}">
+                            <button class="icon-button danger-button" type="submit" aria-label="Ausnahme {{ exception.get_kind_display }} ab {{ exception.start_date|date:'d.m.Y' }} löschen" title="Löschen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                <form class="calendar-subscription-form" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="day_plan_exception_add">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    {% if day_plan_exception_form.non_field_errors %}<small class="form-error">{{ day_plan_exception_form.non_field_errors|join:" " }}</small>{% endif %}
+                    <div class="week-plan-grid is-exception">
+                        {% for field in day_plan_exception_form %}
+                        <label class="week-plan-day" for="{{ field.id_for_label }}">
+                            <span class="field-label">{{ field.label }}</span>
+                            <span class="calendar-input-pill">{{ field }}</span>
+                            {% for error in field.errors %}<small class="form-error">{{ error }}</small>{% endfor %}
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div class="calendar-form-actions">
+                        <button class="primary-button" type="submit">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            Ausnahme hinzufügen
+                        </button>
+                    </div>
+                </form>
             </section>
 
             <section id="settings-panel-notifications" class="glass-panel notifications-panel" role="tabpanel" aria-labelledby="settings-tab-notifications" data-settings-panel="notifications">
@@ -685,6 +768,31 @@
                     <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
                 </form>
             </section>
+
+            {% if assistant_available %}
+            <section id="settings-panel-assistants" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
+                <div class="panel-title"><i class="fa-solid fa-robot" aria-hidden="true"></i><h2>KI-Assistenten</h2></div>
+                <p class="panel-description">Assistenten wie Claude oder Gemini können über diese Adresse auf Lunora zugreifen, nachdem du dich dort mit deinem yfserver-Konto angemeldet hast. Hier legst du fest, was sie dürfen.</p>
+                <p class="assistant-mcp-url"><span>Connector-Adresse</span> <code>{{ assistant_mcp_url }}</code></p>
+                <form class="assistant-permissions-form" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="assistant_permissions">
+                    <input type="hidden" name="return_to" value="{{ return_to }}">
+                    {% for field in assistant_form %}
+                    <label class="region-field" for="{{ field.id_for_label }}">
+                        <span><strong>{{ field.label }}</strong></span>
+                        <select class="region-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}" data-auto-submit>
+                            {% for value, label in field.field.choices %}
+                            <option value="{{ value }}" {% if field.value == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    {{ field.errors }}
+                    {% endfor %}
+                    <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
+                </form>
+            </section>
+            {% endif %}
 
             <section id="settings-panel-storage" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
                 <div class="panel-title"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i><h2>Speicher</h2></div>

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from app.models import CustomHoliday, HolidayOverride, OfficialHoliday, VacationPeriod, VacationYear
+from app.services.day_plan import WORK, day_kinds
 from app.services.user_preferences import (
     format_user_date,
     get_user_month_name,
@@ -261,6 +262,8 @@ def calculate_period(user, start_date, end_date, *, exclude_period_id=None):
     holiday_maps = {
         year: effective_holidays_for_year(vacation_year) for year, vacation_year in vacation_years.items()
     }
+    # Vacation is charged on work days only; school and free days count like the weekend.
+    kinds = day_kinds(user, start_date, end_date)
 
     for year in years_for_range(start_date, end_date):
         year_start = max(start_date, date(year, 1, 1))
@@ -273,7 +276,7 @@ def calculate_period(user, start_date, end_date, *, exclude_period_id=None):
             missing_years.append(year)
         holidays = holiday_maps.get(year, {})
         for current in date_range(year_start, year_end):
-            is_weekend = current.weekday() >= 5
+            is_weekend = kinds[current] != WORK
             holiday = holidays.get(current)
             if is_weekend:
                 weekend_days += 1
@@ -356,8 +359,9 @@ def annual_summary(user, year):
             used_dates.add(current)
 
     planned_days = ZERO_DAY
+    kinds = day_kinds(user, min(used_dates), max(used_dates)) if used_dates else {}
     for current in used_dates:
-        if current.weekday() >= 5:
+        if kinds[current] != WORK:
             continue
         holiday = holidays.get(current)
         planned_days += max(ZERO_DAY, FULL_DAY - min(FULL_DAY, holiday.day_value)) if holiday else FULL_DAY
@@ -399,12 +403,14 @@ def month_summary(user, year, month):
         for current in date_range(max(period.start_date, month_start), min(period.end_date, month_end)):
             used_dates.add(current)
 
-    weekend_days = sum(1 for current in date_range(month_start, month_end) if current.weekday() >= 5)
+    month_kinds = day_kinds(user, month_start, month_end)
+    weekend_days = sum(1 for kind in month_kinds.values() if kind != WORK)
     holiday_count = sum(1 for current in date_range(month_start, month_end) if current in holidays)
 
     planned_days = ZERO_DAY
+    kinds = day_kinds(user, min(used_dates), max(used_dates)) if used_dates else {}
     for current in used_dates:
-        if current.weekday() >= 5:
+        if kinds[current] != WORK:
             continue
         holiday = holidays.get(current)
         planned_days += max(ZERO_DAY, FULL_DAY - min(FULL_DAY, holiday.day_value)) if holiday else FULL_DAY
@@ -521,6 +527,7 @@ def month_calendar(user, year, month):
         )
     )
     weeks = calendar.Calendar(firstweekday=0).monthdatescalendar(year, month)
+    kinds = day_kinds(user, weeks[0][0], weeks[-1][-1])
     rows = []
     for week in weeks:
         row = []
@@ -532,7 +539,7 @@ def month_calendar(user, year, month):
                     "date": current,
                     "number": current.day,
                     "muted": current.month != month,
-                    "weekend": current.weekday() >= 5,
+                    "weekend": kinds[current] != WORK,
                     "today": current == now,
                     "holiday": holiday,
                     "vacations": day_periods[:3],

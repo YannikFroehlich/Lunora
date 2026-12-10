@@ -1,5 +1,6 @@
-// Cooking mode on the recipe page: one preparation step at a time, large, with the screen kept on
-// through the Screen Wake Lock API where the browser has it. The page is a soft region, so every
+// Cooking mode on the recipe page: first the ingredients to put out (index -1, when the recipe has
+// any), then one preparation step at a time, large, with the screen kept on through the Screen
+// Wake Lock API where the browser has it. The page is a soft region, so every
 // element is looked up again when used and events are delegated to the document.
 (function () {
   let index = 0;
@@ -17,20 +18,31 @@
     }
   }
 
+  function first() {
+    return dialog()?.querySelector("[data-cook-overview]") ? -1 : 0;
+  }
+
   function render() {
     const element = dialog();
     const all = steps();
     if (!element || !all.length) return;
-    index = Math.min(Math.max(index, 0), all.length - 1);
-    element.querySelector("[data-cook-step]").textContent = all[index];
-    element.querySelector("[data-cook-progress]").textContent = `Schritt ${index + 1} von ${all.length}`;
-    element.querySelector("[data-cook-prev]").disabled = index === 0;
+    index = Math.min(Math.max(index, first()), all.length - 1);
+    const overview = index === -1;
+    const step = element.querySelector("[data-cook-step]");
+    const overviewElement = element.querySelector("[data-cook-overview]");
+    const ingredients = element.querySelector("[data-cook-ingredients]");
+    if (overviewElement) overviewElement.hidden = !overview;
+    if (ingredients) ingredients.hidden = overview;
+    step.hidden = overview;
+    step.textContent = overview ? "" : all[index];
+    element.querySelector("[data-cook-progress]").textContent = overview
+      ? `Zutaten bereitlegen · ${all.length} ${all.length === 1 ? "Schritt" : "Schritte"}`
+      : `Schritt ${index + 1} von ${all.length}`;
+    element.querySelector("[data-cook-prev]").disabled = index === first();
     const next = element.querySelector("[data-cook-next]");
     const last = index === all.length - 1;
-    next.replaceChildren(
-      document.createTextNode(last ? "Fertig " : "Weiter "),
-      icon(last ? "fa-check" : "fa-arrow-right"),
-    );
+    const label = overview ? "Los geht’s " : last ? "Fertig " : "Weiter ";
+    next.replaceChildren(document.createTextNode(label), icon(last ? "fa-check" : "fa-arrow-right"));
   }
 
   function icon(name) {
@@ -57,7 +69,7 @@
   function open() {
     const element = dialog();
     if (!element) return;
-    index = 0;
+    index = first();
     render();
     element.showModal();
     keepAwake();

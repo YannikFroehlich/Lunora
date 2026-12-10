@@ -2,8 +2,9 @@
 
 Keycloak sends `logout_token` (a JWT signed with the realm key, RS256) when a user signs out
 anywhere, e.g. on the portal. Unlike the ID token at sign-in, this request comes from the outside
-to a public endpoint, so the signature IS checked, against the realm's JWKS.
-Stdlib + `cryptography`; tests in app/tests/test_sso.py.
+to a public endpoint, so the signature IS checked, against the realm's JWKS. `verify_signed_token`
+does that check for any realm JWT; the MCP endpoint's access tokens use it too (assistant_access.py).
+Stdlib + `cryptography`; tests in app/tests/test_sso.py and app/tests/test_assistant_access.py.
 """
 
 import base64
@@ -23,7 +24,11 @@ REFETCH_COOLDOWN = 60  # at most one JWKS request per minute for unknown key ids
 _jwks_cache = {}  # issuer -> (fetched_at, {kid: public key})
 
 
-class LogoutTokenError(Exception):
+class TokenError(Exception):
+    pass
+
+
+class LogoutTokenError(TokenError):
     pass
 
 
@@ -56,35 +61,47 @@ def _key(issuer, kid, user_agent):
         try:
             keys = _fetch_keys(issuer, user_agent)
         except (OSError, ValueError, KeyError) as error:
-            raise LogoutTokenError("JWKS not available") from error
+            raise TokenError("JWKS not available") from error
         _jwks_cache[issuer] = (time.time(), keys)
     if kid not in keys:
-        raise LogoutTokenError("unknown signing key")
+        raise TokenError("unknown signing key")
     return keys[kid]
 
 
-def verify_logout_token(token, *, issuer, client_id, user_agent, now=None):
-    """Return the claims of a valid logout token (they contain `sid` and/or `sub`), else raise."""
+def verify_signed_token(token, *, issuer, user_agent):
+    """The claims of a JWT whose RS256 signature matches a key of the realm's JWKS, else TokenError.
+
+    Only the signature: every caller checks the claims that matter for its kind of token.
+    """
     try:
         header_b64, payload_b64, signature_b64 = token.split(".")
         header = json.loads(_b64(header_b64))
         claims = json.loads(_b64(payload_b64))
         signature = _b64(signature_b64)
     except (AttributeError, ValueError) as error:
-        raise LogoutTokenError("malformed token") from error
+        raise TokenError("malformed token") from error
     if (
         not isinstance(header, dict)
         or not isinstance(claims, dict)
         or header.get("alg") != "RS256"
         or not isinstance(header.get("kid"), str)
     ):
-        raise LogoutTokenError("unsupported token")
+        raise TokenError("unsupported token")
     try:
         _key(issuer, header.get("kid"), user_agent).verify(
             signature, f"{header_b64}.{payload_b64}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256()
         )
     except InvalidSignature as error:
-        raise LogoutTokenError("bad signature") from error
+        raise TokenError("bad signature") from error
+    return claims
+
+
+def verify_logout_token(token, *, issuer, client_id, user_agent, now=None):
+    """Return the claims of a valid logout token (they contain `sid` and/or `sub`), else raise."""
+    try:
+        claims = verify_signed_token(token, issuer=issuer, user_agent=user_agent)
+    except TokenError as error:
+        raise LogoutTokenError(str(error)) from error
 
     now = time.time() if now is None else now
     audience = claims.get("aud")
