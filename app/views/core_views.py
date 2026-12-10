@@ -42,6 +42,8 @@ from app.services.data_import import import_files
 from app.services.health import health_report
 from app.services.notes import display_name
 from app.services.notifications import send_weekly_summary_preview
+from app.services.safe_fetch import FetchError
+from app.services.school_holidays import refresh_if_due, school_holiday_status
 from app.services.storage_quota import storage_summary
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.user_preferences import format_user_datetime, localtime_for_user
@@ -268,8 +270,16 @@ def settings(request):
     elif form_name == "week_plan":
         week_plan_form = WeekPlanForm(request.POST, profile=profile)
         if week_plan_form.is_valid():
-            week_plan_form.save()
+            profile = week_plan_form.save()
             django_messages.success(request, "Wochenplan gespeichert.")
+            if profile.school_subdivision:
+                try:
+                    refresh_if_due(profile.school_subdivision)
+                except FetchError as error:
+                    django_messages.warning(
+                        request,
+                        f"Die Schulferien konnten nicht geladen werden: {error} Lunora versucht es später erneut.",
+                    )
             return redirect(_settings_section_url("calendar", return_to))
     elif form_name == "day_plan_exception_add":
         day_plan_exception_form = DayPlanExceptionForm(request.POST, user=request.user)
@@ -422,6 +432,9 @@ def settings(request):
             "calendar_subscriptions_enabled": subscriptions_enabled,
             "calendar_subscription_form": CalendarSubscriptionForm(user=request.user),
             "week_plan_form": week_plan_form,
+            "school_holiday_status": school_holiday_status(
+                profile.school_subdivision, localtime_for_user(profile_or_user=request.user).date()
+            ),
             "day_plan_exception_form": day_plan_exception_form,
             "day_plan_exceptions": request.user.day_plan_exceptions.filter(
                 end_date__gte=localtime_for_user(profile_or_user=request.user).date()

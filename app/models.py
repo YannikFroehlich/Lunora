@@ -156,6 +156,8 @@ class Profile(models.Model):
     calendar_view = models.CharField(max_length=12, choices=CALENDAR_VIEW_CHOICES, default="month")
     # Monday to Sunday, one letter per day: w = work, s = school, f = free (app/services/day_plan.py).
     week_plan = models.CharField(max_length=7, default="wwwwwff")
+    # Federal state whose school holidays turn school days into work days (blank = none).
+    school_subdivision = models.CharField(max_length=2, blank=True, default="")
     notify_email = models.BooleanField(default=False)
     notify_reminders = models.BooleanField(default=True)
     notify_desktop = models.BooleanField(default=False)
@@ -2423,6 +2425,28 @@ class HolidayOverride(models.Model):
 
     def __str__(self):
         return self.name or self.official_holiday.name
+
+
+class SchoolHoliday(models.Model):
+    """School holidays of a federal state from the OpenHolidays API, shared by every user of that
+    state and refreshed by run_automations (app/services/school_holidays.py)."""
+
+    subdivision = models.CharField(max_length=2, choices=VacationYear.SUBDIVISION_CHOICES)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    name = models.CharField(max_length=160)
+    fetched_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["start_date", "id"]
+        indexes = [
+            models.Index(
+                fields=["subdivision", "start_date", "end_date"], name="app_schoolhol_sub_range_idx"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.subdivision}, {self.start_date:%d.%m.%Y}–{self.end_date:%d.%m.%Y})"
 
 
 class DayPlanException(models.Model):
