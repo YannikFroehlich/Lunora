@@ -16,11 +16,14 @@ LEVELS = [
 ]
 _RANK = {NONE: 0, READ: 1, WRITE: 2}
 
-# area: label, feature flag the area hangs on, default level.
+# area: label, feature flag the area hangs on (None: always on), default level.
 AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tools", "default": WRITE},
     "wishlist": {"label": "Wunschlisten", "feature": "tools", "default": NONE},
     "tasks": {"label": "Aufgaben", "feature": "tasks", "default": NONE},
+    # The calendar has no switch of its own; creating and changing events hangs on
+    # calendar_event_creation (assistant_access.TOOL_FEATURES).
+    "calendar": {"label": "Kalender", "feature": None, "default": NONE},
 }
 
 
