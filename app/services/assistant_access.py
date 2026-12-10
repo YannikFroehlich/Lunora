@@ -14,11 +14,14 @@ page allow (assistant_permissions.py), and only while the area's feature flag is
 """
 
 import time
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
+from django.db.models import F
+from django.utils import timezone
 
-from app.forms import ShoppingItemForm, WishListForm
-from app.models import Profile, ShoppingItem, WishList, WishListItem
+from app.forms import ShoppingItemForm, TaskForm, WishListForm
+from app.models import Profile, ShoppingItem, Task, TaskList, WishList, WishListItem
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
@@ -26,6 +29,20 @@ from app.services.shopping import CATEGORIES, classify_item
 from app.services.shopping_lists import list_owner_for, shopping_list_owners
 from app.services.shopping_products import add_shopping_item
 from app.services.system_settings import feature_enabled, user_can_login
+from app.services.tasks import (
+    DEFAULT_DUE_TIME,
+    UPCOMING_WINDOW_DAYS,
+    reschedule_task,
+    set_task_status,
+    visible_tasks,
+)
+from app.services.user_preferences import (
+    format_user_date,
+    format_user_datetime,
+    get_user_weekday_name,
+    get_user_zoneinfo,
+    localtime_for_user,
+)
 from app.services.wishlist import MAX_LISTS, accessible_wish_lists, add_item, money, sorted_items
 
 # Newest first; an unknown version asked for by a client gets the newest one.
@@ -39,12 +56,16 @@ SCOPES = ("openid",)
 SERVER_INFO = {"name": "lunora", "title": "Lunora", "version": "1.0"}
 INSTRUCTIONS = (
     "Lunora ist das persönliche Dashboard des Nutzers. Mit diesen Werkzeugen liest und ändert der "
-    "Assistent seinen Einkaufszettel. Artikel heißen wie im Laden, auf Deutsch („Eier“, „Milch“, "
+    "Assistent, was der Nutzer freigegeben hat. Einkaufszettel-Artikel heißen wie im Laden, auf Deutsch („Eier“, „Milch“, "
     "„Zwiebeln“); die Menge gehört nicht in den Namen, sondern in `quantity` („6 Stück“, „1 l“). "
     "Ohne `list_id` gilt der eigene Zettel; geteilte Zettel nennt shopping_list_get. "
     "Auf eine Wunschliste kommt ein Produkt über den Link zu seiner Seite im Shop; Titel, Preis und "
-    "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get."
+    "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get. "
+    "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
+    "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben."
 )
+MAX_TASKS_SHOWN = 100
+MAX_DONE_SHOWN = 20
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -258,6 +279,129 @@ TOOLS += [
         "annotations": {
             "readOnlyHint": False,
             "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+]
+
+
+def _due_schema(description):
+    return {
+        "type": "string",
+        "description": description
+        + " Format „JJJJ-MM-TT“ oder „JJJJ-MM-TTTHH:MM“, Ortszeit des Nutzers; ohne Uhrzeit 09:00.",
+    }
+
+
+TASK_VIEWS = {
+    "open": "Offene Aufgaben",
+    "today": "Heute fällig oder überfällig",
+    "upcoming": f"Fällig in den nächsten {UPCOMING_WINDOW_DAYS} Tagen",
+    "overdue": "Überfällige Aufgaben",
+    "done": "Zuletzt erledigt",
+}
+
+TOOLS += [
+    {
+        "name": "tasks_get",
+        "title": "Aufgaben anzeigen",
+        "description": (
+            "Zeigt die Aufgaben des Nutzers (eigene, ihm zugewiesene und mit ihm geteilte) mit "
+            "task_id, Fälligkeit, Priorität, Liste, Labels und Unteraufgaben, dazu seine Listen mit "
+            "list_id und das heutige Datum."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "view": {
+                    "type": "string",
+                    "enum": list(TASK_VIEWS),
+                    "description": (
+                        "open = alle offenen (Standard), today = heute fällig oder überfällig, "
+                        f"upcoming = in den nächsten {UPCOMING_WINDOW_DAYS} Tagen fällig, "
+                        "overdue = überfällig, done = zuletzt erledigt"
+                    ),
+                },
+                "list_id": {"type": "integer", "description": "Nur diese Liste (list_id aus tasks_get)"},
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "task_add",
+        "title": "Aufgabe anlegen",
+        "description": (
+            "Legt eine Aufgabe an. Ohne list_id landet sie im Eingang. Mit parent_id wird sie "
+            "Unteraufgabe einer eigenen Hauptaufgabe."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Was zu tun ist, z. B. „Steuererklärung abgeben“"},
+                "description": {"type": "string", "description": "Details (optional)"},
+                "due": _due_schema("Fälligkeit (optional)."),
+                "priority": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
+                    "description": "none (Standard), low, medium, high",
+                },
+                "list_id": {"type": "integer", "description": "Eigene Liste (list_id aus tasks_get)"},
+                "parent_id": {"type": "integer", "description": "task_id einer eigenen Hauptaufgabe"},
+            },
+            "required": ["title"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "task_set_status",
+        "title": "Aufgabe abhaken",
+        "description": (
+            "Setzt eine Aufgabe auf erledigt, in Arbeit oder wieder offen. Eine wiederkehrende "
+            "Aufgabe legt beim Erledigen ihre nächste Wiederholung an."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer", "description": "task_id aus tasks_get"},
+                "status": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.STATUS_CHOICES],
+                    "description": "done = erledigt (Standard), in_progress = in Arbeit, open = wieder offen",
+                },
+            },
+            "required": ["task_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+    },
+    {
+        "name": "task_reschedule",
+        "title": "Aufgabe verschieben",
+        "description": (
+            "Gibt einer eigenen offenen Aufgabe eine neue Fälligkeit. Ohne Uhrzeit bleibt die "
+            "bisherige Uhrzeit."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer", "description": "task_id aus tasks_get"},
+                "due": _due_schema("Neue Fälligkeit."),
+            },
+            "required": ["task_id", "due"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": False,
         },
@@ -515,6 +659,208 @@ def _wish_list_remove(user, arguments):
     return f"„{title}“ von der Wunschliste „{list_title}“ genommen."
 
 
+def _id_argument(arguments, key, source, *, required=False):
+    value = arguments.get(key)
+    if value is None and not required:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ToolError(f"{key} muss eine Zahl aus {source} sein.")
+    return value
+
+
+def _today_line(user):
+    today = localtime_for_user(profile_or_user=user).date()
+    return f"Heute ist {get_user_weekday_name(today, user)}, {format_user_date(today, user)}."
+
+
+def _parse_due(value):
+    """(date, time or None) from „2026-12-24“ or „2026-12-24T14:00“; ToolError otherwise."""
+    if not isinstance(value, str):
+        raise ToolError("due muss ein Datum wie „2026-12-24“ oder „2026-12-24T14:00“ sein.")
+    text = value.strip()
+    try:
+        if len(text) == 10:
+            return date.fromisoformat(text), None
+        moment = datetime.fromisoformat(text)
+    except ValueError as error:
+        raise ToolError("due muss ein Datum wie „2026-12-24“ oder „2026-12-24T14:00“ sein.") from error
+    if moment.tzinfo is not None:
+        raise ToolError("due ohne Zeitzone angeben; es gilt die Ortszeit des Nutzers.")
+    return moment.date(), moment.time().replace(second=0, microsecond=0)
+
+
+def _task_line(user, task, now):
+    details = []
+    if task.due_at:
+        due = f"fällig {format_user_datetime(task.due_at, user)}"
+        if not task.is_done and task.due_at < now:
+            due += " (überfällig)"
+        details.append(due)
+    if task.is_done and task.completed_at:
+        details.append(f"erledigt {format_user_datetime(task.completed_at, user)}")
+    elif task.is_in_progress:
+        details.append("in Arbeit")
+    if task.priority and task.priority != Task.PRIORITY_NONE:
+        details.append(f"Priorität {task.get_priority_display().lower()}")
+    if task.task_list_id and task.user_id == user.pk:
+        details.append(f"Liste „{task.task_list.name}“")
+    details += [f"#{label.name}" for label in task.labels.all()]
+    if task.recurrence_rule != Task.RECURRENCE_NONE:
+        details.append("wiederkehrend")
+    if task.user_id != user.pk:
+        details.append(f"von {_owner_name(task.user)}")
+    if task.assignee_id == user.pk and task.user_id != user.pk:
+        details.append("dir zugewiesen")
+    elif task.assignee_id:
+        details.append(f"zugewiesen an {_owner_name(task.assignee)}")
+    line = f"task_id {task.pk}: {task.title}"
+    return f"{line} ({', '.join(details)})" if details else line
+
+
+def _tasks_get(user, arguments):
+    view = arguments.get("view", "open")
+    if view not in TASK_VIEWS:
+        raise ToolError("view muss open, today, upcoming, overdue oder done sein.")
+    list_id = _id_argument(arguments, "list_id", "tasks_get")
+    now = timezone.now()
+    tasks = (
+        visible_tasks(user)
+        .select_related("task_list", "user__profile", "assignee__profile", "parent")
+        .prefetch_related("labels")
+    )
+    if list_id is not None:
+        if not TaskList.objects.filter(owner=user, pk=list_id).exists():
+            raise ToolError("Diese Liste gibt es nicht; list_id nennt tasks_get.")
+        tasks = tasks.filter(task_list_id=list_id)
+    if view == "done":
+        tasks = list(tasks.filter(is_done=True).order_by("-completed_at", "-pk")[:MAX_DONE_SHOWN])
+    else:
+        tasks = tasks.filter(is_done=False)
+        today = localtime_for_user(now, user).date()
+        zone = get_user_zoneinfo(user)
+        end_of_today = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+        if view == "today":
+            tasks = tasks.filter(due_at__lt=end_of_today)
+        elif view == "overdue":
+            tasks = tasks.filter(due_at__lt=now)
+        elif view == "upcoming":
+            tasks = tasks.filter(
+                due_at__gte=now,
+                due_at__lt=end_of_today + timedelta(days=UPCOMING_WINDOW_DAYS - 1),
+            )
+        tasks = list(
+            tasks.order_by(F("due_at").asc(nulls_last=True), "position", "pk")[: MAX_TASKS_SHOWN * 2]
+        )
+    shown_ids = {task.pk for task in tasks}
+    children = {}
+    for task in tasks:
+        if task.parent_id in shown_ids:
+            children.setdefault(task.parent_id, []).append(task)
+    top_level = [task for task in tasks if task.parent_id not in shown_ids][:MAX_TASKS_SHOWN]
+    lines = [_today_line(user), f"{TASK_VIEWS[view]}:"]
+    if not top_level:
+        lines.append("Keine.")
+    for task in top_level:
+        line = _task_line(user, task, now)
+        if task.parent_id:
+            line += f" – Unteraufgabe von „{task.parent.title}“"
+        lines.append(f"- {line}")
+        lines += [f"  - {_task_line(user, child, now)}" for child in children.get(task.pk, [])]
+    lists = list(TaskList.objects.filter(owner=user))
+    if lists:
+        lines += ["", "Deine Listen (ohne Liste: Eingang):"]
+        lines += [f"- list_id {task_list.pk}: {task_list.name}" for task_list in lists]
+    return "\n".join(lines)
+
+
+def _task_add(user, arguments):
+    title = arguments.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ToolError("title muss beschreiben, was zu tun ist.")
+    description = arguments.get("description") or ""
+    if not isinstance(description, str):
+        raise ToolError("description muss Text sein.")
+    priority = arguments.get("priority", Task.PRIORITY_NONE)
+    if priority not in dict(Task.PRIORITY_CHOICES):
+        raise ToolError("priority muss none, low, medium oder high sein.")
+    list_id = _id_argument(arguments, "list_id", "tasks_get")
+    parent_id = _id_argument(arguments, "parent_id", "tasks_get")
+    due_at = ""
+    if arguments.get("due") is not None:
+        due_date, due_time = _parse_due(arguments["due"])
+        due_at = datetime.combine(due_date, due_time or DEFAULT_DUE_TIME).strftime("%Y-%m-%dT%H:%M")
+    data = {
+        "title": title,
+        "description": description,
+        "due_at": due_at,
+        "priority": priority,
+        "task_list": list_id or "",
+        "parent": parent_id or "",
+        "recurrence_rule": Task.RECURRENCE_NONE,
+    }
+    # The page's own form: same limits, scoped lists and parents, and quick-add in the title. Its
+    # due date is read in the user's time zone, as the page does through UserTimezoneMiddleware.
+    with timezone.override(get_user_zoneinfo(user)):
+        form = TaskForm(data=data, user=user)
+        if not form.is_valid():
+            messages = []
+            for field, errors in form.errors.items():
+                if field == "task_list":
+                    messages.append("Diese Liste gibt es nicht; list_id nennt tasks_get.")
+                elif field == "parent":
+                    messages.append("parent_id muss eine eigene Hauptaufgabe sein.")
+                else:
+                    messages += errors
+            raise ToolError("; ".join(messages))
+        task = form.save(commit=False)
+        task.user = user
+        task.priority = task.priority or Task.PRIORITY_NONE
+        task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
+        task.save()
+        form.save_m2m()
+    text = f"Aufgabe „{task.title}“ angelegt (task_id {task.pk})"
+    if task.due_at:
+        text += f", fällig {format_user_datetime(task.due_at, user)}"
+    text += f", in „{task.task_list.name}“." if task.task_list_id else ", im Eingang."
+    return text
+
+
+def _task_set_status(user, arguments):
+    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    status = arguments.get("status", Task.STATUS_DONE)
+    if status not in dict(Task.STATUS_CHOICES):
+        raise ToolError("status muss done, in_progress oder open sein.")
+    before = visible_tasks(user).filter(pk=task_id).first()
+    if before is None:
+        raise ToolError("Diese Aufgabe gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    started = timezone.now()
+    task = set_task_status(user, task_id, status)
+    text = f"„{task.title}“ ist jetzt {dict(Task.STATUS_CHOICES)[status].lower()}."
+    if status == Task.STATUS_DONE and not before.is_done and task.recurrence_rule != Task.RECURRENCE_NONE:
+        following = (
+            Task.objects.filter(
+                user=task.user, parent=task.parent, title=task.title, is_done=False, created_at__gte=started
+            )
+            .order_by("-pk")
+            .first()
+        )
+        if following is not None and following.due_at:
+            text += f" Die nächste Wiederholung ist fällig {format_user_datetime(following.due_at, user)}."
+    return text
+
+
+def _task_reschedule(user, arguments):
+    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    due_date, due_time = _parse_due(arguments.get("due"))
+    task = reschedule_task(user, task_id, due_date=due_date, due_time=due_time)
+    if task is None:
+        raise ToolError(
+            "Verschieben geht nur bei eigenen, offenen Aufgaben; zugewiesene oder geteilte kann nur "
+            "ihr Besitzer verschieben."
+        )
+    return f"„{task.title}“ ist jetzt fällig {format_user_datetime(task.due_at, user)}."
+
+
 TOOL_HANDLERS = {
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
@@ -523,6 +869,10 @@ TOOL_HANDLERS = {
     "wish_list_create": _wish_list_create,
     "wish_list_add": _wish_list_add,
     "wish_list_remove": _wish_list_remove,
+    "tasks_get": _tasks_get,
+    "task_add": _task_add,
+    "task_set_status": _task_set_status,
+    "task_reschedule": _task_reschedule,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
@@ -533,6 +883,10 @@ TOOL_ACCESS = {
     "wish_list_create": ("wishlist", WRITE),
     "wish_list_add": ("wishlist", WRITE),
     "wish_list_remove": ("wishlist", WRITE),
+    "tasks_get": ("tasks", READ),
+    "task_add": ("tasks", WRITE),
+    "task_set_status": ("tasks", WRITE),
+    "task_reschedule": ("tasks", WRITE),
 }
 
 

@@ -20,6 +20,7 @@ _RANK = {NONE: 0, READ: 1, WRITE: 2}
 AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tools", "default": WRITE},
     "wishlist": {"label": "Wunschlisten", "feature": "tools", "default": NONE},
+    "tasks": {"label": "Aufgaben", "feature": "tasks", "default": NONE},
 }
 
 

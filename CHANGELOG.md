@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Claude oder Gemini können jetzt auch mit deinen Aufgaben arbeiten: anzeigen (alle
+  offenen, heute fällige, die nächsten Tage, überfällige oder zuletzt erledigte), neue anlegen (mit
+  Fälligkeit, Priorität, Liste oder als Unteraufgabe), abhaken und verschieben („Was steht heute an?“,
+  „Erinnere mich Freitag ans Altpapier“). Freischalten musst du das selbst unter Einstellungen →
+  Sicherheit → „KI-Assistenten“, dort steht „Aufgaben“ erst einmal auf „Kein Zugriff“.
 - Wunschlisten: eBay-Artikel bekommen jetzt Titel, Preis, Bild und Zustand. eBay blockiert das Abrufen
   seiner Seiten, Lunora fragt deshalb die offizielle eBay-Schnittstelle (dafür braucht der Server
   eBay-Zugangsdaten). eBay-Links werden außerdem auf die Artikelnummer gekürzt, sodass derselbe
