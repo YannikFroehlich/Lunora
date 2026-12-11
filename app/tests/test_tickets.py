@@ -14,6 +14,7 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
+from app.services.tickets import project_board
 from app.services.user_preferences import localtime_for_user
 
 
@@ -309,3 +310,76 @@ class ProjectPageTests(TestCase):
             },
         )
         self.assertContains(response, "Der Start muss am oder vor der Fälligkeit liegen.")
+
+
+class ProjectBoardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.epic = self._ticket("Jira", kind=Task.KIND_EPIC)
+
+    def _ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_columns_hold_open_tickets_and_done_ones_are_only_counted(self):
+        low = self._ticket("Später", priority=Task.PRIORITY_LOW)
+        high = self._ticket("Dringend", priority=Task.PRIORITY_HIGH, epic=self.epic)
+        review = self._ticket("Prüfen", stage=Task.STATUS_IN_REVIEW, assignee=self.bob)
+        self._ticket("Unteraufgabe", parent=high)
+        self._ticket("Fertig", is_done=True, completed_at=timezone.now())
+        board = project_board(self.user, self.project, {})
+        columns = {
+            column["status"]: [card["task"] for card in column["cards"]] for column in board["columns"]
+        }
+        self.assertEqual(columns["open"], [high, low])
+        self.assertEqual(columns["in_review"], [review])
+        self.assertEqual((board["open_count"], board["done_count"], board["done_this_week"]), (3, 1, 1))
+        self.assertEqual({person["id"] for person in board["filters"]["people"]}, {self.user.pk, self.bob.pk})
+
+        response = self.client.get("/tickets/LUNORA/board/")
+        self.assertContains(response, "<h1>Board</h1>", html=True)
+        self.assertContains(response, f'data-ticket-card="{high.pk}"')
+        self.assertNotContains(response, f'data-ticket-card="{self.epic.pk}"')
+
+    def test_filters_narrow_the_board(self):
+        mine = self._ticket("Meins", epic=self.epic)
+        bobs = self._ticket("Bobs Bug", kind=Task.KIND_BUG, assignee=self.bob)
+
+        def keys(**params):
+            board = project_board(self.user, self.project, params)
+            return [card["task"] for column in board["columns"] for card in column["cards"]]
+
+        self.assertEqual(keys(person=str(self.bob.pk)), [bobs])
+        self.assertEqual(keys(person=str(self.user.pk)), [mine])
+        self.assertEqual(keys(epic=str(self.epic.pk)), [mine])
+        self.assertEqual(keys(kind="bug"), [bobs])
+        self.assertEqual(keys(q="bobs"), [bobs])
+        self.assertEqual(keys(q=mine.key.lower()), [mine])
+
+    def test_a_column_creates_its_ticket_in_that_stage(self):
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_add",
+                "title": "Neu im Review",
+                "task_list": self.project.pk,
+                "stage": Task.STATUS_IN_REVIEW,
+                "return_to": "/tickets/LUNORA/board/",
+            },
+        )
+        self.assertRedirects(response, "/tickets/LUNORA/board/")
+        task = Task.objects.get(title="Neu im Review")
+        self.assertEqual((task.stage, task.is_in_progress, task.key), ("in_review", True, "LUNORA-2"))
+        # Done can't be picked that way: it would skip completed_at and recurrence.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_add",
+                "title": "Gleich fertig",
+                "task_list": self.project.pk,
+                "stage": "done",
+            },
+        )
+        self.assertEqual(Task.objects.get(title="Gleich fertig").stage, Task.STATUS_OPEN)

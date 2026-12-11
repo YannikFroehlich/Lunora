@@ -85,6 +85,9 @@ def tasks(request):
             # model's "none" default — normalize so both mean the same thing in the DB.
             task.priority = task.priority or Task.PRIORITY_NONE
             task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
+            # "+ Ticket erstellen" in a board column starts the ticket in that column.
+            if request.POST.get("stage") in (Task.STATUS_OPEN, *Task.WORKING_STAGES):
+                task.stage = request.POST["stage"]
             task.save()
             task_form.save_m2m()
             materialize_task_assignment_notifications([task])

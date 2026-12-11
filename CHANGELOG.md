@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Neues Board pro Projekt: vier Spalten (Offen, In Arbeit, In Review, In Test) mit Karten für Typ,
+  Schlüssel, Epic, Priorität, Fälligkeit und Person. Ziehen ändert den Status, ebenso das Menü an jeder
+  Karte; eine gestrichelte Spalte schließt Tickets ab. Filter nach Suche, Person, Epic, Typ und Label,
+  neue Tickets direkt in einer Spalte.
 - Aufgaben heißen jetzt Tickets. Unter /tickets/ liegen alle Projekte als Karten; jedes Projekt hat
   eine Seitenleiste mit Übersicht, Zeitachse, Board und Backlog, dazu Meine Tickets, Überfällig und
   Erledigt mit Zahlen. Alte Links auf /projects/… leiten weiter.

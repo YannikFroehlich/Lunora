@@ -1,0 +1,117 @@
+{% extends 'app/tickets/layout.html' %}
+{% load static_versioning %}
+
+{% block title %}Board · {{ project.name }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+<header class="tickets-head">
+    <nav class="tickets-crumbs" aria-label="Pfad">
+        <a href="{% url 'tickets_home' %}">Projekte</a><span aria-hidden="true">/</span><a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a>
+    </nav>
+    <div class="tickets-head-row">
+        <h1>Board</h1>
+        <span class="tickets-head-meta" id="board-meta" data-soft-region>{{ board.open_count }} offene Ticket{{ board.open_count|pluralize:"s" }}{% if board.overdue_count %} · <span class="is-alert">{{ board.overdue_count }} überfällig</span>{% endif %}</span>
+        <div class="tickets-head-actions">
+            <a class="ghost-button" href="{% url 'ticket_project_tab' project.key 'timeline' %}"><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i> Zeitachse</a>
+        </div>
+    </div>
+</header>
+
+<form class="tickets-filters" method="get" role="search" aria-label="Board filtern" data-ticket-filters>
+    <label class="tickets-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" name="q" value="{{ board.filters.q }}" placeholder="Board durchsuchen" aria-label="Board durchsuchen">
+    </label>
+    {% if board.filters.people|length > 1 %}
+    <fieldset class="tickets-people">
+        <legend class="visually-hidden">Nach Person filtern</legend>
+        {% for person in board.filters.people %}
+        <label class="ticket-avatar is-choice" title="Nur {{ person.name }}">
+            <input type="checkbox" name="person" value="{{ person.id }}" {% if board.filters.person == person.id|stringformat:"d" %}checked{% endif %} aria-label="Nur {{ person.name }}" data-single-choice>
+            {{ person.initials }}
+        </label>
+        {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% if board.filters.epics %}
+    <select name="epic" aria-label="Epic">
+        <option value="">Alle Epics</option>
+        {% for epic in board.filters.epics %}<option value="{{ epic.pk }}" {% if board.filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="kind" aria-label="Typ">
+        <option value="">Alle Typen</option>
+        {% for value, name in board.filters.kinds %}<option value="{{ value }}" {% if board.filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% if board.filters.labels %}
+    <select name="label" aria-label="Label">
+        <option value="">Alle Labels</option>
+        {% for label in board.filters.labels %}<option value="{{ label.pk }}" {% if board.filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
+    {% if board.is_filtered %}<a class="tickets-filter-reset" href="{{ request.path }}">Filter zurücksetzen</a>{% endif %}
+    <span class="tickets-filters-hint">Ziehen zwischen Spalten ändert den Status</span>
+</form>
+
+<div class="ticket-board-scroll">
+    <div class="ticket-board" id="ticket-board" data-soft-region data-ticket-board>
+        {% for column in board.columns %}
+        <section class="ticket-column" aria-labelledby="column-{{ column.status }}" data-ticket-column="{{ column.status }}">
+            <h2 id="column-{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
+            <ol class="ticket-cards">
+                {% for card in column.cards %}
+                <li class="ticket-card" draggable="true" data-ticket-card="{{ card.task.pk }}">
+                    <a class="ticket-card-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
+                    {% if card.epic %}<span class="ticket-epic-tag" title="Epic {{ card.epic.key }}">{{ card.epic.title }}</span>{% endif %}
+                    <span class="ticket-card-meta">
+                        {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+                        <strong>{{ card.key }}</strong>
+                        {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
+                        {% if card.due_label %}<span class="ticket-due{% if card.is_overdue %} is-overdue{% endif %}">{% if card.is_overdue %}<span class="visually-hidden">Überfällig: </span>{% endif %}{{ card.due_label }}</span>{% endif %}
+                        {% include "app/tickets/partials/avatar.html" with person=card.person %}
+                    </span>
+                    <details class="ticket-card-menu details-menu">
+                        <summary aria-label="Status von {{ card.key }} ändern"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+                        <div class="ticket-card-menu-list">
+                            {% for value, name in board.status_choices %}{% if value != card.status %}
+                            <form method="post" action="{% url 'tasks' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="form_name" value="task_status">
+                                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                                <button type="submit" name="status" value="{{ value }}"><span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}</button>
+                            </form>
+                            {% endif %}{% endfor %}
+                        </div>
+                    </details>
+                </li>
+                {% endfor %}
+            </ol>
+            <details class="ticket-column-add">
+                <summary>+ Ticket erstellen</summary>
+                <form method="post" action="{% url 'tasks' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="task_add">
+                    <input type="hidden" name="task_list" value="{{ project.pk }}">
+                    <input type="hidden" name="stage" value="{{ column.status }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <input type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ column.name }}" autocomplete="off">
+                    <button class="primary-button" type="submit">Erstellen</button>
+                </form>
+            </details>
+        </section>
+        {% endfor %}
+        <section class="ticket-column is-done" aria-labelledby="column-done" data-ticket-column="done">
+            <h2 id="column-done"><span class="ticket-status-dot is-done" aria-hidden="true"></span>Erledigt<span class="ticket-column-count">{{ board.done_count }}</span></h2>
+            <p>Hierher ziehen schließt ein Ticket ab. Erledigte verschwinden vom Board.</p>
+            <p>Diese Woche: <strong>{{ board.done_this_week }} erledigt</strong></p>
+            <a class="ghost-button" href="{% url 'ticket_project_tab' project.key 'backlog' %}?view=done">Archiv ansehen</a>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% versioned_static 'js/tickets.js' %}"></script>
+{% endblock %}
