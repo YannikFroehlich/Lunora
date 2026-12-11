@@ -13,7 +13,8 @@
         <a href="{% url 'tasks' %}" {% if active == "inbox" %}aria-current="page"{% endif %}><i class="fa-solid fa-inbox" aria-hidden="true"></i><span>Eingang</span><small>{{ counts.inbox }}</small></a>
         <a href="{% url 'tickets_backlog' %}?view=mine" {% if active == "mine" %}aria-current="page"{% endif %}><i class="fa-regular fa-user" aria-hidden="true"></i><span>Meine Tickets</span><small>{{ counts.mine }}</small></a>
         <a href="{% url 'tickets_backlog' %}?view=overdue" {% if active == "overdue" %}aria-current="page"{% endif %}><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Überfällig</span><small{% if counts.overdue %} class="is-alert"{% endif %}>{{ counts.overdue }}</small></a>
-        <a href="{% url 'tickets_backlog' %}?view=done" {% if active == "done" %}aria-current="page"{% endif %}><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Erledigt</span><small>{{ counts.done }}</small></a>
+        <a href="{% url 'tickets_backlog' %}?view=done" {% if active == "done" %}aria-current="page"{% endif %}><i class="fa-regular fa-circle-check" aria-hidden="true"></i><span>Erledigt</span><small>{{ counts.done }}</small></a>
+        <a href="{% url 'tickets_archive' %}" {% if active == "archive" %}aria-current="page"{% endif %}><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Archiv</span><small>{{ counts.archived }}</small></a>
     </div>
 
     <div class="tickets-nav-group is-projects">

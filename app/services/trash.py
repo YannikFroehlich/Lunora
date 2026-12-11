@@ -23,6 +23,7 @@ from app.models import (
     MealPlanEntry,
     Recipe,
     Release,
+    Sprint,
     Task,
     TaskComment,
     TaskLabel,
@@ -229,6 +230,11 @@ def _restorable(user, item, deserialized):
                 obj.release_id
                 if obj.task_list_id
                 and Release.objects.filter(pk=obj.release_id, task_list_id=obj.task_list_id).exists()
+                else None
+            )
+            obj.sprint_id = (
+                obj.sprint_id
+                if obj.task_list_id and Sprint.objects.filter(pk=obj.sprint_id, owner_id=user.pk).exists()
                 else None
             )
             obj.assignee_id = obj.assignee_id if obj.assignee_id in people and obj.parent_id is None else None

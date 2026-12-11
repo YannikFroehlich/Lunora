@@ -1,0 +1,72 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Archiv{% if scope.single %} · {{ scope.single.name }}{% endif %} • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Archiv" %}
+{% include "app/tickets/partials/scope_chips.html" %}
+{% include "app/tickets/partials/filters.html" with filters=archive.filters is_filtered=archive.is_filtered label="Archiv" sorts=archive.sorts sort=archive.sort %}
+
+<form class="ticket-bulk" id="archive-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk>
+    {% csrf_token %}
+    <input type="hidden" name="form_name" value="task_bulk">
+    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+    <strong data-bulk-count>Auswahl</strong>
+    <button class="ghost-button" type="submit" name="bulk_action" value="unarchive"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Wiederherstellen</button>
+    <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
+</form>
+
+<div id="archive-content" data-soft-region>
+{% if archive.cards %}
+<section class="backlog-group" aria-labelledby="archive-list-title">
+    <div class="backlog-group-head">
+        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+        <h2 id="archive-list-title">Archivierte Tickets</h2>
+        <span class="ticket-muted">{{ archive.count }}</span>
+    </div>
+    <div class="backlog-scroll">
+        <table class="backlog-table is-archive">
+            <thead>
+                <tr>
+                    <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle archivierten Tickets auswählen" data-bulk-all></th>
+                    <th scope="col">Ticket</th>
+                    <th scope="col">Titel</th>
+                    <th scope="col">Sprint</th>
+                    <th scope="col">Bearbeiter</th>
+                    <th scope="col">Archiviert</th>
+                    <th scope="col"><span class="visually-hidden">Aktion</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for card in archive.cards %}
+                <tr>
+                    <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="archive-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
+                    <td><span class="backlog-key">{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                    <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
+                    <td>{% if card.sprint %}<span class="sprint-pill">{{ card.sprint.name }}</span>{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
+                    <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
+                    <td>{{ card.archived_label|default:"–" }}</td>
+                    <td class="backlog-row-actions">
+                        {% if card.task.user_id == request.user.pk %}
+                        <form method="post" action="{% url 'tasks' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="ticket_unarchive">
+                            <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Wiederherstellen</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% else %}
+<section class="tickets-panel">
+    <p class="ticket-muted">{% if archive.is_filtered %}Keine archivierten Tickets passen zu den Filtern.{% else %}Noch keine archivierten Tickets. Erledigte Tickets auf dem Board lassen sich archivieren und erscheinen dann hier.{% endif %}</p>
+</section>
+{% endif %}
+</div>
+{% endblock %}

@@ -55,12 +55,21 @@ from app.services.tasks import (
 )
 from app.services.tickets import (
     add_ticket_link,
+    archive_done_tickets,
+    archive_ticket,
     bulk_update_tickets,
+    complete_sprint,
+    delete_sprint,
     delete_ticket_link,
     own_release,
+    own_sprint,
     save_release,
+    save_sprint,
     set_ticket_assistant,
     set_ticket_release,
+    set_ticket_sprint,
+    start_sprint,
+    unarchive_ticket,
 )
 from app.services.time_tracking import (
     add_manual_entry,
@@ -108,9 +117,18 @@ def tasks(request):
             # model's "none" default — normalize so both mean the same thing in the DB.
             task.priority = task.priority or Task.PRIORITY_NONE
             task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
-            # "+ Ticket erstellen" in a board column starts the ticket in that column.
+            # "+ Ticket erstellen" in a board column starts the ticket in that column and active sprint.
             if request.POST.get("stage") in (Task.STATUS_OPEN, *Task.WORKING_STAGES):
                 task.stage = request.POST["stage"]
+            if (
+                task.task_list_id
+                and task.parent_id is None
+                and task.kind != Task.KIND_EPIC
+                and request.POST.get("sprint_id")
+            ):
+                sprint = own_sprint(request.user, request.POST.get("sprint_id"))
+                if sprint and sprint.state in (sprint.STATE_PLANNED, sprint.STATE_ACTIVE):
+                    task.sprint = sprint
             task.save()
             task_form.save_m2m()
             record_ticket_created(task, request.user)
@@ -185,6 +203,93 @@ def tasks(request):
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_release":
         set_ticket_release(request.user, request.POST.get("task_id"), request.POST.get("release_id"))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_sprint":
+        set_ticket_sprint(
+            request.user,
+            request.POST.get("task_id"),
+            request.POST.get("sprint_id") or "",
+            stage=request.POST.get("stage") or None,
+        )
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_archive":
+        if archive_ticket(request.user, request.POST.get("task_id")):
+            django_messages.success(request, "Ticket archiviert.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_unarchive":
+        if unarchive_ticket(request.user, request.POST.get("task_id")):
+            django_messages.success(request, "Ticket aus dem Archiv wiederhergestellt.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "tickets_archive_done":
+        count = archive_done_tickets(
+            request.user,
+            sprint_id=request.POST.get("sprint_id"),
+            project_keys=request.POST.getlist("project"),
+        )
+        if count:
+            django_messages.success(
+                request,
+                f"{count} erledigte{'s' if count == 1 else ''} Ticket{'' if count == 1 else 's'} archiviert.",
+            )
+        else:
+            django_messages.error(request, "Keine erledigten Tickets zum Archivieren gefunden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "sprint_save":
+        sprint, error = save_sprint(
+            request.user,
+            request.POST.get("name"),
+            goal=request.POST.get("goal") or "",
+            start_date=_iso_date(request.POST.get("start_date")),
+            end_date=_iso_date(request.POST.get("end_date")),
+            is_infinite=request.POST.get("is_infinite") == "on",
+            sprint_id=request.POST.get("sprint_id") or None,
+            start_now=request.POST.get("start_now") == "on",
+        )
+        if error:
+            django_messages.error(request, error)
+        elif sprint:
+            action = (
+                "aktualisiert"
+                if request.POST.get("sprint_id")
+                else ("gestartet" if sprint.state == sprint.STATE_ACTIVE else "angelegt")
+            )
+            django_messages.success(request, f"Sprint „{sprint.name}“ {action}.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "sprint_start":
+        sprint, error = start_sprint(
+            request.user,
+            request.POST.get("sprint_id"),
+            name=request.POST.get("name"),
+            goal=request.POST.get("goal"),
+            start_date=_iso_date(request.POST.get("start_date")) if "start_date" in request.POST else None,
+            end_date=_iso_date(request.POST.get("end_date")) if "end_date" in request.POST else None,
+            is_infinite=(request.POST.get("is_infinite") == "on")
+            if "is_infinite_present" in request.POST
+            else None,
+        )
+        if error:
+            django_messages.error(request, error)
+        elif sprint:
+            django_messages.success(request, f"Sprint „{sprint.name}“ gestartet.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "sprint_complete":
+        moved, done_count, error = complete_sprint(
+            request.user,
+            request.POST.get("sprint_id"),
+            target_sprint_id=request.POST.get("target_sprint_id") or "",
+        )
+        if error:
+            django_messages.error(request, error)
+        else:
+            extra = f" · {moved} offene{'s' if moved == 1 else ''} verschoben" if moved else ""
+            django_messages.success(request, f"Sprint abgeschlossen ({done_count} erledigt{extra}).")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "sprint_delete":
+        name = delete_sprint(request.user, request.POST.get("sprint_id"))
+        if name:
+            django_messages.success(
+                request, f"Sprint „{name}“ gelöscht. Seine Tickets liegen wieder im Backlog."
+            )
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_link_add":
         error = add_ticket_link(
@@ -477,6 +582,13 @@ def task_time_report(request):
             "running_timer": running_timer_context(request.user),
         },
     )
+
+
+def _iso_date(value):
+    try:
+        return date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
 
 
 def _positive_int(value):

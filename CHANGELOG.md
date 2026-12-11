@@ -6,6 +6,14 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Sprints, Backlog-Drag-and-Drop und Ticket-Archiv: Neue Tickets landen standardmäßig im Backlog; im
+  Backlog lassen sich echte Sprints mit Name, Ziel und Zeitraum – oder als unendlicher Sprint ohne
+  Enddatum – anlegen, bearbeiten, starten und abschließen. Tickets werden per Drag-and-Drop (oder
+  Auswahlmenü/Sammelaktion) zwischen Backlog und Sprints sowie aus dem Backlog-Bereich des Boards direkt
+  auf eine Spalte gezogen. Das Board zeigt den aktiven Sprint inklusive einer eigenen „Erledigt“-Spalte,
+  aus der sich fertige Tickets einzeln oder gesammelt archivieren lassen; archivierte Tickets verschwinden
+  vom Board und bleiben unter `/tickets/archive/` („Archiv“ in der Seitenleiste) einsehbar und
+  wiederherstellbar.
 - Ein Board für alle Projekte: „Tickets“ öffnet jetzt direkt das Board mit den Tickets aller Projekte, jede
   Karte zeigt ihr Projekt. Projekt-Chips über dem Board, Backlog und Zeitachse blenden Projekte ein und aus,
   ein Klick auf ein Projekt in der Seitenleiste zeigt nur dieses. „Nach Projekt gruppieren“ teilt das Board

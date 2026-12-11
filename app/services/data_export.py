@@ -39,6 +39,7 @@ from app.models import (
     ShoppingItem,
     ShoppingListShare,
     ShoppingProduct,
+    Sprint,
     Task,
     TaskLabel,
     TaskList,
@@ -518,6 +519,19 @@ def _tasks(user, archive=None):
                 "id", "task_list_id", "name", "release_date", "released_at"
             )
         ),
+        "sprints": list(
+            Sprint.objects.filter(owner=user).values(
+                "id",
+                "name",
+                "goal",
+                "state",
+                "is_infinite",
+                "start_date",
+                "end_date",
+                "started_at",
+                "completed_at",
+            )
+        ),
         "labels": list(TaskLabel.objects.filter(owner=user).values("id", "name", "color")),
         "tasks": [
             {
@@ -537,6 +551,8 @@ def _tasks(user, archive=None):
                 "is_in_progress": task.is_in_progress,
                 "status": task.status,
                 "completed_at": task.completed_at,
+                "archived_at": task.archived_at,
+                "sprint_id": task.sprint_id,
                 "shared_with": [share.user.get_username() for share in task.shares.all()],
                 "list_id": task.task_list_id,
                 "parent_id": task.parent_id,

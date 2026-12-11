@@ -17,6 +17,15 @@
     </div>
     <div class="tickets-head-actions">
         {% if edit_form %}<button class="ghost-button" type="button" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
+        {% if can_edit and ticket.is_done and not ticket.is_archived and not ticket.parent_id and ticket.kind != "epic" %}
+        <form method="post" action="{% url 'tasks' %}">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_archive">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <button class="ghost-button" type="submit"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
+        </form>
+        {% endif %}
         <button class="ghost-button" type="button" data-copy-link="{{ request.build_absolute_uri }}"><i class="fa-solid fa-link" aria-hidden="true"></i> <span data-copy-label>Link kopieren</span></button>
         {% if can_edit %}
         <form method="post" action="{% url 'tasks' %}" data-confirm="{{ ticket.key }} in den Papierkorb legen?" data-no-soft>
@@ -29,6 +38,21 @@
         {% endif %}
     </div>
 </header>
+
+{% if ticket.is_archived %}
+<div class="ticket-archive-banner" role="status">
+    <span><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archiviert am {{ archived_label }} – wird nicht mehr auf dem Board angezeigt.</span>
+    {% if can_edit %}
+    <form method="post" action="{% url 'tasks' %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_unarchive">
+        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Aus Archiv holen</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
 
 <div class="ticket-stepper" role="group" aria-label="Status setzen" id="ticket-stepper" data-soft-region>
     {% for value, name in status_choices %}
@@ -252,6 +276,26 @@
             <dt>Priorität</dt>
             <dd>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}</dd>
             {% if ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            {% if ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
+            <dt>Sprint</dt>
+            <dd>
+                {% if can_edit and assignable_sprints or can_edit and ticket.sprint %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-sprint-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_sprint">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <select name="sprint_id" aria-label="Sprint" data-submit-on-change>
+                        <option value="">Backlog (kein Sprint)</option>
+                        {% for sprint in assignable_sprints %}<option value="{{ sprint.pk }}" {% if sprint.pk == ticket.sprint_id %}selected{% endif %}>{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
+                        {% if ticket.sprint and ticket.sprint.state == "completed" %}<option value="{{ ticket.sprint.pk }}" selected disabled>{{ ticket.sprint.name }} (Abgeschlossen)</option>{% endif %}
+                    </select>
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif ticket.sprint %}<span class="sprint-pill">{{ ticket.sprint.name }}</span>
+                {% else %}<span class="ticket-muted">Backlog</span>{% endif %}
+            </dd>
+            {% endif %}
             {% if ticket.task_list_id and not ticket.parent_id %}
             <dt>Release</dt>
             <dd>

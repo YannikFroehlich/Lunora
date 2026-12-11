@@ -788,9 +788,9 @@
 
 .ticket-board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(200px, 1fr)) minmax(170px, 0.7fr);
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
   gap: 12px;
-  min-width: 960px;
+  min-width: 1060px;
   align-items: start;
 }
 
@@ -989,27 +989,40 @@
 }
 
 .ticket-column.is-done {
-  gap: 10px;
-  padding: 14px;
-  background: transparent;
-  border: 2px dashed var(--yf-line-2);
+  background: color-mix(in srgb, var(--status-done) 6%, var(--surface-control));
+  border: 1px solid color-mix(in srgb, var(--status-done) 22%, var(--yf-line));
 }
 
 .ticket-column.is-done.is-drop-target {
   border-color: var(--status-done);
-  background: color-mix(in srgb, var(--status-done) 8%, transparent);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--status-done) 12%, var(--surface-control));
+  box-shadow: inset 0 0 0 2px var(--status-done);
 }
 
-.ticket-column.is-done p {
-  margin: 0;
+.ticket-done-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 4px;
+}
+
+.ticket-done-hint {
+  margin: 4px 6px;
   font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--color-muted);
 }
 
-.ticket-column.is-done strong {
-  color: var(--color-text);
+.ticket-card-archive {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--yf-line);
+}
+
+.ticket-card-archive button {
+  width: 100%;
+  justify-content: center;
 }
 
 /* Board grouped by project: one lane per project, the status columns side by side in each. */
@@ -1017,13 +1030,13 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 960px;
+  min-width: 1060px;
 }
 
 .ticket-lane-heads,
 .ticket-lane-cells {
   display: grid;
-  grid-template-columns: repeat(4, minmax(200px, 1fr)) minmax(170px, 0.7fr);
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
   gap: 12px;
 }
 
@@ -2267,4 +2280,416 @@ a.tickets-project-card-head {
 .tickets-main .task-list-manage-popover form > button:not(.task-list-delete-button) {
   min-width: 34px;
   min-height: 34px;
+}
+
+/* Sprints, Backlog drag-and-drop & Archive */
+.sprint-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-md);
+}
+
+.sprint-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--yf-line);
+}
+
+.sprint-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sprint-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sprint-banner-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sprint-banner-title h2,
+.sprint-box-title h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.sprint-banner-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sprint-progress-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.sprint-banner-actions,
+.sprint-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprint-goal {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  line-height: 1.45;
+}
+
+.sprint-state-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sprint-state-badge.is-active {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  color: var(--color-text);
+}
+
+.sprint-state-badge.is-planned {
+  background: var(--surface-control);
+  color: var(--color-muted);
+}
+
+.sprint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.sprint-pill.is-infinite {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-text);
+}
+
+.sprint-pill.is-alert {
+  color: var(--color-danger);
+}
+
+.sprint-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.primary-button.is-compact {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: var(--text-xs);
+}
+
+/* Board backlog drawer */
+.board-backlog {
+  margin-bottom: 14px;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.board-backlog.is-drop-target {
+  border-color: var(--focus-border);
+  background: var(--surface-selected);
+  box-shadow: inset 0 0 0 2px var(--focus-border);
+}
+
+.board-backlog > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.board-backlog > summary .ticket-column-count {
+  margin-left: 0;
+}
+
+.board-backlog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 12px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.board-backlog-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: grab;
+}
+
+.board-backlog-item:hover {
+  border-color: var(--yf-line-2);
+}
+
+.board-backlog-item.is-dragging {
+  opacity: 0.45;
+}
+
+.board-backlog-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: 500;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-backlog-title:hover {
+  text-decoration: underline;
+}
+
+.backlog-key-link {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.board-backlog-empty {
+  margin: 0;
+  padding: 0 14px 12px;
+  font-size: var(--text-sm);
+}
+
+.ticket-drag-grip {
+  color: var(--color-muted);
+  opacity: 0.65;
+  font-size: var(--text-xs);
+}
+
+/* Board empty state when no active sprint exists */
+.sprint-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+}
+
+.sprint-empty h2,
+.sprint-empty h3 {
+  margin: 0;
+}
+
+.sprint-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sprint-empty-planned {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--yf-line);
+}
+
+.sprint-empty-planned ul,
+.sprint-completed-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprint-empty-planned li,
+.sprint-completed-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+}
+
+/* Backlog page: Sprint containers & Backlog container */
+.sprint-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.sprint-box.is-active {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--yf-line));
+}
+
+.sprint-box.is-drop-target {
+  border-color: var(--focus-border);
+  background: var(--surface-selected);
+  box-shadow: inset 0 0 0 2px var(--focus-border);
+}
+
+.sprint-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sprint-box-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sprint-drop-empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.sprint-box .backlog-group {
+  margin-bottom: 10px;
+}
+
+.sprint-box .backlog-group:last-child {
+  margin-bottom: 0;
+}
+
+.sprint-box .backlog-group-head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.sprint-box .backlog-group-head h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.backlog-table.is-draggable tbody tr[draggable="true"] {
+  cursor: grab;
+}
+
+.backlog-table.is-draggable tbody tr.is-dragging {
+  opacity: 0.45;
+}
+
+.backlog-row-actions {
+  width: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.backlog-table.is-archive .backlog-row-actions {
+  width: auto;
+}
+
+.backlog-move-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.backlog-move-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  color: var(--color-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.backlog-move-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.backlog-move-menu > summary:hover {
+  background: var(--surface-control-hover);
+  color: var(--color-text);
+}
+
+.sprint-completed-list {
+  margin-top: 16px;
+}
+
+/* Archive banner on ticket detail page */
+.ticket-archive-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
