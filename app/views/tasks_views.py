@@ -84,6 +84,13 @@ def tasks(request):
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
 
+    # Old links into a project on this page (?project=<id>&layout=board) open the project's own pages.
+    if request.method == "GET" and request.GET.get("project", "").isdigit():
+        project = TaskList.objects.filter(owner=request.user, pk=request.GET["project"]).first()
+        if project:
+            tab = "board" if request.GET.get("layout") == "board" else "backlog"
+            return redirect("ticket_project_tab", project.key, tab)
+
     form_name = request.POST.get("form_name") if request.method == "POST" else None
     task_form = TaskForm(user=request.user)
     edit_form = None

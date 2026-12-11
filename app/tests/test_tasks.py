@@ -1214,24 +1214,15 @@ class TaskBoardAndShareTests(TestCase):
         next_task = Task.objects.get(title="Gießen", is_done=False)
         self.assertEqual(list(next_task.shares.values_list("user_id", flat=True)), [self.lukas.pk])
 
-    def test_board_groups_top_level_tasks_by_status(self):
-        Task.objects.create(user=self.mira, title="Offen")
+    def test_page_counts_and_has_one_create_and_one_edit_form(self):
         parent = Task.objects.create(user=self.mira, title="Läuft", is_in_progress=True)
         Task.objects.create(user=self.mira, title="Teil", parent=parent)
-        Task.objects.create(user=self.mira, title="Fertig", is_done=True)
 
         response = self.client.get("/tasks/")
 
-        columns = {
-            column["key"]: [item["title"] for item in column["items"]]
-            for column in response.context["task_board_columns"]
-        }
-        self.assertEqual(
-            columns,
-            {"open": ["Offen"], "in_progress": ["Läuft"], "in_review": [], "in_test": [], "done": ["Fertig"]},
-        )
         self.assertEqual(response.context["task_counts"]["in_progress"], 1)
-        self.assertContains(response, 'data-task-board-column="in_progress"')
+        self.assertContains(response, "<h1>Eingang</h1>", html=True)
+        self.assertNotContains(response, "data-task-board")
         self.assertContains(response, 'id="id_title"', count=1)
         self.assertContains(response, 'id="id_edit_title"', count=1)
 

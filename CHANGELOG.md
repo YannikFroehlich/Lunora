@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Die alte Aufgabenseite heißt jetzt „Eingang“ und zeigt nur noch die Liste; das alte Board ist weg (das
+  Board jedes Projekts liegt unter Tickets). Projekte in ihrer Seitenleiste führen in den Ticketbereich,
+  angelegt, umbenannt und gelöscht werden sie dort.
 - Tickets lassen sich an Claude geben: Claude erscheint dann als Bearbeiter, findet sie über das neue
   MCP-Werkzeug `tickets_list` und kann mit `ticket_comment` Kommentare schreiben (markiert als „über
   KI-Assistent“).

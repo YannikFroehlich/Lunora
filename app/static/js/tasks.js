@@ -1,5 +1,5 @@
 (function () {
-  // The list, board, counters and filters sit in soft regions (base.js) that are re-rendered after
+  // The list, counters and filters sit in soft regions (base.js) that are re-rendered after
   // ticking a task off and the like; refreshElements() picks up the new elements, and every click
   // inside them is delegated so it keeps working after a swap.
   let taskList = document.querySelector("[data-task-list]");
@@ -36,15 +36,6 @@
   let activeFilter = "all";
   let activeView = "all";
   let activeListId = "";
-  let taskBoard = document.querySelector("[data-task-board]");
-  const layoutButtons = Array.from(document.querySelectorAll("[data-task-layout]"));
-  const LAYOUT_STORAGE_KEY = "lunora-task-layout";
-  let activeLayout = "list";
-  try {
-    if (window.localStorage.getItem(LAYOUT_STORAGE_KEY) === "board") activeLayout = "board";
-  } catch {
-    // Storage blocked: start with the list.
-  }
 
   const PRIORITY_RANK = { high: 3, medium: 2, low: 1, none: 0 };
 
@@ -139,39 +130,8 @@
     return dueDifference || createdValue(second) - createdValue(first);
   }
 
-  function applyBoardView() {
-    if (!taskBoard) return 0;
-    let visibleCount = 0;
-    taskBoard.querySelectorAll("[data-task-board-column]").forEach((column) => {
-      const list = column.querySelector("[data-task-board-drop]");
-      const cards = Array.from(column.querySelectorAll("[data-task-board-card]"));
-      cards.sort(compareRows).forEach((card) => list.appendChild(card));
-      // Done tickets leave the board: that column only counts them and links to the list.
-      const isDoneColumn = column.dataset.taskBoardColumn === "done";
-      let columnCount = 0;
-      cards.forEach((card) => {
-        const isVisible = taskMatchesFilter(card) && taskMatchesView(card);
-        card.hidden = !isVisible || isDoneColumn;
-        if (isVisible) columnCount += 1;
-      });
-      const counter = column.querySelector("[data-task-board-count]");
-      if (counter) counter.textContent = String(columnCount);
-      if (!isDoneColumn) visibleCount += columnCount;
-    });
-    return visibleCount;
-  }
-
   function applyTaskView() {
     if (!taskList) return;
-    if (activeLayout === "board") {
-      const visibleCount = applyBoardView();
-      if (filterEmpty) filterEmpty.hidden = visibleCount !== 0;
-      if (resultsStatus) {
-        resultsStatus.textContent =
-          visibleCount === 1 ? "Ein Ticket wird angezeigt." : `${visibleCount} Tickets werden angezeigt.`;
-      }
-      return;
-    }
 
     const groups = Array.from(taskList.querySelectorAll("[data-task-group]"));
     groups
@@ -215,7 +175,6 @@
 
   function refreshElements() {
     taskList = document.querySelector("[data-task-list]");
-    taskBoard = document.querySelector("[data-task-board]");
     filterButtons = Array.from(document.querySelectorAll("[data-task-filter]"));
     viewLinks = Array.from(document.querySelectorAll("[data-task-view-link]"));
     filterEmpty = document.querySelector("[data-task-filter-empty]");
@@ -237,10 +196,6 @@
       link.classList.toggle("is-active", isActive);
       link.setAttribute("aria-pressed", String(isActive));
     });
-    // The open project's own pages (summary, timeline) get a link in the panel title.
-    document.querySelectorAll("[data-project-link]").forEach((link) => {
-      link.hidden = !(activeView === "list" && link.dataset.projectLink === activeListId);
-    });
   }
 
   document.addEventListener("click", (event) => {
@@ -249,12 +204,6 @@
       activeFilter = filterButton.dataset.taskFilter || "all";
       syncFilterButtons();
       applyTaskView();
-      return;
-    }
-    if (event.target.closest("[data-task-show-done]")) {
-      activeFilter = "done";
-      syncFilterButtons();
-      setLayout("list");
       return;
     }
     const viewLink = event.target.closest("[data-task-view-link]");
@@ -266,26 +215,6 @@
     }
   });
   syncViewLinks();
-
-  function setLayout(layout) {
-    activeLayout = layout === "board" && taskBoard ? "board" : "list";
-    if (taskList) taskList.hidden = activeLayout === "board";
-    if (taskBoard) taskBoard.hidden = activeLayout !== "board";
-    layoutButtons.forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.taskLayout === activeLayout));
-      button.classList.toggle("is-active", button.dataset.taskLayout === activeLayout);
-    });
-    try {
-      window.localStorage.setItem(LAYOUT_STORAGE_KEY, activeLayout);
-    } catch {
-      // Storage blocked: the choice only lasts for this page view.
-    }
-    applyTaskView();
-  }
-
-  layoutButtons.forEach((button) => {
-    button.addEventListener("click", () => setLayout(button.dataset.taskLayout));
-  });
 
   if (sortSelect) {
     sortSelect.addEventListener("change", () => {
@@ -637,51 +566,6 @@
     }
   });
 
-  // Board: drag a card into another column (mouse); the move buttons on each card do the same
-  // with the keyboard or on touch screens.
-  let draggedBoardCard = null;
-
-  document.addEventListener("dragstart", (event) => {
-    const card = event.target.closest?.("[data-task-board-card]");
-    if (!card) return;
-    draggedBoardCard = card;
-    card.classList.add("is-dragging");
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", card.dataset.taskId || "");
-  });
-
-  document.addEventListener("dragend", () => {
-    if (!draggedBoardCard) return;
-    draggedBoardCard.classList.remove("is-dragging");
-    draggedBoardCard = null;
-    document.querySelectorAll("[data-task-board-column].is-drop-target").forEach((column) => {
-      column.classList.remove("is-drop-target");
-    });
-  });
-
-  document.addEventListener("dragover", (event) => {
-    const column = draggedBoardCard && event.target.closest?.("[data-task-board-column]");
-    if (!column) return;
-    event.preventDefault();
-    document.querySelectorAll("[data-task-board-column].is-drop-target").forEach((candidate) => {
-      if (candidate !== column) candidate.classList.remove("is-drop-target");
-    });
-    column.classList.add("is-drop-target");
-  });
-
-  document.addEventListener("drop", (event) => {
-    const column = draggedBoardCard && event.target.closest?.("[data-task-board-column]");
-    const statusForm = document.getElementById("task-status-form");
-    if (!column || !statusForm) return;
-    event.preventDefault();
-    const status = column.dataset.taskBoardColumn;
-    if (status === draggedBoardCard.dataset.taskStatus) return;
-    column.querySelector("[data-task-board-drop]")?.appendChild(draggedBoardCard);
-    statusForm.querySelector("[data-task-status-id]").value = draggedBoardCard.dataset.taskId;
-    statusForm.querySelector("[data-task-status-value]").value = status;
-    statusForm.requestSubmit();
-  });
-
   // Keyboard alternative to dragging: Alt+ArrowUp/Down moves the focused task (manual sort) or list
   // one place; after the reload the moved item gets its focus back.
   const REFOCUS_KEY = "lunora-task-refocus";
@@ -749,18 +633,7 @@
     );
   });
 
-  // A project page links to /tasks/?project=<id>&layout=board|list: open that project that way.
-  const linkParams = new URLSearchParams(window.location.search);
-  if (["board", "list"].includes(linkParams.get("layout"))) activeLayout = linkParams.get("layout");
-  if (linkParams.has("project")) {
-    activeView = "list";
-    activeListId = linkParams.get("project");
-    syncViewLinks();
-    window.history.replaceState(null, "", window.location.pathname);
-  }
-
-  // Sorting moves the rows in the DOM, which drops focus, so restore it afterwards.
-  setLayout(activeLayout);
+  applyTaskView();
 
   // After a soft submit swapped the list: apply the chosen layout, filter, view, sort and
   // collapsed groups to the new rows, keeping the focus base.js just put back.
@@ -769,7 +642,7 @@
     refreshElements();
     syncFilterButtons();
     syncViewLinks();
-    setLayout(activeLayout);
+    applyTaskView();
     restoreCollapsedGroups();
     if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   });

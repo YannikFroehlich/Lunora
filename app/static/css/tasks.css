@@ -1455,133 +1455,6 @@
   background: var(--surface-selected);
 }
 
-/* Board: one column per status of top-level tasks; done ones are only counted ("Erledigte ansehen"). */
-.task-board {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(180px, 1fr));
-  gap: 14px;
-  align-items: start;
-  overflow-x: auto;
-}
-
-.task-board-column {
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
-  transition: border-color 150ms ease;
-}
-
-.task-board-column.is-drop-target {
-  border-color: var(--color-accent-strong);
-  box-shadow: var(--focus-ring);
-}
-
-.task-board-column h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 0 10px;
-  color: var(--color-heading);
-  font-size: var(--text-md);
-}
-
-.task-board-column h3 span {
-  min-width: 22px;
-  padding: 1px 7px;
-  color: var(--color-muted);
-  font-size: var(--text-2xs);
-  text-align: center;
-  background: var(--surface-control-hover);
-  border-radius: var(--radius-pill);
-}
-
-.task-board-column.is-in_progress h3 {
-  color: var(--color-accent-strong);
-}
-
-.task-board-column.is-done h3 {
-  color: var(--color-success);
-}
-
-.task-board-cards {
-  display: grid;
-  gap: 8px;
-  min-height: 72px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.task-board-card {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  background: var(--surface-panel-solid);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
-  cursor: grab;
-}
-
-.task-board-card.is-dragging {
-  opacity: 0.5;
-}
-
-.task-board-card.is-overdue {
-  border-left: 3px solid var(--color-danger);
-}
-
-.task-board-card > strong {
-  color: var(--color-heading);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.task-board-card > strong .task-priority-flag {
-  margin-right: 4px;
-}
-
-.task-board-card > small {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.task-board-column.is-done .task-board-card > strong {
-  color: var(--color-muted);
-  text-decoration: line-through;
-}
-
-.task-board-move {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.task-board-move button {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-  background: transparent;
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-}
-
-.task-board-move button:hover {
-  color: var(--color-heading);
-  background: var(--surface-control-hover);
-}
-
-.task-board-move button[aria-pressed="true"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-  border-color: transparent;
-}
-
 /* Time tracking: play/stop in each row, the running banner and the weekly report page. */
 .task-timer-button {
   width: 42px;
@@ -1850,11 +1723,6 @@
 }
 
 /* Responsive layout (placed after all base rules so mobile overrides always win) */
-@media (max-width: 1100px) {
-  .task-board {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 @media (max-width: 900px) {
   .time-layout {
@@ -2295,11 +2163,6 @@
     margin-left: auto;
   }
 
-  .task-board-move button {
-    width: 34px;
-    height: 34px;
-  }
-
   .task-empty-state {
     align-items: flex-start;
     padding: 16px;
@@ -2436,83 +2299,12 @@
   font-weight: 700;
 }
 
-.ticket-shell {
-  max-width: 1180px;
-}
-
-.ticket-breadcrumb {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.ticket-breadcrumb a {
-  color: inherit;
-}
-
-.ticket-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 24px 28px;
-}
-
-.ticket-head h1 {
-  margin: 6px 0 0;
-  font-size: var(--text-2xl);
-  line-height: 1.25;
-}
-
-.ticket-key-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--color-muted);
-}
-
-.ticket-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.34fr);
-  align-items: start;
-  gap: 22px;
-  margin-top: 22px;
-}
-
-.ticket-main {
-  display: grid;
-  gap: 22px;
-}
-
-.ticket-section,
-.ticket-side {
-  padding: 22px 26px;
-}
-
-.ticket-section h2 {
-  margin: 0 0 12px;
-  font-size: var(--text-lg);
-}
-
-.ticket-section h2 small {
-  margin-left: 8px;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
 .ticket-muted {
   margin: 0;
   color: var(--color-muted);
 }
 
-.ticket-rows,
-.ticket-comments {
+.ticket-rows {
   display: grid;
   gap: 2px;
   margin: 0;
@@ -2572,69 +2364,6 @@
 .ticket-status-chip.is-in_test { --status: var(--status-in_test); }
 .ticket-status-chip.is-done { --status: var(--status-done); }
 
-.ticket-comments li {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.ticket-comments p {
-  margin: 4px 0 0;
-  white-space: pre-line;
-}
-
-.ticket-status-form label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.ticket-status-row {
-  display: flex;
-  gap: 8px;
-}
-
-.ticket-status-row select {
-  flex: 1;
-  min-width: 0;
-}
-
-.ticket-facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px 14px;
-  margin: 20px 0 0;
-}
-
-.ticket-facts dt {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.ticket-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 860px) {
-  .ticket-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-.task-board-done-hint {
-  margin: 0 0 10px;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.task-board-done-show {
-  width: 100%;
-  justify-content: center;
-}
-
 .ticket-progress {
   width: 100%;
   height: 8px;
@@ -2642,122 +2371,10 @@
   accent-color: var(--color-success);
 }
 
-/* Project pages (/projects/KEY/): summary and timeline, after Jira's. */
-.project-shell {
-  display: grid;
-  gap: 16px;
-}
-
-.project-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 20px;
-}
-
-.project-head-title {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.project-head-title .task-list-dot {
-  width: 14px;
-  height: 14px;
-}
-
-.project-head h1 {
-  margin: 0;
-  font-size: var(--text-2xl);
-}
-
-.project-head-kicker {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.project-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.project-tabs a {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 12px;
-  color: var(--color-muted);
-  font-weight: 700;
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-}
-
-.project-tabs a:hover {
-  color: var(--color-heading);
-}
-
-.project-tabs a[aria-current="page"] {
-  color: var(--color-heading);
-  border-bottom-color: var(--color-heading);
-}
-
-.project-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-}
-
-.project-stat {
-  display: grid;
-  gap: 2px;
-  padding: 14px 16px;
-}
-
-.project-stat strong {
-  font-size: var(--text-2xl);
-  line-height: 1.1;
-}
-
-.project-stat span {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.project-stat.is-alert strong {
-  color: var(--color-danger);
-}
-
-.project-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  gap: 16px;
-}
-
-.project-card,
+/* Project overview parts (donut, legend, activity chart) and the timeline table, used by the ticket pages. */
 .project-timeline {
   min-width: 0;
   padding: 18px 20px;
-}
-
-.project-card h2,
-.project-section-head h2 {
-  margin: 0 0 14px;
-  font-size: var(--text-lg);
-}
-
-.project-card h2 small,
-.project-section-head h2 small {
-  margin-left: 6px;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
 }
 
 .project-donut-wrap {
@@ -2880,52 +2497,22 @@
 
 .project-activity-bars .is-created { background: var(--status-in_progress); }
 .project-activity-bars .is-resolved { background: var(--status-done); }
-
-.project-table,
 .timeline-table {
   width: 100%;
   border-collapse: collapse;
 }
-
-.project-table th,
-.project-table td,
 .timeline-table th,
 .timeline-table td {
   padding: 8px 10px;
   text-align: left;
   border-bottom: 1px solid var(--color-line);
 }
-
-.project-table thead th,
 .timeline-table thead th {
   color: var(--color-muted);
   font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.project-table tbody th {
-  font-weight: 600;
-}
-
-.project-progress-cell {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 160px;
-}
-
-.project-progress-cell small {
-  color: var(--color-muted);
-}
-
-.project-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: baseline;
-  justify-content: space-between;
 }
 
 .project-timeline-nav {
@@ -2978,14 +2565,6 @@
 .timeline-ticket-title {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.timeline-date {
-  color: var(--color-muted);
-}
-
-.timeline-date i {
-  font-size: 0.7em;
 }
 
 .timeline-table .timeline-chart-cell {
@@ -3081,7 +2660,3 @@
 
 .timeline-off.is-before { left: 6px; }
 .timeline-off.is-after { right: 6px; }
-
-.project-table-title {
-  margin-left: 2px;
-}

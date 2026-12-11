@@ -796,15 +796,6 @@ def get_tasks_context(user, *, now=None, sort=None):
             counts["shared"] += 1
         task_items.append(item)
 
-    board_columns = [
-        {
-            "key": key,
-            "label": label,
-            "items": [item for item in task_items if item["status"] == key],
-        }
-        for key, label in Task.STATUS_CHOICES
-    ]
-
     task_lists = [
         {
             "id": task_list.id,
@@ -822,7 +813,6 @@ def get_tasks_context(user, *, now=None, sort=None):
     return {
         "active_page": "tasks",
         "tasks": task_items,
-        "task_board_columns": board_columns,
         "task_status_choices": Task.STATUS_CHOICES,
         "task_counts": counts,
         "task_lists": task_lists,
