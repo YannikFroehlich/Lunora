@@ -488,7 +488,14 @@ def _notes(user, archive):
 def _tasks(user):
     tasks = (
         Task.objects.filter(user=user)
-        .prefetch_related("labels", "comments__author", "shares__user", "events__actor")
+        .prefetch_related(
+            "labels",
+            "comments__author",
+            "shares__user",
+            "events__actor",
+            "links_out__to_task__task_list",
+            "links_in__from_task__task_list",
+        )
         .order_by("id")
     )
     return {
@@ -537,6 +544,14 @@ def _tasks(user):
                         "at": event.created_at,
                     }
                     for event in task.events.all()
+                ],
+                "links": [
+                    {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
+                    for link in task.links_out.all()
+                ]
+                + [
+                    {"kind": link.kind, "blocked_by" if link.kind == "blocks" else "with": link.from_task.key}
+                    for link in task.links_in.all()
                 ],
             }
             for task in tasks

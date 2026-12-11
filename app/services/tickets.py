@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.models import Conversation, Task, TaskLabel, TaskList, TicketEvent
+from app.models import Conversation, Task, TaskLabel, TaskList, TicketEvent, TicketLink
 from app.services.notes import display_name
 from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
@@ -189,11 +189,12 @@ def project_board(user, project, params):
     )
     columns = {value: [] for value, _name in BOARD_STAGES}
     done = 0
+    blocked = blocked_ticket_ids(tickets)
     for ticket in tickets:
         if ticket.is_done:
             done += 1
         else:
-            columns[ticket.status].append(ticket_card(ticket, user, now))
+            columns[ticket.status].append({**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked})
     week_start = localtime_for_user(now, user).date() - timedelta(days=6)
     return {
         "filters": filters,
@@ -210,11 +211,14 @@ def project_board(user, project, params):
     }
 
 
+EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen"}
+
+
 def _event_line(event):
     """One history entry as text: what changed, from what, to what."""
     if event.field == "created":
         return "hat das Ticket erstellt", "", ""
-    name = TRACKED_FIELDS.get(event.field, event.field)
+    name = EVENT_NAMES.get(event.field, event.field)
     if event.field == "description":
         return "hat die Beschreibung geändert", "", ""
     return f"hat {name} geändert", event.old_value or "–", event.new_value or "–"
@@ -233,6 +237,8 @@ def ticket_page_context(user, task, *, activity="comments"):
     running = running_entry(user)
     events = list(task.events.select_related("actor__profile"))
     context.update(
+        links=ticket_links(task),
+        link_choices=LINK_CHOICES,
         activity=activity if activity in ("comments", "history", "time") else "comments",
         card=ticket_card(task, user, now),
         reporter=_person(task.user),
@@ -463,7 +469,7 @@ def project_overview_extras(user, project, overview):
                 "via_assistant": event.via_assistant,
                 "created_at": event.created_at,
                 "field": event.field,
-                "field_name": TRACKED_FIELDS.get(event.field, event.field),
+                "field_name": EVENT_NAMES.get(event.field, event.field),
                 "new": _event_line(event)[2],
                 "status": STATUS_BY_NAME.get(event.new_value, "") if event.field == "status" else "",
             }
@@ -471,3 +477,101 @@ def project_overview_extras(user, project, overview):
         ],
     )
     return overview
+
+
+# What the "Verknüpfen" form offers on a ticket: (value, label). "blocked_by" is stored the other way round.
+LINK_CHOICES = [
+    ("blocks", "blockiert"),
+    ("blocked_by", "wird blockiert von"),
+    (TicketLink.KIND_RELATES, "hängt zusammen mit"),
+]
+
+
+def ticket_links(task):
+    """The ticket's links as seen from it: label, the other ticket, and whether that one still blocks it."""
+    links = []
+    for link in task.links_out.select_related("to_task__task_list"):
+        label = "blockiert" if link.kind == TicketLink.KIND_BLOCKS else "hängt zusammen mit"
+        links.append({"link": link, "label": label, "other": link.to_task, "blocks_this": False})
+    for link in task.links_in.select_related("from_task__task_list"):
+        blocks = link.kind == TicketLink.KIND_BLOCKS
+        links.append(
+            {
+                "link": link,
+                "label": "wird blockiert von" if blocks else "hängt zusammen mit",
+                "other": link.from_task,
+                "blocks_this": blocks and not link.from_task.is_done,
+            }
+        )
+    names = dict(Task.STATUS_CHOICES)
+    for item in links:
+        item["status_name"] = names[item["other"].status]
+    order = {name: index for index, (_value, name) in enumerate(LINK_CHOICES)}
+    return sorted(links, key=lambda item: (order[item["label"]], item["other"].key))
+
+
+def blocked_ticket_ids(tickets):
+    """Ids of the given tickets that an open ticket still blocks (for the "blockiert" mark on cards)."""
+    return set(
+        TicketLink.objects.filter(
+            kind=TicketLink.KIND_BLOCKS, to_task__in=tickets, from_task__is_done=False
+        ).values_list("to_task_id", flat=True)
+    )
+
+
+def _record_link(task, actor, *, added="", removed=""):
+    TicketEvent.objects.create(
+        task=task, actor=actor, field="link", old_value=removed[:200], new_value=added[:200]
+    )
+
+
+def add_ticket_link(user, task_id, kind, key):
+    """Link the user's own ticket to the ticket ``key`` they can see. Returns an error text or ""."""
+    from app.services.tasks import find_ticket
+
+    task = (
+        Task.objects.filter(user=user, pk=task_id, number__isnull=False).select_related("task_list").first()
+    )
+    other = find_ticket(user, key)
+    if task is None:
+        return "Ticket nicht gefunden."
+    if other is None:
+        return f"Ticket „{(key or '').strip()}“ nicht gefunden."
+    if other.pk == task.pk:
+        return "Ein Ticket kann nicht mit sich selbst verknüpft werden."
+    labels = dict(LINK_CHOICES)
+    if kind not in labels:
+        return "Unbekannte Art der Verknüpfung."
+    source, target = (other, task) if kind == "blocked_by" else (task, other)
+    stored = TicketLink.KIND_RELATES if kind == TicketLink.KIND_RELATES else TicketLink.KIND_BLOCKS
+    if TicketLink.objects.filter(
+        Q(from_task=task, to_task=other) | Q(from_task=other, to_task=task)
+    ).exists():
+        return f"{task.key} und {other.key} sind schon verknüpft."
+    TicketLink.objects.create(from_task=source, to_task=target, kind=stored)
+    _record_link(task, user, added=f"{labels[kind]} {other.key}")
+    return ""
+
+
+def delete_ticket_link(user, link_id):
+    """Remove a link the user may change: one of their own tickets is on either side."""
+    link = (
+        TicketLink.objects.filter(
+            Q(from_task__user=user) | Q(to_task__user=user), pk=link_id if str(link_id).isdigit() else 0
+        )
+        .select_related("from_task__task_list", "to_task__task_list")
+        .first()
+    )
+    if link is None:
+        return False
+    task, other = (
+        (link.from_task, link.to_task)
+        if link.from_task.user_id == user.pk
+        else (link.to_task, link.from_task)
+    )
+    label = "hängt zusammen mit"
+    if link.kind == TicketLink.KIND_BLOCKS:
+        label = "blockiert" if task.pk == link.from_task_id else "wird blockiert von"
+    link.delete()
+    _record_link(task, user, removed=f"{label} {other.key}")
+    return True

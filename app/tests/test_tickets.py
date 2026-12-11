@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Profile, Task, TaskList, suggest_project_key
+from app.models import Profile, Task, TaskList, TicketLink, suggest_project_key
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -15,6 +15,7 @@ from app.services.tasks import (
     set_task_status,
 )
 from app.services.tickets import project_backlog, project_board
+from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
 
 
@@ -592,3 +593,67 @@ class OverviewAndHomeTests(TestCase):
         self.assertRedirects(response, "/tickets/LUNORA/")
         self.project.refresh_from_db()
         self.assertEqual(self.project.name, "Lunora 2")
+
+
+class TicketLinkTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.first = Task.objects.create(user=self.user, title="API", task_list=self.project)
+        self.second = Task.objects.create(user=self.user, title="UI", task_list=self.project)
+
+    def _link(self, task, kind, key):
+        return self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_link_add",
+                "task_id": task.pk,
+                "link_kind": kind,
+                "link_key": key,
+                "return_to": "/browse/LUNORA-1/",
+            },
+        )
+
+    def test_blocked_by_link_shows_on_both_tickets_and_board(self):
+        self.assertRedirects(self._link(self.second, "blocked_by", "lunora-1"), "/browse/LUNORA-1/")
+        link = TicketLink.objects.get()
+        self.assertEqual((link.from_task, link.to_task, link.kind), (self.first, self.second, "blocks"))
+        page = self.client.get("/browse/LUNORA-2/")
+        self.assertEqual(
+            [(item["label"], item["blocks_this"]) for item in page.context["links"]],
+            [("wird blockiert von", True)],
+        )
+        self.assertContains(self.client.get("/browse/LUNORA-1/"), "blockiert")
+        board = project_board(self.user, self.project, {})
+        cards = {card["task"]: card for column in board["columns"] for card in column["cards"]}
+        self.assertTrue(cards[self.second]["blocked"])
+        self.assertFalse(cards[self.first]["blocked"])
+        self.assertEqual(self.second.events.get(field="link").new_value, "wird blockiert von LUNORA-1")
+
+        self._link(self.first, "relates", "LUNORA-2")
+        self.assertEqual(TicketLink.objects.count(), 1)  # already linked
+
+        self.client.post("/tasks/", {"form_name": "ticket_link_delete", "link_id": link.pk})
+        self.assertFalse(TicketLink.objects.exists())
+
+    def test_link_rules(self):
+        self._link(self.first, "blocks", "LUNORA-1")
+        self._link(self.first, "blocks", "NOPE-9")
+        foreign = Task.objects.create(user=self.bob, title="Fremd", task_list=self.project)
+        self._link(foreign, "blocks", "LUNORA-1")
+        self.assertFalse(TicketLink.objects.exists())
+        TicketLink.objects.create(from_task=foreign, to_task=self.first)
+        self.client.force_login(User.objects.create_user("eve", "eve@example.com", "pw-123456789"))
+        self.client.post(
+            "/tasks/", {"form_name": "ticket_link_delete", "link_id": TicketLink.objects.get().pk}
+        )
+        self.assertTrue(TicketLink.objects.exists())
+
+    def test_link_survives_trash_when_the_other_end_exists(self):
+        TicketLink.objects.create(from_task=self.first, to_task=self.second)
+        item = trash_task(self.user, self.first.pk)
+        self.assertFalse(TicketLink.objects.exists())
+        restore_item(self.user, item.pk)
+        self.assertTrue(TicketLink.objects.filter(from_task_id=self.first.pk, to_task=self.second).exists())

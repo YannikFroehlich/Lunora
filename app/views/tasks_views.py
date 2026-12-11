@@ -48,7 +48,7 @@ from app.services.tasks import (
     toggle_task,
     visible_tasks,
 )
-from app.services.tickets import bulk_update_tickets
+from app.services.tickets import add_ticket_link, bulk_update_tickets, delete_ticket_link
 from app.services.time_tracking import (
     add_manual_entry,
     annotate_task_items,
@@ -122,6 +122,19 @@ def tasks(request):
             is None
         ):
             django_messages.error(request, "Status konnte nicht geändert werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_link_add":
+        error = add_ticket_link(
+            request.user,
+            request.POST.get("task_id"),
+            request.POST.get("link_kind"),
+            request.POST.get("link_key"),
+        )
+        if error:
+            django_messages.error(request, error)
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_link_delete":
+        delete_ticket_link(request.user, request.POST.get("link_id"))
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_bulk":
         # The backlog's bulk bar: one action for every ticked ticket.

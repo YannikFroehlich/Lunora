@@ -1774,3 +1774,31 @@ a.tickets-project-card-head {
   height: 14px;
   background: var(--color-warning);
 }
+
+/* Links */
+.ticket-subtask-add select {
+  max-width: 190px;
+  padding: 0 8px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel-solid);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.ticket-link-label {
+  flex: none;
+  min-width: 140px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.ticket-link-label.is-alert,
+.ticket-blocked {
+  color: var(--color-danger);
+}
+
+.ticket-link-delete {
+  margin-left: auto;
+}

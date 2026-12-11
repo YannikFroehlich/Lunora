@@ -32,6 +32,7 @@
                     <span class="ticket-card-meta">
                         {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
                         <strong>{{ card.key }}</strong>
+                        {% if card.blocked %}<span class="ticket-blocked" title="Wird von einem offenen Ticket blockiert"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="visually-hidden">Blockiert</span></span>{% endif %}
                         {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
                         {% if card.due_label %}<span class="ticket-due{% if card.is_overdue %} is-overdue{% endif %}">{% if card.is_overdue %}<span class="visually-hidden">Überfällig: </span>{% endif %}{{ card.due_label }}</span>{% endif %}
                         {% include "app/tickets/partials/avatar.html" with person=card.person %}

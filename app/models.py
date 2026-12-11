@@ -1091,6 +1091,31 @@ class TicketEvent(models.Model):
         return f"{self.field}: {self.old_value} → {self.new_value}"
 
 
+class TicketLink(models.Model):
+    """A link between two tickets: ``from_task`` blocks ``to_task``, or the two are related."""
+
+    KIND_BLOCKS = "blocks"
+    KIND_RELATES = "relates"
+    KIND_CHOICES = [(KIND_BLOCKS, "blockiert"), (KIND_RELATES, "hängt zusammen mit")]
+
+    from_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_out")
+    to_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_in")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=KIND_BLOCKS)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["from_task", "to_task"], name="unique_ticket_link"),
+            models.CheckConstraint(
+                condition=~models.Q(from_task=models.F("to_task")), name="ticket_link_not_self"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.from_task_id} {self.kind} {self.to_task_id}"
+
+
 class TaskTimeEntry(models.Model):
     """Time a user spent on a task: a running timer (``ended_at`` null, one per user) or a span."""
 
