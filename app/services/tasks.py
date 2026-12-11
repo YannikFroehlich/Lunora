@@ -957,9 +957,11 @@ def ticket_context(user, task):
         "epic_done": sum(1 for item in epic_items if item.is_done),
         "comments": [
             {
+                "id": comment.pk,
                 "author_name": display_name(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "body": comment.body,
+                "via_assistant": comment.via_assistant,
             }
             for comment in task.comments.select_related("author__profile")
         ],
