@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Die Zeitachse lässt sich in Wochen, Monaten oder Quartalen anzeigen, hat eine Legende und mehr Platz
+  für die Balken; Start und Fälligkeit stehen jetzt im Tooltip.
 - Die Projektübersicht zeigt klickbare Kacheln (führen in den gefilterten Backlog), die Epics mit
   Fortschritt und Verantwortlichen, „Bald fällig“ und die letzten Änderungen; Projekte lassen sich dort
   umbenennen und löschen. Die Startseite /tickets/ zeigt unter „Meine Arbeit“ alle eigenen offenen

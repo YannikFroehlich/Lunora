@@ -283,10 +283,27 @@ class ProjectPageTests(TestCase):
         self.assertTrue(rows["LUNORA-1"]["rolled_up"])
         self.assertEqual(rows["LUNORA-3"]["bar"], {"off": "after"})
         self.assertIsNone(rows["LUNORA-4"]["bar"])
-        self.assertEqual(timeline["previous_month"], "2026-10")
-        response = self.client.get("/tickets/LUNORA/timeline/?month=2026-11")
-        self.assertContains(response, "November 2026 – Januar 2027")
+        self.assertEqual(timeline["previous"], "2026-10-01")
+        self.assertEqual([column["label"] for column in timeline["columns"]][0], "November 2026")
+        response = self.client.get("/tickets/LUNORA/timeline/?start=2026-11")
+        self.assertContains(response, "01.11.2026 – 31.01.2027")
         self.assertContains(response, 'class="timeline-bar is-open kind-task"')
+
+    def test_timeline_scales(self):
+        weeks = project_timeline(self.user, self.project, "2026-12-09", "weeks")
+        self.assertEqual(
+            [column["label"] for column in weeks["columns"]],
+            ["KW 50", "KW 51", "KW 52", "KW 53", "KW 1", "KW 2"],
+        )
+        self.assertEqual((weeks["previous"], weeks["next"]), ("2026-11-30", "2026-12-14"))
+        quarters = project_timeline(self.user, self.project, "2026-11", "quarters")
+        self.assertEqual(
+            [column["label"] for column in quarters["columns"]], ["Q4 2026", "Q1 2027", "Q2 2027", "Q3 2027"]
+        )
+        self.assertEqual(quarters["next"], "2027-01-01")
+        self.assertEqual(project_timeline(self.user, self.project, "2026-11", "decades")["scale"], "months")
+        response = self.client.get("/tickets/LUNORA/timeline/?scale=quarters")
+        self.assertContains(response, '<a href="?scale=quarters" aria-current="page">Quartale</a>', html=True)
 
     def test_strangers_do_not_see_the_project(self):
         other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
