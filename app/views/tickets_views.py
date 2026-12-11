@@ -8,6 +8,7 @@ from app.services.tasks import find_project, find_ticket, project_overview, proj
 from app.services.tickets import (
     project_backlog,
     project_board,
+    project_overview_extras,
     ticket_form_data,
     ticket_page_context,
     ticket_sidebar,
@@ -73,9 +74,11 @@ def ticket_project(request, key, tab="overview"):
         return render(request, "app/tickets/board.html", context)
     if tab == "timeline":
         context["timeline"] = project_timeline(request.user, project, request.GET.get("month"))
-    else:
-        context["overview"] = project_overview(request.user, project)
-    return render(request, "app/tickets/project.html", context)
+        return render(request, "app/tickets/timeline.html", context)
+    context["overview"] = project_overview_extras(
+        request.user, project, project_overview(request.user, project)
+    )
+    return render(request, "app/tickets/overview.html", context)
 
 
 @login_required

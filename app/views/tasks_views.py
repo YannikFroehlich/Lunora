@@ -267,14 +267,14 @@ def tasks(request):
             pass
         except ValidationError as error:
             django_messages.error(request, " ".join(error.messages))
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_delete":
         try:
             delete_task_list(request.user, request.POST.get("task_list_id"))
             django_messages.success(request, "Projekt gelöscht.")
         except TaskList.DoesNotExist:
             pass
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_label_add":
         label_form = TaskLabelForm(request.POST)
         if label_form.is_valid():
