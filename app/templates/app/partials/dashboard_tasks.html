@@ -1,6 +1,6 @@
 {% url 'tasks' as tasks_url %}
 <div class="soft-contents" id="dashboard-body-tasks" data-soft-region>
-{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Aufgaben" link_url=tasks_url link_label="Aufgaben öffnen" %}
+{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Tickets" link_url=tasks_url link_label="Tickets öffnen" %}
 <ul class="widget-list">
     {% for task in dashboard_tasks %}
     <li data-dashboard-item{% if forloop.counter > widget.options.limit %} hidden{% endif %}>
@@ -24,7 +24,7 @@
         </form>
     </li>
     {% empty %}
-    <li class="widget-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Keine offenen Aufgaben.</li>
+    <li class="widget-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Keine offenen Tickets.</li>
     {% endfor %}
 </ul>
 </div>

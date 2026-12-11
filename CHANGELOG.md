@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Aufgaben heißen jetzt Tickets. Unter /tickets/ liegen alle Projekte als Karten; jedes Projekt hat
+  eine Seitenleiste mit Übersicht, Zeitachse, Board und Backlog, dazu Meine Tickets, Überfällig und
+  Erledigt mit Zahlen. Alte Links auf /projects/… leiten weiter.
 - Projekte haben eigene Seiten wie in Jira: Die Übersicht zeigt Status als Ring, erstellte und
   erledigte Tickets der letzten 14 Tage und die Epics mit Fortschritt. Die Zeitachse zeigt Epics und
   ihre Tickets als Balken über drei Monate, mit Heute-Linie. Tickets haben dafür ein optionales

@@ -436,7 +436,7 @@ class TaskTests(TestCase):
         response = self.client.get("/home/")
 
         self.assertContains(response, "Offene Aufgabe")
-        self.assertContains(response, "Aufgaben")
+        self.assertContains(response, "Tickets")
 
     def test_dashboard_widget_and_nav_tile_hidden_when_disabled(self):
         SystemSettings.objects.create(tasks_enabled=False)
@@ -1393,7 +1393,7 @@ class TaskTimeTrackingTests(TestCase):
         self.timer(foreign)
         response = self.timer(done)
 
-        self.assertContains(response, "Für erledigte Aufgaben läuft kein Timer.")
+        self.assertContains(response, "Für erledigte Tickets läuft kein Timer.")
         self.assertFalse(TaskTimeEntry.objects.exists())
 
     def test_shared_tasks_can_be_tracked_and_times_stay_private(self):

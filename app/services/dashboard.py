@@ -75,7 +75,7 @@ DASHBOARD_WIDGETS = (
     ),
     DashboardWidget(
         id="tasks",
-        label="Aufgaben",
+        label="Tickets",
         template="app/partials/dashboard_tasks.html",
         class_name="list-panel",
         options={"limit": 5},

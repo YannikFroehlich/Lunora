@@ -532,14 +532,14 @@ class DashboardStatsWidgetTests(TestCase):
         dashboard_stats = response.context["dashboard_stats"]
         week_by_label = {tile["label"]: tile["value"] for tile in dashboard_stats["week"]}
         self.assertEqual(week_by_label["Erledigt (Woche)"], "1")
-        self.assertEqual(week_by_label["Offene Aufgaben"], "1")
+        self.assertEqual(week_by_label["Offene Tickets"], "1")
         self.assertEqual(week_by_label["Notizen (Woche)"], "1")
         self.assertEqual(week_by_label["Termine (Woche)"], "1")
         self.assertEqual(week_by_label[f"Resturlaub {now.year}"], "30 Tage")
 
         month_by_label = {tile["label"]: tile["value"] for tile in dashboard_stats["month"]}
         self.assertEqual(month_by_label["Erledigt (Monat)"], "1")
-        self.assertEqual(month_by_label["Offene Aufgaben"], "1")
+        self.assertEqual(month_by_label["Offene Tickets"], "1")
         self.assertEqual(month_by_label["Notizen (Monat)"], "1")
         self.assertEqual(month_by_label["Termine (Monat)"], "1")
         self.assertEqual(month_by_label[f"Resturlaub {now.year}"], "30 Tage")
@@ -556,7 +556,7 @@ class DashboardStatsWidgetTests(TestCase):
         ):
             labels = {tile["label"] for tile in response.context["dashboard_stats"][period]}
             self.assertNotIn(done_label, labels)
-            self.assertNotIn("Offene Aufgaben", labels)
+            self.assertNotIn("Offene Tickets", labels)
             self.assertNotIn(notes_label, labels)
             self.assertIn(events_label, labels)
             self.assertFalse(any(label.startswith("Resturlaub") for label in labels))

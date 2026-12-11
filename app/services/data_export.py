@@ -63,9 +63,9 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - konto.json: Konto- und Profileinstellungen
 - notizen.json, notizen/*.md: Notizen (Original-Dokument und Markdown), Ordner, Vorlagen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
-- aufgaben.json: Aufgaben, Listen, Labels und deine erfasste Zeit
+- aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
-- papierkorb.json: Gelöschtes (Aufgaben, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
+- papierkorb.json: Gelöschtes (Tickets, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
 - nachrichten.json, nachrichten/anhaenge/: Nachrichten (auch geplante und Umfragen) und Dateien, die du gesendet hast
 - vokabeln.json: Vokabellisten mit Lernfortschritt
 - uml/*.json: UML-Diagramme (lassen sich im Editor wieder importieren)

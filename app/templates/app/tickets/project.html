@@ -1,38 +1,22 @@
-{% extends 'app/base.html' %}
-{% load l10n static static_versioning %}
+{% extends 'app/tickets/layout.html' %}
+{% load l10n %}
 
 {% block title %}{% if tab == "timeline" %}Zeitachse{% else %}Übersicht{% endif %} · {{ project.name }} • Lunora{% endblock %}
 
-{% block page_css %}
-<link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
-{% endblock %}
-
-{% block content %}
+{% block tickets_content %}
+{% if tab == "timeline" %}
+{% include "app/tickets/page_head.html" with title="Zeitachse" %}
+{% else %}
+{% include "app/tickets/page_head.html" with title="Übersicht" %}
+{% endif %}
 {% localize off %}
-<section class="page-shell project-shell">
-    <header class="glass-panel project-head">
-        <div class="project-head-title">
-            <span class="task-list-dot tone-{{ project.color }}" aria-hidden="true"></span>
-            <div>
-                <p class="project-head-kicker">Projekt · {{ project.key }}</p>
-                <h1>{{ project.name }}</h1>
-            </div>
-        </div>
-        <nav class="project-tabs" aria-label="Ansichten des Projekts">
-            <a href="{% url 'project_overview' project.key %}" {% if tab == "overview" %}aria-current="page"{% endif %}><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Übersicht</a>
-            <a href="{% url 'project_timeline' project.key %}" {% if tab == "timeline" %}aria-current="page"{% endif %}><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i> Zeitachse</a>
-            <a href="{% url 'tasks' %}?project={{ project.pk }}&amp;layout=board"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Board</a>
-            <a href="{% url 'tasks' %}?project={{ project.pk }}&amp;layout=list"><i class="fa-solid fa-list" aria-hidden="true"></i> Liste</a>
-        </nav>
-    </header>
-
     {% if tab == "timeline" %}
     <section class="glass-panel project-timeline" aria-labelledby="timeline-title">
         <div class="project-section-head">
             <h2 id="timeline-title">Zeitachse <small>{{ timeline.window_label }}</small></h2>
             <nav class="project-timeline-nav" aria-label="Zeitraum">
                 <a class="ghost-button" href="?month={{ timeline.previous_month }}" aria-label="Einen Monat früher"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
-                <a class="ghost-button" href="{% url 'project_timeline' project.key %}" {% if timeline.is_current %}aria-current="true"{% endif %}>Heute</a>
+                <a class="ghost-button" href="{% url 'ticket_project_tab' project.key 'timeline' %}" {% if timeline.is_current %}aria-current="true"{% endif %}>Heute</a>
                 <a class="ghost-button" href="?month={{ timeline.next_month }}" aria-label="Einen Monat später"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
             </nav>
         </div>
@@ -181,6 +165,5 @@
         {% endif %}
     </section>
     {% endif %}
-</section>
 {% endlocalize %}
 {% endblock %}

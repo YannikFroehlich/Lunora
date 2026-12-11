@@ -203,7 +203,7 @@ class SystemSettingsForm(forms.ModelForm):
             "vacation_planner_enabled": "Urlaubsplaner",
             "weather_enabled": "Wetter",
             "dashboard_customization_enabled": "Dashboard anpassen",
-            "tasks_enabled": "Aufgaben",
+            "tasks_enabled": "Tickets",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
             "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",

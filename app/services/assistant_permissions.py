@@ -21,7 +21,7 @@ _RANK = {NONE: 0, READ: 1, WRITE: 2}
 AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tool_shopping", "default": WRITE},
     "wishlist": {"label": "Wunschlisten", "feature": "tool_wishlist", "default": NONE},
-    "tasks": {"label": "Aufgaben", "feature": "tasks", "default": NONE},
+    "tasks": {"label": "Tickets", "feature": "tasks", "default": NONE},
     # The calendar has no switch of its own; creating and changing events hangs on
     # calendar_event_creation (assistant_access.TOOL_FEATURES).
     "calendar": {"label": "Kalender", "feature": None, "default": NONE},

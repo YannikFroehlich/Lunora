@@ -358,7 +358,7 @@ def move_task(user, *, task_id, target_id, placement):
     task = Task.objects.select_for_update().get(user=user, pk=task_id)
     target = Task.objects.select_for_update().get(user=user, pk=target_id)
     if task.parent_id != target.parent_id:
-        raise ValidationError("Aufgaben können nur innerhalb derselben Ebene sortiert werden.")
+        raise ValidationError("Tickets können nur innerhalb derselben Ebene sortiert werden.")
 
     siblings = list(
         Task.objects.filter(user=user, parent_id=task.parent_id)

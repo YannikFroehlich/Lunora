@@ -168,7 +168,7 @@
       if (filterEmpty) filterEmpty.hidden = visibleCount !== 0;
       if (resultsStatus) {
         resultsStatus.textContent =
-          visibleCount === 1 ? "Eine Aufgabe wird angezeigt." : `${visibleCount} Aufgaben werden angezeigt.`;
+          visibleCount === 1 ? "Ein Ticket wird angezeigt." : `${visibleCount} Tickets werden angezeigt.`;
       }
       return;
     }
@@ -207,7 +207,7 @@
     if (filterEmpty) filterEmpty.hidden = visibleCount !== 0;
     if (resultsStatus) {
       resultsStatus.textContent =
-        visibleCount === 1 ? "Eine Aufgabe wird angezeigt." : `${visibleCount} Aufgaben werden angezeigt.`;
+        visibleCount === 1 ? "Ein Ticket wird angezeigt." : `${visibleCount} Tickets werden angezeigt.`;
     }
 
     syncDragAffordance();

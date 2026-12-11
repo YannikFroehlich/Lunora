@@ -37,7 +37,7 @@ FEATURE_LABELS = {
     "vacation_planner": "Urlaubsplaner",
     "weather": "Wetter",
     "dashboard_customization": "Dashboard-Personalisierung",
-    "tasks": "Aufgaben",
+    "tasks": "Tickets",
     "tools": "Werkzeuge",
     "note_public_links": "Öffentliche Notiz-Links",
     "assistant_access": "Zugriff für KI-Assistenten",

@@ -13,7 +13,7 @@ SEARCH_AREAS = (
     ("notes", "Notizen", "fa-regular fa-note-sticky", "notes"),
     ("messages", "Nachrichten", "fa-regular fa-comments", "messages"),
     ("events", "Termine", "fa-regular fa-calendar", None),
-    ("tasks", "Aufgaben", "fa-regular fa-square-check", "tasks"),
+    ("tasks", "Tickets", "fa-regular fa-square-check", "tasks"),
     ("bookmarks", "Lesezeichen", "fa-solid fa-bookmark", "tool_bookmarks"),
     ("recipes", "Rezepte", "fa-solid fa-utensils", "tool_recipes"),
     ("wishlists", "Wunschlisten", "fa-solid fa-gift", "tool_wishlist"),
