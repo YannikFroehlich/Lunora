@@ -1405,7 +1405,7 @@ class AssistantTicketTests(TestCase):
 
         text, is_error = self.call("tickets_list", assigned="claude")
         self.assertFalse(is_error, text)
-        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, dir gegeben, Release 1.0)", text)
+        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, dir gegeben, Release 1.0, blockiert)", text)
         self.assertNotIn("LUNORA-2", text)
         text, _ = self.call("tickets_list", project="lunora", status="in_review")
         self.assertIn("LUNORA-2: UI", text)
@@ -1580,3 +1580,375 @@ class AssistantTicketTests(TestCase):
             _text, is_error = self.call(tool, project="FREMD", name="X")
             self.assertTrue(is_error, tool)
         self.assertTrue(TaskList.objects.filter(key="FREMD", name="Fremd").exists())
+
+    def test_board_and_sprints_distinguish_active_sprint_from_backlog(self):
+        from app.models import Release, Sprint, TicketLink
+
+        lunora = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        remote = TaskList.objects.create(owner=self.user, name="YFRemote", key="REMOTE")
+        label = TaskLabel.objects.create(owner=self.user, name="Backend")
+        release = Release.objects.create(task_list=lunora, name="2.0")
+
+        active = Sprint.objects.create(
+            owner=self.user,
+            name="Sprint 1",
+            goal="MCP fertigstellen",
+            state=Sprint.STATE_ACTIVE,
+            start_date=date(2026, 12, 7),
+            end_date=date(2026, 12, 21),
+            started_at=timezone.now(),
+        )
+        planned = Sprint.objects.create(
+            owner=self.user, name="Sprint 2", state=Sprint.STATE_PLANNED, is_infinite=True
+        )
+        completed = Sprint.objects.create(
+            owner=self.user, name="Sprint 0", state=Sprint.STATE_COMPLETED, completed_at=timezone.now()
+        )
+
+        epic = Task.objects.create(user=self.user, title="MCP Epic", task_list=lunora, kind=Task.KIND_EPIC)
+        t_open = Task.objects.create(
+            user=self.user, title="Sprint-Aufgabe", task_list=lunora, sprint=active, priority="high"
+        )
+        t_prog = Task.objects.create(
+            user=self.user,
+            title="In Arbeit Ticket",
+            task_list=remote,
+            sprint=active,
+            stage=Task.STATUS_IN_PROGRESS,
+            kind=Task.KIND_BUG,
+        )
+        t_done = Task.objects.create(
+            user=self.user,
+            title="Fertig auf Board",
+            task_list=lunora,
+            sprint=active,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            completed_at=timezone.now(),
+        )
+        t_archived = Task.objects.create(
+            user=self.user,
+            title="Archiviertes Ticket",
+            task_list=lunora,
+            sprint=completed,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            completed_at=timezone.now(),
+            archived_at=timezone.now(),
+        )
+        t_planned = Task.objects.create(
+            user=self.user, title="Geplantes Ticket", task_list=lunora, sprint=planned, release=release
+        )
+        t_backlog = Task.objects.create(
+            user=self.user, title="Backlog-Idee", task_list=lunora, epic=epic, kind=Task.KIND_STORY
+        )
+        t_backlog.labels.add(label)
+        TicketLink.objects.create(from_task=t_prog, to_task=t_open, kind=TicketLink.KIND_BLOCKS)
+
+        text, is_error = self.call("ticket_board_get")
+        self.assertFalse(is_error, text)
+        self.assertIn("Aktiver Sprint: „Sprint 1“", text)
+        self.assertIn("Ziel: MCP fertigstellen", text)
+        self.assertIn("1 von 3 erledigt (33 %)", text)
+        self.assertIn(f"{t_open.key}: Sprint-Aufgabe", text)
+        self.assertIn("blockiert", text)
+        self.assertIn(f"{t_prog.key}: In Arbeit Ticket", text)
+        self.assertIn(f"{t_done.key}: Fertig auf Board", text)
+        self.assertNotIn(t_backlog.title, text)
+        self.assertNotIn(t_archived.title, text)
+        self.assertIn("Backlog: 1 offenes Ticket", text)
+        self.assertIn("Archiv: 1 archiviertes Ticket", text)
+        self.assertIn("Geplante Sprints: „Sprint 2“", text)
+
+        text, is_error = self.call("ticket_board_get", project="LUNORA")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_open.key, text)
+        self.assertNotIn(t_prog.key, text)
+
+        text, is_error = self.call("sprints_get", include_tickets=True)
+        self.assertFalse(is_error, text)
+        self.assertIn("„Sprint 1“ (Aktiv", text)
+        self.assertIn("„Sprint 2“ (Geplant", text)
+        self.assertIn("Unendlich", text)
+        self.assertNotIn("Sprint 0", text)
+        self.assertIn(f"  - {t_open.key} [Offen] Sprint-Aufgabe", text)
+        self.assertIn("Backlog: 1 offenes Ticket.", text)
+
+        text, is_error = self.call("sprints_get", state="completed")
+        self.assertFalse(is_error, text)
+        self.assertIn("Sprint 0", text)
+        self.assertNotIn("Sprint 1", text)
+
+        text, is_error = self.call("tickets_list", sprint="active")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_open.key, text)
+        self.assertIn("Sprint Sprint 1", text)
+        self.assertIn("blockiert", text)
+        self.assertIn(t_prog.key, text)
+        self.assertNotIn(t_backlog.key, text)
+        self.assertNotIn(epic.key, text)
+
+        text, is_error = self.call("tickets_list", sprint="backlog")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_backlog.key, text)
+        self.assertIn("#Backend", text)
+        self.assertNotIn(t_open.key, text)
+        self.assertNotIn(f"- {epic.key}:", text)
+
+        text, is_error = self.call("tickets_list", sprint="Sprint 2", release="2.0")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_planned.key, text)
+        self.assertNotIn(t_open.key, text)
+
+        text, is_error = self.call("tickets_list", status="todo", sprint="active")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_open.key, text)
+        self.assertNotIn(t_prog.key, text)
+
+        text, is_error = self.call("tickets_list", status="all", archived="only")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_archived.key, text)
+        self.assertIn("archiviert", text)
+        self.assertNotIn(t_open.key, text)
+
+        text, is_error = self.call("tickets_list", kind="bug", label="backend")
+        self.assertFalse(is_error, text)
+        self.assertIn("Keine Tickets gefunden.", text)
+        text, is_error = self.call("tickets_list", kind="story", label="Backend")
+        self.assertFalse(is_error, text)
+        self.assertIn(t_backlog.key, text)
+
+    def test_sprint_lifecycle_and_ticket_sprint_movement(self):
+        from app.models import Sprint, TicketEvent
+
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        t1 = Task.objects.create(user=self.user, title="Eins", task_list=project)
+        t2 = Task.objects.create(user=self.user, title="Zwei", task_list=project)
+        epic = Task.objects.create(user=self.user, title="Epic", task_list=project, kind=Task.KIND_EPIC)
+
+        text, is_error = self.call(
+            "sprint_save",
+            name="Sprint A",
+            goal="Erstes Ziel",
+            start_date="2026-12-14",
+            end_date="2026-12-28",
+        )
+        self.assertFalse(is_error, text)
+        sprint_a = Sprint.objects.get(name="Sprint A")
+        self.assertEqual((sprint_a.state, sprint_a.goal), (Sprint.STATE_PLANNED, "Erstes Ziel"))
+
+        text, is_error = self.call("sprint_save", name="Sprint A", rename_to="Sprint Alpha", is_infinite=True)
+        self.assertFalse(is_error, text)
+        sprint_a.refresh_from_db()
+        self.assertEqual(
+            (sprint_a.name, sprint_a.is_infinite, sprint_a.end_date), ("Sprint Alpha", True, None)
+        )
+
+        text, is_error = self.call("sprint_start", sprint="Sprint Alpha", goal="Aktiviert")
+        self.assertFalse(is_error, text)
+        sprint_a.refresh_from_db()
+        self.assertEqual((sprint_a.state, sprint_a.goal), (Sprint.STATE_ACTIVE, "Aktiviert"))
+
+        text, is_error = self.call(
+            "ticket_sprint", keys=[t1.key, t2.key], sprint="active", stage="in_progress"
+        )
+        self.assertFalse(is_error, text)
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertEqual(
+            (t1.sprint, t1.stage, t2.sprint, t2.stage), (sprint_a, "in_progress", sprint_a, "in_progress")
+        )
+        self.assertTrue(TicketEvent.objects.filter(task=t1, field="sprint", via_assistant=True).exists())
+
+        # Epics cannot be placed in a sprint.
+        _text, is_error = self.call("ticket_sprint", key=epic.key, sprint="active")
+        self.assertTrue(is_error)
+
+        # Create a ticket directly into the active sprint and a working column.
+        text, is_error = self.call(
+            "task_add", title="Drei", project="LUNORA", sprint="active", stage="in_review"
+        )
+        self.assertFalse(is_error, text)
+        t3 = Task.objects.get(title="Drei")
+        self.assertEqual((t3.sprint, t3.stage), (sprint_a, "in_review"))
+        self.assertIn("Sprint „Sprint Alpha“", text)
+
+        # Move one ticket back to the backlog via task_update.
+        text, is_error = self.call("task_update", key=t3.key, sprint="backlog")
+        self.assertFalse(is_error, text)
+        t3.refresh_from_db()
+        self.assertIsNone(t3.sprint)
+
+        # Mark t1 done, create a planned target sprint, and complete Sprint Alpha.
+        self.call("task_set_status", key=t1.key, status="done")
+        self.call("sprint_save", name="Sprint Beta")
+        sprint_b = Sprint.objects.get(name="Sprint Beta")
+        text, is_error = self.call("sprint_complete", target_sprint="Sprint Beta")
+        self.assertFalse(is_error, text)
+        self.assertIn("1 erledigt, 1 offenes in Sprint „Sprint Beta“ verschoben", text)
+        sprint_a.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertEqual(sprint_a.state, Sprint.STATE_COMPLETED)
+        self.assertEqual(t2.sprint, sprint_b)
+        self.assertTrue(
+            TicketEvent.objects.filter(
+                task=t2, field="sprint", new_value="Sprint Beta", via_assistant=True
+            ).exists()
+        )
+
+        text, is_error = self.call("sprint_delete", sprint=str(sprint_b.pk))
+        self.assertFalse(is_error, text)
+        self.assertFalse(Sprint.objects.filter(pk=sprint_b.pk).exists())
+        t2.refresh_from_db()
+        self.assertIsNone(t2.sprint)
+
+        # Foreign sprints stay protected.
+        foreign_sprint = Sprint.objects.create(
+            owner=self.friend, name="Bobs Sprint", state=Sprint.STATE_PLANNED
+        )
+        for tool, args in (
+            ("sprint_start", {"sprint": str(foreign_sprint.pk)}),
+            ("sprint_delete", {"sprint": str(foreign_sprint.pk)}),
+            ("sprint_save", {"sprint_id": foreign_sprint.pk, "goal": "Hack"}),
+        ):
+            _text, is_error = self.call(tool, **args)
+            self.assertTrue(is_error, tool)
+
+    def test_ticket_archive_unarchive_and_all_done(self):
+        from app.models import Sprint, TicketEvent
+
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        sprint = Sprint.objects.create(owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE)
+        t_open = Task.objects.create(user=self.user, title="Offen", task_list=project, sprint=sprint)
+        t_done1 = Task.objects.create(
+            user=self.user, title="Fertig 1", task_list=project, sprint=sprint, is_done=True, stage="done"
+        )
+        t_done2 = Task.objects.create(
+            user=self.user, title="Fertig 2", task_list=project, sprint=sprint, is_done=True, stage="done"
+        )
+
+        # Open tickets cannot be archived.
+        _text, is_error = self.call("ticket_archive", key=t_open.key)
+        self.assertTrue(is_error)
+
+        text, is_error = self.call("ticket_archive", key=t_done1.key)
+        self.assertFalse(is_error, text)
+        t_done1.refresh_from_db()
+        self.assertIsNotNone(t_done1.archived_at)
+        self.assertTrue(
+            TicketEvent.objects.filter(task=t_done1, field="archive", via_assistant=True).exists()
+        )
+
+        text, is_error = self.call("ticket_archive", key=t_done1.key, unarchive=True)
+        self.assertFalse(is_error, text)
+        t_done1.refresh_from_db()
+        self.assertIsNone(t_done1.archived_at)
+
+        text, is_error = self.call("ticket_archive", all_done=True, sprint="active", project="LUNORA")
+        self.assertFalse(is_error, text)
+        self.assertIn("2 erledigte Tickets archiviert.", text)
+        t_done1.refresh_from_db()
+        t_done2.refresh_from_db()
+        t_open.refresh_from_db()
+        self.assertIsNotNone(t_done1.archived_at)
+        self.assertIsNotNone(t_done2.archived_at)
+        self.assertIsNone(t_open.archived_at)
+
+    def test_ticket_get_shows_sprint_labels_shares_history_and_time(self):
+        from app.models import Sprint
+
+        TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        Sprint.objects.create(owner=self.user, name="Sprint 5", state=Sprint.STATE_ACTIVE)
+        TaskLabel.objects.create(owner=self.user, name="Wichtig")
+        self.call(
+            "task_add",
+            title="Vollständig",
+            project="LUNORA",
+            sprint="active",
+            start="2026-12-10",
+            labels=["Wichtig"],
+            shared_with=["Bob"],
+        )
+        ticket = Task.objects.get(title="Vollständig")
+        self.assertTrue(TaskShare.objects.filter(task=ticket, user=self.friend).exists())
+
+        self.call("ticket_comment", key=ticket.key, text="Erster Kommentar")
+        self.call("ticket_time", action="log", key=ticket.key, minutes=45, date="2026-12-11")
+
+        text, is_error = self.call("ticket_get", key=ticket.key, include_history=True)
+        self.assertFalse(is_error, text)
+        for part in (
+            "Sprint: Sprint 5 (Aktiv",
+            "Start: 10.12.2026",
+            "Labels: #Wichtig",
+            "Geteilt mit: Bob",
+            "Erfasste Zeit: 45 min",
+            "[comment_id ",
+            "über KI-Assistent",
+            "Verlauf (neueste zuerst):",
+            "hat das Ticket erstellt",
+        ):
+            self.assertIn(part, text)
+
+    def test_projects_get_comment_edit_labels_and_time_tracking(self):
+        from app.models import TaskComment, TaskTimeEntry
+
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        epic = Task.objects.create(user=self.user, title="Plattform", task_list=project, kind=Task.KIND_EPIC)
+        ticket = Task.objects.create(user=self.user, title="Suche", task_list=project, epic=epic)
+
+        text, is_error = self.call("projects_get")
+        self.assertFalse(is_error, text)
+        self.assertIn("LUNORA (list_id", text)
+        self.assertIn("2 offen, 0 erledigt", text)
+
+        text, is_error = self.call("projects_get", project="LUNORA")
+        self.assertFalse(is_error, text)
+        self.assertIn("Projekt LUNORA „Lunora“", text)
+        self.assertIn(f"{epic.key}: Plattform", text)
+
+        # Comment add, edit, delete
+        text, is_error = self.call("ticket_comment", key=ticket.key, text="Alt")
+        self.assertFalse(is_error, text)
+        comment = TaskComment.objects.get()
+        text, is_error = self.call("ticket_comment_edit", comment_id=comment.pk, text="Neu")
+        self.assertFalse(is_error, text)
+        comment.refresh_from_db()
+        self.assertEqual(comment.body, "Neu")
+        text, is_error = self.call("ticket_comment_edit", comment_id=comment.pk, delete=True)
+        self.assertFalse(is_error, text)
+        self.assertFalse(TaskComment.objects.exists())
+
+        # Labels create & delete
+        text, is_error = self.call("label_create", name="Frontend", color="green")
+        self.assertFalse(is_error, text)
+        self.assertTrue(TaskLabel.objects.filter(owner=self.user, name="Frontend", color="green").exists())
+        _text, is_error = self.call("label_create", name="frontend")
+        self.assertTrue(is_error)
+        text, is_error = self.call("label_delete", name="#Frontend")
+        self.assertFalse(is_error, text)
+        self.assertFalse(TaskLabel.objects.filter(owner=self.user, name="Frontend").exists())
+
+        # Time tracking: start, stop, log
+        text, is_error = self.call("ticket_time", action="start", key=ticket.key)
+        self.assertFalse(is_error, text)
+        self.assertTrue(
+            TaskTimeEntry.objects.filter(user=self.user, task=ticket, ended_at__isnull=True).exists()
+        )
+        text, is_error = self.call("ticket_time", action="stop")
+        self.assertFalse(is_error, text)
+        self.assertFalse(TaskTimeEntry.objects.filter(user=self.user, ended_at__isnull=True).exists())
+        text, is_error = self.call("ticket_time", action="log", key=ticket.key, minutes=30)
+        self.assertFalse(is_error, text)
+        self.assertIn("30 min", text)
+        self.assertEqual(TaskTimeEntry.objects.filter(user=self.user, task=ticket).count(), 1)
+
+    def test_read_only_permission_exposes_board_sprints_projects_and_blocks_writes(self):
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        names = {tool["name"] for tool in self.rpc("tools/list")["tools"]}
+        self.assertTrue({"ticket_board_get", "sprints_get", "projects_get"} <= names)
+        for write_tool in ("sprint_save", "ticket_sprint", "ticket_archive", "label_create", "ticket_time"):
+            self.assertNotIn(write_tool, names)
+            _text, is_error = self.call(write_tool)
+            self.assertTrue(is_error)
