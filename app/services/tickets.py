@@ -269,3 +269,123 @@ def ticket_form_data(user):
         "next_keys": {project.pk: f"{project.key}-{project.next_number}" for project in projects},
         "epic_projects": dict(epics.values_list("pk", "task_list_id")),
     }
+
+
+BACKLOG_VIEWS = {"open": "Alle offenen", "mine": "Meine", "overdue": "Überfällig", "done": "Erledigt"}
+BACKLOG_SORTS = {
+    "priority": "Priorität",
+    "due": "Fälligkeit",
+    "key": "Nummer",
+    "created": "Neueste",
+    "updated": "Zuletzt geändert",
+}
+
+
+def _backlog_order(sort):
+    if sort == "due":
+        return lambda card: (card["task"].due_at is None, card["task"].due_at, card["task"].number)
+    if sort == "key":
+        return lambda card: card["task"].number
+    if sort == "created":
+        return lambda card: -card["task"].created_at.timestamp()
+    if sort == "updated":
+        return lambda card: -card["task"].updated_at.timestamp()
+    return _board_order
+
+
+def project_backlog(user, project, params):
+    """The backlog: the project's tickets (no epics or subtasks) of one view, grouped by epic."""
+    now = timezone.now()
+    view = params.get("view") if params.get("view") in BACKLOG_VIEWS else "open"
+    sort = params.get("sort") if params.get("sort") in BACKLOG_SORTS else "priority"
+    filters = board_filters(user, project, params)
+    base = project_tickets(user, project).filter(parent__isnull=True).exclude(kind=Task.KIND_EPIC)
+    view_filters = {
+        "open": Q(is_done=False),
+        "mine": mine_filter(user) & Q(is_done=False),
+        "overdue": Q(is_done=False, due_at__lt=now),
+        "done": Q(is_done=True),
+    }
+    counts = base.aggregate(
+        **{name: Count("pk", filter=condition) for name, condition in view_filters.items()}
+    )
+    tickets = (
+        filter_tickets(base.filter(view_filters[view]), filters)
+        .select_related("task_list", "epic__task_list", "user__profile", "assignee__profile")
+        .prefetch_related("labels")
+    )
+    cards = sorted((ticket_card(ticket, user, now) for ticket in tickets), key=_backlog_order(sort))
+
+    epics = list(project_tickets(user, project).filter(kind=Task.KIND_EPIC).order_by("number"))
+    progress = {
+        row["epic_id"]: row
+        for row in project_tickets(user, project)
+        .filter(epic__isnull=False)
+        .order_by()
+        .values("epic_id")
+        .annotate(total=Count("pk"), done=Count("pk", filter=Q(is_done=True)))
+    }
+    groups = []
+    for epic in [*epics, None]:
+        rows = [card for card in cards if (card["task"].epic_id or None) == (epic.pk if epic else None)]
+        if not rows:
+            continue
+        stats = progress.get(epic.pk, {"total": 0, "done": 0}) if epic else None
+        groups.append(
+            {
+                "epic": epic,
+                "cards": rows,
+                "done": stats["done"] if stats else 0,
+                "total": stats["total"] if stats else 0,
+            }
+        )
+    return {
+        "view": view,
+        "views": [
+            {"value": value, "name": name, "count": counts[value]} for value, name in BACKLOG_VIEWS.items()
+        ],
+        "sort": sort,
+        "sorts": BACKLOG_SORTS,
+        "filters": filters,
+        "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "groups": groups,
+        "count": len(cards),
+        "status_choices": Task.STATUS_CHOICES,
+        "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
+    }
+
+
+def bulk_update_tickets(user, ticket_ids, action, value=""):
+    """Apply one backlog action to the chosen tickets; returns how many changed.
+
+    ``status`` works on every visible ticket (as on the board); ``epic`` and ``delete`` only on the
+    user's own, like editing and deleting one ticket.
+    """
+    from app.services.tasks import record_ticket_changes, set_task_status, ticket_snapshot
+    from app.services.trash import trash_task
+
+    ids = [int(pk) for pk in ticket_ids if str(pk).isdigit()][:200]
+    if action == "status":
+        return sum(1 for pk in ids if set_task_status(user, pk, value) is not None)
+    own = Task.objects.filter(user=user, pk__in=ids, number__isnull=False).select_related("task_list", "epic")
+    if action == "delete":
+        return sum(1 for task in list(own) if trash_task(user, task.pk))
+    if action == "epic":
+        epic = None
+        if value:
+            epic = Task.objects.filter(
+                user=user, kind=Task.KIND_EPIC, pk=value if str(value).isdigit() else 0
+            ).first()
+            if epic is None:
+                return 0
+        changed = 0
+        for task in own.exclude(kind=Task.KIND_EPIC).filter(parent__isnull=True):
+            if epic and epic.task_list_id != task.task_list_id:
+                continue
+            before = ticket_snapshot(task)
+            task.epic = epic
+            task.save(update_fields=["epic", "updated_at"])
+            record_ticket_changes(task, before, user, fields=("epic",))
+            changed += 1
+        return changed
+    return 0

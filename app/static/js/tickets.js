@@ -116,3 +116,30 @@ document.addEventListener("click", async (event) => {
     sync();
   });
 })();
+
+// Backlog: "select all" per group, and the bulk bar shows how many tickets are ticked.
+(() => {
+  const bar = document.querySelector("[data-ticket-bulk]");
+  if (!bar) return;
+  const count = bar.querySelector("[data-bulk-count]");
+  const sync = () => {
+    const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
+    bar.classList.toggle("is-active", ticked > 0);
+    count.textContent = ticked ? `${ticked} ausgewählt` : "Auswahl";
+    bar.querySelectorAll("button").forEach((button) => {
+      button.disabled = !ticked;
+    });
+  };
+  document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-bulk-all]")) {
+      event.target
+        .closest("table")
+        .querySelectorAll("[data-bulk-item]")
+        .forEach((box) => {
+          box.checked = event.target.checked;
+        });
+    }
+    if (event.target.matches("[data-bulk-all], [data-bulk-item]")) sync();
+  });
+  sync();
+})();

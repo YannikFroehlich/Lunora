@@ -17,42 +17,7 @@
     </div>
 </header>
 
-<form class="tickets-filters" method="get" role="search" aria-label="Board filtern" data-ticket-filters>
-    <label class="tickets-search">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <input type="search" name="q" value="{{ board.filters.q }}" placeholder="Board durchsuchen" aria-label="Board durchsuchen">
-    </label>
-    {% if board.filters.people|length > 1 %}
-    <fieldset class="tickets-people">
-        <legend class="visually-hidden">Nach Person filtern</legend>
-        {% for person in board.filters.people %}
-        <label class="ticket-avatar is-choice" title="Nur {{ person.name }}">
-            <input type="checkbox" name="person" value="{{ person.id }}" {% if board.filters.person == person.id|stringformat:"d" %}checked{% endif %} aria-label="Nur {{ person.name }}" data-single-choice>
-            {{ person.initials }}
-        </label>
-        {% endfor %}
-    </fieldset>
-    {% endif %}
-    {% if board.filters.epics %}
-    <select name="epic" aria-label="Epic">
-        <option value="">Alle Epics</option>
-        {% for epic in board.filters.epics %}<option value="{{ epic.pk }}" {% if board.filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
-    </select>
-    {% endif %}
-    <select name="kind" aria-label="Typ">
-        <option value="">Alle Typen</option>
-        {% for value, name in board.filters.kinds %}<option value="{{ value }}" {% if board.filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
-    </select>
-    {% if board.filters.labels %}
-    <select name="label" aria-label="Label">
-        <option value="">Alle Labels</option>
-        {% for label in board.filters.labels %}<option value="{{ label.pk }}" {% if board.filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
-    </select>
-    {% endif %}
-    <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
-    {% if board.is_filtered %}<a class="tickets-filter-reset" href="{{ request.path }}">Filter zurücksetzen</a>{% endif %}
-    <span class="tickets-filters-hint">Ziehen zwischen Spalten ändert den Status</span>
-</form>
+{% include "app/tickets/partials/filters.html" with filters=board.filters is_filtered=board.is_filtered label="Board" hint="Ziehen zwischen Spalten ändert den Status" %}
 
 <div class="ticket-board-scroll">
     <div class="ticket-board" id="ticket-board" data-soft-region data-ticket-board>

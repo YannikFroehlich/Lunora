@@ -1,12 +1,12 @@
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import reverse
 
 from app.forms import TaskForm, TaskListForm
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
 from app.services.tickets import (
+    project_backlog,
     project_board,
     ticket_form_data,
     ticket_page_context,
@@ -59,10 +59,15 @@ def ticket_project(request, key, tab="overview"):
         raise Http404("Dieses Projekt gibt es nicht oder du siehst es nicht.")
     if key != project.key:
         return redirect(request.get_full_path().replace(f"/{key}/", f"/{project.key}/", 1))
+    active = (
+        request.GET.get("view")
+        if tab == "backlog" and request.GET.get("view") in ("mine", "overdue", "done")
+        else tab
+    )
+    context = {**_page_context(request, project, active), "tab": tab}
     if tab == "backlog":
-        # ponytail: the old tasks page still draws the list until the backlog lands.
-        return redirect(f"{reverse('tasks')}?project={project.pk}&layout=list")
-    context = {**_page_context(request, project, tab), "tab": tab}
+        context["backlog"] = project_backlog(request.user, project, request.GET)
+        return render(request, "app/tickets/backlog.html", context)
     if tab == "board":
         context["board"] = project_board(request.user, project, request.GET)
         return render(request, "app/tickets/board.html", context)

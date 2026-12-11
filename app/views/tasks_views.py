@@ -48,6 +48,7 @@ from app.services.tasks import (
     toggle_task,
     visible_tasks,
 )
+from app.services.tickets import bulk_update_tickets
 from app.services.time_tracking import (
     add_manual_entry,
     annotate_task_items,
@@ -121,6 +122,16 @@ def tasks(request):
             is None
         ):
             django_messages.error(request, "Status konnte nicht geändert werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "task_bulk":
+        # The backlog's bulk bar: one action for every ticked ticket.
+        action = request.POST.get("bulk_action")
+        value = request.POST.get(f"bulk_{action}", "")
+        changed = bulk_update_tickets(request.user, request.POST.getlist("task_ids"), action, value)
+        if changed:
+            django_messages.success(request, f"{changed} Ticket{'' if changed == 1 else 's'} geändert.")
+        else:
+            django_messages.error(request, "Keine Tickets geändert.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_share_leave":
         task = leave_task_share(request.user, request.POST.get("task_id") or 0)

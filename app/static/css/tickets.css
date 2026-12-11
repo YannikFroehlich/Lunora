@@ -1334,3 +1334,168 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Backlog */
+.ticket-tabs.is-views {
+  margin: 0;
+}
+
+.ticket-tabs.is-views a {
+  padding: 10px 12px;
+}
+
+.ticket-bulk {
+  position: sticky;
+  z-index: 5;
+  top: 8px;
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--yf-shadow);
+}
+
+.ticket-bulk.is-active {
+  display: flex;
+}
+
+.ticket-bulk select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel-solid);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.ticket-bulk strong {
+  margin-right: 6px;
+  font-size: var(--text-sm);
+}
+
+.ticket-bulk .ghost-button {
+  min-height: 36px;
+}
+
+.ticket-bulk .is-danger {
+  color: var(--color-danger);
+}
+
+.backlog-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backlog-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.backlog-group-head h2 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.backlog-group-head h2 a {
+  color: inherit;
+}
+
+.backlog-group-head .ticket-progress {
+  width: 120px;
+}
+
+.backlog-scroll {
+  overflow-x: auto;
+  background: var(--surface-panel);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+}
+
+.backlog-table {
+  width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.backlog-table th,
+.backlog-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--yf-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.backlog-table thead th {
+  font-size: var(--text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.backlog-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.backlog-table tbody tr:hover > * {
+  background: var(--surface-control);
+}
+
+.backlog-table tbody th {
+  font-weight: 500;
+}
+
+.backlog-table .is-check {
+  width: 44px;
+}
+
+/* Same column widths in every group, so the tables line up. */
+.backlog-table thead th:nth-child(2) {
+  width: 140px;
+}
+.backlog-table thead th:nth-child(4) {
+  width: 120px;
+}
+.backlog-table thead th:nth-child(5) {
+  width: 110px;
+}
+.backlog-table thead th:nth-child(6) {
+  width: 170px;
+}
+.backlog-table thead th:nth-child(7) {
+  width: 110px;
+}
+
+.backlog-key,
+.backlog-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.backlog-key a {
+  font-weight: 700;
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.backlog-title {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.backlog-title:hover {
+  text-decoration: underline;
+}
