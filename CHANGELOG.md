@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Eigenes Rechtsklick-Kontextmenü im Backlog: Angehakte Tickets (oder das direkt rechtsgeklickte Ticket)
+  lassen sich per Rechtsklick direkt in einen aktiven oder geplanten Sprint, zurück ins Backlog, auf einen
+  anderen Status, eine andere Priorität, ein Epic/Release, ins Archiv oder in den Papierkorb verschieben.
 - Sprints, Backlog-Drag-and-Drop und Ticket-Archiv: Neue Tickets landen standardmäßig im Backlog; im
   Backlog lassen sich echte Sprints mit Name, Ziel und Zeitraum – oder als unendlicher Sprint ohne
   Enddatum – anlegen, bearbeiten, starten und abschließen. Tickets werden per Drag-and-Drop (oder

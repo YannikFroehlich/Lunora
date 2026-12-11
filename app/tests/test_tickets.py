@@ -1163,10 +1163,21 @@ class SprintAndArchiveTests(TestCase):
         self.assertEqual(open_t.sprint_id, sprint2.pk)
         self.assertEqual(open_t.events.get(field="sprint").new_value, "Sprint 2")
 
-        # Bulk sprint move back to backlog, and sprint delete returns tickets to backlog.
+        # Bulk sprint move back to backlog, bulk priority, and sprint delete returns tickets to backlog.
         self._post(form_name="task_bulk", task_ids=[open_t.pk], bulk_action="sprint", bulk_sprint="")
         open_t.refresh_from_db()
         self.assertIsNone(open_t.sprint)
+
+        self._post(form_name="task_bulk", task_ids=[open_t.pk], bulk_action="priority", bulk_priority="high")
+        open_t.refresh_from_db()
+        self.assertEqual(open_t.priority, Task.PRIORITY_HIGH)
+        self.assertEqual(open_t.events.get(field="priority").new_value, "Hoch")
+
+        backlog_page = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog_page, "data-backlog-context-menu")
+        self.assertContains(backlog_page, f'data-backlog-row="{open_t.pk}"')
+        self.assertContains(backlog_page, 'data-context-action="sprint"')
+        self.assertContains(backlog_page, 'data-context-action="priority"')
 
         # Only owner can manage their sprints.
         self.client.force_login(self.bob)
