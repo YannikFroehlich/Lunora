@@ -1,9 +1,19 @@
+from datetime import date, datetime, timedelta
+
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
 from app.models import Profile, Task, TaskList, suggest_project_key
-from app.services.tasks import create_task_list, dashboard_open_tasks, find_ticket, set_task_status
+from app.services.tasks import (
+    create_task_list,
+    dashboard_open_tasks,
+    find_ticket,
+    project_overview,
+    project_timeline,
+    set_task_status,
+)
 from app.services.user_preferences import localtime_for_user
 
 
@@ -206,3 +216,82 @@ class TicketBoardTests(TestCase):
 
         rows = dashboard_open_tasks(self.user, localtime_for_user(profile_or_user=self.user))
         self.assertEqual((rows[0]["title"], rows[0]["status_name"]), ("Prüfen", "In Test"))
+
+
+class ProjectPageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.epic = Task.objects.create(
+            user=self.user, title="Jira", task_list=self.project, kind=Task.KIND_EPIC
+        )
+
+    def _ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_overview_counts_status_and_epic_progress(self):
+        self._ticket("Zeitachse", epic=self.epic, stage=Task.STATUS_IN_REVIEW)
+        self._ticket("Donut", epic=self.epic, is_done=True, completed_at=timezone.now())
+        self._ticket("Alt", due_at=timezone.now() - timedelta(days=1))
+        overview = project_overview(self.user, self.project)
+        self.assertEqual(
+            (overview["total"], overview["done"], overview["working"], overview["overdue"]), (4, 1, 1, 1)
+        )
+        self.assertEqual(overview["activity_created"], 4)
+        self.assertEqual(overview["activity_resolved"], 1)
+        self.assertEqual(
+            [(epic["key"], epic["done"], epic["total"]) for epic in overview["epics"]], [("LUNORA-1", 1, 2)]
+        )
+        response = self.client.get("/projects/lunora/")
+        self.assertRedirects(response, "/projects/LUNORA/")
+        response = self.client.get("/projects/LUNORA/")
+        self.assertContains(response, "25 % erledigt")
+        self.assertContains(response, f'href="/tasks/?project={self.project.pk}&amp;layout=board"')
+
+    def test_timeline_places_bars_and_rolls_epics_up(self):
+        story = self._ticket(
+            "Zeitachse",
+            epic=self.epic,
+            start_date=date(2026, 12, 1),
+            due_at=timezone.make_aware(datetime(2026, 12, 10, 9)),
+        )
+        self._ticket("Später", start_date=date(2027, 6, 1))
+        self._ticket("Ohne Daten")
+        timeline = project_timeline(self.user, self.project, "2026-11")
+        rows = {row["key"]: row for row in timeline["rows"]}
+        self.assertEqual([row["key"] for row in timeline["rows"]][:2], ["LUNORA-1", story.key])
+        self.assertEqual(rows[story.key]["depth"], 1)
+        # 30 days of November, then December 1-10: 92 days from November to January.
+        self.assertEqual(rows[story.key]["bar"]["left"], round(30 * 100 / 92, 3))
+        self.assertAlmostEqual(rows[story.key]["bar"]["width"], 10 * 100 / 92, places=2)
+        self.assertTrue(rows["LUNORA-1"]["rolled_up"])
+        self.assertEqual(rows["LUNORA-3"]["bar"], {"off": "after"})
+        self.assertIsNone(rows["LUNORA-4"]["bar"])
+        self.assertEqual(timeline["previous_month"], "2026-10")
+        response = self.client.get("/projects/LUNORA/timeline/?month=2026-11")
+        self.assertContains(response, "November 2026 – Januar 2027")
+        self.assertContains(response, 'class="timeline-bar is-open kind-task"')
+
+    def test_strangers_do_not_see_the_project(self):
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get("/projects/LUNORA/").status_code, 404)
+        self.epic.assignee = other
+        self.epic.save()
+        self.assertEqual(self.client.get("/projects/LUNORA/timeline/").status_code, 200)
+
+    def test_start_must_not_be_after_the_due_date(self):
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_edit",
+                "task_id": self.epic.pk,
+                "title": "Jira",
+                "task_list": self.project.pk,
+                "kind": Task.KIND_EPIC,
+                "due_at": "2026-12-10T09:00",
+                "start_date": "2026-12-11",
+            },
+        )
+        self.assertContains(response, "Der Start muss am oder vor der Fälligkeit liegen.")

@@ -906,6 +906,8 @@ class Task(models.Model):
         "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="epic_items"
     )
     due_at = models.DateTimeField(blank=True, null=True)
+    # Where the ticket's bar starts on the project timeline (Jira's start date); optional.
+    start_date = models.DateField(blank=True, null=True)
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_NONE, blank=True)
     recurrence_rule = models.CharField(
         max_length=10, choices=RECURRENCE_CHOICES, default=RECURRENCE_NONE, blank=True

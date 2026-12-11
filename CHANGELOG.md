@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Projekte haben eigene Seiten wie in Jira: Die Übersicht zeigt Status als Ring, erstellte und
+  erledigte Tickets der letzten 14 Tage und die Epics mit Fortschritt. Die Zeitachse zeigt Epics und
+  ihre Tickets als Balken über drei Monate, mit Heute-Linie. Tickets haben dafür ein optionales
+  Startdatum, das auch Claude setzen kann. Status erscheinen überall als farbige Lozenges.
 - Das Menü eines Projekts (Umbenennen, Löschen) passt wieder in die Seitenleiste und ist nicht mehr
   durchsichtig.
 - Epics zeigen ihren Fortschritt („2/5“ in Liste und Board, Balken auf der Ticketseite). Das

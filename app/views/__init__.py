@@ -92,7 +92,7 @@ from .notification_views import (
 from .pwa_views import offline, service_worker, share_note, share_target
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
-from .tasks_views import task_time_report, tasks, ticket_detail
+from .tasks_views import project_detail, task_time_report, tasks, ticket_detail
 from .tools_views import (
     contracts,
     focus_timer,
@@ -214,6 +214,7 @@ __all__ = [
     "quick_search",
     "saved_searches",
     "tasks",
+    "project_detail",
     "task_time_report",
     "ticket_detail",
     "trash",

@@ -449,6 +449,10 @@ TOOLS += [
                 "title": {"type": "string", "description": "Was zu tun ist, z. B. „Steuererklärung abgeben“"},
                 "description": {"type": "string", "description": "Details (optional)"},
                 "due": _due_schema("Fälligkeit (optional)."),
+                "start": {
+                    "type": "string",
+                    "description": "Startdatum für die Zeitachse, z. B. „2026-12-01“ (optional)",
+                },
                 "priority": {
                     "type": "string",
                     "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
@@ -517,6 +521,10 @@ TOOLS += [
                 "title": {"type": "string", "description": "Neuer Titel"},
                 "description": {"type": "string", "description": 'Neue Beschreibung ("" leert sie)'},
                 "due": _due_schema('Neue Fälligkeit, oder "" für keine.'),
+                "start": {
+                    "type": "string",
+                    "description": 'Neues Startdatum für die Zeitachse, oder "" für keins',
+                },
                 "priority": {
                     "type": "string",
                     "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
@@ -1190,6 +1198,7 @@ def _task_form_data(user, task):
         "title": task.title,
         "description": task.description,
         "due_at": due_at,
+        "start_date": task.start_date.isoformat() if task.start_date else "",
         "task_list": task.task_list_id or "",
         "kind": task.kind,
         "epic": task.epic_id or "",
@@ -1248,6 +1257,15 @@ def _apply_task_arguments(user, arguments, data):
             data["due_at"] = datetime.combine(due_date, due_time or DEFAULT_DUE_TIME).strftime(
                 "%Y-%m-%dT%H:%M"
             )
+    if "start" in arguments:
+        start = arguments["start"]
+        if start in (None, ""):
+            data["start_date"] = ""
+        else:
+            try:
+                data["start_date"] = date.fromisoformat(start).isoformat()
+            except (TypeError, ValueError) as error:
+                raise ToolError("start muss ein Datum wie „2026-12-24“ sein.") from error
     if "labels" in arguments:
         names = arguments["labels"]
         if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
