@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Epics zeigen ihren Fortschritt („2/5“ in Liste und Board, Balken auf der Ticketseite). Das
+  Aufgaben-Widget im Dashboard zeigt Ticketnummern und stellt Tickets in Arbeit, Review oder Test
+  nach oben.
 - Claude kennt die Tickets: Über den KI-Connector liest es ein Ticket per Schlüssel ganz
   („LUNORA-12“ mit Beschreibung, Unteraufgaben und Kommentaren), legt Tickets mit Projekt, Typ und
   Epic an und setzt sie auf In Arbeit, In Review, In Test oder Erledigt. Die Suche findet ein Ticket

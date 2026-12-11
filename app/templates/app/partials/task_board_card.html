@@ -17,12 +17,13 @@
         {% include "app/partials/task_key_chip.html" with task=item.task %}{{ item.title }}
     </strong>
     <small><i class="fa-regular fa-calendar" aria-hidden="true"></i> {{ item.due_label }}</small>
-    {% if item.task_list_name or item.labels or item.owner_name or item.assignee_name or item.shared_names or item.subtask_count %}
+    {% if item.task_list_name or item.labels or item.owner_name or item.assignee_name or item.shared_names or item.subtask_count or item.epic_total %}
     <span class="task-chips">
         {% if item.owner_name %}<span class="task-label-chip"><i class="fa-solid fa-user" aria-hidden="true"></i> von {{ item.owner_name }}</span>{% elif item.assignee_name %}<span class="task-label-chip"><i class="fa-solid fa-user-check" aria-hidden="true"></i> {{ item.assignee_name }}</span>{% endif %}
         {% if item.shared_names %}<span class="task-label-chip" title="Geteilt mit {{ item.shared_names|join:', ' }}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> {{ item.shared_names|length }}</span>{% endif %}
         {% if item.task_list_name %}<span class="task-list-badge tone-{{ item.task_list_color }}">{{ item.task_list_name }}</span>{% endif %}
         {% for label in item.labels %}<span class="task-label-chip tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}
+        {% if item.epic_total %}<span class="task-label-chip" title="Tickets im Epic erledigt"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ item.epic_done }}/{{ item.epic_total }}</span>{% endif %}
         {% if item.subtask_count %}<span class="task-label-chip" title="Offene Unteraufgaben"><i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ item.open_subtask_count }}/{{ item.subtask_count }}</span>{% endif %}
     </span>
     {% endif %}

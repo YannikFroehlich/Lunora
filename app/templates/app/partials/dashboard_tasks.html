@@ -7,10 +7,10 @@
         <span class="event-dot tone-violet"></span>
         <span class="widget-list-content">
             <strong>
-                {{ task.title }}
+                {% include "app/partials/task_key_chip.html" with task=task.task %}{{ task.title }}
                 {% if task.priority != "none" %}<i class="fa-solid fa-flag task-priority-flag is-{{ task.priority }}" aria-hidden="true"></i>{% endif %}
             </strong>
-            <small class="{{ task.due_state }}">{{ task.due_label }}</small>
+            <small class="{{ task.due_state }}">{% if task.status_name %}{{ task.status_name }} · {% endif %}{{ task.due_label }}</small>
         </span>
         <form method="post" action="{% url 'tasks' %}" class="widget-list-action">
             {% csrf_token %}
