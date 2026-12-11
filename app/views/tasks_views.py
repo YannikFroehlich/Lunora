@@ -1,7 +1,7 @@
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.http import content_disposition_header
 
@@ -32,6 +32,7 @@ from app.services.tasks import (
     delete_task_list,
     delete_task_template,
     edit_task_comment,
+    find_ticket,
     get_tasks_context,
     leave_task_share,
     move_task,
@@ -42,6 +43,7 @@ from app.services.tasks import (
     return_task,
     save_task_template,
     set_task_status,
+    ticket_context,
     toggle_task,
     visible_tasks,
 )
@@ -220,21 +222,23 @@ def tasks(request):
             materialize_task_assignment_notifications([edited_task])
             materialize_task_share_notifications(edit_form.save_shares(edited_task))
             django_messages.success(request, "Aufgabe aktualisiert.")
-            return redirect(request.get_full_path())
+            # Opened from a ticket page (/tasks/?edit=…&back=…): go back there.
+            return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_add":
         list_form = TaskListForm(request.POST)
         if list_form.is_valid():
             try:
-                create_task_list(
+                project = create_task_list(
                     request.user,
                     name=list_form.cleaned_data["name"],
                     color=list_form.cleaned_data["color"],
+                    key=list_form.cleaned_data["key"],
                 )
-                django_messages.success(request, "Liste erstellt.")
+                django_messages.success(request, f"Projekt {project.key} erstellt.")
             except ValidationError as error:
                 django_messages.error(request, " ".join(error.messages))
         else:
-            django_messages.error(request, "Der Listenname darf nicht leer sein.")
+            django_messages.error(request, "Der Projektname darf nicht leer sein.")
         return redirect(request.get_full_path())
     elif form_name == "task_list_rename":
         try:
@@ -247,7 +251,7 @@ def tasks(request):
     elif form_name == "task_list_delete":
         try:
             delete_task_list(request.user, request.POST.get("task_list_id"))
-            django_messages.success(request, "Liste gelöscht.")
+            django_messages.success(request, "Projekt gelöscht.")
         except TaskList.DoesNotExist:
             pass
         return redirect(request.get_full_path())
@@ -310,6 +314,19 @@ def tasks(request):
     context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel der Aufgabe"
     context["editing_task_id"] = editing_task_id
     return render(request, "app/tasks.html", context)
+
+
+@login_required
+def ticket_detail(request, key):
+    """One ticket by its key (/browse/LUNORA-12/), like Jira; status changes post to the tasks view."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    task = find_ticket(request.user, key)
+    if task is None:
+        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    if key != task.key:
+        return redirect("ticket_detail", task.key)
+    return render(request, "app/ticket_detail.html", ticket_context(request.user, task))
 
 
 @login_required

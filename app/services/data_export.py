@@ -526,11 +526,13 @@ def _tasks(user):
         .order_by("id")
     )
     return {
-        "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "color")),
+        "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "key", "color")),
         "labels": list(TaskLabel.objects.filter(owner=user).values("id", "name", "color")),
         "tasks": [
             {
                 "id": task.pk,
+                "key": task.key,
+                "kind": task.kind,
                 "title": task.title,
                 "description": task.description,
                 "due_at": task.due_at,
@@ -542,10 +544,12 @@ def _tasks(user):
                 "recurrence_count": task.recurrence_count,
                 "is_done": task.is_done,
                 "is_in_progress": task.is_in_progress,
+                "status": task.status,
                 "completed_at": task.completed_at,
                 "shared_with": [share.user.get_username() for share in task.shares.all()],
                 "list_id": task.task_list_id,
                 "parent_id": task.parent_id,
+                "epic_id": task.epic_id,
                 "label_ids": [label.pk for label in task.labels.all()],
                 "created_at": task.created_at,
                 "comments": [
