@@ -40,7 +40,7 @@ def share_target(request):
     """Where the installed app's share sheet lands. The service worker hands the shared title,
     text and link over in the URL fragment, which share.js puts into the form; its buttons post
     to the pages that already create tasks, bookmarks, recipes and wish list items."""
-    wish_lists = WishList.objects.filter(owner=request.user) if feature_enabled("tools") else []
+    wish_lists = WishList.objects.filter(owner=request.user) if feature_enabled("tool_wishlist") else []
     return render(request, "app/share.html", {"wish_lists": wish_lists})
 
 

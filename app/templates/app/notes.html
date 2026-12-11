@@ -178,7 +178,7 @@
                     <button type="button" data-command="reminder" aria-label="{% if note_reminder %}Erinnerung am {{ note_reminder.label }}{% else %}Erinnerung{% endif %}" aria-pressed="{{ note_reminder|yesno:'true,false' }}"><i class="fa-{% if note_reminder %}solid{% else %}regular{% endif %} fa-bell"></i></button>
                 </span>
                 {% if feature_flags.tasks %}<button type="button" data-command="checklistTasks" aria-label="Offene Checklistenpunkte als Aufgaben übernehmen"><i class="fa-solid fa-list-check"></i></button>{% endif %}
-                {% if feature_flags.tools %}<button type="button" data-command="flashcards" aria-label="Karteikarten aus „Frage :: Antwort“-Zeilen"><i class="fa-solid fa-clone"></i></button>{% endif %}
+                {% if feature_flags.tool_vocabulary %}<button type="button" data-command="flashcards" aria-label="Karteikarten aus „Frage :: Antwort“-Zeilen"><i class="fa-solid fa-clone"></i></button>{% endif %}
                 <button type="button" data-command="exportPdf" aria-label="Als PDF exportieren"><i class="fa-solid fa-file-pdf"></i></button>
                 <button type="button" data-command="exportMarkdown" aria-label="Als Markdown exportieren"><i class="fa-brands fa-markdown"></i></button>
                 <button type="button" data-command="exportWord" aria-label="Als Word-Dokument exportieren"><i class="fa-solid fa-file-word"></i></button>

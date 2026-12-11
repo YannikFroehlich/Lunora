@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Administration: Jedes Werkzeug (Gewohnheiten, Einkaufszettel, Wunschliste, Kontakte, Kanban, …)
+  lässt sich einzeln abschalten. Ein abgeschaltetes Werkzeug verschwindet aus der Werkzeug-Übersicht,
+  der Befehlspalette, dem Dashboard, der Suche, dem Teilen-Dialog und dem Zugriff für
+  KI-Assistenten; seine Seiten melden „vorübergehend deaktiviert“, und seine Erinnerungen und
+  Hintergrundjobs pausieren. Die Daten bleiben erhalten.
 - Administration passt zur zentralen Anmeldung: Der Status zeigt Keycloak, ob der Passwort-Login
   nur noch Admins als Notzugang offensteht, die Zugangsgruppe und den KI-Connector. Die Konten
   zählen, wie viele mit dem yfserver-Konto verknüpft sind, und erklären, dass Admin-Rechte aus der

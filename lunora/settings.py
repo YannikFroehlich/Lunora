@@ -169,6 +169,7 @@ MIDDLEWARE = [
     "app.middleware.UserTimezoneMiddleware",
     "app.middleware.UserSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "app.services.system_settings.tool_switch_gate",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 

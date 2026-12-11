@@ -44,13 +44,15 @@
             {% if feature_flags.tasks %}
             <button class="ghost-button" type="submit" formaction="{% url 'tasks' %}" name="form_name" value="task_add"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Als Aufgabe</button>
             {% endif %}
+            {% if feature_flags.tool_bookmarks %}
             <button class="ghost-button" type="submit" formaction="{% url 'dashboard_bookmarks' %}" name="form_name" value="bookmark_add" data-share-needs-link><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Als Lesezeichen</button>
-            {% if feature_flags.tools %}
+            {% endif %}
+            {% if feature_flags.tool_recipes %}
             <button class="ghost-button" type="submit" formaction="{% url 'recipes' %}" name="form_name" value="recipe_import" data-share-needs-link><i class="fa-solid fa-utensils" aria-hidden="true"></i> Als Rezept</button>
+            {% endif %}
             {% for wish_list in wish_lists %}
             <button class="ghost-button" type="submit" formaction="{% url 'wish_list_detail' wish_list.pk %}" name="form_name" value="wish_item_add" data-share-needs-link><i class="fa-solid fa-gift" aria-hidden="true"></i> Auf „{{ wish_list.title }}“</button>
             {% endfor %}
-            {% endif %}
         </div>
     </form>
 </section>

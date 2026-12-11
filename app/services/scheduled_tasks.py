@@ -85,33 +85,49 @@ def run_scheduled_tasks(*, now=None):
         )
     else:
         weather_push_result = {"created": 0, "failed": 0, "disabled": True}
-    if feature_enabled("tools"):
-        habit_reminder_result = _guarded(
-            "habit_reminders", lambda: {"created": materialize_due_habit_reminders(now=current_time)}
-        )
-        recurring_expense_result = _guarded(
+    # Each job hangs on its own tool's switch ("tool_<id>", off whenever "tools" is off).
+    habit_reminder_result = (
+        _guarded("habit_reminders", lambda: {"created": materialize_due_habit_reminders(now=current_time)})
+        if feature_enabled("tool_habits")
+        else {"created": 0, "disabled": True}
+    )
+    recurring_expense_result = (
+        _guarded(
             "recurring_expenses",
             lambda: {"created": post_due_recurring_expenses(today=timezone.localdate(current_time))},
         )
-        wish_price_result = _guarded("wish_prices", refresh_due_prices, now=current_time)
-        bookmark_link_result = _guarded("bookmark_links", check_due_links, now=current_time)
-        contract_result = _guarded(
+        if feature_enabled("tool_expenses")
+        else {"created": 0, "disabled": True}
+    )
+    wish_price_result = (
+        _guarded("wish_prices", refresh_due_prices, now=current_time)
+        if feature_enabled("tool_wishlist")
+        else {"checked": 0, "failed": 0, "disabled": True}
+    )
+    bookmark_link_result = (
+        _guarded("bookmark_links", check_due_links, now=current_time)
+        if feature_enabled("tool_bookmarks")
+        else {"checked": 0, "unreachable": 0, "disabled": True}
+    )
+    contract_result = (
+        _guarded(
             "contract_reminders", lambda: {"created": materialize_due_contract_reminders(now=current_time)}
         )
-        birthday_result = _guarded(
+        if feature_enabled("tool_contracts")
+        else {"created": 0, "disabled": True}
+    )
+    birthday_result = (
+        _guarded(
             "birthday_reminders", lambda: {"created": materialize_due_birthday_reminders(now=current_time)}
         )
-        loan_result = _guarded(
-            "loan_reminders", lambda: {"created": materialize_due_loan_reminders(now=current_time)}
-        )
-    else:
-        habit_reminder_result = {"created": 0, "disabled": True}
-        recurring_expense_result = {"created": 0, "disabled": True}
-        wish_price_result = {"checked": 0, "failed": 0, "disabled": True}
-        bookmark_link_result = {"checked": 0, "unreachable": 0, "disabled": True}
-        contract_result = {"created": 0, "disabled": True}
-        birthday_result = {"created": 0, "disabled": True}
-        loan_result = {"created": 0, "disabled": True}
+        if feature_enabled("tool_contacts")
+        else {"created": 0, "disabled": True}
+    )
+    loan_result = (
+        _guarded("loan_reminders", lambda: {"created": materialize_due_loan_reminders(now=current_time)})
+        if feature_enabled("tool_loans")
+        else {"created": 0, "disabled": True}
+    )
     if feature_enabled("messages"):
         scheduled_message_result = _guarded(
             "scheduled_messages", send_due_scheduled_messages, now=current_time
@@ -125,12 +141,12 @@ def run_scheduled_tasks(*, now=None):
         send_pending_user_notification_emails,
         now=current_time,
         include_note_shares=feature_enabled("notes"),
-        include_vocabulary_shares=feature_enabled("tools"),
-        include_shopping_shares=feature_enabled("tools"),
-        include_expense_groups=feature_enabled("tools"),
+        include_vocabulary_shares=feature_enabled("tool_vocabulary"),
+        include_shopping_shares=feature_enabled("tool_shopping"),
+        include_expense_groups=feature_enabled("tool_expenses"),
         include_weather=feature_enabled("weather"),
         include_task_assignments=feature_enabled("tasks"),
-        include_habit_reminders=feature_enabled("tools"),
+        include_habit_reminders=feature_enabled("tool_habits"),
         include_chat_mentions=feature_enabled("messages"),
         include_event_comments=feature_enabled("calendar_event_creation"),
     )
