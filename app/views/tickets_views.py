@@ -3,6 +3,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 
 from app.forms import TaskForm, TaskListForm
+from app.models import Task
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
 from app.services.tickets import (
@@ -73,7 +74,13 @@ def ticket_project(request, key, tab="overview"):
         context["board"] = project_board(request.user, project, request.GET)
         return render(request, "app/tickets/board.html", context)
     if tab == "timeline":
-        context["timeline"] = project_timeline(request.user, project, request.GET.get("month"))
+        context["timeline"] = project_timeline(
+            request.user,
+            project,
+            request.GET.get("start") or request.GET.get("month"),
+            request.GET.get("scale"),
+        )
+        context["status_choices"] = Task.STATUS_CHOICES
         return render(request, "app/tickets/timeline.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)

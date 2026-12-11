@@ -1062,33 +1062,66 @@ def _ticket_span(ticket, user):
     return start, end
 
 
-def project_timeline(user, project, month=None):
-    """Jira's timeline: epics with their tickets as rows, each with a bar over TIMELINE_MONTHS months.
+TIMELINE_SCALES = {"weeks": "Wochen", "months": "Monate", "quarters": "Quartale"}
 
-    Epics without dates of their own span their tickets (shown as rolled up). month ("2026-11")
-    picks the first month; it defaults to the one before today's."""
+
+def _timeline_window(scale, start, today):
+    """(first day, exclusive end, columns, step back, step forward) of the timeline's window.
+
+    weeks: 6 weeks from a Monday, one column per calendar week; months: TIMELINE_MONTHS months;
+    quarters: 4 quarters. Without a start, weeks and months open one step before today's,
+    quarters at today's quarter."""
+    if scale == "weeks":
+        base = start or today - timedelta(days=7)
+        monday = base - timedelta(days=base.weekday())
+        columns = []
+        for index in range(6):
+            day = monday + timedelta(weeks=index)
+            columns.append(
+                {"start": day, "end": day + timedelta(weeks=1), "label": f"KW {day.isocalendar()[1]}"}
+            )
+        return monday, columns[-1]["end"], columns, monday - timedelta(weeks=1), monday + timedelta(weeks=1)
+    if scale == "quarters":
+        base = start or today
+        first = base.replace(day=1, month=(base.month - 1) // 3 * 3 + 1)
+        columns = []
+        for index in range(4):
+            day = _add_months(first, index * 3)
+            label = f"Q{(day.month - 1) // 3 + 1} {day.year}"
+            columns.append({"start": day, "end": _add_months(day, 3), "label": label})
+        return first, columns[-1]["end"], columns, _add_months(first, -3), _add_months(first, 3)
+    first = (start or _add_months(today.replace(day=1), -1)).replace(day=1)
+    columns = []
+    for index in range(TIMELINE_MONTHS):
+        day = _add_months(first, index)
+        label = f"{GERMAN_MONTH_NAMES[day.month - 1]} {day.year}"
+        columns.append({"start": day, "end": _add_months(day, 1), "label": label})
+    return first, columns[-1]["end"], columns, _add_months(first, -1), _add_months(first, 1)
+
+
+def project_timeline(user, project, start=None, scale="months"):
+    """Jira's timeline: epics with their tickets as rows, each with a bar over the window.
+
+    Epics without dates of their own span their tickets (shown as rolled up). scale is one of
+    TIMELINE_SCALES; start ("2026-11" or "2026-11-30") picks where the window opens."""
     today = localtime_for_user(profile_or_user=user).date()
-    try:
-        first = datetime.strptime(month or "", "%Y-%m").date()
-    except ValueError:
-        first = _add_months(today.replace(day=1), -1)
-    window_end = _add_months(first, TIMELINE_MONTHS)  # exclusive
+    scale = scale if scale in TIMELINE_SCALES else "months"
+    parsed = None
+    for pattern in ("%Y-%m-%d", "%Y-%m"):
+        try:
+            parsed = datetime.strptime(start or "", pattern).date()
+            break
+        except ValueError:
+            continue
+    first, window_end, columns, previous, following = _timeline_window(scale, parsed, today)
+    current_first = _timeline_window(scale, None, today)[0]
     window_days = (window_end - first).days
 
     def position(day):
         return round((day - first).days * 100 / window_days, 3)
 
-    months = []
-    cursor = first
-    while cursor < window_end:
-        following = _add_months(cursor, 1)
-        months.append(
-            {
-                "label": f"{GERMAN_MONTH_NAMES[cursor.month - 1]} {cursor.year}",
-                "width": round((following - cursor).days * 100 / window_days, 3),
-            }
-        )
-        cursor = following
+    for column in columns:
+        column["width"] = round((column["end"] - column["start"]).days * 100 / window_days, 3)
 
     tickets = sorted(_project_tickets(user, project).filter(parent__isnull=True), key=lambda t: t.number)
     spans = {ticket.pk: _ticket_span(ticket, user) for ticket in tickets}
@@ -1144,10 +1177,12 @@ def project_timeline(user, project, month=None):
 
     return {
         "rows": rows,
-        "months": months,
+        "columns": columns,
+        "scale": scale,
+        "scales": TIMELINE_SCALES,
         "today_left": position(today) if first <= today < window_end else None,
-        "window_label": f"{months[0]['label']} – {months[-1]['label']}",
-        "previous_month": _add_months(first, -1).strftime("%Y-%m"),
-        "next_month": _add_months(first, 1).strftime("%Y-%m"),
-        "is_current": first == _add_months(today.replace(day=1), -1),
+        "window_label": f"{format_user_date(first, user)} – {format_user_date(window_end - timedelta(days=1), user)}",
+        "previous": previous.isoformat(),
+        "next": following.isoformat(),
+        "is_current": first == current_first,
     }
