@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Das Menü eines Projekts (Umbenennen, Löschen) passt wieder in die Seitenleiste und ist nicht mehr
+  durchsichtig.
 - Epics zeigen ihren Fortschritt („2/5“ in Liste und Board, Balken auf der Ticketseite). Das
   Aufgaben-Widget im Dashboard zeigt Ticketnummern und stellt Tickets in Arbeit, Review oder Test
   nach oben.

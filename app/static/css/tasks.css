@@ -201,11 +201,14 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: 12;
-  min-width: 210px;
+  /* Fits the 260px sidebar (overflow hidden): wider popovers got clipped on the left. */
+  width: 224px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px;
-  background: color-mix(in srgb, var(--surface-panel) 94%, transparent);
+  /* Opaque, so the templates below don't show through in dark mode. */
+  background: var(--surface-panel);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   box-shadow: var(--yf-shadow);
