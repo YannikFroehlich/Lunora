@@ -6,7 +6,7 @@ from django.urls import reverse
 from app.forms import TaskListForm
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, project_overview, project_timeline
-from app.services.tickets import ticket_sidebar, tickets_home_context
+from app.services.tickets import project_board, ticket_sidebar, tickets_home_context
 
 PROJECT_TABS = ("overview", "timeline", "board", "backlog")
 
@@ -37,16 +37,18 @@ def ticket_project(request, key, tab="overview"):
         raise Http404("Dieses Projekt gibt es nicht oder du siehst es nicht.")
     if key != project.key:
         return redirect(request.get_full_path().replace(f"/{key}/", f"/{project.key}/", 1))
-    if tab in ("board", "backlog"):
-        # ponytail: the old tasks page still draws board and list until the new ones land.
-        layout = "board" if tab == "board" else "list"
-        return redirect(f"{reverse('tasks')}?project={project.pk}&layout={layout}")
+    if tab == "backlog":
+        # ponytail: the old tasks page still draws the list until the backlog lands.
+        return redirect(f"{reverse('tasks')}?project={project.pk}&layout=list")
     context = {
         "active_page": "tasks",
         "project": project,
         "tab": tab,
         "sidebar": ticket_sidebar(request.user, project, tab),
     }
+    if tab == "board":
+        context["board"] = project_board(request.user, project, request.GET)
+        return render(request, "app/tickets/board.html", context)
     if tab == "timeline":
         context["timeline"] = project_timeline(request.user, project, request.GET.get("month"))
     else:

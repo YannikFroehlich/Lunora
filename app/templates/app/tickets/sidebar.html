@@ -1,6 +1,6 @@
 {# The ticket area's sidebar: the current project's views with counts, then every project. #}
 {% with project=sidebar.project active=sidebar.active counts=sidebar.counts %}
-<nav class="tickets-sidebar" aria-label="Tickets">
+<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region>
     {% if project %}
     <details class="tickets-switcher details-menu">
         <summary>
