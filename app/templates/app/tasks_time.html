@@ -12,7 +12,7 @@
     <header class="page-hero">
         <div class="task-hero-copy">
             <h1>Zeiterfassung</h1>
-            <p>Wie viel Zeit du pro Woche oder Monat in deine Aufgaben gesteckt hast. Die Zeiten sieht nur du.</p>
+            <p>Wie viel Zeit du pro Woche oder Monat in deine Tickets gesteckt hast. Die Zeiten sieht nur du.</p>
         </div>
         <span class="task-hero-icon" aria-hidden="true">
             <i class="fa-regular fa-clock"></i>
@@ -32,7 +32,7 @@
                 </nav>
                 {% if not report.is_current %}<a class="ghost-button" href="?{{ report.period }}=">{% if report.is_week %}Diese Woche{% else %}Dieser Monat{% endif %}</a>{% endif %}
                 <a class="ghost-button" href="?{{ report.period }}={{ report.value }}&amp;format=csv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV</a>
-                <a class="ghost-button" href="{% url 'tasks' %}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Aufgaben</a>
+                <a class="ghost-button" href="{% url 'tasks' %}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Tickets</a>
             </div>
 
             {% include "app/partials/task_running_timer.html" %}
@@ -65,7 +65,7 @@
             {% endif %}
             {% if report.labels %}
             <h3>Nach Label</h3>
-            <p class="time-empty">Aufgaben mit mehreren Labels zählen bei jedem mit.</p>
+            <p class="time-empty">Tickets mit mehreren Labels zählen bei jedem mit.</p>
             {% include "app/partials/task_time_groups.html" with groups=report.labels %}
             {% endif %}
             {% else %}

@@ -38,8 +38,8 @@
                 <i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Kalender</span><small>Seite</small>
             </a>
             {% if feature_flags.tasks %}
-            <a class="command-palette-item" id="command-tasks" role="option" href="{% url 'tasks' %}" data-command-item data-keywords="todo aufgabe hausaufgaben listen">
-                <i class="fa-regular fa-square-check" aria-hidden="true"></i><span>Aufgaben</span><small>Seite</small>
+            <a class="command-palette-item" id="command-tasks" role="option" href="{% url 'tickets_home' %}" data-command-item data-keywords="todo aufgabe aufgaben hausaufgaben listen projekte jira">
+                <i class="fa-regular fa-square-check" aria-hidden="true"></i><span>Tickets</span><small>Seite</small>
             </a>
             <a class="command-palette-item" id="command-task-time" role="option" href="{% url 'task_time_report' %}" data-command-item data-keywords="zeit stunden timer stoppuhr arbeitszeit">
                 <i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span><small>Seite</small>

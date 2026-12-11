@@ -829,7 +829,7 @@ def note_action_api(request, note_id):
             return JsonResponse({"ok": True, "note": serialize_note(note, request.user)}, status=201)
         if action == "checklist_tasks":
             if not feature_enabled("tasks"):
-                raise ValidationError("Aufgaben sind gerade abgeschaltet.")
+                raise ValidationError("Tickets sind gerade abgeschaltet.")
             note = get_accessible_note(request.user, note_id)
             created, skipped = create_tasks_from_checklist(request.user, note)
             return JsonResponse({"ok": True, "created": created, "skipped": skipped})

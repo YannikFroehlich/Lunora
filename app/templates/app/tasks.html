@@ -1,7 +1,7 @@
 {% extends 'app/base.html' %}
 {% load static static_versioning %}
 
-{% block title %}Aufgaben • Lunora{% endblock %}
+{% block title %}Tickets • Lunora{% endblock %}
 
 {% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
@@ -11,7 +11,7 @@
 <section class="page-shell tasks-shell">
     <header class="page-hero">
         <div class="task-hero-copy">
-            <h1>Aufgaben</h1>
+            <h1>Tickets</h1>
             <p>Behalte deine Projekte, Fristen und Unteraufgaben im Blick.</p>
         </div>
         <span class="task-hero-icon" aria-hidden="true">
@@ -169,9 +169,9 @@
 
         <section class="glass-panel task-panel">
             <div class="panel-title task-panel-title">
-                <h2>Aufgaben</h2>
+                <h2>Tickets</h2>
                 {% for list in task_lists %}
-                <a class="ghost-button" href="{% url 'project_overview' list.key %}" data-project-link="{{ list.id }}" hidden><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Übersicht &amp; Zeitachse</a>
+                <a class="ghost-button" href="{% url 'ticket_project' list.key %}" data-project-link="{{ list.id }}" hidden><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Übersicht &amp; Zeitachse</a>
                 {% endfor %}
                 <a class="ghost-button task-time-link" href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i> Zeiterfassung</a>
                 <a class="ghost-button" href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Papierkorb</a>
@@ -311,7 +311,7 @@
             </form>
 
             <div class="task-toolbar">
-                <div class="task-filters" id="task-filters" role="group" aria-label="Aufgaben filtern" data-soft-region>
+                <div class="task-filters" id="task-filters" role="group" aria-label="Tickets filtern" data-soft-region>
                     <button class="task-filter is-active" type="button" data-task-filter="all" aria-pressed="true">
                         Alle <span>{{ task_counts.all }}</span>
                     </button>
@@ -342,7 +342,7 @@
                     <label class="task-sort-control">
                         <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i>
                         <span>Sortieren</span>
-                        <select data-task-sort data-initial-sort="{{ sort|default:'' }}" aria-label="Aufgaben sortieren" aria-describedby="task-reorder-hint">
+                        <select data-task-sort data-initial-sort="{{ sort|default:'' }}" aria-label="Tickets sortieren" aria-describedby="task-reorder-hint">
                             <option value="due">Fälligkeit</option>
                             <option value="priority">Priorität</option>
                             <option value="newest">Neueste zuerst</option>
@@ -658,7 +658,7 @@
 
             <div class="task-filter-empty" data-task-filter-empty hidden>
                 <i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i>
-                <strong>Keine passenden Aufgaben</strong>
+                <strong>Keine passenden Tickets</strong>
                 <span>Wähle eine andere Ansicht oder setze die Filter zurück.</span>
             </div>
             <p class="task-results-status" data-task-results-status aria-live="polite"></p>
@@ -691,7 +691,7 @@
             <div class="task-empty-state">
                 <i class="fa-regular fa-square-check" aria-hidden="true"></i>
                 <div>
-                    <strong>Keine Aufgaben</strong>
+                    <strong>Keine Tickets</strong>
                     <p>Füge oben deine erste Aufgabe hinzu. Du kannst sie später direkt hier abhaken.</p>
                 </div>
             </div>

@@ -279,7 +279,7 @@ def _handle_participant(request, board, participant, form_name):
             action.delete()
         elif participant.user_id and action.task_id is None and action.assignee_id in {None, participant.pk}:
             if not feature_enabled("tasks"):
-                return "Aufgaben sind gerade abgeschaltet."
+                return "Tickets sind gerade abgeschaltet."
             retro.take_action_as_task(action, request.user)
             django_messages.success(request, "Als Aufgabe übernommen.")
         return None

@@ -1,0 +1,57 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Tickets • Lunora{% endblock %}
+
+{% block tickets_content %}
+<header class="tickets-head">
+    <div class="tickets-head-row">
+        <h1>Tickets</h1>
+        <span class="tickets-head-meta">{{ cards|length }} Projekt{{ cards|length|pluralize:"e" }}</span>
+    </div>
+</header>
+
+<div class="tickets-project-grid">
+    {% for card in cards %}
+    <a class="tickets-project-card" href="{% url 'ticket_project' card.project.key %}">
+        <span class="tickets-project-card-head">
+            <span class="tickets-project-badge tone-{{ card.project.color }}" aria-hidden="true">{{ card.project.key|slice:":2" }}</span>
+            <span class="tickets-switcher-copy"><strong>{{ card.project.name }}</strong><small>{{ card.project.key }}</small></span>
+        </span>
+        <progress class="ticket-progress" value="{{ card.percent }}" max="100" aria-label="{{ card.percent }} % erledigt"></progress>
+        <span class="tickets-project-card-stats">
+            <span><strong>{{ card.open }}</strong> offen</span>
+            {% if card.overdue %}<span class="is-alert"><strong>{{ card.overdue }}</strong> überfällig</span>{% endif %}
+            <span>{{ card.percent }} % erledigt</span>
+        </span>
+    </a>
+    {% endfor %}
+    <a class="tickets-project-card is-inbox" href="{% url 'tasks' %}">
+        <span class="tickets-project-card-head">
+            <span class="tickets-project-badge" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span>
+            <span class="tickets-switcher-copy"><strong>Eingang</strong><small>Persönliches ohne Projekt</small></span>
+        </span>
+        <span class="tickets-project-card-stats"><span><strong>{{ inbox_open }}</strong> offen</span></span>
+    </a>
+</div>
+
+<section class="tickets-panel" id="project-add" aria-labelledby="project-add-title">
+    <h2 id="project-add-title">Projekt anlegen</h2>
+    <p class="ticket-muted">Der Schlüssel steht vor jeder Ticketnummer (LUNORA-12) und lässt sich später nicht mehr ändern.</p>
+    <form method="post" action="{% url 'tasks' %}" class="tickets-project-form">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_list_add">
+        <input type="hidden" name="return_to" value="{{ request.path }}">
+        <label>Name {{ task_list_form.name }}</label>
+        <label>Schlüssel {{ task_list_form.key }}</label>
+        <fieldset class="task-color-grid">
+            <legend class="visually-hidden">Farbe</legend>
+            {% for value, label in task_list_form.fields.color.choices %}
+            <label class="task-color-dot tone-{{ value }}" title="{{ label }}">
+                <input type="radio" name="color" value="{{ value }}" aria-label="{{ label }}" {% if forloop.first %}checked{% endif %}>
+            </label>
+            {% endfor %}
+        </fieldset>
+        <button class="primary-button" type="submit">Projekt erstellen</button>
+    </form>
+</section>
+{% endblock %}

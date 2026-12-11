@@ -1414,7 +1414,7 @@ class SettingsProfileTests(TestCase):
 
         due_task_titles = {item["title"] for item in response.context["due_tasks"]}
         self.assertEqual(due_task_titles, {"Heute fällig", "Überfällig"})
-        self.assertContains(response, "Fällige Aufgaben")
+        self.assertContains(response, "Fällige Tickets")
 
     def test_calendar_month_grid_shows_open_tasks_on_their_local_due_date(self):
         user = User.objects.create_user(
@@ -1491,7 +1491,7 @@ class SettingsProfileTests(TestCase):
         response = self.client.get("/calendar/")
 
         self.assertEqual(response.context["due_tasks"], [])
-        self.assertNotContains(response, "Fällige Aufgaben")
+        self.assertNotContains(response, "Fällige Tickets")
         self.assertNotContains(response, "task-chip")
 
     def test_home_page_shows_upcoming_calendar_events(self):

@@ -79,9 +79,9 @@ def _tasks(user, start, end):
         _slide(
             "tasks",
             "fa-list-check",
-            "Aufgaben",
+            "Tickets",
             number(count),
-            "Aufgaben erledigt",
+            "Tickets erledigt",
             [f"{number(created)} neu angelegt"],
         )
     ]
@@ -101,7 +101,7 @@ def _time(user, start, end):
     top, top_seconds = totals.most_common(1)[0]
     value = f"{number(round(hours))} h" if hours >= 10 else f"{hours:.1f} h".replace(".", ",")
     lines = [f"Am längsten: {top} ({top_seconds / 3600:.1f} h)".replace(".", ",")]
-    return [_slide("time", "fa-stopwatch", "Zeit", value, "konzentriert an Aufgaben gearbeitet", lines)]
+    return [_slide("time", "fa-stopwatch", "Zeit", value, "konzentriert an Tickets gearbeitet", lines)]
 
 
 def _habits(user, year):

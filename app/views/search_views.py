@@ -48,7 +48,7 @@ def _search_shortcuts(flags):
     if flags["tasks"]:
         shortcuts.append(
             {
-                "label": "Aufgaben öffnen",
+                "label": "Tickets öffnen",
                 "description": "Listen, Fälligkeiten und Prioritäten",
                 "icon": "fa-regular fa-square-check",
                 "url_name": "tasks",

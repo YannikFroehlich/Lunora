@@ -553,7 +553,7 @@ class AssistantTaskTests(TestCase):
         self.assertFalse([name for name in names if name.startswith("task")])
         text, is_error = self.call("tasks_get")
         self.assertTrue(is_error)
-        self.assertIn("Aufgaben", text)
+        self.assertIn("Tickets", text)
 
     def test_read_only_lists_but_cannot_add(self):
         self.profile.assistant_permissions = {"tasks": "read"}

@@ -10,9 +10,9 @@
 {% block content %}
 <section class="page-shell ticket-shell">
     <nav class="ticket-breadcrumb" aria-label="Pfad">
-        <a href="{% url 'tasks' %}">Aufgaben</a>
+        <a href="{% url 'tickets_home' %}">Tickets</a>
         <span aria-hidden="true">/</span>
-        <span class="task-list-dot tone-{{ project.color }}" aria-hidden="true"></span> <a href="{% url 'project_overview' project.key %}">{{ project.name }}</a>
+        <span class="task-list-dot tone-{{ project.color }}" aria-hidden="true"></span> <a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a>
         {% if ticket.epic %}
         <span aria-hidden="true">/</span>
         {% include "app/partials/task_key_chip.html" with task=ticket.epic %}

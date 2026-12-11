@@ -32,14 +32,11 @@ from app.services.tasks import (
     delete_task_list,
     delete_task_template,
     edit_task_comment,
-    find_project,
     find_ticket,
     get_tasks_context,
     leave_task_share,
     move_task,
     move_task_list,
-    project_overview,
-    project_timeline,
     rearm_task_reminders,
     rename_task_list,
     reschedule_task,
@@ -98,7 +95,7 @@ def tasks(request):
     elif form_name == "task_timer":
         task = visible_tasks(request.user).filter(pk=_positive_int(request.POST.get("task_id"))).first()
         if task is None:
-            django_messages.error(request, "Diese Aufgabe wurde nicht gefunden.")
+            django_messages.error(request, "Dieses Ticket wurde nicht gefunden.")
         else:
             try:
                 result = toggle_timer(request.user, task)
@@ -134,7 +131,7 @@ def tasks(request):
             due_date=reschedule_form.cleaned_data["due_date"],
             due_time=reschedule_form.cleaned_data["due_time"],
         ):
-            django_messages.error(request, "Aufgabe konnte nicht verschoben werden.")
+            django_messages.error(request, "Ticket konnte nicht verschoben werden.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_comment":
         try:
@@ -145,7 +142,7 @@ def tasks(request):
             django_messages.error(request, " ".join(error.messages))
         else:
             if comment is None:
-                django_messages.error(request, "Diese Aufgabe kann nicht kommentiert werden.")
+                django_messages.error(request, "Dieses Ticket kann nicht kommentiert werden.")
             else:
                 materialize_task_comment_notification(comment)
                 # Reopen the conversation that was just written in.
@@ -169,7 +166,7 @@ def tasks(request):
     elif form_name == "task_return":
         task = return_task(request.user, request.POST.get("task_id") or 0)
         if task is None:
-            django_messages.error(request, "Diese Aufgabe kann nicht zurückgegeben werden.")
+            django_messages.error(request, "Dieses Ticket kann nicht zurückgegeben werden.")
         else:
             materialize_task_return_notification(
                 task, request.user, (request.POST.get("reason") or "").strip()
@@ -195,9 +192,9 @@ def tasks(request):
             else None
         )
         if task is None:
-            django_messages.error(request, "Aufgabe konnte nicht aus der Vorlage erstellt werden.")
+            django_messages.error(request, "Ticket konnte nicht aus der Vorlage erstellt werden.")
         else:
-            django_messages.success(request, f"Aufgabe „{task.title}“ aus Vorlage erstellt.")
+            django_messages.success(request, f"Ticket „{task.title}“ aus Vorlage erstellt.")
         return redirect(request.get_full_path())
     elif form_name == "task_template_delete":
         if delete_task_template(request.user, request.POST.get("template_id") or 0):
@@ -205,13 +202,13 @@ def tasks(request):
         return redirect(request.get_full_path())
     elif form_name == "task_delete":
         if item := trash_task(request.user, request.POST.get("task_id") or 0):
-            trashed_message(request, item, "Aufgabe in den Papierkorb gelegt.")
+            trashed_message(request, item, "Ticket in den Papierkorb gelegt.")
         return redirect(request.get_full_path())
     elif form_name == "task_edit":
         editing_task_id = request.POST.get("task_id")
         task = Task.objects.filter(user=request.user, pk=editing_task_id).first()
         if task is None:
-            django_messages.error(request, "Aufgabe konnte nicht bearbeitet werden.")
+            django_messages.error(request, "Ticket konnte nicht bearbeitet werden.")
             return redirect(request.get_full_path())
         previous_due_at = task.due_at
         edit_form = TaskForm(request.POST, instance=task, user=request.user, auto_id="id_edit_%s")
@@ -224,7 +221,7 @@ def tasks(request):
             edit_form.save_m2m()
             materialize_task_assignment_notifications([edited_task])
             materialize_task_share_notifications(edit_form.save_shares(edited_task))
-            django_messages.success(request, "Aufgabe aktualisiert.")
+            django_messages.success(request, "Ticket aktualisiert.")
             # Opened from a ticket page (/tasks/?edit=…&back=…): go back there.
             return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_add":
@@ -242,7 +239,7 @@ def tasks(request):
                 django_messages.error(request, " ".join(error.messages))
         else:
             django_messages.error(request, "Der Projektname darf nicht leer sein.")
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_rename":
         try:
             rename_task_list(request.user, request.POST.get("task_list_id"), name=request.POST.get("name"))
@@ -314,7 +311,7 @@ def tasks(request):
     # Shares the page with the add form, so its fields get their own ids for <label for>.
     context["edit_form"] = edit_form or TaskForm(user=request.user, auto_id="id_edit_%s")
     # Editing keeps the title as typed, so the quick-add example belongs to the add form only.
-    context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel der Aufgabe"
+    context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel des Tickets"
     context["editing_task_id"] = editing_task_id
     return render(request, "app/tasks.html", context)
 
@@ -330,24 +327,6 @@ def ticket_detail(request, key):
     if key != task.key:
         return redirect("ticket_detail", task.key)
     return render(request, "app/ticket_detail.html", ticket_context(request.user, task))
-
-
-@login_required
-def project_detail(request, key, tab="overview"):
-    """A project's own pages, like Jira's: a summary (/projects/LUNORA/) and a timeline (…/timeline/)."""
-    if not feature_enabled("tasks"):
-        return disabled_feature_response(request, "tasks")
-    project = find_project(request.user, key)
-    if project is None:
-        raise Http404("Dieses Projekt gibt es nicht oder du siehst es nicht.")
-    if key != project.key:
-        return redirect(request.path.replace(f"/{key}/", f"/{project.key}/", 1))
-    context = {"active_page": "tasks", "project": project, "tab": tab}
-    if tab == "timeline":
-        context["timeline"] = project_timeline(request.user, project, request.GET.get("month"))
-    else:
-        context["overview"] = project_overview(request.user, project)
-    return render(request, "app/project.html", context)
 
 
 @login_required
@@ -415,11 +394,11 @@ def _positive_int(value):
 def _created_message(task, quick_add_result, user):
     """Confirm a new task; when its title was read as quick-add text, say what was recognized."""
     if quick_add_result is None:
-        return "Aufgabe erstellt."
+        return "Ticket erstellt."
     details = []
     if task.due_at:
         details.append(f"fällig {format_user_datetime(task.due_at, user)}")
     if quick_add_result.priority:
         details.append(f"Priorität {task.get_priority_display()}")
     details.extend(f"#{label.name}" for label in quick_add_result.labels)
-    return f"Aufgabe „{task.title}“ erstellt – {' · '.join(details)}."
+    return f"Ticket „{task.title}“ erstellt – {' · '.join(details)}."

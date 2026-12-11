@@ -243,11 +243,25 @@ class ProjectPageTests(TestCase):
         self.assertEqual(
             [(epic["key"], epic["done"], epic["total"]) for epic in overview["epics"]], [("LUNORA-1", 1, 2)]
         )
-        response = self.client.get("/projects/lunora/")
-        self.assertRedirects(response, "/projects/LUNORA/")
-        response = self.client.get("/projects/LUNORA/")
+        response = self.client.get("/tickets/lunora/")
+        self.assertRedirects(response, "/tickets/LUNORA/")
+        response = self.client.get("/tickets/LUNORA/")
         self.assertContains(response, "25 % erledigt")
-        self.assertContains(response, f'href="/tasks/?project={self.project.pk}&amp;layout=board"')
+        self.assertContains(response, 'href="/tickets/LUNORA/board/"')
+        self.assertContains(response, "<h1>Übersicht</h1>", html=True)
+
+    def test_ticket_home_and_old_project_links(self):
+        self._ticket("Fertig", is_done=True)
+        response = self.client.get("/tickets/")
+        self.assertContains(response, 'href="/tickets/LUNORA/"')
+        self.assertContains(response, "50 % erledigt")
+        self.assertRedirects(
+            self.client.get("/projects/LUNORA/timeline/"),
+            "/tickets/LUNORA/timeline/",
+            status_code=301,
+            target_status_code=200,
+        )
+        self.assertEqual(self.client.get("/tickets/LUNORA/nope/").status_code, 404)
 
     def test_timeline_places_bars_and_rolls_epics_up(self):
         story = self._ticket(
@@ -269,17 +283,17 @@ class ProjectPageTests(TestCase):
         self.assertEqual(rows["LUNORA-3"]["bar"], {"off": "after"})
         self.assertIsNone(rows["LUNORA-4"]["bar"])
         self.assertEqual(timeline["previous_month"], "2026-10")
-        response = self.client.get("/projects/LUNORA/timeline/?month=2026-11")
+        response = self.client.get("/tickets/LUNORA/timeline/?month=2026-11")
         self.assertContains(response, "November 2026 – Januar 2027")
         self.assertContains(response, 'class="timeline-bar is-open kind-task"')
 
     def test_strangers_do_not_see_the_project(self):
         other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.client.force_login(other)
-        self.assertEqual(self.client.get("/projects/LUNORA/").status_code, 404)
+        self.assertEqual(self.client.get("/tickets/LUNORA/").status_code, 404)
         self.epic.assignee = other
         self.epic.save()
-        self.assertEqual(self.client.get("/projects/LUNORA/timeline/").status_code, 200)
+        self.assertEqual(self.client.get("/tickets/LUNORA/timeline/").status_code, 200)
 
     def test_start_must_not_be_after_the_due_date(self):
         response = self.client.post(

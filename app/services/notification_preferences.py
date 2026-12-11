@@ -21,7 +21,7 @@ CATEGORY_DEFINITIONS = (
     },
     {
         "key": NotificationPreference.CATEGORY_TASKS,
-        "label": "Aufgaben",
+        "label": "Tickets",
         "hint": "Fälligkeiten, Zuweisungen und Kommentare",
         "icon": "fa-list-check",
     },

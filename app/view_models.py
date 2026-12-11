@@ -296,7 +296,7 @@ def _dashboard_stat_tiles(user, now, flags, period):
         tiles.append(
             {
                 "icon": "fa-list-check",
-                "label": "Offene Aufgaben",
+                "label": "Offene Tickets",
                 "value": str(open_tasks),
                 "url_name": "tasks",
             }
@@ -377,7 +377,7 @@ def _dashboard_nav_tiles(user, unread_messages_total, new_note_shares, open_task
         tiles.insert(
             -1,
             {
-                "label": "Aufgaben",
+                "label": "Tickets",
                 "icon": "fa-list-check",
                 "url_name": "tasks",
                 "badge_key": "tasks_due",
@@ -690,7 +690,7 @@ def get_settings_context(notification_form=None, notification_preferences_form=N
         ],
         "notification_rows": [
             {"label": "E-Mail Benachrichtigungen", "hint": "Wichtige Updates erhalten"},
-            {"label": "Erinnerungen", "hint": "Aufgaben und Termine im Blick behalten"},
+            {"label": "Erinnerungen", "hint": "Tickets und Termine im Blick behalten"},
             {"label": "Desktop Hinweise", "hint": "Benachrichtigungen auf diesem Gerät"},
             {"label": "Wöchentliche Zusammenfassung", "hint": "Kurzer Rückblick per E-Mail"},
         ],

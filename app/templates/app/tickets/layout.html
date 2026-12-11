@@ -1,0 +1,16 @@
+{% extends 'app/base.html' %}
+{% load static_versioning %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
+<link rel="stylesheet" href="{% versioned_static 'css/tickets.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="tickets-shell">
+    {% include "app/tickets/sidebar.html" %}
+    <div class="tickets-main">
+        {% block tickets_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

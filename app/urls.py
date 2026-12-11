@@ -70,8 +70,14 @@ urlpatterns = [
     path("tasks/", view.tasks, name="tasks"),
     path("tasks/time/", view.task_time_report, name="task_time_report"),
     path("browse/<str:key>/", view.ticket_detail, name="ticket_detail"),
-    path("projects/<str:key>/", view.project_detail, name="project_overview"),
-    path("projects/<str:key>/timeline/", view.project_detail, {"tab": "timeline"}, name="project_timeline"),
+    path("tickets/", view.tickets_home, name="tickets_home"),
+    path("tickets/<str:key>/", view.ticket_project, name="ticket_project"),
+    path("tickets/<str:key>/<str:tab>/", view.ticket_project, name="ticket_project_tab"),
+    # The project pages started under /projects/; keep those links working.
+    path("projects/<str:key>/", RedirectView.as_view(url="/tickets/%(key)s/", permanent=True)),
+    path(
+        "projects/<str:key>/timeline/", RedirectView.as_view(url="/tickets/%(key)s/timeline/", permanent=True)
+    ),
     path("trash/", view.trash, name="trash"),
     path("tools/", view.tools, name="tools"),
     path("tools/habits/", view.habits, name="habits"),

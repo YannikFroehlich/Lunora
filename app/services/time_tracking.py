@@ -61,7 +61,7 @@ def start_timer(user, task, *, now=None):
     if not visible_tasks(user).filter(pk=task.pk).exists():
         raise ValueError("Diese Aufgabe wurde nicht gefunden.")
     if task.is_done:
-        raise ValueError("Für erledigte Aufgaben läuft kein Timer.")
+        raise ValueError("Für erledigte Tickets läuft kein Timer.")
     current_time = now or timezone.now()
     try:
         with transaction.atomic():
