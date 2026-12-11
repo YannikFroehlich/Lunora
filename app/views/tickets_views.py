@@ -20,7 +20,7 @@ from app.services.tickets import (
 PROJECT_TABS = ("overview", "timeline", "board", "backlog", "releases")
 
 
-def _page_context(request, project, active):
+def ticket_shell_context(request, project, active):
     """What every ticket page needs: the sidebar and the "Ticket erstellen" dialog."""
     create_form = TaskForm(
         user=request.user,
@@ -46,7 +46,7 @@ def tickets_home(request):
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
     context = tickets_home_context(request.user)
-    context.update(_page_context(request, None, "projects"), task_list_form=TaskListForm())
+    context.update(ticket_shell_context(request, None, "projects"), task_list_form=TaskListForm())
     return render(request, "app/tickets/home.html", context)
 
 
@@ -67,7 +67,7 @@ def ticket_project(request, key, tab="overview"):
         if tab == "backlog" and request.GET.get("view") in ("mine", "overdue", "done")
         else tab
     )
-    context = {**_page_context(request, project, active), "tab": tab}
+    context = {**ticket_shell_context(request, project, active), "tab": tab}
     if tab == "backlog":
         context["backlog"] = project_backlog(request.user, project, request.GET)
         return render(request, "app/tickets/backlog.html", context)
@@ -102,7 +102,7 @@ def ticket_detail(request, key):
         raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
     if key != task.key:
         return redirect("ticket_detail", task.key)
-    context = _page_context(request, task.task_list, "ticket")
+    context = ticket_shell_context(request, task.task_list, "ticket")
     context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
     if context["can_edit"]:
         context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")

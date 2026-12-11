@@ -47,7 +47,7 @@
     </div>
 
     <div class="tickets-nav-group is-foot">
-        <a href="{% url 'tasks' %}"><i class="fa-solid fa-inbox" aria-hidden="true"></i><span>Eingang</span></a>
+        <a href="{% url 'tasks' %}" {% if sidebar.active == "inbox" %}aria-current="page"{% endif %}><i class="fa-solid fa-inbox" aria-hidden="true"></i><span>Eingang</span></a>
         <a href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span></a>
         <a href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Papierkorb</span></a>
     </div>

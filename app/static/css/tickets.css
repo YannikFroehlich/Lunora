@@ -1037,7 +1037,8 @@
   border-bottom: 1px solid var(--yf-line);
 }
 
-.ticket-tabs a {
+.ticket-tabs a,
+.ticket-tabs button {
   margin-bottom: -1px;
   padding: 0 10px 10px;
   border-bottom: 2px solid transparent;
@@ -1046,11 +1047,22 @@
   text-decoration: none;
 }
 
-.ticket-tabs a small {
+.ticket-tabs button {
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticket-tabs a small,
+.ticket-tabs button small {
   font-weight: 500;
 }
 
-.ticket-tabs a[aria-current] {
+.ticket-tabs a[aria-current],
+.ticket-tabs button.is-active {
   border-color: var(--color-text);
   color: var(--color-text);
 }
@@ -1340,7 +1352,8 @@
   margin: 0;
 }
 
-.ticket-tabs.is-views a {
+.ticket-tabs.is-views a,
+.ticket-tabs.is-views button {
   padding: 10px 12px;
 }
 
@@ -1918,4 +1931,72 @@ a.tickets-project-card-head {
 .timeline-bar:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
+}
+
+/* Inbox (/tasks/) inside the ticket shell: flat rows like the backlog, actions on hover. */
+.tickets-main .task-panel {
+  margin: 0;
+}
+
+.tickets-main .task-list {
+  gap: 0;
+  border-top: 1px solid var(--yf-line);
+}
+
+.tickets-main .task-group {
+  gap: 0;
+  border-bottom: 1px solid var(--yf-line);
+}
+
+.tickets-main .task-row {
+  min-height: 48px;
+  grid-template-columns: 26px minmax(0, 1fr) 22px auto auto 34px 34px 34px 34px;
+  gap: 8px;
+  padding-right: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.tickets-main .task-row:hover {
+  background: var(--surface-control);
+  transform: none;
+}
+
+.tickets-main .task-row :is(.task-edit-button, .task-delete-button, .task-timer-button) {
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  color: var(--color-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+}
+
+.tickets-main .task-row :is(.task-edit-button, .task-delete-button, .task-timer-button):hover {
+  color: var(--color-text);
+  background: var(--surface-control-hover);
+}
+
+.tickets-main .task-subtask-add-form {
+  padding-bottom: 8px;
+}
+
+@media (hover: hover) {
+  .tickets-main .task-row :is(.task-edit-button, .task-delete-button, .task-timer-button) {
+    opacity: 0;
+  }
+
+  .tickets-main .task-row:is(:hover, :focus-within) :is(.task-edit-button, .task-delete-button, .task-timer-button),
+  .tickets-main .task-row .task-timer-button.is-running {
+    opacity: 1;
+  }
+
+  .tickets-main .task-group:not(:hover, :focus-within) .task-subtask-add-form {
+    display: none;
+  }
+}
+
+.tickets-main .task-templates {
+  margin-top: 16px;
 }
