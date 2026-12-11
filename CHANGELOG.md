@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Eingabefelder auf den Ticketseiten (z. B. „Projekt anlegen“) und das „⋮“-Menü der Vorlagen im Eingang
+  passen jetzt zum Design.
 - KI-Assistenten können über MCP jetzt fast alles im Ticketbereich: Projekte anlegen, umbenennen und
   löschen, Releases verwalten, Tickets verknüpfen und bei Tickets auch Bearbeiter, Teilen, Hauptaufgabe,
   Release und „An Claude geben“ setzen.
