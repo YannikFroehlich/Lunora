@@ -126,6 +126,7 @@ TRACKED_FIELDS = {
     "kind": "Typ",
     "priority": "Priorität",
     "assignee": "Bearbeiter",
+    "assistant": "KI-Bearbeiter",
     "epic": "Epic",
     "release": "Release",
     "task_list": "Projekt",
@@ -143,6 +144,7 @@ def ticket_snapshot(task):
         "kind": task.kind_label,
         "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
         "assignee": display_name(task.assignee) if task.assignee_id else "",
+        "assistant": "Claude" if task.assistant_assigned else "",
         "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
         "release": task.release.name if task.release_id else "",
         "task_list": task.task_list.name if task.task_list_id else "",
@@ -273,7 +275,7 @@ def _own_task_comments(user):
     )
 
 
-def add_task_comment(user, task_id, body):
+def add_task_comment(user, task_id, body, *, via_assistant=False):
     """Comment on a top-level ticket, or an assigned or shared task, as one of its participants;
     None otherwise."""
     clean_body = _clean_comment_body(body)
@@ -289,7 +291,7 @@ def add_task_comment(user, task_id, body):
     )
     if task is None:
         return None
-    return TaskComment.objects.create(task=task, author=user, body=clean_body)
+    return TaskComment.objects.create(task=task, author=user, body=clean_body, via_assistant=via_assistant)
 
 
 def edit_task_comment(user, comment_id, body):
@@ -1163,6 +1165,8 @@ def project_timeline(user, project, start=None, scale="months"):
             "end_label": format_user_date(span[1], user) if span else "",
             "rolled_up": rolled_up,
             "bar": bar,
+            # Own tickets with their own dates can be dragged (shift_ticket_dates).
+            "movable": ticket.user_id == user.pk and not rolled_up and span is not None,
             "has_children": bool(children.get(ticket.pk)),
         }
 
@@ -1180,6 +1184,7 @@ def project_timeline(user, project, start=None, scale="months"):
     return {
         "rows": rows,
         "columns": columns,
+        "window_days": window_days,
         "scale": scale,
         "scales": TIMELINE_SCALES,
         "today_left": position(today) if first <= today < window_end else None,
@@ -1188,3 +1193,33 @@ def project_timeline(user, project, start=None, scale="months"):
         "next": following.isoformat(),
         "is_current": first == current_first,
     }
+
+
+def shift_ticket_dates(user, task_id, *, move_days=0, end_days=0):
+    """Drag on the timeline: move the user's own ticket by move_days (start and due date) and/or
+    stretch its end by end_days. Returns the ticket, or None when nothing changed or the end would
+    land before the start."""
+    task = (
+        Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, number__isnull=False)
+        .select_related("task_list", "epic__task_list", "release", "assignee")
+        .first()
+    )
+    span = _ticket_span(task, user) if task else None
+    if span is None or not (move_days or end_days):
+        return None
+    start, end = span
+    new_start, new_end = start + timedelta(days=move_days), end + timedelta(days=move_days + end_days)
+    if new_end < new_start:
+        return None
+    before = ticket_snapshot(task)
+    previous_due_at = task.due_at
+    task.start_date = new_start
+    if task.due_at or end_days:
+        due_time = localtime_for_user(task.due_at, user).time() if task.due_at else DEFAULT_DUE_TIME
+        task.due_at = datetime.combine(new_end, due_time.replace(tzinfo=None), tzinfo=get_user_zoneinfo(user))
+        rearm_task_reminders(task, previous_due_at)
+    task.save(
+        update_fields=["start_date", "due_at", "email_notified_at", "desktop_notified_at", "updated_at"]
+    )
+    record_ticket_changes(task, before, user, fields=("start_date", "due_at"))
+    return task

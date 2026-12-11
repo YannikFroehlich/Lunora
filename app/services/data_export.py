@@ -538,6 +538,7 @@ def _tasks(user):
                         "body": comment.body,
                         "created_at": comment.created_at,
                         "edited_at": comment.edited_at,
+                        "via_assistant": comment.via_assistant,
                     }
                     for comment in task.comments.all()
                 ],
@@ -553,6 +554,7 @@ def _tasks(user):
                     for event in task.events.all()
                 ],
                 "release": task.release.name if task.release_id else None,
+                "assistant_assigned": task.assistant_assigned,
                 "links": [
                     {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
                     for link in task.links_out.all()

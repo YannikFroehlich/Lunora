@@ -105,6 +105,9 @@ def _person(user):
     return {"id": user.pk, "name": display_name(user), "initials": Conversation.initials_for_user(user)}
 
 
+ASSISTANT_PERSON = {"id": None, "name": "Claude", "initials": "KI", "is_assistant": True}
+
+
 def ticket_card(ticket, user, now):
     """What a board card or backlog row shows of one ticket."""
     worker = ticket.assignee or ticket.user
@@ -121,7 +124,7 @@ def ticket_card(ticket, user, now):
         "epic": ticket.epic,
         "due_label": format_user_date(ticket.due_at, user) if ticket.due_at else "",
         "is_overdue": bool(ticket.due_at and not ticket.is_done and ticket.due_at < now),
-        "person": _person(worker),
+        "person": ASSISTANT_PERSON if ticket.assistant_assigned else _person(worker),
         "labels": list(ticket.labels.all()),
     }
 
@@ -243,7 +246,9 @@ def ticket_page_context(user, task, *, activity="comments"):
         activity=activity if activity in ("comments", "history", "time") else "comments",
         card=ticket_card(task, user, now),
         reporter=_person(task.user),
-        worker=_person(task.assignee) if task.assignee_id else None,
+        worker=ASSISTANT_PERSON
+        if task.assistant_assigned
+        else (_person(task.assignee) if task.assignee_id else None),
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
         can_comment=task.parent_id is None,
@@ -684,3 +689,21 @@ def own_release(user, release_id):
     return Release.objects.filter(
         task_list__owner=user, pk=release_id if str(release_id or "").isdigit() else 0
     ).first()
+
+
+def set_ticket_assistant(user, task_id, assigned):
+    """Hand the user's own open ticket to their AI assistant, or take it back. True when it changed."""
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    task = (
+        Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, number__isnull=False)
+        .select_related("task_list", "epic__task_list", "release", "assignee")
+        .first()
+    )
+    if task is None or task.assistant_assigned == assigned:
+        return False
+    before = ticket_snapshot(task)
+    task.assistant_assigned = assigned
+    task.save(update_fields=["assistant_assigned", "updated_at"])
+    record_ticket_changes(task, before, user, fields=("assistant",))
+    return True

@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets lassen sich an Claude geben: Claude erscheint dann als Bearbeiter, findet sie über das neue
+  MCP-Werkzeug `tickets_list` und kann mit `ticket_comment` Kommentare schreiben (markiert als „über
+  KI-Assistent“).
+- In der Zeitachse lassen sich Balken eigener Tickets ziehen (Start und Fälligkeit verschieben) oder am
+  rechten Rand verlängern; mit der Tastatur über Alt+Pfeiltasten.
 - Releases pro Projekt: anlegen mit Datum, Tickets auf der Ticketseite oder im Backlog zuordnen,
   Fortschritt sehen und als veröffentlicht markieren.
 - Tickets lassen sich verknüpfen: „blockiert“, „wird blockiert von“ und „hängt zusammen mit“. Die
