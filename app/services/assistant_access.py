@@ -22,6 +22,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, F, Q
+from django.http import QueryDict
 from django.utils import timezone
 
 from app.forms import CalendarEventForm, ShoppingItemForm, TaskForm, WishListForm
@@ -31,6 +32,7 @@ from app.models import (
     CalendarEventAttendee,
     Profile,
     ShoppingItem,
+    Sprint,
     Task,
     TaskLabel,
     TaskList,
@@ -57,7 +59,11 @@ from app.services.notes import (
     set_note_tags,
     split_tag_filters,
 )
-from app.services.notifications import materialize_task_comment_notification
+from app.services.notifications import (
+    materialize_task_assignment_notifications,
+    materialize_task_comment_notification,
+    materialize_task_share_notifications,
+)
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -68,9 +74,15 @@ from app.services.tasks import (
     DEFAULT_DUE_TIME,
     UPCOMING_WINDOW_DAYS,
     add_task_comment,
+    create_task_label,
     create_task_list,
+    delete_task_comment,
+    delete_task_label,
     delete_task_list,
+    edit_task_comment,
+    find_project,
     find_ticket,
+    project_overview,
     rearm_task_reminders,
     record_ticket_changes,
     record_ticket_created,
@@ -83,13 +95,40 @@ from app.services.tasks import (
 )
 from app.services.tickets import (
     LINK_CHOICES,
+    _sprint_meta,
     add_ticket_link,
+    archive_done_tickets,
+    archive_ticket,
+    blocked_ticket_ids,
+    complete_sprint,
+    delete_sprint,
     delete_ticket_link,
     mine_filter,
+    project_overview_extras,
     save_release,
+    save_sprint,
     set_ticket_assistant,
     set_ticket_release,
+    set_ticket_sprint,
+    start_sprint,
+    ticket_board,
     ticket_links,
+    ticket_projects_context,
+    unarchive_ticket,
+    visible_projects,
+    visible_sprints,
+)
+from app.services.tickets import (
+    _event_line as _ticket_event_line,
+)
+from app.services.time_tracking import (
+    MANUAL_ENTRY_MAX_MINUTES,
+    add_manual_entry,
+    format_duration,
+    running_entry,
+    start_timer,
+    stop_timer,
+    task_totals,
 )
 from app.services.trash import trash_events, trash_task
 from app.services.user_preferences import (
@@ -121,9 +160,13 @@ INSTRUCTIONS = (
     "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get. "
     "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
     "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. Aufgaben in Projekten sind Tickets "
-    "mit Schlüssel wie „LUNORA-12“: ticket_get liest eines ganz, und überall, wo task_id steht, geht "
-    "auch key. Arbeitet der Assistent ein Ticket ab, setzt er es mit task_set_status auf in_progress, "
-    "danach je nach Stand auf in_review, in_test oder done. "
+    "mit Schlüssel wie „LUNORA-12“: ticket_board_get zeigt das Board mit dem aktiven Sprint nach "
+    "Spalten, sprints_get nennt alle Sprints, tickets_list filtert u. a. nach sprint (active, backlog "
+    "oder Sprint-Name/-ID) und Archiv, ticket_get liest ein Ticket ganz, und überall, wo task_id steht, "
+    "geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
+    "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
+    "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
+    "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
     "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
     "beides in der Ortszeit des Nutzers. "
     "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben. "
@@ -429,6 +472,18 @@ _TASK_EXTRA_PROPERTIES = {
         "type": "string",
         "description": 'Name eines Releases im Projekt des Tickets (releases_get nennt sie); "" nimmt es weg',
     },
+    "sprint": {
+        "type": "string",
+        "description": (
+            'Sprint für das Ticket: "active" für den aktuellen aktiven Sprint, Name oder sprint_id '
+            'eines eigenen aktiven/geplanten Sprints (sprints_get nennt sie), oder "" bzw. "backlog" '
+            "fürs Backlog"
+        ),
+    },
+    "note_id": {
+        "type": "integer",
+        "description": "note_id einer zugänglichen Notiz zum Verknüpfen (notes_search nennt sie); 0 löst sie",
+    },
     "claude": {
         "type": "boolean",
         "description": "true gibt das Ticket dir (dem KI-Assistenten) als Bearbeiter, false nimmt es zurück",
@@ -504,6 +559,11 @@ TOOLS += [
                     "description": "Schlüssel einer eigenen Hauptaufgabe, statt parent_id; die Unteraufgabe "
                     "kommt in deren Projekt",
                 },
+                "stage": {
+                    "type": "string",
+                    "enum": [Task.STATUS_OPEN, *Task.WORKING_STAGES],
+                    "description": "Start-Status auf dem Board: open (Standard), in_progress, in_review, in_test",
+                },
                 **_TASK_EXTRA_PROPERTIES,
             },
             "required": ["title"],
@@ -551,9 +611,10 @@ TOOLS += [
         "description": (
             "Ändert eine eigene Aufgabe oder ein eigenes Ticket; nur die angegebenen Felder ändern sich: "
             "Titel, Beschreibung, Fälligkeit, Start, Priorität, Projekt, Typ, Epic, Hauptaufgabe, "
-            "Bearbeiter, Teilen, Labels, Release, Wiederholung und ob du es bearbeitest. "
-            'due "" nimmt die Fälligkeit weg, list_id 0 oder project "" legt sie in den Eingang, '
-            "labels und shared_with ersetzen die bisherigen, repeat none beendet die Wiederholung. "
+            "Bearbeiter, Teilen, Labels, Release, Sprint, verknüpfte Notiz, Wiederholung und ob du es "
+            'bearbeitest. due "" nimmt die Fälligkeit weg, list_id 0 oder project "" legt sie in den '
+            'Eingang, sprint "" oder "backlog" legt das Ticket ins Backlog, labels und shared_with '
+            "ersetzen die bisherigen, repeat none beendet die Wiederholung. "
             "Den Status setzt task_set_status, Verknüpfungen ticket_link."
         ),
         "inputSchema": {
@@ -637,18 +698,27 @@ TOOLS.append(
         "name": "ticket_get",
         "title": "Ticket lesen",
         "description": (
-            "Liest ein Ticket ganz: Typ, Status, Projekt, Epic, Priorität, Fälligkeit, Bearbeiter, "
-            "Beschreibung, Unteraufgaben, bei Epics alle Tickets darin, und Kommentare."
+            "Liest ein Ticket ganz: Typ, Status, Projekt, Sprint/Backlog, Archiv-Stand, Release, Epic, "
+            "Priorität, Start, Fälligkeit, Labels, Bearbeiter, geteilte Personen, erfasste Zeit, "
+            "Beschreibung, Unteraufgaben, bei Epics alle Tickets darin, Verknüpfungen, Kommentare (mit "
+            "comment_id) und auf Wunsch den Verlauf."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"}},
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "include_history": {
+                    "type": "boolean",
+                    "description": "true zeigt zusätzlich die letzten Einträge aus dem Verlauf",
+                },
+            },
             "required": ["key"],
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     }
 )
-TICKET_STATUS_FILTERS = ["open", "all", *(value for value, _name in Task.STATUS_CHOICES)]
+TICKET_STATUS_FILTERS = ["open", "all", "todo", *Task.WORKING_STAGES, Task.STATUS_DONE]
+TICKET_ARCHIVED_FILTERS = ("exclude", "only", "all")
 MAX_TICKETS_LISTED = 50
 TOOLS += [
     {
@@ -656,9 +726,10 @@ TOOLS += [
         "title": "Tickets suchen",
         "description": (
             "Listet Tickets (Projekt-Aufgaben mit Schlüssel) mit Status, Typ, Priorität, Bearbeiter, "
-            "Fälligkeit, Epic und Release. assigned=claude zeigt die Tickets, die der Nutzer dir "
-            "(dem KI-Assistenten) gegeben hat: die bearbeitest du, mit ticket_get, task_set_status "
-            "und ticket_comment."
+            "Fälligkeit, Epic, Release, Sprint und Blockierung. Filtert u. a. nach sprint "
+            "(active = aktueller Sprint / Board, backlog = ohne Sprint, oder Sprint-Name/-ID), "
+            "archived (exclude/only/all), kind, priority, label, release, epic und query. "
+            "assigned=claude zeigt die Tickets, die der Nutzer dir (dem KI-Assistenten) gegeben hat."
         ),
         "inputSchema": {
             "type": "object",
@@ -667,13 +738,40 @@ TOOLS += [
                 "status": {
                     "type": "string",
                     "enum": TICKET_STATUS_FILTERS,
-                    "description": "open = alle offenen (Standard), all = auch erledigte, sonst ein Status",
+                    "description": (
+                        "open = alle offenen (Standard), all = auch erledigte, todo = nur Spalte Offen, "
+                        "sonst in_progress, in_review, in_test oder done"
+                    ),
                 },
                 "assigned": {
                     "type": "string",
                     "enum": ["any", "me", "claude"],
                     "description": "me = dem Nutzer zugewiesen oder eigene ohne Bearbeiter, claude = dir gegeben",
                 },
+                "sprint": {
+                    "type": "string",
+                    "description": (
+                        "active = im aktiven Sprint (auf dem Board), backlog = im Backlog (ohne Sprint), "
+                        "oder Name bzw. sprint_id eines Sprints (sprints_get nennt sie)"
+                    ),
+                },
+                "archived": {
+                    "type": "string",
+                    "enum": list(TICKET_ARCHIVED_FILTERS),
+                    "description": "exclude = ohne archivierte (Standard), only = nur Archiv, all = alle",
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.KIND_CHOICES],
+                    "description": "Nur dieser Tickettyp: task, story, bug oder epic",
+                },
+                "priority": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
+                    "description": "Nur diese Priorität: none, low, medium oder high",
+                },
+                "label": {"type": "string", "description": "Nur Tickets mit diesem Label-Namen"},
+                "release": {"type": "string", "description": "Nur Tickets in diesem Release (Name)"},
                 "epic": {"type": "string", "description": "Nur Tickets in diesem Epic (Schlüssel)"},
                 "query": {"type": "string", "description": "Suchtext in Titel und Beschreibung"},
             },
@@ -696,6 +794,29 @@ TOOLS += [
             "required": ["key", "text"],
         },
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "ticket_comment_edit",
+        "title": "Ticket-Kommentar ändern oder löschen",
+        "description": (
+            "Bearbeitet einen eigenen Ticket-Kommentar (comment_id aus ticket_get) oder löscht ihn mit "
+            "delete=true."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "comment_id": {"type": "integer", "description": "comment_id aus ticket_get"},
+                "text": {"type": "string", "description": "Neuer Kommentartext (höchstens 2000 Zeichen)"},
+                "delete": {"type": "boolean", "description": "true löscht den Kommentar"},
+            },
+            "required": ["comment_id"],
+        },
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
     },
 ]
 # Tools that name one task take its ticket key as well as its task_id.
@@ -831,6 +952,302 @@ TOOLS += [
             "required": ["key", "other"],
         },
         "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "ticket_board_get",
+        "title": "Board und aktuellen Sprint anzeigen",
+        "description": (
+            "Zeigt das Ticket-Board mit dem aktiven Sprint (Name, Ziel, Zeitraum, Fortschritt) und "
+            "allen fünf Spalten (Offen, In Arbeit, In Review, In Test, Erledigt) genau wie auf /tickets/, "
+            "dazu die Anzahl der Tickets im Backlog, weitere aktive/geplante Sprints und das Archiv."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {
+                    "type": "string",
+                    "description": "Optionaler Projektschlüssel wie „LUNORA“; weglassen für alle Projekte",
+                },
+                "sprint": {
+                    "type": "string",
+                    "description": "Name oder sprint_id eines aktiven Sprints (falls mehrere aktiv sind)",
+                },
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "sprints_get",
+        "title": "Sprints anzeigen",
+        "description": (
+            "Listet Sprints mit sprint_id, Status (Aktiv, Geplant, Abgeschlossen), Ziel, Zeitraum "
+            "oder Unendlich, Fortschritt und Anzahl offener/erledigter Tickets sowie der Größe des "
+            "Backlogs. Mit include_tickets=true werden die Tickets jedes Sprints direkt mit ausgegeben."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "state": {
+                    "type": "string",
+                    "enum": ["open", "active", "planned", "completed", "all"],
+                    "description": "open = aktive und geplante (Standard), active, planned, completed oder all",
+                },
+                "include_tickets": {
+                    "type": "boolean",
+                    "description": "true listet die Tickets in jedem Sprint mit auf",
+                },
+                "project": {
+                    "type": "string",
+                    "description": "Optionaler Projektschlüssel wie „LUNORA“ zum Eingrenzen der Tickets",
+                },
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "sprint_save",
+        "title": "Sprint anlegen oder ändern",
+        "description": (
+            "Legt einen neuen Sprint an (Standard: geplant, mit start_now=true direkt aktiv) oder "
+            "bearbeitet einen vorhandenen eigenen Sprint (über sprint_id oder name): Ziel, Zeitraum, "
+            "is_infinite (unendlich) oder rename_to."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Name des Sprints (z. B. „Sprint 12“)"},
+                "sprint_id": {
+                    "type": "integer",
+                    "description": "sprint_id eines eigenen Sprints zum Bearbeiten (sprints_get nennt sie)",
+                },
+                "rename_to": {"type": "string", "description": "Neuer Name beim Bearbeiten"},
+                "goal": {"type": "string", "description": "Sprint-Ziel (optional)"},
+                "start_date": {"type": "string", "description": 'Startdatum „JJJJ-MM-TT“; "" leert es'},
+                "end_date": {"type": "string", "description": 'Enddatum „JJJJ-MM-TT“; "" leert es'},
+                "is_infinite": {
+                    "type": "boolean",
+                    "description": "true für einen unendlichen Sprint ohne Enddatum",
+                },
+                "start_now": {
+                    "type": "boolean",
+                    "description": "Nur beim Anlegen: true startet den Sprint sofort als aktiv",
+                },
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "sprint_start",
+        "title": "Sprint starten",
+        "description": (
+            "Startet einen eigenen geplanten Sprint (über Name oder sprint_id) und setzt ihn als aktiv "
+            "aufs Board. Optional können Name, Ziel, Zeitraum oder is_infinite beim Start angepasst werden."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sprint": {"type": "string", "description": "Name oder sprint_id des geplanten Sprints"},
+                "name": {"type": "string", "description": "Optional neuer Name"},
+                "goal": {"type": "string", "description": "Optional neues Sprint-Ziel"},
+                "start_date": {"type": "string", "description": "Optionales Startdatum „JJJJ-MM-TT“"},
+                "end_date": {"type": "string", "description": "Optionales Enddatum „JJJJ-MM-TT“"},
+                "is_infinite": {"type": "boolean", "description": "Optional: unendlicher Sprint"},
+            },
+            "required": ["sprint"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "sprint_complete",
+        "title": "Sprint abschließen",
+        "description": (
+            "Schließt einen eigenen aktiven Sprint ab. Noch offene Tickets wandern ins Backlog oder "
+            "in den mit target_sprint genannten eigenen geplanten/aktiven Sprint."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sprint": {
+                    "type": "string",
+                    "description": (
+                        "Name oder sprint_id des aktiven Sprints; kann entfallen, wenn genau ein eigener "
+                        "Sprint aktiv ist"
+                    ),
+                },
+                "target_sprint": {
+                    "type": "string",
+                    "description": (
+                        'Name oder sprint_id eines anderen eigenen Sprints für offene Tickets; "" oder '
+                        '"backlog" (Standard) schiebt sie ins Backlog'
+                    ),
+                },
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "sprint_delete",
+        "title": "Sprint löschen",
+        "description": (
+            "Löscht einen eigenen Sprint. Seine Tickets bleiben erhalten und liegen danach wieder im "
+            "Backlog. Nur auf ausdrücklichen Wunsch des Nutzers."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sprint": {"type": "string", "description": "Name oder sprint_id des eigenen Sprints"}
+            },
+            "required": ["sprint"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "ticket_sprint",
+        "title": "Tickets in Sprint oder Backlog schieben",
+        "description": (
+            "Zieht ein oder mehrere eigene Tickets in einen aktiven/geplanten Sprint (z. B. "
+            'sprint="active" für den aktuellen Sprint) oder zurück ins Backlog (sprint="" oder '
+            '"backlog"). Mit stage lässt sich zugleich der Status ändern.'
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ein eigener Ticket-Schlüssel wie „LUNORA-12“"},
+                "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_ITEMS_PER_CALL,
+                    "items": {"type": "string"},
+                    "description": "Mehrere eigene Ticket-Schlüssel wie [„LUNORA-12“, „LUNORA-13“]",
+                },
+                "sprint": {
+                    "type": "string",
+                    "description": (
+                        '"active" = aktueller aktiver Sprint, Name oder sprint_id eines eigenen '
+                        'aktiven/geplanten Sprints, oder "" bzw. "backlog" fürs Backlog'
+                    ),
+                },
+                "stage": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.STATUS_CHOICES],
+                    "description": "Optional neuer Status: open, in_progress, in_review, in_test oder done",
+                },
+            },
+            "required": ["sprint"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "ticket_archive",
+        "title": "Tickets archivieren oder wiederherstellen",
+        "description": (
+            "Archiviert eigene erledigte Tickets (key/keys), stellt archivierte Tickets mit "
+            "unarchive=true wieder her, oder archiviert mit all_done=true alle erledigten, noch nicht "
+            "archivierten Tickets (optional eingegrenzt auf sprint und/oder project)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ein eigener Ticket-Schlüssel wie „LUNORA-12“"},
+                "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_ITEMS_PER_CALL,
+                    "items": {"type": "string"},
+                    "description": "Mehrere eigene Ticket-Schlüssel",
+                },
+                "unarchive": {
+                    "type": "boolean",
+                    "description": "true holt archivierte Tickets zurück aus dem Archiv",
+                },
+                "all_done": {
+                    "type": "boolean",
+                    "description": "true archiviert alle eigenen erledigten Tickets (optional nach sprint/project)",
+                },
+                "sprint": {
+                    "type": "string",
+                    "description": 'Bei all_done=true: nur dieser Sprint ("active", Name oder sprint_id)',
+                },
+                "project": {
+                    "type": "string",
+                    "description": "Bei all_done=true: nur dieses Projekt (Schlüssel wie „LUNORA“)",
+                },
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "projects_get",
+        "title": "Projekte und Übersicht anzeigen",
+        "description": (
+            "Ohne project: listet alle sichtbaren Projekte mit Schlüssel, Name, offenen/erledigten/"
+            "überfälligen Tickets und Fortschritt. Mit project: zeigt die Projektübersicht mit "
+            "Status-Verteilung, Epics samt Fortschritt, bald fälligen Tickets und letzten Änderungen."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "Optionaler Projektschlüssel wie „LUNORA“"}
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "label_create",
+        "title": "Label anlegen",
+        "description": "Legt ein neues eigenes Ticket-Label (mit optionaler Farbe) an.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Name des Labels (höchstens 40 Zeichen)"},
+                "color": _COLOR_ARGUMENT,
+            },
+            "required": ["name"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "label_delete",
+        "title": "Label löschen",
+        "description": "Löscht ein eigenes Ticket-Label (die Tickets bleiben erhalten).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "Name des eigenen Labels"}},
+            "required": ["name"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "ticket_time",
+        "title": "Zeiterfassung für Ticket",
+        "description": (
+            "Startet oder stoppt den eigenen Zeiterfassungs-Timer für ein Ticket (action=start|stop) "
+            "oder trägt mit action=log Minuten manuell für ein Datum nach."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["start", "stop", "log"],
+                    "description": "start = Timer starten, stop = laufenden Timer stoppen, log = Zeit nachtragen",
+                },
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "task_id": {"type": "integer", "description": "task_id aus tasks_get (statt key)"},
+                "minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MANUAL_ENTRY_MAX_MINUTES,
+                    "description": f"Bei action=log: Minuten (1 bis {MANUAL_ENTRY_MAX_MINUTES})",
+                },
+                "date": {
+                    "type": "string",
+                    "description": "Bei action=log: Tag „JJJJ-MM-TT“ (Standard: heute)",
+                },
+            },
+            "required": ["action"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
     },
 ]
 
@@ -1536,10 +1953,17 @@ def _apply_task_arguments(user, arguments, data):
     if "repeat_until" in arguments:
         until = _date_argument(arguments, "repeat_until")
         data["recurrence_until"] = until.isoformat() if until else ""
+    if "note_id" in arguments:
+        raw_note = arguments["note_id"]
+        if raw_note in (None, 0, ""):
+            data["note"] = ""
+        else:
+            note_id = _id_argument(arguments, "note_id", "notes_search", required=True)
+            data["note"] = note_id
     return data
 
 
-def _save_task_form(user, data, instance=None):
+def _save_task_form(user, data, instance=None, *, initial_stage=None):
     """Validate `data` with the page's TaskForm (same limits, scoped lists, labels and parents, and
     quick-add in a new title) and save it. Its due date is read in the user's time zone, as the page
     does through UserTimezoneMiddleware."""
@@ -1562,12 +1986,16 @@ def _save_task_form(user, data, instance=None):
                     ]
                 elif field == "parent":
                     messages.append("parent_id muss eine eigene Hauptaufgabe sein.")
+                elif field == "note":
+                    messages.append("note_id muss eine zugängliche Notiz aus notes_search sein.")
                 else:
                     messages += errors
             raise ToolError("; ".join(messages))
         task = form.save(commit=False)
         if instance is None:
             task.user = user
+            if initial_stage in (Task.STATUS_OPEN, *Task.WORKING_STAGES):
+                task.stage = initial_stage
         else:
             rearm_task_reminders(task, previous_due_at)
         task.priority = task.priority or Task.PRIORITY_NONE
@@ -1578,6 +2006,8 @@ def _save_task_form(user, data, instance=None):
             record_ticket_created(task, user, via_assistant=True)
         else:
             record_ticket_changes(task, before, user, via_assistant=True)
+        materialize_task_assignment_notifications([task])
+        materialize_task_share_notifications(form.save_shares(task))
     return task
 
 
@@ -1588,6 +2018,8 @@ def _task_summary(user, task):
     if task.kind != Task.KIND_TASK:
         text += f", {task.get_kind_display()}"
     text += f", in „{task.task_list.name}“" if task.task_list_id else ", im Eingang"
+    if task.sprint_id:
+        text += f", Sprint „{task.sprint.name}“"
     labels = [f"#{label.name}" for label in task.labels.all()]
     if labels:
         text += ", " + " ".join(labels)
@@ -1599,6 +2031,9 @@ def _task_summary(user, task):
 def _task_add(user, arguments):
     if not isinstance(arguments.get("title"), str) or not arguments["title"].strip():
         raise ToolError("title muss beschreiben, was zu tun ist.")
+    stage = arguments.get("stage")
+    if stage is not None and stage not in (Task.STATUS_OPEN, *Task.WORKING_STAGES):
+        raise ToolError("stage muss open, in_progress, in_review oder in_test sein.")
     data = {
         "title": "",
         "description": "",
@@ -1609,7 +2044,7 @@ def _task_add(user, arguments):
         "recurrence_rule": Task.RECURRENCE_NONE,
     }
     with transaction.atomic():
-        task = _save_task_form(user, _apply_task_arguments(user, arguments, data))
+        task = _save_task_form(user, _apply_task_arguments(user, arguments, data), initial_stage=stage)
         _apply_ticket_extras(user, task, arguments)
     return f"Aufgabe {_task_summary(user, task)} angelegt."
 
@@ -1633,8 +2068,58 @@ def _user_argument(user, value, name):
     return matches[0]
 
 
+def _resolve_sprint(
+    user,
+    value,
+    *,
+    own_only=True,
+    states=None,
+    allow_active_alias=True,
+    allow_backlog=False,
+    field_name="sprint",
+):
+    """Find a sprint by `"active"`, id or name; returns None when `allow_backlog` and value is backlog/""."""
+    if isinstance(value, bool):
+        raise ToolError(f"{field_name} muss ein Sprint-Name, eine sprint_id oder „active“ sein.")
+    if isinstance(value, int):
+        raw = str(value)
+        is_int = True
+    elif isinstance(value, str):
+        raw = value.strip()
+        is_int = False
+    else:
+        raise ToolError(f"{field_name} muss ein Sprint-Name, eine sprint_id oder „active“ sein.")
+
+    lowered = raw.casefold()
+    if allow_backlog and lowered in ("", "backlog", "none"):
+        return None
+    if not raw:
+        raise ToolError(f"{field_name} darf nicht leer sein; sprints_get nennt die Sprints.")
+
+    base = Sprint.objects.filter(owner=user) if own_only else visible_sprints(user)
+    if allow_active_alias and not is_int and lowered == "active":
+        active = list(base.filter(state=Sprint.STATE_ACTIVE).order_by("-started_at", "id"))
+        if not active:
+            raise ToolError("Es gibt gerade keinen aktiven Sprint.")
+        if len(active) > 1:
+            names = ", ".join(f"„{s.name}“ (sprint_id {s.pk})" for s in active)
+            raise ToolError(f"Es sind mehrere Sprints aktiv ({names}); nenne Name oder sprint_id.")
+        return active[0]
+
+    qs = base.filter(state__in=states) if states is not None else base
+    sprint = None
+    if raw.isdigit():
+        sprint = qs.filter(pk=int(raw)).first()
+    if sprint is None and not is_int:
+        sprint = qs.filter(name__iexact=raw).first()
+    if sprint is None:
+        scope = "eigener " if own_only else ""
+        raise ToolError(f"Kein passender {scope}Sprint „{raw}“ gefunden; sprints_get nennt die Sprints.")
+    return sprint
+
+
 def _apply_ticket_extras(user, task, arguments):
-    """Release and the assistant flag, which the edit form leaves out; ToolError on bad input."""
+    """Release, sprint and the assistant flag, which the edit form leaves out; ToolError on bad input."""
     if "release" in arguments:
         name = arguments["release"]
         if not isinstance(name, str):
@@ -1647,6 +2132,20 @@ def _apply_ticket_extras(user, task, arguments):
                 f"Im Projekt {task.task_list.key} gibt es kein Release „{name}“; releases_get nennt sie."
             )
         set_ticket_release(user, task.pk, release.pk if release else "", via_assistant=True)
+    if "sprint" in arguments:
+        if task.parent_id or task.number is None or task.kind == Task.KIND_EPIC:
+            raise ToolError(
+                "In einen Sprint können nur Haupt-Tickets in einem Projekt (keine Epics oder Unteraufgaben)."
+            )
+        sprint = _resolve_sprint(
+            user,
+            arguments["sprint"],
+            own_only=True,
+            states=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+            allow_active_alias=True,
+            allow_backlog=True,
+        )
+        set_ticket_sprint(user, task.pk, sprint.pk if sprint else "", via_assistant=True)
     if "claude" in arguments:
         if not isinstance(arguments["claude"], bool):
             raise ToolError("claude muss true oder false sein.")
@@ -1743,20 +2242,58 @@ def _task_reschedule(user, arguments):
 
 def _ticket_get(user, arguments):
     task = _ticket_argument(user, arguments, "key")
+    include_history = arguments.get("include_history", False)
+    if not isinstance(include_history, bool):
+        raise ToolError("include_history muss true oder false sein.")
     context = ticket_context(user, task)
     lines = [
         f"{task.key} ({task.kind_label}, task_id {task.pk}): {task.title}",
         f"Status: {context['status_name']}",
         f"Projekt: {task.task_list.name} ({task.task_list.key})",
     ]
+    if task.sprint_id:
+        lines.append(
+            f"Sprint: {task.sprint.name} ({task.sprint.get_state_display()}, sprint_id {task.sprint_id})"
+        )
+    elif task.parent_id is None and task.kind != Task.KIND_EPIC:
+        lines.append("Sprint: Backlog")
+    if task.archived_at:
+        lines.append(f"Archiviert: {format_user_datetime(task.archived_at, user)}")
+    if task.release_id:
+        lines.append(f"Release: {task.release.name}")
     if task.epic_id:
         lines.append(f"Epic: {task.epic.key} {task.epic.title}")
     if task.parent_id:
         lines.append(f"Unteraufgabe von: {task.parent.key} {task.parent.title}")
+    lines.append(f"Priorität: {task.get_priority_display()}")
+    if task.start_date:
+        lines.append(f"Start: {format_user_date(task.start_date, user)}")
+    lines.append(f"Fällig: {context['due_label']}")
+    labels = [f"#{label.name}" for label in task.labels.all()]
+    if labels:
+        lines.append("Labels: " + ", ".join(labels))
+    lines.append(
+        f"Bearbeiter: {'du (KI-Assistent)' if task.assistant_assigned else context['assignee_name'] or context['owner_name']}"
+    )
+    shares = [_owner_name(share.user) for share in task.shares.select_related("user__profile").order_by("pk")]
+    if shares:
+        lines.append("Geteilt mit: " + ", ".join(shares))
+    if (
+        task.note_id
+        and feature_enabled("notes")
+        and allows(area_levels(user.profile), "notes", READ)
+        and accessible_notes(user).filter(pk=task.note_id).exists()
+    ):
+        lines.append(f"Notiz: note_id {task.note_id} ({task.note.title})")
+    total_seconds = task_totals(user, [task.pk]).get(task.pk, 0)
+    running = running_entry(user)
+    is_running = running is not None and running.task_id == task.pk
+    if total_seconds or is_running:
+        time_line = f"Erfasste Zeit: {format_duration(total_seconds)}"
+        if is_running:
+            time_line += " (Timer läuft)"
+        lines.append(time_line)
     lines += [
-        f"Priorität: {task.get_priority_display()}",
-        f"Fällig: {context['due_label']}",
-        f"Bearbeiter: {'du (KI-Assistent)' if task.assistant_assigned else context['assignee_name'] or context['owner_name']}",
         "",
         "Beschreibung:",
         task.description or "(keine)",
@@ -1765,8 +2302,6 @@ def _ticket_get(user, arguments):
         if rows:
             lines += ["", f"{heading}:"]
             lines += [f"- {row['key']} [{row['status_name']}] {row['title']}" for row in rows]
-    if task.release_id:
-        lines.insert(4, f"Release: {task.release.name}")
     links = ticket_links(task)
     if links:
         lines += ["", "Verknüpfungen:"]
@@ -1776,7 +2311,21 @@ def _ticket_get(user, arguments):
         ]
     if context["comments"]:
         lines += ["", "Kommentare:"]
-        lines += [f"- {c['author_name']} ({c['time_label']}): {c['body']}" for c in context["comments"]]
+        for c in context["comments"]:
+            via = ", über KI-Assistent" if c.get("via_assistant") else ""
+            lines.append(f"- [comment_id {c['id']}] {c['author_name']} ({c['time_label']}{via}): {c['body']}")
+    if include_history:
+        events = list(task.events.select_related("actor__profile")[:30])
+        if events:
+            lines += ["", "Verlauf (neueste zuerst):"]
+            for event in events:
+                action, old, new = _ticket_event_line(event)
+                who = _owner_name(event.actor) if event.actor else "System"
+                if event.via_assistant:
+                    who += " (KI)"
+                when = format_user_datetime(event.created_at, user)
+                change = f": {old} → {new}" if old or new else ""
+                lines.append(f"- {when} · {who} {action}{change}")
     return "\n".join(lines)
 
 
@@ -1784,16 +2333,28 @@ def _tickets_list(user, arguments):
     status = arguments.get("status") or "open"
     if status not in TICKET_STATUS_FILTERS:
         raise ToolError("status muss " + ", ".join(TICKET_STATUS_FILTERS) + " sein.")
+    archived = arguments.get("archived") or "exclude"
+    if archived not in TICKET_ARCHIVED_FILTERS:
+        raise ToolError("archived muss exclude, only oder all sein.")
     tickets = (
         visible_tasks(user)
         .filter(number__isnull=False, parent__isnull=True)
-        .select_related("task_list", "epic__task_list", "release", "user__profile", "assignee__profile")
+        .select_related(
+            "task_list", "epic__task_list", "release", "sprint", "user__profile", "assignee__profile"
+        )
+        .prefetch_related("labels")
     )
+    if archived == "exclude":
+        tickets = tickets.filter(archived_at__isnull=True)
+    elif archived == "only":
+        tickets = tickets.filter(archived_at__isnull=False)
     project = (arguments.get("project") or "").strip()
     if project:
         tickets = tickets.filter(task_list__key=project.upper())
     if status == "open":
         tickets = tickets.filter(is_done=False)
+    elif status == "todo":
+        tickets = tickets.filter(stage=Task.STATUS_OPEN)
     elif status != "all":
         tickets = tickets.filter(stage=status)
     assigned = arguments.get("assigned") or "any"
@@ -1803,6 +2364,38 @@ def _tickets_list(user, arguments):
         tickets = tickets.filter(mine_filter(user))
     elif assigned != "any":
         raise ToolError("assigned muss any, me oder claude sein.")
+    if "sprint" in arguments and arguments["sprint"] is not None:
+        raw_sprint = arguments["sprint"]
+        if isinstance(raw_sprint, bool) or not isinstance(raw_sprint, (str, int)):
+            raise ToolError("sprint muss active, backlog, ein Sprint-Name oder eine sprint_id sein.")
+        cleaned = str(raw_sprint).strip()
+        lowered = cleaned.casefold()
+        if lowered in ("", "backlog", "none"):
+            tickets = tickets.filter(sprint__isnull=True).exclude(kind=Task.KIND_EPIC)
+        elif lowered == "active":
+            active = list(visible_sprints(user, states=[Sprint.STATE_ACTIVE]))
+            if not active:
+                return "\n".join([_today_line(user), "Kein aktiver Sprint vorhanden."])
+            tickets = tickets.filter(sprint__in=active).exclude(kind=Task.KIND_EPIC)
+        else:
+            sprint_obj = _resolve_sprint(user, raw_sprint, own_only=False, allow_active_alias=False)
+            tickets = tickets.filter(sprint=sprint_obj).exclude(kind=Task.KIND_EPIC)
+    kind = arguments.get("kind")
+    if kind is not None:
+        if kind not in dict(Task.KIND_CHOICES):
+            raise ToolError("kind muss task, story, bug oder epic sein.")
+        tickets = tickets.filter(kind=kind)
+    priority = arguments.get("priority")
+    if priority is not None:
+        if priority not in dict(Task.PRIORITY_CHOICES):
+            raise ToolError("priority muss none, low, medium oder high sein.")
+        tickets = tickets.filter(priority=priority)
+    label_name = (arguments.get("label") or "").strip().lstrip("#")
+    if label_name:
+        tickets = tickets.filter(labels__name__iexact=label_name).distinct()
+    release_name = (arguments.get("release") or "").strip()
+    if release_name:
+        tickets = tickets.filter(release__name__iexact=release_name)
     if arguments.get("epic"):
         epic = _ticket_argument(user, arguments, "epic")
         tickets = tickets.filter(epic=epic)
@@ -1810,11 +2403,13 @@ def _tickets_list(user, arguments):
     if query:
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
     rows = list(tickets.order_by("task_list__key", "number")[: MAX_TICKETS_LISTED + 1])
+    shown = rows[:MAX_TICKETS_LISTED]
+    blocked = blocked_ticket_ids(shown) if shown else set()
     lines = [_today_line(user)]
-    if not rows:
+    if not shown:
         lines.append("Keine Tickets gefunden.")
     statuses = dict(Task.STATUS_CHOICES)
-    for task in rows[:MAX_TICKETS_LISTED]:
+    for task in shown:
         details = [statuses[task.status], task.kind_label]
         if task.priority and task.priority != Task.PRIORITY_NONE:
             details.append(f"Priorität {task.get_priority_display().lower()}")
@@ -1828,6 +2423,13 @@ def _tickets_list(user, arguments):
             details.append(f"Epic {task.epic.key}")
         if task.release_id:
             details.append(f"Release {task.release.name}")
+        if task.sprint_id:
+            details.append(f"Sprint {task.sprint.name}")
+        if task.archived_at:
+            details.append("archiviert")
+        if task.pk in blocked:
+            details.append("blockiert")
+        details += [f"#{label.name}" for label in task.labels.all()]
         lines.append(f"- {task.key}: {task.title} ({', '.join(details)})")
     if len(rows) > MAX_TICKETS_LISTED:
         lines.append(f"(Nur die ersten {MAX_TICKETS_LISTED}; bitte enger filtern.)")
@@ -1843,7 +2445,29 @@ def _ticket_comment(user, arguments):
     if comment is None:
         raise ToolError("Dieses Ticket kann nicht kommentiert werden.")
     materialize_task_comment_notification(comment)
-    return f"Kommentar unter {task.key} geschrieben."
+    return f"Kommentar unter {task.key} geschrieben (comment_id {comment.pk})."
+
+
+def _ticket_comment_edit(user, arguments):
+    comment_id = _id_argument(arguments, "comment_id", "ticket_get", required=True)
+    delete = arguments.get("delete", False)
+    if not isinstance(delete, bool):
+        raise ToolError("delete muss true oder false sein.")
+    if delete:
+        task_id = delete_task_comment(user, comment_id)
+        if task_id is None:
+            raise ToolError("Diesen Kommentar gibt es nicht oder er gehört nicht dir.")
+        return f"Kommentar {comment_id} gelöscht."
+    text = arguments.get("text")
+    if not isinstance(text, str):
+        raise ToolError("Gib text zum Bearbeiten oder delete=true zum Löschen an.")
+    try:
+        comment = edit_task_comment(user, comment_id, text)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    if comment is None:
+        raise ToolError("Diesen Kommentar gibt es nicht oder er gehört nicht dir.")
+    return f"Kommentar {comment.pk} geändert."
 
 
 def _date_argument(arguments, key, *, required=False):
@@ -2369,7 +2993,7 @@ def _release_save(user, arguments):
     if not isinstance(new_name, str):
         raise ToolError("rename_to muss Text sein.")
     if "date" in arguments:
-        release_date = _date_argument(arguments, "date")
+        release_date = _clearable_date_argument(arguments, "date")
     else:
         release_date = release.release_date if release else None
     with transaction.atomic():
@@ -2416,6 +3040,560 @@ def _ticket_link(user, arguments):
     return f"{task.key} {dict(LINK_CHOICES)[kind]} {other.key}."
 
 
+def _clearable_date_argument(arguments, key):
+    value = arguments.get(key)
+    if value in (None, ""):
+        return None
+    return _date_argument(arguments, key)
+
+
+def _format_sprint_header(sprint, user, today):
+    meta = _sprint_meta(sprint, user, today)
+    parts = [meta["state_label"], f"sprint_id {sprint.pk}"]
+    if meta["date_label"]:
+        parts.append(meta["date_label"])
+    if meta["days_left"]:
+        parts.append(meta["days_left"])
+    return f"„{sprint.name}“ ({', '.join(parts)})"
+
+
+def _board_card_line(user, card):
+    task = card["task"]
+    details = [task.kind_label]
+    if task.priority and task.priority != Task.PRIORITY_NONE:
+        details.append(f"Priorität {task.get_priority_display().lower()}")
+    if task.assistant_assigned:
+        details.append("dir gegeben")
+    elif task.assignee_id:
+        details.append(f"Bearbeiter {_owner_name(task.assignee)}")
+    if task.due_at:
+        due = f"fällig {format_user_datetime(task.due_at, user)}"
+        if card.get("is_overdue"):
+            due += " (überfällig)"
+        details.append(due)
+    if task.epic_id:
+        details.append(f"Epic {task.epic.key}")
+    if card.get("blocked"):
+        details.append("blockiert")
+    details += [f"#{label.name}" for label in card["labels"]]
+    return f"- {task.key}: {task.title} ({', '.join(details)})"
+
+
+def _ticket_board_get(user, arguments):
+    projects = list(visible_projects(user))
+    project_key = (arguments.get("project") or "").strip()
+    if project_key:
+        project = find_project(user, project_key)
+        if project is None:
+            raise ToolError(f"Ein Projekt „{project_key}“ gibt es nicht oder du siehst es nicht.")
+        projects = [project]
+
+    params = QueryDict(mutable=True)
+    if project_key:
+        params.setlist("project", [projects[0].key])
+    if arguments.get("sprint") not in (None, ""):
+        sprint = _resolve_sprint(
+            user, arguments["sprint"], own_only=False, states=(Sprint.STATE_ACTIVE,), allow_active_alias=True
+        )
+        params["sprint"] = str(sprint.pk)
+
+    board = ticket_board(user, projects, params)
+    today = localtime_for_user(profile_or_user=user).date()
+    lines = [_today_line(user)]
+    scope_label = f"Projekt {projects[0].key}" if project_key else "alle Projekte"
+    active = board["active_sprint"]
+    if active is None:
+        lines.append(f"Board ({scope_label}): Kein aktiver Sprint.")
+    else:
+        lines.append(f"Board ({scope_label}) – Aktiver Sprint: {_format_sprint_header(active, user, today)}")
+        if active.goal:
+            lines.append(f"Ziel: {active.goal}")
+        lines.append(
+            f"Fortschritt: {board['done_count']} von {board['sprint_total']} erledigt "
+            f"({board['sprint_percent']} %), {board['open_count']} offen"
+            + (f", {board['overdue_count']} überfällig" if board["overdue_count"] else "")
+            + "."
+        )
+        for column in board["columns"]:
+            cards = column["cards"]
+            lines.append("")
+            lines.append(f"{column['name']} ({len(cards)}):")
+            if not cards:
+                lines.append("(keine)")
+            else:
+                lines += [_board_card_line(user, card) for card in cards[:MAX_TICKETS_LISTED]]
+                if len(cards) > MAX_TICKETS_LISTED:
+                    lines.append(f"(… {len(cards) - MAX_TICKETS_LISTED} weitere)")
+
+    lines.append("")
+    backlog_count = len(board["backlog_cards"])
+    lines.append(
+        f"Backlog: {backlog_count} offene{'s' if backlog_count == 1 else ''} Ticket"
+        f'{"" if backlog_count == 1 else "s"} (abrufbar mit tickets_list sprint="backlog").'
+    )
+    if board["archived_count"]:
+        lines.append(
+            f"Archiv: {board['archived_count']} archivierte{'s' if board['archived_count'] == 1 else ''} "
+            f"Ticket{'' if board['archived_count'] == 1 else 's'}."
+        )
+    if board["sprint_tabs"]:
+        other_active = [
+            _format_sprint_header(tab["sprint"], user, today) for tab in board["sprint_tabs"] if not tab["on"]
+        ]
+        if other_active:
+            lines.append("Weitere aktive Sprints: " + "; ".join(other_active))
+    if board["planned_sprints"]:
+        planned = [
+            f"{_format_sprint_header(item['sprint'], user, today)} – {item['count']} Tickets"
+            for item in board["planned_sprints"]
+        ]
+        lines.append("Geplante Sprints: " + "; ".join(planned))
+    return "\n".join(lines)
+
+
+def _sprints_get(user, arguments):
+    state = arguments.get("state") or "open"
+    valid_states = {
+        "open": [Sprint.STATE_ACTIVE, Sprint.STATE_PLANNED],
+        "active": [Sprint.STATE_ACTIVE],
+        "planned": [Sprint.STATE_PLANNED],
+        "completed": [Sprint.STATE_COMPLETED],
+        "all": [Sprint.STATE_ACTIVE, Sprint.STATE_PLANNED, Sprint.STATE_COMPLETED],
+    }
+    if state not in valid_states:
+        raise ToolError("state muss open, active, planned, completed oder all sein.")
+    include_tickets = arguments.get("include_tickets", False)
+    if not isinstance(include_tickets, bool):
+        raise ToolError("include_tickets muss true oder false sein.")
+    project_key = (arguments.get("project") or "").strip().upper()
+    if project_key and find_project(user, project_key) is None:
+        raise ToolError(f"Ein Projekt „{project_key}“ gibt es nicht oder du siehst es nicht.")
+
+    state_rank = {Sprint.STATE_ACTIVE: 0, Sprint.STATE_PLANNED: 1, Sprint.STATE_COMPLETED: 2}
+    sprints = sorted(
+        visible_sprints(user, states=valid_states[state]),
+        key=lambda s: (state_rank[s.state], -(s.completed_at.timestamp() if s.completed_at else 0), s.pk),
+    )
+    today = localtime_for_user(profile_or_user=user).date()
+    lines = [_today_line(user)]
+    ticket_qs = (
+        visible_tasks(user)
+        .filter(number__isnull=False, parent__isnull=True, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+    )
+    if project_key:
+        ticket_qs = ticket_qs.filter(task_list__key=project_key)
+
+    counts = {
+        row["sprint_id"]: row
+        for row in ticket_qs.filter(sprint__in=sprints)
+        .order_by()
+        .values("sprint_id")
+        .annotate(
+            total=Count("pk"),
+            done=Count("pk", filter=Q(is_done=True)),
+        )
+    }
+    tickets_by_sprint = {}
+    if include_tickets and sprints:
+        for task in (
+            ticket_qs.filter(sprint__in=sprints)
+            .select_related("task_list", "assignee__profile", "user__profile")
+            .order_by("is_done", "task_list__key", "number")
+        ):
+            tickets_by_sprint.setdefault(task.sprint_id, []).append(task)
+
+    statuses = dict(Task.STATUS_CHOICES)
+    if not sprints:
+        lines.append("Keine passenden Sprints vorhanden.")
+    for sprint in sprints:
+        row = counts.get(sprint.pk, {"total": 0, "done": 0})
+        open_cnt = row["total"] - row["done"]
+        line = f"- {_format_sprint_header(sprint, user, today)}: {open_cnt} offen, {row['done']} erledigt"
+        if sprint.owner_id != user.pk:
+            line += f", von {_owner_name(sprint.owner)}"
+        if sprint.goal:
+            line += f" – Ziel: {sprint.goal}"
+        lines.append(line)
+        if include_tickets:
+            for task in tickets_by_sprint.get(sprint.pk, [])[:MAX_TICKETS_LISTED]:
+                lines.append(f"  - {task.key} [{statuses[task.status]}] {task.title}")
+
+    backlog_open = ticket_qs.filter(sprint__isnull=True, is_done=False).count()
+    lines.append("")
+    lines.append(
+        f"Backlog: {backlog_open} offene{'s' if backlog_open == 1 else ''} Ticket{'' if backlog_open == 1 else 's'}."
+    )
+    return "\n".join(lines)
+
+
+def _sprint_save(user, arguments):
+    sprint_id = _id_argument(arguments, "sprint_id", "sprints_get")
+    name = arguments.get("name")
+    if name is not None and not isinstance(name, str):
+        raise ToolError("name muss Text sein.")
+    rename_to = arguments.get("rename_to")
+    if rename_to is not None and not isinstance(rename_to, str):
+        raise ToolError("rename_to muss Text sein.")
+    existing = None
+    if sprint_id is not None:
+        existing = Sprint.objects.filter(owner=user, pk=sprint_id).first()
+        if existing is None:
+            raise ToolError(f"Einen eigenen Sprint mit sprint_id {sprint_id} gibt es nicht.")
+    elif name and name.strip():
+        existing = Sprint.objects.filter(owner=user, name__iexact=name.strip()).first()
+    else:
+        raise ToolError("Gib name (oder sprint_id zum Bearbeiten) an.")
+
+    final_name = rename_to if rename_to is not None else (name if name is not None else existing.name)
+    goal = arguments.get("goal")
+    if goal is not None and not isinstance(goal, str):
+        raise ToolError("goal muss Text sein.")
+    final_goal = goal if goal is not None else (existing.goal if existing else "")
+
+    is_infinite = arguments.get("is_infinite")
+    if is_infinite is not None and not isinstance(is_infinite, bool):
+        raise ToolError("is_infinite muss true oder false sein.")
+    final_infinite = is_infinite if is_infinite is not None else (existing.is_infinite if existing else False)
+
+    start_date = (
+        _clearable_date_argument(arguments, "start_date")
+        if "start_date" in arguments
+        else (existing.start_date if existing else None)
+    )
+    end_date = (
+        _clearable_date_argument(arguments, "end_date")
+        if "end_date" in arguments
+        else (existing.end_date if existing else None)
+    )
+    start_now = arguments.get("start_now", False)
+    if not isinstance(start_now, bool):
+        raise ToolError("start_now muss true oder false sein.")
+
+    sprint, error = save_sprint(
+        user,
+        final_name,
+        goal=final_goal,
+        start_date=start_date,
+        end_date=end_date,
+        is_infinite=final_infinite,
+        sprint_id=existing.pk if existing else None,
+        start_now=start_now if existing is None else False,
+    )
+    if error:
+        raise ToolError(error)
+    today = localtime_for_user(profile_or_user=user).date()
+    verb = (
+        "aktualisiert" if existing else ("gestartet" if sprint.state == Sprint.STATE_ACTIVE else "angelegt")
+    )
+    return f"Sprint {_format_sprint_header(sprint, user, today)} {verb}."
+
+
+def _sprint_start(user, arguments):
+    sprint = _resolve_sprint(
+        user,
+        arguments.get("sprint"),
+        own_only=True,
+        states=(Sprint.STATE_PLANNED,),
+        allow_active_alias=False,
+    )
+    name = arguments.get("name")
+    if name is not None and not isinstance(name, str):
+        raise ToolError("name muss Text sein.")
+    goal = arguments.get("goal")
+    if goal is not None and not isinstance(goal, str):
+        raise ToolError("goal muss Text sein.")
+    is_infinite = arguments.get("is_infinite")
+    if is_infinite is not None and not isinstance(is_infinite, bool):
+        raise ToolError("is_infinite muss true oder false sein.")
+    start_date = _clearable_date_argument(arguments, "start_date") if "start_date" in arguments else None
+    end_date = _clearable_date_argument(arguments, "end_date") if "end_date" in arguments else None
+    started, error = start_sprint(
+        user,
+        sprint.pk,
+        name=name,
+        goal=goal,
+        start_date=start_date,
+        end_date=end_date,
+        is_infinite=is_infinite,
+    )
+    if error:
+        raise ToolError(error)
+    today = localtime_for_user(profile_or_user=user).date()
+    return f"Sprint {_format_sprint_header(started, user, today)} gestartet."
+
+
+def _sprint_complete(user, arguments):
+    raw_sprint = arguments.get("sprint")
+    sprint = _resolve_sprint(
+        user,
+        "active" if raw_sprint in (None, "") else raw_sprint,
+        own_only=True,
+        states=(Sprint.STATE_ACTIVE,),
+        allow_active_alias=True,
+    )
+    target = None
+    if "target_sprint" in arguments and arguments["target_sprint"] not in (None, ""):
+        target = _resolve_sprint(
+            user,
+            arguments["target_sprint"],
+            own_only=True,
+            states=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+            allow_active_alias=False,
+            allow_backlog=True,
+            field_name="target_sprint",
+        )
+        if target is not None and target.pk == sprint.pk:
+            raise ToolError("target_sprint muss ein anderer Sprint sein (oder weglassen für das Backlog).")
+    moved, done_count, error = complete_sprint(
+        user,
+        sprint.pk,
+        target_sprint_id=str(target.pk) if target else "",
+        via_assistant=True,
+    )
+    if error:
+        raise ToolError(error)
+    dest = f"in Sprint „{target.name}“" if target else "ins Backlog"
+    extra = f", {moved} offene{'s' if moved == 1 else ''} {dest} verschoben" if moved else ""
+    return f"Sprint „{sprint.name}“ abgeschlossen ({done_count} erledigt{extra})."
+
+
+def _sprint_delete(user, arguments):
+    sprint = _resolve_sprint(user, arguments.get("sprint"), own_only=True, allow_active_alias=False)
+    name = delete_sprint(user, sprint.pk)
+    if not name:
+        raise ToolError("Der Sprint ließ sich nicht löschen.")
+    return f"Sprint „{name}“ gelöscht; seine Tickets liegen wieder im Backlog."
+
+
+def _ticket_keys_argument(arguments):
+    keys = []
+    if arguments.get("key") is not None:
+        if not isinstance(arguments["key"], str) or not arguments["key"].strip():
+            raise ToolError("key muss ein Ticket-Schlüssel wie „LUNORA-12“ sein.")
+        keys.append(arguments["key"].strip())
+    if arguments.get("keys") is not None:
+        raw = arguments["keys"]
+        if not isinstance(raw, list) or not raw or not all(isinstance(k, str) and k.strip() for k in raw):
+            raise ToolError("keys muss eine Liste von Ticket-Schlüsseln sein.")
+        keys.extend(k.strip() for k in raw)
+    unique = list(dict.fromkeys(k.upper() for k in keys))
+    if not unique:
+        raise ToolError("Gib mindestens ein Ticket über key oder keys an.")
+    if len(unique) > MAX_ITEMS_PER_CALL:
+        raise ToolError(f"Höchstens {MAX_ITEMS_PER_CALL} Tickets auf einmal.")
+    return unique
+
+
+def _ticket_sprint(user, arguments):
+    if "sprint" not in arguments:
+        raise ToolError("sprint muss angegeben werden (z. B. „active“, Sprint-Name/-ID oder „backlog“).")
+    keys = _ticket_keys_argument(arguments)
+    stage = arguments.get("stage")
+    if stage is not None and stage not in dict(Task.STATUS_CHOICES):
+        raise ToolError("stage muss open, in_progress, in_review, in_test oder done sein.")
+    sprint = _resolve_sprint(
+        user,
+        arguments["sprint"],
+        own_only=True,
+        states=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+        allow_active_alias=True,
+        allow_backlog=True,
+    )
+    tasks = []
+    for key in keys:
+        task = find_ticket(user, key)
+        if task is None or task.user_id != user.pk:
+            raise ToolError(f"Eigenes Ticket „{key}“ nicht gefunden.")
+        if task.parent_id or task.kind == Task.KIND_EPIC:
+            raise ToolError(f"{task.key}: Epics und Unteraufgaben gehören nicht direkt in einen Sprint.")
+        tasks.append(task)
+    with transaction.atomic():
+        for task in tasks:
+            set_ticket_sprint(user, task.pk, sprint.pk if sprint else "", stage=stage, via_assistant=True)
+    target = f"Sprint „{sprint.name}“" if sprint else "das Backlog"
+    stage_note = f" (Status: {dict(Task.STATUS_CHOICES)[stage]})" if stage else ""
+    key_list = ", ".join(task.key for task in tasks)
+    return f"{key_list} in {target} verschoben{stage_note}."
+
+
+def _ticket_archive(user, arguments):
+    unarchive = arguments.get("unarchive", False)
+    all_done = arguments.get("all_done", False)
+    if not isinstance(unarchive, bool) or not isinstance(all_done, bool):
+        raise ToolError("unarchive und all_done müssen true oder false sein.")
+    if all_done:
+        if unarchive:
+            raise ToolError("all_done lässt sich nicht mit unarchive=true kombinieren.")
+        if arguments.get("key") is not None or arguments.get("keys") is not None:
+            raise ToolError("Gib entweder all_done=true oder einzelne Tickets per key/keys an.")
+        sprint_id = None
+        if arguments.get("sprint") not in (None, ""):
+            sprint = _resolve_sprint(
+                user, arguments["sprint"], own_only=True, allow_active_alias=True, allow_backlog=False
+            )
+            sprint_id = sprint.pk
+        project_key = (arguments.get("project") or "").strip().upper()
+        if project_key and not TaskList.objects.filter(owner=user, key=project_key).exists():
+            raise ToolError(f"Ein eigenes Projekt „{project_key}“ gibt es nicht.")
+        count = archive_done_tickets(
+            user,
+            sprint_id=sprint_id,
+            project_keys=[project_key] if project_key else None,
+            via_assistant=True,
+        )
+        if not count:
+            return "Keine erledigten Tickets zum Archivieren gefunden."
+        return f"{count} erledigte{'s' if count == 1 else ''} Ticket{'' if count == 1 else 's'} archiviert."
+
+    keys = _ticket_keys_argument(arguments)
+    tasks = []
+    for key in keys:
+        task = find_ticket(user, key)
+        if task is None or task.user_id != user.pk:
+            raise ToolError(f"Eigenes Ticket „{key}“ nicht gefunden.")
+        if unarchive:
+            if task.archived_at is None:
+                raise ToolError(f"{task.key} ist nicht archiviert.")
+        else:
+            if task.parent_id or task.kind == Task.KIND_EPIC:
+                raise ToolError(f"{task.key}: Epics und Unteraufgaben lassen sich nicht archivieren.")
+            if not task.is_done:
+                raise ToolError(
+                    f"{task.key} ist noch nicht erledigt; nur erledigte Tickets lassen sich archivieren."
+                )
+            if task.archived_at is not None:
+                raise ToolError(f"{task.key} ist bereits archiviert.")
+        tasks.append(task)
+    with transaction.atomic():
+        for task in tasks:
+            if unarchive:
+                unarchive_ticket(user, task.pk, via_assistant=True)
+            else:
+                archive_ticket(user, task.pk, via_assistant=True)
+    key_list = ", ".join(task.key for task in tasks)
+    return f"{key_list} aus dem Archiv wiederhergestellt." if unarchive else f"{key_list} archiviert."
+
+
+def _projects_get(user, arguments):
+    project_key = (arguments.get("project") or "").strip()
+    if not project_key:
+        ctx = ticket_projects_context(user)
+        lines = [_today_line(user), "Sichtbare Projekte:"]
+        if not ctx["cards"]:
+            lines.append("(noch keine)")
+        for card in ctx["cards"]:
+            proj = card["project"]
+            owner_note = f", von {_owner_name(proj.owner)}" if proj.owner_id != user.pk else ""
+            overdue_note = f", {card['overdue']} überfällig" if card["overdue"] else ""
+            lines.append(
+                f"- {proj.key} (list_id {proj.pk}): {proj.name} "
+                f"({card['open']} offen, {card['total'] - card['open']} erledigt, "
+                f"{card['percent']} %{overdue_note}{owner_note})"
+            )
+        lines.append(f"Eingang (ohne Projekt): {ctx['inbox_open']} offen.")
+        return "\n".join(lines)
+
+    project = find_project(user, project_key)
+    if project is None:
+        raise ToolError(f"Ein Projekt „{project_key}“ gibt es nicht oder du siehst es nicht.")
+    overview = project_overview_extras(user, project, project_overview(user, project))
+    counts = overview["stage_counts"]
+    lines = [
+        _today_line(user),
+        f"Projekt {project.key} „{project.name}“ (list_id {project.pk}):",
+        "Status: "
+        + ", ".join(f"{label} {counts.get(stage, 0)}" for stage, label in Task.STATUS_CHOICES)
+        + f" (gesamt {overview['total']}, {overview['done_percent']} % erledigt).",
+    ]
+    if overview["epics"]:
+        lines += ["", "Epics:"]
+        for epic in overview["epics"]:
+            lines.append(
+                f"- {epic['task'].key}: {epic['task'].title} "
+                f"({epic['done']} von {epic['total']} erledigt, {epic['percent']} %)"
+            )
+    if overview["due_soon_items"]:
+        lines += ["", "Bald fällig / überfällig:"]
+        for item in overview["due_soon_items"]:
+            lines.append(f"- {item['key']}: {item['title']} ({item['status_name']}, {item['relative']})")
+    if overview["activity_items"]:
+        lines += ["", "Letzte Aktivitäten:"]
+        for item in overview["activity_items"]:
+            who = item["actor"]["name"] if item["actor"] else "System"
+            if item["via_assistant"]:
+                who += " (KI)"
+            when = format_user_datetime(item["created_at"], user)
+            extra = f" → {item['new']}" if item["new"] else ""
+            lines.append(f"- {when} · {item['task'].key}: {who} ({item['field_name']}{extra})")
+    return "\n".join(lines)
+
+
+def _label_create(user, arguments):
+    name = arguments.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolError("name muss den Namen des Labels angeben.")
+    try:
+        label = create_task_label(user, name=name.lstrip("#"), color=_color_argument(arguments))
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    return f"Label #{label.name} angelegt ({label.get_color_display()})."
+
+
+def _label_delete(user, arguments):
+    name = arguments.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolError("name muss den Namen des Labels angeben.")
+    cleaned = name.strip().lstrip("#")
+    label = TaskLabel.objects.filter(owner=user, name__iexact=cleaned).first()
+    if label is None:
+        raise ToolError(f"Ein eigenes Label „{cleaned}“ gibt es nicht; tasks_get nennt deine Labels.")
+    label_name = label.name
+    delete_task_label(user, label.pk)
+    return f"Label #{label_name} gelöscht."
+
+
+def _ticket_time(user, arguments):
+    action = arguments.get("action")
+    if action not in ("start", "stop", "log"):
+        raise ToolError("action muss start, stop oder log sein.")
+    if action == "stop":
+        running = running_entry(user)
+        if running is None:
+            return "Es läuft gerade kein Timer."
+        task = running.task
+        name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
+        finished = stop_timer(user)
+        if finished is None:
+            return f"Timer für {name} gestoppt (zu kurz zum Speichern)."
+        return f"Timer für {name} gestoppt ({format_duration(finished.duration_seconds())})."
+
+    task_id = _task_id_argument(user, arguments)
+    task = visible_tasks(user).filter(pk=task_id).select_related("task_list").first()
+    if task is None:
+        raise ToolError("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
+    if action == "start":
+        try:
+            start_timer(user, task)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        return f"Timer für {name} gestartet."
+
+    minutes = arguments.get("minutes")
+    if not isinstance(minutes, int) or isinstance(minutes, bool):
+        raise ToolError(f"minutes muss eine ganze Zahl von 1 bis {MANUAL_ENTRY_MAX_MINUTES} sein.")
+    day = _date_argument(arguments, "date") or localtime_for_user(profile_or_user=user).date()
+    try:
+        entry = add_manual_entry(user, task, day, minutes)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    return (
+        f"{format_duration(entry.duration_seconds())} für {name} am "
+        f"{format_user_date(day, user)} eingetragen."
+    )
+
+
 TOOL_HANDLERS = {
     "weather_get": _weather_get,
     "shopping_list_get": _shopping_list_get,
@@ -2433,14 +3611,27 @@ TOOL_HANDLERS = {
     "task_reschedule": _task_reschedule,
     "ticket_get": _ticket_get,
     "tickets_list": _tickets_list,
+    "ticket_board_get": _ticket_board_get,
     "ticket_comment": _ticket_comment,
+    "ticket_comment_edit": _ticket_comment_edit,
     "ticket_link": _ticket_link,
+    "ticket_sprint": _ticket_sprint,
+    "ticket_archive": _ticket_archive,
+    "ticket_time": _ticket_time,
+    "sprints_get": _sprints_get,
+    "sprint_save": _sprint_save,
+    "sprint_start": _sprint_start,
+    "sprint_complete": _sprint_complete,
+    "sprint_delete": _sprint_delete,
+    "projects_get": _projects_get,
     "project_create": _project_create,
     "project_update": _project_update,
     "project_delete": _project_delete,
     "releases_get": _releases_get,
     "release_save": _release_save,
     "release_delete": _release_delete,
+    "label_create": _label_create,
+    "label_delete": _label_delete,
     "calendar_events_get": _calendar_events_get,
     "vacation_get": _vacation_get,
     "calendar_event_add": _calendar_event_add,
@@ -2469,14 +3660,27 @@ TOOL_ACCESS = {
     "task_reschedule": ("tasks", WRITE),
     "ticket_get": ("tasks", READ),
     "tickets_list": ("tasks", READ),
+    "ticket_board_get": ("tasks", READ),
     "ticket_comment": ("tasks", WRITE),
+    "ticket_comment_edit": ("tasks", WRITE),
     "ticket_link": ("tasks", WRITE),
+    "ticket_sprint": ("tasks", WRITE),
+    "ticket_archive": ("tasks", WRITE),
+    "ticket_time": ("tasks", WRITE),
+    "sprints_get": ("tasks", READ),
+    "sprint_save": ("tasks", WRITE),
+    "sprint_start": ("tasks", WRITE),
+    "sprint_complete": ("tasks", WRITE),
+    "sprint_delete": ("tasks", WRITE),
+    "projects_get": ("tasks", READ),
     "project_create": ("tasks", WRITE),
     "project_update": ("tasks", WRITE),
     "project_delete": ("tasks", WRITE),
     "releases_get": ("tasks", READ),
     "release_save": ("tasks", WRITE),
     "release_delete": ("tasks", WRITE),
+    "label_create": ("tasks", WRITE),
+    "label_delete": ("tasks", WRITE),
     "calendar_events_get": ("calendar", READ),
     "vacation_get": ("calendar", READ),
     "calendar_event_add": ("calendar", WRITE),

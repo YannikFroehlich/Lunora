@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- MCP-Server deckt das Ticketsystem vollständig ab: KI-Assistenten sehen das Board mit dem aktiven Sprint
+  (`ticket_board_get`), alle Sprints (`sprints_get`), die Projektübersicht (`projects_get`) sowie Archiv,
+  Verlauf und weitere Filter in `tickets_list`/`ticket_get`, und können Sprints anlegen, bearbeiten,
+  starten, abschließen und löschen, Tickets zwischen Sprints und Backlog ziehen (`ticket_sprint` sowie
+  `sprint` in `task_add`/`task_update`), erledigte Tickets archivieren oder wiederherstellen
+  (`ticket_archive`), eigene Kommentare bearbeiten/löschen, Labels anlegen/löschen und Zeiten erfassen.
 - Eigenes Rechtsklick-Kontextmenü im Backlog: Angehakte Tickets (oder das direkt rechtsgeklickte Ticket)
   lassen sich per Rechtsklick direkt in einen aktiven oder geplanten Sprint, zurück ins Backlog, auf einen
   anderen Status, eine andere Priorität, ein Epic/Release, ins Archiv oder in den Papierkorb verschieben.

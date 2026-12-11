@@ -1254,7 +1254,7 @@ def start_sprint(user, sprint_id, *, name=None, goal=None, start_date=None, end_
     return sprint, ""
 
 
-def complete_sprint(user, sprint_id, *, target_sprint_id=""):
+def complete_sprint(user, sprint_id, *, target_sprint_id="", via_assistant=False):
     """Complete an active sprint owned by ``user``, moving open tickets to Backlog or ``target_sprint_id``.
 
     Returns ``(moved_count, done_count, error)``.
@@ -1288,7 +1288,7 @@ def complete_sprint(user, sprint_id, *, target_sprint_id=""):
         .exclude(kind=Task.KIND_EPIC)
         .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
     )
-    moved = sum(_set_sprint(task, target, user) for task in open_tasks)
+    moved = sum(_set_sprint(task, target, user, via_assistant=via_assistant) for task in open_tasks)
     return moved, done_count, ""
 
 
@@ -1371,7 +1371,7 @@ def unarchive_ticket(user, task_id, *, via_assistant=False):
     return bool(_set_archived(task, False, user, via_assistant=via_assistant))
 
 
-def archive_done_tickets(user, *, sprint_id=None, project_keys=None):
+def archive_done_tickets(user, *, sprint_id=None, project_keys=None, via_assistant=False):
     """Archive all of ``user``'s unarchived done tickets in the given sprint (and optional projects)."""
     qs = (
         Task.objects.filter(
@@ -1389,4 +1389,4 @@ def archive_done_tickets(user, *, sprint_id=None, project_keys=None):
     keys = [key.strip().upper() for key in (project_keys or []) if key.strip()]
     if keys:
         qs = qs.filter(task_list__key__in=keys)
-    return sum(_set_archived(task, True, user) for task in list(qs))
+    return sum(_set_archived(task, True, user, via_assistant=via_assistant) for task in list(qs))
