@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Administration: Kein gestrecktes, leeres Schalter-Feld mehr neben der rechten Spalte;
+  „Sitzungen beenden“ steht jetzt unter den Schaltern, damit beide Spalten ähnlich lang sind.
 - Administration: Die Schalter sind in Gruppen (Zugang, Kalender & Planung, Bereiche, Werkzeuge)
   sortiert, mit kürzeren Namen und kurzer Erklärung; die einzelnen Werkzeuge stehen als
   kompaktes Raster mit Symbol unter „Alle Werkzeuge“.
