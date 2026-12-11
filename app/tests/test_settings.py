@@ -290,6 +290,34 @@ class SettingsProfileTests(TestCase):
 
         self.assertTrue(form.is_valid(), form.errors)
 
+    def test_header_account_menu_shows_profile_image_or_initial_fallback(self):
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            user = User.objects.create_user(
+                username="mira@example.com", email="mira@example.com", password="secret-12345"
+            )
+            profile = Profile.objects.create(user=user, display_name="Mira")
+            self.client.force_login(user)
+
+            without_image = self.client.get("/home/")
+            self.assertContains(
+                without_image,
+                '<summary class="yf-avatar" aria-label="Konto" title="Angemeldet als Mira">M</summary>',
+            )
+
+            upload = SimpleUploadedFile("avatar.png", PNG_1X1_BYTES, content_type="image/png")
+            form = ProfileForm(
+                data={"display_name": "Mira"}, files={"profile_image": upload}, instance=profile
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            profile = form.save()
+
+            with_image = self.client.get("/home/")
+            self.assertContains(
+                with_image,
+                f'<summary class="yf-avatar is-image" aria-label="Konto" title="Angemeldet als Mira">'
+                f'<img src="{profile.profile_image.url}" alt="" width="30" height="30"></summary>',
+            )
+
     def test_profile_form_rejects_spoofed_profile_image(self):
         user = User.objects.create_user(
             username="mira@example.com", email="mira@example.com", password="secret-12345"
