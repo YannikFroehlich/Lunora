@@ -1,5 +1,5 @@
 {# Modal dialog to edit or start an existing sprint; mode="start" starts a planned sprint. #}
-<dialog class="ticket-dialog" id="{{ prefix }}-{{ sprint.pk }}" aria-labelledby="{{ prefix }}-{{ sprint.pk }}-title">
+<dialog class="ticket-dialog sprint-dialog" id="{{ prefix }}-{{ sprint.pk }}" aria-labelledby="{{ prefix }}-{{ sprint.pk }}-title">
     <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-sprint-form>
         {% csrf_token %}
         <input type="hidden" name="form_name" value="{% if mode == 'start' %}sprint_start{% else %}sprint_save{% endif %}">
@@ -10,28 +10,46 @@
             <h2 id="{{ prefix }}-{{ sprint.pk }}-title">{% if mode == "start" %}Sprint starten{% else %}Sprint bearbeiten{% endif %}</h2>
             <button class="icon-button" type="button" commandfor="{{ prefix }}-{{ sprint.pk }}" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <div class="ticket-form-fields">
-            <div class="ticket-field">
-                <label for="{{ prefix }}-{{ sprint.pk }}-name">Name</label>
+        <div class="ticket-form-grid">
+            <label class="is-wide">
+                Name
                 <input id="{{ prefix }}-{{ sprint.pk }}-name" type="text" name="name" maxlength="80" required value="{{ sprint.name }}" autocomplete="off">
-            </div>
-            <div class="ticket-field">
-                <label for="{{ prefix }}-{{ sprint.pk }}-goal">Sprint-Ziel</label>
-                <textarea id="{{ prefix }}-{{ sprint.pk }}-goal" name="goal" rows="2" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?">{{ sprint.goal }}</textarea>
-            </div>
-            <label class="sprint-checkbox">
-                <input id="{{ prefix }}-{{ sprint.pk }}-infinite" type="checkbox" name="is_infinite" {% if sprint.is_infinite %}checked{% endif %} data-sprint-infinite-toggle>
-                <span>Unendlicher Sprint (kein festes Enddatum)</span>
             </label>
-            <div class="ticket-field-grid">
-                <div class="ticket-field">
-                    <label for="{{ prefix }}-{{ sprint.pk }}-start">Startdatum</label>
+            <label class="is-wide">
+                Sprint-Ziel
+                <textarea id="{{ prefix }}-{{ sprint.pk }}-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?">{{ sprint.goal }}</textarea>
+            </label>
+            <div class="is-wide sprint-presets" role="group" aria-label="Zeitraum-Schnellwahl">
+                <span class="sprint-presets-label">Zeitraum</span>
+                <div class="sprint-preset-chips">
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="7">1 Woche</button>
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="14">2 Wochen</button>
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="28">4 Wochen</button>
+                    <button class="sprint-preset-chip{% if sprint.is_infinite %} is-active{% endif %}" type="button" data-sprint-preset="infinite"><i class="fa-solid fa-infinity" aria-hidden="true"></i> Unendlich</button>
+                </div>
+            </div>
+            <label class="sprint-date-label">
+                Startdatum
+                <span class="sprint-date-field">
+                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                     <input id="{{ prefix }}-{{ sprint.pk }}-start" type="date" name="start_date" value="{% if sprint.start_date %}{{ sprint.start_date|date:'Y-m-d' }}{% endif %}">
-                </div>
-                <div class="ticket-field" data-sprint-end-wrap{% if sprint.is_infinite %} hidden{% endif %}>
-                    <label for="{{ prefix }}-{{ sprint.pk }}-end">Enddatum</label>
+                </span>
+            </label>
+            <label class="sprint-date-label" data-sprint-end-wrap{% if sprint.is_infinite %} hidden{% endif %}>
+                Enddatum
+                <span class="sprint-date-field">
+                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
                     <input id="{{ prefix }}-{{ sprint.pk }}-end" type="date" name="end_date" value="{% if sprint.end_date %}{{ sprint.end_date|date:'Y-m-d' }}{% endif %}" {% if sprint.is_infinite %}disabled{% endif %}>
+                </span>
+            </label>
+            <div class="is-wide sprint-toggle-row">
+                <div class="sprint-toggle-text">
+                    <label for="{{ prefix }}-{{ sprint.pk }}-infinite">Unendlicher Sprint</label>
+                    <small>Kein festes Enddatum – fertige Tickets kannst du im Archiv ablegen.</small>
                 </div>
+                <label class="switch">
+                    <input id="{{ prefix }}-{{ sprint.pk }}-infinite" type="checkbox" name="is_infinite" {% if sprint.is_infinite %}checked{% endif %} data-sprint-infinite-toggle>
+                </label>
             </div>
         </div>
         <footer class="ticket-dialog-foot">
