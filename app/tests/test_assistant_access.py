@@ -441,8 +441,8 @@ class AssistantWishListTests(TestCase):
             headers={"Authorization": f"Bearer {access_token()}"},
         ).json()["result"]
 
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+    def call(self, tool, /, **arguments):
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments})
         return result["content"][0]["text"], result["isError"]
 
     def test_wish_lists_stay_closed_until_the_user_opens_them(self):
@@ -542,8 +542,8 @@ class AssistantTaskTests(TestCase):
             headers={"Authorization": f"Bearer {access_token()}"},
         ).json()["result"]
 
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+    def call(self, tool, /, **arguments):
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments})
         return result["content"][0]["text"], result["isError"]
 
     def test_tasks_stay_closed_until_the_user_opens_them(self):
@@ -1497,3 +1497,86 @@ class AssistantTicketTests(TestCase):
         text, is_error = self.call("ticket_get", key="BOB-1")
         self.assertTrue(is_error)
         self.assertNotIn("Geheim", text)
+
+    def test_projects_releases_and_full_ticket_edit(self):
+        from app.models import Release, TicketEvent, TicketLink
+
+        colleague = get_user_model().objects.create_user(
+            username="mia", email="mia@example.com", password="pw"
+        )
+        text, is_error = self.call("project_create", name="Haushalt", key="HAUS", color="green")
+        self.assertFalse(is_error, text)
+        project = TaskList.objects.get(key="HAUS")
+        self.assertEqual((project.owner, project.color), (self.user, "green"))
+        _text, is_error = self.call("project_create", name="Haushalt")
+        self.assertTrue(is_error)
+        text, is_error = self.call("project_update", project="haus", name="Wohnung")
+        self.assertFalse(is_error, text)
+        project.refresh_from_db()
+        self.assertEqual(project.name, "Wohnung")
+
+        text, is_error = self.call("release_save", project="HAUS", name="Frühjahr", date="2027-03-01")
+        self.assertFalse(is_error, text)
+        text, is_error = self.call(
+            "release_save", project="HAUS", name="frühjahr", rename_to="März", released=True
+        )
+        self.assertFalse(is_error, text)
+        release = Release.objects.get()
+        self.assertEqual((release.name, str(release.release_date)), ("März", "2027-03-01"))
+        self.assertIsNotNone(release.released_at)
+
+        self.call("task_add", title="Keller", project="HAUS")
+        self.call("task_add", title="Dachboden", project="HAUS")
+        text, is_error = self.call(
+            "task_update",
+            key="HAUS-1",
+            assignee="mia@example.com",
+            release="märz",
+            claude=True,
+            priority="high",
+        )
+        self.assertFalse(is_error, text)
+        ticket = Task.objects.get(title="Keller")
+        self.assertEqual(
+            (ticket.assignee, ticket.release, ticket.assistant_assigned, ticket.priority),
+            (colleague, release, True, "high"),
+        )
+        self.assertTrue(TicketEvent.objects.filter(task=ticket, field="release", via_assistant=True).exists())
+        _text, is_error = self.call("task_update", key="HAUS-1", release="Gibtsnicht", title="Neu")
+        self.assertTrue(is_error)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Keller")  # the failed call changed nothing
+
+        text, is_error = self.call("task_update", key="HAUS-2", parent="HAUS-1")
+        self.assertFalse(is_error, text)
+        self.assertEqual(Task.objects.get(title="Dachboden").parent, ticket)
+        self.call("task_update", key="HAUS-2", parent="")
+        self.assertIsNone(Task.objects.get(title="Dachboden").parent)
+
+        text, is_error = self.call("ticket_link", key="HAUS-1", other="HAUS-2", kind="blocks")
+        self.assertFalse(is_error, text)
+        self.assertTrue(TicketLink.objects.filter(from_task=ticket, kind="blocks").exists())
+        text, is_error = self.call("ticket_link", key="HAUS-2", other="HAUS-1", remove=True)
+        self.assertFalse(is_error, text)
+        self.assertFalse(TicketLink.objects.exists())
+
+        text, _ = self.call("releases_get", project="HAUS")
+        self.assertIn("März: ", text)
+        self.assertIn("veröffentlicht, 0 von 1 Tickets erledigt", text)
+        text, is_error = self.call("release_delete", project="HAUS", name="März")
+        self.assertFalse(is_error, text)
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.release)
+
+        text, is_error = self.call("project_delete", project="HAUS")
+        self.assertFalse(is_error, text)
+        self.assertFalse(TaskList.objects.filter(key="HAUS").exists())
+        self.assertEqual(Task.objects.filter(task_list=None).count(), 2)
+
+    def test_project_tools_only_touch_own_projects(self):
+        stranger = get_user_model().objects.create_user(username="fremd", password="pw")
+        TaskList.objects.create(owner=stranger, name="Fremd", key="FREMD")
+        for tool in ("project_update", "project_delete", "releases_get"):
+            _text, is_error = self.call(tool, project="FREMD", name="X")
+            self.assertTrue(is_error, tool)
+        self.assertTrue(TaskList.objects.filter(key="FREMD", name="Fremd").exists())

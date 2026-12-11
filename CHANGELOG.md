@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten können über MCP jetzt fast alles im Ticketbereich: Projekte anlegen, umbenennen und
+  löschen, Releases verwalten, Tickets verknüpfen und bei Tickets auch Bearbeiter, Teilen, Hauptaufgabe,
+  Release und „An Claude geben“ setzen.
 - Der Eingang sieht jetzt aus wie die Ticketseiten: gleiche Seitenleiste, Reiter für die Ansichten und
   schlichte Zeilen, deren Aktionen erst beim Überfahren erscheinen.
 - Die alte Aufgabenseite heißt jetzt „Eingang“ und zeigt nur noch die Liste; das alte Board ist weg (das
