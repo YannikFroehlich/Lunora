@@ -147,7 +147,7 @@
 
             {% url 'settings' as settings_url %}
             <details class="account-menu details-menu">
-                <summary class="yf-avatar" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{{ appearance.display_name|default:request.user.get_username|first|upper }}</summary>
+                <summary class="yf-avatar{% if appearance.avatar_url %} is-image{% endif %}" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{% if appearance.avatar_url %}<img src="{{ appearance.avatar_url }}" alt="" width="30" height="30">{% else %}{{ appearance.display_name|default:request.user.get_username|first|upper }}{% endif %}</summary>
                 <div class="account-menu__panel">
                     <p class="account-menu__user">Angemeldet als <strong>{{ appearance.display_name|default:request.user.get_username }}</strong></p>
                     <a class="account-menu__item{% if active_page == 'settings' %} is-active{% endif %}" href="{% if active_page == 'settings' %}{{ settings_url }}{% else %}{{ settings_url }}?next={{ request.get_full_path|urlencode }}{% endif %}">Einstellungen</a>

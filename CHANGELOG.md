@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Profilmenü oben rechts zeigt jetzt das hinterlegte Profilbild (mit der Initiale als Fallback, wenn kein
+  Profilbild gesetzt ist).
 - Ticketliste im Eingang und Dashboard-Tickets-Widget: Zeilenhöhe, Zeilenabstand und Innenabstand vergrößert,
   damit Ticket-Schlüssel und Projekt-Badge sich nicht mehr berühren.
 - Benachrichtigungen öffnen sich beim Klick auf die Glocke oben rechts jetzt direkt als Popup/Dropdown auf der

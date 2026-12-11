@@ -6,9 +6,20 @@ from app.services.notification_preferences import CHANNEL_INBOX, enabled_notific
 from app.services.system_settings import feature_flags, get_system_settings
 
 
+def _profile_image_url(profile):
+    profile_image = getattr(profile, "profile_image", None)
+    if not profile_image:
+        return ""
+    try:
+        return profile_image.url
+    except ValueError:
+        return ""
+
+
 def _appearance_from_profile(profile):
     return {
         "display_name": profile.display_name,
+        "avatar_url": _profile_image_url(profile),
         "theme": profile.theme,
         "date_format": profile.date_format,
         "time_format": profile.time_format,
