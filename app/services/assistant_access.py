@@ -53,6 +53,7 @@ from app.services.notes import (
     set_note_tags,
     split_tag_filters,
 )
+from app.services.notifications import materialize_task_comment_notification
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -62,6 +63,7 @@ from app.services.system_settings import feature_enabled, user_can_login
 from app.services.tasks import (
     DEFAULT_DUE_TIME,
     UPCOMING_WINDOW_DAYS,
+    add_task_comment,
     find_ticket,
     rearm_task_reminders,
     record_ticket_changes,
@@ -72,6 +74,7 @@ from app.services.tasks import (
     ticket_snapshot,
     visible_tasks,
 )
+from app.services.tickets import mine_filter, ticket_links
 from app.services.trash import trash_events, trash_task
 from app.services.user_preferences import (
     format_user_date,
@@ -605,6 +608,56 @@ TOOLS.append(
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     }
 )
+TICKET_STATUS_FILTERS = ["open", "all", *(value for value, _name in Task.STATUS_CHOICES)]
+MAX_TICKETS_LISTED = 50
+TOOLS += [
+    {
+        "name": "tickets_list",
+        "title": "Tickets suchen",
+        "description": (
+            "Listet Tickets (Projekt-Aufgaben mit Schlüssel) mit Status, Typ, Priorität, Bearbeiter, "
+            "Fälligkeit, Epic und Release. assigned=claude zeigt die Tickets, die der Nutzer dir "
+            "(dem KI-Assistenten) gegeben hat: die bearbeitest du, mit ticket_get, task_set_status "
+            "und ticket_comment."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“"},
+                "status": {
+                    "type": "string",
+                    "enum": TICKET_STATUS_FILTERS,
+                    "description": "open = alle offenen (Standard), all = auch erledigte, sonst ein Status",
+                },
+                "assigned": {
+                    "type": "string",
+                    "enum": ["any", "me", "claude"],
+                    "description": "me = dem Nutzer zugewiesen oder eigene ohne Bearbeiter, claude = dir gegeben",
+                },
+                "epic": {"type": "string", "description": "Nur Tickets in diesem Epic (Schlüssel)"},
+                "query": {"type": "string", "description": "Suchtext in Titel und Beschreibung"},
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "ticket_comment",
+        "title": "Ticket kommentieren",
+        "description": (
+            "Schreibt einen Kommentar unter ein Ticket, im Namen des Nutzers und als „über KI-Assistent“ "
+            "markiert. Gut für Zwischenstände und Rückfragen bei Tickets, die dir gegeben wurden."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "text": {"type": "string", "description": "Der Kommentar (höchstens 2000 Zeichen)"},
+            },
+            "required": ["key", "text"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+    },
+]
 # Tools that name one task take its ticket key as well as its task_id.
 for _tool in TOOLS:
     if _tool["name"] in {"task_set_status", "task_update", "task_delete", "task_reschedule"}:
@@ -1478,7 +1531,7 @@ def _ticket_get(user, arguments):
     lines += [
         f"Priorität: {task.get_priority_display()}",
         f"Fällig: {context['due_label']}",
-        f"Bearbeiter: {context['assignee_name'] or context['owner_name']}",
+        f"Bearbeiter: {'du (KI-Assistent)' if task.assistant_assigned else context['assignee_name'] or context['owner_name']}",
         "",
         "Beschreibung:",
         task.description or "(keine)",
@@ -1487,10 +1540,85 @@ def _ticket_get(user, arguments):
         if rows:
             lines += ["", f"{heading}:"]
             lines += [f"- {row['key']} [{row['status_name']}] {row['title']}" for row in rows]
+    if task.release_id:
+        lines.insert(4, f"Release: {task.release.name}")
+    links = ticket_links(task)
+    if links:
+        lines += ["", "Verknüpfungen:"]
+        lines += [
+            f"- {item['label']} {item['other'].key} [{item['status_name']}] {item['other'].title}"
+            for item in links
+        ]
     if context["comments"]:
         lines += ["", "Kommentare:"]
         lines += [f"- {c['author_name']} ({c['time_label']}): {c['body']}" for c in context["comments"]]
     return "\n".join(lines)
+
+
+def _tickets_list(user, arguments):
+    status = arguments.get("status") or "open"
+    if status not in TICKET_STATUS_FILTERS:
+        raise ToolError("status muss " + ", ".join(TICKET_STATUS_FILTERS) + " sein.")
+    tickets = (
+        visible_tasks(user)
+        .filter(number__isnull=False, parent__isnull=True)
+        .select_related("task_list", "epic__task_list", "release", "user__profile", "assignee__profile")
+    )
+    project = (arguments.get("project") or "").strip()
+    if project:
+        tickets = tickets.filter(task_list__key=project.upper())
+    if status == "open":
+        tickets = tickets.filter(is_done=False)
+    elif status != "all":
+        tickets = tickets.filter(stage=status)
+    assigned = arguments.get("assigned") or "any"
+    if assigned == "claude":
+        tickets = tickets.filter(user=user, assistant_assigned=True)
+    elif assigned == "me":
+        tickets = tickets.filter(mine_filter(user))
+    elif assigned != "any":
+        raise ToolError("assigned muss any, me oder claude sein.")
+    if arguments.get("epic"):
+        epic = _ticket_argument(user, arguments, "epic")
+        tickets = tickets.filter(epic=epic)
+    query = (arguments.get("query") or "").strip()
+    if query:
+        tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
+    rows = list(tickets.order_by("task_list__key", "number")[: MAX_TICKETS_LISTED + 1])
+    lines = [_today_line(user)]
+    if not rows:
+        lines.append("Keine Tickets gefunden.")
+    statuses = dict(Task.STATUS_CHOICES)
+    for task in rows[:MAX_TICKETS_LISTED]:
+        details = [statuses[task.status], task.kind_label]
+        if task.priority and task.priority != Task.PRIORITY_NONE:
+            details.append(f"Priorität {task.get_priority_display().lower()}")
+        if task.assistant_assigned:
+            details.append("dir gegeben")
+        elif task.assignee_id:
+            details.append(f"Bearbeiter {_owner_name(task.assignee)}")
+        if task.due_at:
+            details.append(f"fällig {format_user_datetime(task.due_at, user)}")
+        if task.epic_id:
+            details.append(f"Epic {task.epic.key}")
+        if task.release_id:
+            details.append(f"Release {task.release.name}")
+        lines.append(f"- {task.key}: {task.title} ({', '.join(details)})")
+    if len(rows) > MAX_TICKETS_LISTED:
+        lines.append(f"(Nur die ersten {MAX_TICKETS_LISTED}; bitte enger filtern.)")
+    return "\n".join(lines)
+
+
+def _ticket_comment(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    try:
+        comment = add_task_comment(user, task.pk, arguments.get("text") or "", via_assistant=True)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    if comment is None:
+        raise ToolError("Dieses Ticket kann nicht kommentiert werden.")
+    materialize_task_comment_notification(comment)
+    return f"Kommentar unter {task.key} geschrieben."
 
 
 def _date_argument(arguments, key, *, required=False):
@@ -1944,6 +2072,8 @@ TOOL_HANDLERS = {
     "task_delete": _task_delete,
     "task_reschedule": _task_reschedule,
     "ticket_get": _ticket_get,
+    "tickets_list": _tickets_list,
+    "ticket_comment": _ticket_comment,
     "calendar_events_get": _calendar_events_get,
     "vacation_get": _vacation_get,
     "calendar_event_add": _calendar_event_add,
@@ -1971,6 +2101,8 @@ TOOL_ACCESS = {
     "task_delete": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
     "ticket_get": ("tasks", READ),
+    "tickets_list": ("tasks", READ),
+    "ticket_comment": ("tasks", WRITE),
     "calendar_events_get": ("calendar", READ),
     "vacation_get": ("calendar", READ),
     "calendar_event_add": ("calendar", WRITE),

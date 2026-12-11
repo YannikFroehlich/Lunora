@@ -47,6 +47,7 @@ from app.services.tasks import (
     return_task,
     save_task_template,
     set_task_status,
+    shift_ticket_dates,
     ticket_snapshot,
     toggle_task,
     visible_tasks,
@@ -57,6 +58,7 @@ from app.services.tickets import (
     delete_ticket_link,
     own_release,
     save_release,
+    set_ticket_assistant,
     set_ticket_release,
 )
 from app.services.time_tracking import (
@@ -156,6 +158,21 @@ def tasks(request):
         elif release:
             release.released_at = None if release.released_at else timezone.now()
             release.save(update_fields=["released_at"])
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_dates":
+
+        def days(name):
+            value = request.POST.get(name) or "0"
+            return max(-3650, min(3650, int(value))) if value.lstrip("-").isdigit() else 0
+
+        task = shift_ticket_dates(
+            request.user, request.POST.get("task_id"), move_days=days("move_days"), end_days=days("end_days")
+        )
+        if task is None:
+            django_messages.error(request, "Die Daten konnten nicht verschoben werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_assistant":
+        set_ticket_assistant(request.user, request.POST.get("task_id"), request.POST.get("assigned") == "on")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_release":
         set_ticket_release(request.user, request.POST.get("task_id"), request.POST.get("release_id"))

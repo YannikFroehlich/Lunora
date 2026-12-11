@@ -1880,3 +1880,42 @@ a.tickets-project-card-head {
   font-size: var(--text-sm);
   color: var(--color-text);
 }
+
+/* AI assistant as worker */
+.ticket-avatar.is-assistant {
+  background: color-mix(in srgb, var(--kind-epic) 18%, var(--surface-panel-solid));
+  color: var(--kind-epic);
+}
+
+.ghost-button.is-compact {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+}
+
+/* Timeline drag */
+.timeline-bar[data-timeline-bar] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.timeline-bar.is-dragging {
+  z-index: 3;
+  cursor: grabbing;
+  box-shadow: var(--yf-shadow);
+  opacity: 0.85;
+}
+
+.timeline-bar-end {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.timeline-bar:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}

@@ -19,10 +19,18 @@
             <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.next }}" aria-label="Später"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
         </nav>
     </div>
-    <section class="tickets-panel project-timeline" aria-label="Zeitachse {{ timeline.window_label }}">
+    <section class="tickets-panel project-timeline" aria-label="Zeitachse {{ timeline.window_label }}" id="ticket-timeline" data-soft-region>
+        <form method="post" action="{% url 'tasks' %}" hidden data-timeline-form>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_dates">
+            <input type="hidden" name="task_id">
+            <input type="hidden" name="move_days" value="0">
+            <input type="hidden" name="end_days" value="0">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        </form>
         {% if timeline.rows %}
         <div class="timeline-scroll">
-            <table class="timeline-table">
+            <table class="timeline-table" data-window-days="{{ timeline.window_days }}">
                 <thead>
                     <tr>
                         <th scope="col">Ticket</th>
@@ -57,7 +65,8 @@
                                 <a class="timeline-bar is-{{ row.status }} kind-{{ row.task.kind }}{% if row.rolled_up %} is-rolled-up{% endif %}{% if row.bar.cut_start %} is-cut-start{% endif %}{% if row.bar.cut_end %} is-cut-end{% endif %}"
                                    style="left: {{ row.bar.left }}%; width: {{ row.bar.width }}%"
                                    href="{% url 'ticket_detail' row.key %}"
-                                   title="{{ row.key }} {{ row.title }}: {{ row.start_label }} – {{ row.end_label }}"><span class="visually-hidden">{{ row.key }} {{ row.start_label }} bis {{ row.end_label }}</span></a>
+                                   {% if row.movable %}draggable="false" data-timeline-bar="{{ row.task.pk }}" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"{% endif %}
+                                   title="{{ row.key }} {{ row.title }}: {{ row.start_label }} – {{ row.end_label }}{% if row.movable %} · Ziehen verschiebt, rechter Rand ändert das Ende (Alt+Pfeile, mit Umschalt das Ende){% endif %}"><span class="visually-hidden">{{ row.key }} {{ row.start_label }} bis {{ row.end_label }}</span>{% if row.movable %}<span class="timeline-bar-end" aria-hidden="true"></span>{% endif %}</a>
                                 {% endif %}
                             </div>
                         </td>

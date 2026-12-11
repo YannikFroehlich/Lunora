@@ -714,3 +714,62 @@ class ReleaseTests(TestCase):
         release.delete()
         restore_item(self.user, item.pk)
         self.assertIsNone(Task.objects.get(pk=ticket.pk).release)
+
+
+class AssistantAndTimelineDragTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+
+    def test_give_a_ticket_to_claude(self):
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project)
+        self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk, "assigned": "on"})
+        ticket.refresh_from_db()
+        self.assertTrue(ticket.assistant_assigned)
+        self.assertEqual(ticket.events.get(field="assistant").new_value, "Claude")
+        board = project_board(self.user, self.project, {})
+        self.assertEqual(board["columns"][0]["cards"][0]["person"]["name"], "Claude")
+        self.assertContains(self.client.get("/browse/LUNORA-1/"), "Claude zurücknehmen")
+        self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk})
+        ticket.refresh_from_db()
+        self.assertFalse(ticket.assistant_assigned)
+
+    def test_drag_moves_and_stretches_ticket_dates(self):
+        due = timezone.make_aware(datetime(2026, 12, 10, 14, 30))
+        ticket = Task.objects.create(
+            user=self.user, title="API", task_list=self.project, start_date=date(2026, 12, 1), due_at=due
+        )
+
+        def drag(**days):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "ticket_dates",
+                    "task_id": ticket.pk,
+                    **days,
+                    "return_to": "/tickets/LUNORA/timeline/",
+                },
+            )
+
+        self.assertRedirects(drag(move_days=7), "/tickets/LUNORA/timeline/")
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.start_date, date(2026, 12, 8))
+        self.assertEqual(
+            localtime_for_user(ticket.due_at, self.user).replace(tzinfo=None), datetime(2026, 12, 17, 14, 30)
+        )
+        drag(end_days=-3)
+        ticket.refresh_from_db()
+        self.assertEqual(localtime_for_user(ticket.due_at, self.user).date(), date(2026, 12, 14))
+        drag(end_days=-30)  # end before start: refused
+        ticket.refresh_from_db()
+        self.assertEqual(localtime_for_user(ticket.due_at, self.user).date(), date(2026, 12, 14))
+        self.assertEqual(set(ticket.events.values_list("field", flat=True)), {"start_date", "due_at"})
+
+        timeline = project_timeline(self.user, self.project, "2026-12")
+        self.assertTrue(timeline["rows"][0]["movable"])
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(other)
+        drag(move_days=1)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.start_date, date(2026, 12, 8))

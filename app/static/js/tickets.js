@@ -148,3 +148,59 @@ document.addEventListener("click", async (event) => {
 document.addEventListener("change", (event) => {
   if (event.target.matches("select[data-submit-on-change]")) event.target.form.requestSubmit();
 });
+
+// Timeline: drag a bar to move the ticket's dates, drag its right edge to move the end only.
+// Keyboard: Alt+Arrow moves by a day, Alt+Shift+Arrow moves the end. The server snaps to days.
+(() => {
+  const submitShift = (bar, moveDays, endDays) => {
+    const form = document.querySelector("[data-timeline-form]");
+    if (!form || (!moveDays && !endDays)) return;
+    form.elements.task_id.value = bar.dataset.timelineBar;
+    form.elements.move_days.value = moveDays;
+    form.elements.end_days.value = endDays;
+    form.requestSubmit();
+  };
+  let drag = null;
+  document.addEventListener("pointerdown", (event) => {
+    const bar = event.target.closest("[data-timeline-bar]");
+    if (!bar || event.button !== 0) return;
+    const track = bar.parentElement;
+    const table = bar.closest("[data-window-days]");
+    drag = {
+      bar,
+      startX: event.clientX,
+      dayWidth: track.clientWidth / Number(table.dataset.windowDays),
+      resize: event.target.classList.contains("timeline-bar-end"),
+      width: bar.offsetWidth,
+      days: 0,
+    };
+    bar.setPointerCapture(event.pointerId);
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    drag.days = Math.round((event.clientX - drag.startX) / drag.dayWidth);
+    const offset = drag.days * drag.dayWidth;
+    if (drag.resize) {
+      drag.bar.style.width = `${Math.max(drag.width + offset, drag.dayWidth)}px`;
+    } else {
+      drag.bar.style.transform = `translateX(${offset}px)`;
+    }
+    drag.bar.classList.toggle("is-dragging", drag.days !== 0);
+  });
+  document.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const { bar, days, resize } = drag;
+    drag = null;
+    if (!days) return;
+    // A drag is not a click: keep the link from opening the ticket.
+    bar.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    submitShift(bar, resize ? 0 : days, resize ? days : 0);
+  });
+  document.addEventListener("keydown", (event) => {
+    const bar = event.target.closest?.("[data-timeline-bar]");
+    if (!bar || !event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const step = event.key === "ArrowLeft" ? -1 : 1;
+    submitShift(bar, event.shiftKey ? 0 : step, event.shiftKey ? step : 0);
+  });
+})();

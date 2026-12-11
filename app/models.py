@@ -922,6 +922,9 @@ class Task(models.Model):
     epic = models.ForeignKey(
         "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="epic_items"
     )
+    # Handed to the user's AI assistant (Claude): it finds the ticket through tickets_list and
+    # shows as its worker. The person fields stay as they are.
+    assistant_assigned = models.BooleanField(default=False)
     # The project release the ticket is planned for (same project; set_ticket_release checks).
     release = models.ForeignKey(
         Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
@@ -1077,6 +1080,8 @@ class TaskComment(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_comments"
     )
     body = models.TextField(max_length=2000)
+    # Written by the author's AI assistant (ticket_comment tool).
+    via_assistant = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(blank=True, null=True)
 

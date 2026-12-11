@@ -1391,6 +1391,42 @@ class AssistantTicketTests(TestCase):
     rpc = AssistantTaskTests.rpc
     call = AssistantTaskTests.call
 
+    def test_tickets_list_and_comment_for_tickets_given_to_claude(self):
+        from app.models import Release, TaskComment, TicketLink
+
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        release = Release.objects.create(task_list=project, name="1.0")
+        mine = Task.objects.create(
+            user=self.user, title="API bauen", task_list=project, assistant_assigned=True, release=release
+        )
+        other = Task.objects.create(user=self.user, title="UI", task_list=project, stage="in_review")
+        Task.objects.create(user=self.user, title="Alt", task_list=project, is_done=True)
+        TicketLink.objects.create(from_task=other, to_task=mine)
+
+        text, is_error = self.call("tickets_list", assigned="claude")
+        self.assertFalse(is_error, text)
+        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, dir gegeben, Release 1.0)", text)
+        self.assertNotIn("LUNORA-2", text)
+        text, _ = self.call("tickets_list", project="lunora", status="in_review")
+        self.assertIn("LUNORA-2: UI", text)
+        self.assertNotIn("LUNORA-1", text)
+        text, _ = self.call("tickets_list", status="all", query="alt")
+        self.assertIn("LUNORA-3", text)
+        _text, is_error = self.call("tickets_list", status="fertig")
+        self.assertTrue(is_error)
+
+        text, _ = self.call("ticket_get", key="LUNORA-1")
+        self.assertIn("Bearbeiter: du (KI-Assistent)", text)
+        self.assertIn("Release: 1.0", text)
+        self.assertIn("wird blockiert von LUNORA-2 [In Review] UI", text)
+
+        text, is_error = self.call("ticket_comment", key="LUNORA-1", text="Erster Entwurf steht.")
+        self.assertFalse(is_error, text)
+        comment = TaskComment.objects.get()
+        self.assertEqual((comment.task, comment.author, comment.via_assistant), (mine, self.user, True))
+        _text, is_error = self.call("ticket_comment", key="LUNORA-1", text="   ")
+        self.assertTrue(is_error)
+
     def test_create_read_and_move_a_ticket_by_key(self):
         project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         text, is_error = self.call("task_add", title="Tickets", project="lunora", kind="epic")
