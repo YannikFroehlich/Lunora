@@ -307,6 +307,181 @@ document.addEventListener("click", async (event) => {
   sync();
 })();
 
+// Backlog custom right-click context menu: acts on checked tickets (or the right-clicked ticket
+// when nothing is checked) and submits the same bulk action form inside the soft region.
+(() => {
+  const menu = document.querySelector("[data-backlog-context-menu]");
+  if (!menu) return;
+  const head = menu.querySelector("[data-context-head]");
+  const openBtn = menu.querySelector("[data-context-open]");
+  const archiveBtn = menu.querySelector("[data-context-archive-btn]");
+  const backlogBtn = menu.querySelector("[data-context-backlog-btn]");
+  let activeRows = [];
+  let singleUrl = "";
+
+  const clearHighlight = () => {
+    activeRows.forEach((row) => row.classList.remove("has-context-menu"));
+    activeRows = [];
+  };
+
+  const closeMenu = () => {
+    if (!menu.hidden) menu.hidden = true;
+    clearHighlight();
+  };
+
+  const positionMenu = (x, y) => {
+    menu.querySelectorAll("details[open]").forEach((node) => {
+      node.open = false;
+    });
+    menu.hidden = false;
+    const rect = menu.getBoundingClientRect();
+    const pad = 12;
+    const left = Math.max(pad, Math.min(x, window.innerWidth - rect.width - pad));
+    const top = Math.max(pad, Math.min(y, window.innerHeight - rect.height - pad));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.querySelector("button:not([hidden])")?.focus({ preventScroll: true });
+  };
+
+  const resolveRows = (clickedRow) => {
+    const checkedBoxes = Array.from(document.querySelectorAll("[data-bulk-item]:checked"));
+    if (checkedBoxes.length > 0) {
+      return checkedBoxes.map((box) => box.closest("tr[data-backlog-row]")).filter(Boolean);
+    }
+    return clickedRow ? [clickedRow] : [];
+  };
+
+  document.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest?.("tr[data-backlog-row]");
+    const inBacklogArea = row || event.target.closest?.("[data-sprint-board]");
+    if (!inBacklogArea) return;
+    const checkedAny = document.querySelector("[data-bulk-item]:checked");
+    if (!row && !checkedAny) return;
+    const rows = resolveRows(row);
+    if (!rows.length) return;
+    event.preventDefault();
+    closeMenu();
+    activeRows = rows;
+    activeRows.forEach((item) => item.classList.add("has-context-menu"));
+
+    if (head) {
+      head.textContent =
+        rows.length === 1 ? `${rows[0].dataset.ticketKey || "Ticket"}` : `${rows.length} Tickets ausgewählt`;
+    }
+    singleUrl = rows.length === 1 ? rows[0].dataset.ticketUrl || "" : "";
+    if (openBtn) openBtn.hidden = !singleUrl;
+    if (archiveBtn) {
+      archiveBtn.hidden = !rows.some((item) => item.dataset.ticketDone === "1");
+    }
+    if (backlogBtn) {
+      backlogBtn.hidden = !rows.some((item) => Boolean(item.dataset.ticketSprint));
+    }
+    positionMenu(event.clientX, event.clientY);
+  });
+
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("[data-context-open]")) {
+      const targetUrl = singleUrl;
+      closeMenu();
+      if (targetUrl) window.location.assign(targetUrl);
+      return;
+    }
+    const button = event.target.closest?.("button[data-context-action]");
+    if (!button) return;
+    const action = button.dataset.contextAction;
+    const value = button.dataset.contextValue ?? "";
+    const ids = activeRows.map((row) => row.dataset.backlogRow).filter(Boolean);
+    if (!ids.length) {
+      closeMenu();
+      return;
+    }
+    if (action === "delete") {
+      const promptText =
+        ids.length === 1
+          ? `${activeRows[0].dataset.ticketKey || "Dieses Ticket"} in den Papierkorb legen?`
+          : `${ids.length} ausgewählte Tickets in den Papierkorb legen?`;
+      if (!window.confirm(promptText)) {
+        closeMenu();
+        return;
+      }
+    }
+    const form = document.querySelector("[data-backlog-context-form]");
+    if (!form) {
+      closeMenu();
+      return;
+    }
+    form.elements.bulk_action.value = action;
+    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release"].forEach((name) => {
+      if (form.elements[name]) form.elements[name].value = "";
+    });
+    const fieldName = `bulk_${action}`;
+    if (form.elements[fieldName]) form.elements[fieldName].value = value;
+    const idHolder = form.querySelector("[data-context-ids]");
+    if (idHolder) {
+      idHolder.replaceChildren(
+        ...ids.map((id) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "task_ids";
+          input.value = id;
+          return input;
+        }),
+      );
+    }
+    closeMenu();
+    form.requestSubmit();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !event.target.closest("[data-backlog-context-menu]")) closeMenu();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (menu.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const items = Array.from(menu.querySelectorAll("button:not([hidden]), summary")).filter(
+        (node) => node.offsetParent !== null,
+      );
+      if (!items.length) return;
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement);
+      const next =
+        event.key === "ArrowDown"
+          ? items[(index + 1) % items.length]
+          : items[(index - 1 + items.length) % items.length];
+      next.focus();
+    }
+  });
+
+  menu.addEventListener(
+    "toggle",
+    () => {
+      if (menu.hidden) return;
+      const rect = menu.getBoundingClientRect();
+      const pad = 12;
+      if (rect.bottom > window.innerHeight - pad) {
+        menu.style.top = `${Math.max(pad, window.innerHeight - rect.height - pad)}px`;
+      }
+    },
+    true,
+  );
+
+  window.addEventListener("resize", closeMenu);
+  window.addEventListener(
+    "scroll",
+    (event) => {
+      if (!menu.hidden && !menu.contains(event.target)) closeMenu();
+    },
+    true,
+  );
+  document.addEventListener("lunora:soft-update", closeMenu);
+})();
+
 // Small selects that save on change (release and sprint on the ticket page).
 document.addEventListener("change", (event) => {
   if (event.target.matches("select[data-submit-on-change]")) event.target.form.requestSubmit();
