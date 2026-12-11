@@ -1,5 +1,5 @@
 {# Modal dialog to complete an active sprint and decide where unfinished tickets go. #}
-<dialog class="ticket-dialog" id="sprint-complete-{{ sprint.pk }}" aria-labelledby="sprint-complete-{{ sprint.pk }}-title">
+<dialog class="ticket-dialog sprint-dialog" id="sprint-complete-{{ sprint.pk }}" aria-labelledby="sprint-complete-{{ sprint.pk }}-title">
     <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel">
         {% csrf_token %}
         <input type="hidden" name="form_name" value="sprint_complete">
@@ -9,19 +9,19 @@
             <h2 id="sprint-complete-{{ sprint.pk }}-title">Sprint „{{ sprint.name }}“ abschließen</h2>
             <button class="icon-button" type="button" commandfor="sprint-complete-{{ sprint.pk }}" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <div class="ticket-form-fields">
-            <p class="ticket-muted">
+        <div class="ticket-form-grid">
+            <p class="is-wide sprint-complete-summary">
                 <strong>{{ done_count }}</strong> erledigte{{ done_count|pluralize:"s," }} Ticket{{ done_count|pluralize:"s" }} {% if done_count == 1 %}bleibt{% else %}bleiben{% endif %} in diesem Sprint gespeichert.
                 {% if open_count %}<strong>{{ open_count }}</strong> offene{{ open_count|pluralize:"s," }} Ticket{{ open_count|pluralize:"s" }} {% if open_count == 1 %}wird{% else %}werden{% endif %} verschoben.{% else %}Alle Tickets in diesem Sprint sind erledigt.{% endif %}
             </p>
             {% if open_count %}
-            <div class="ticket-field">
-                <label for="sprint-complete-{{ sprint.pk }}-target">Offene Tickets verschieben nach</label>
+            <label class="is-wide">
+                Offene Tickets verschieben nach
                 <select id="sprint-complete-{{ sprint.pk }}-target" name="target_sprint_id">
                     <option value="">Zurück ins Backlog</option>
                     {% for target in targets %}<option value="{{ target.pk }}">{{ target.name }} ({{ target.get_state_display }})</option>{% endfor %}
                 </select>
-            </div>
+            </label>
             {% endif %}
         </div>
         <footer class="ticket-dialog-foot">

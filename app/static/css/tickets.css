@@ -1696,7 +1696,7 @@
 
 .backlog-table {
   width: 100%;
-  min-width: 760px;
+  min-width: 860px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--text-sm);
@@ -1704,7 +1704,7 @@
 
 .backlog-table th,
 .backlog-table td {
-  padding: 9px 12px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--yf-line);
   text-align: left;
   vertical-align: middle;
@@ -1728,34 +1728,57 @@
 
 .backlog-table tbody th {
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .backlog-table .is-check {
   width: 44px;
+  padding-right: 4px;
 }
 
 /* Same column widths in every group, so the tables line up. */
 .backlog-table thead th:nth-child(2) {
-  width: 140px;
+  width: 185px;
 }
 .backlog-table thead th:nth-child(4) {
-  width: 120px;
+  width: 125px;
 }
 .backlog-table thead th:nth-child(5) {
-  width: 110px;
+  width: 115px;
 }
 .backlog-table thead th:nth-child(6) {
-  width: 170px;
+  width: 165px;
 }
 .backlog-table thead th:nth-child(7) {
-  width: 110px;
+  width: 115px;
+}
+
+.backlog-table.is-draggable thead th:nth-child(8) {
+  width: 52px;
+}
+
+.backlog-table.is-archive thead th:nth-child(2) {
+  width: 175px;
+}
+.backlog-table.is-archive thead th:nth-child(4) {
+  width: 150px;
+}
+.backlog-table.is-archive thead th:nth-child(5) {
+  width: 155px;
+}
+.backlog-table.is-archive thead th:nth-child(6) {
+  width: 115px;
+}
+.backlog-table.is-archive thead th:nth-child(7) {
+  width: 165px;
 }
 
 .backlog-key,
 .backlog-person {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  max-width: 100%;
   white-space: nowrap;
 }
 
@@ -2402,13 +2425,177 @@ a.tickets-project-card-head {
   color: var(--color-danger);
 }
 
-.sprint-checkbox {
+/* Sprint dialogs, duration presets, wrapped date pickers & toggle rows */
+.sprint-dialog {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.sprint-dialog .ticket-form-grid {
+  gap: 16px 14px;
+}
+
+.sprint-dialog .ticket-form-grid > label {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.sprint-complete-summary {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.sprint-complete-summary strong {
+  color: var(--color-text);
+}
+
+.sprint-presets {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sprint-presets-label {
   font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.sprint-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sprint-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--color-text);
   cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.sprint-preset-chip:hover {
+  background: var(--surface-control-hover);
+  border-color: var(--focus-border);
+}
+
+.sprint-preset-chip.is-active {
+  background: color-mix(in srgb, var(--color-accent) 20%, var(--surface-control));
+  border-color: var(--color-accent-strong);
+}
+
+.sprint-date-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.sprint-date-field:hover {
+  border-color: var(--color-accent-strong);
+  background: var(--surface-control);
+}
+
+.sprint-date-field:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
+.sprint-date-field > i {
+  flex: 0 0 auto;
+  color: var(--color-accent-strong);
+  font-size: var(--text-md);
+}
+
+.ticket-form-grid .sprint-date-field input[type="date"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--color-text);
+  color-scheme: light;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .ticket-form-grid .sprint-date-field input[type="date"] {
+  color-scheme: dark;
+}
+
+.ticket-form-grid .sprint-date-field input[type="date"]:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+
+.sprint-date-field input[type="date"]::-webkit-calendar-picker-indicator {
+  padding: 4px;
+  border-radius: var(--radius-xs);
+  opacity: 0.65;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.sprint-date-field input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+.sprint-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+}
+
+.sprint-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sprint-toggle-text label {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.sprint-toggle-text small {
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--color-muted);
 }
 
 .primary-button.is-compact {

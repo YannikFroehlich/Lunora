@@ -162,18 +162,82 @@
   });
 })();
 
-// Sprint forms: hide and disable the end date when "Unendlicher Sprint" is ticked.
-document.addEventListener("change", (event) => {
-  const box = event.target.closest?.("[data-sprint-infinite-toggle]");
-  if (!box) return;
-  const form = box.closest("[data-sprint-form]");
-  const wrap = form?.querySelector("[data-sprint-end-wrap]");
-  const input = wrap?.querySelector('input[name="end_date"]');
-  if (!wrap || !input) return;
-  wrap.hidden = box.checked;
-  input.disabled = box.checked;
-  if (box.checked) input.value = "";
-});
+// Sprint forms: hide and disable the end date when "Unendlicher Sprint" is ticked, apply quick
+// duration presets, and let clicking the wrapped date-field icon open the native date picker.
+(() => {
+  const formatIsoDate = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+
+  const syncInfinite = (form, checked) => {
+    const wrap = form?.querySelector("[data-sprint-end-wrap]");
+    const input = wrap?.querySelector('input[name="end_date"]');
+    if (wrap && input) {
+      wrap.hidden = checked;
+      input.disabled = checked;
+      if (checked) input.value = "";
+    }
+    form?.querySelectorAll("[data-sprint-preset]").forEach((chip) => {
+      if (chip.dataset.sprintPreset === "infinite") chip.classList.toggle("is-active", checked);
+      else if (checked) chip.classList.remove("is-active");
+    });
+  };
+
+  document.addEventListener("change", (event) => {
+    const box = event.target.closest?.("[data-sprint-infinite-toggle]");
+    if (box) {
+      syncInfinite(box.closest("[data-sprint-form]"), box.checked);
+      return;
+    }
+    if (event.target.matches?.('[data-sprint-form] input[type="date"]')) {
+      event.target
+        .closest("[data-sprint-form]")
+        ?.querySelectorAll("[data-sprint-preset]")
+        .forEach((chip) => chip.classList.remove("is-active"));
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    const preset = event.target.closest?.("[data-sprint-preset]");
+    if (preset) {
+      const form = preset.closest("[data-sprint-form]");
+      const toggle = form?.querySelector("[data-sprint-infinite-toggle]");
+      if (!form) return;
+      if (preset.dataset.sprintPreset === "infinite") {
+        if (toggle) toggle.checked = true;
+        syncInfinite(form, true);
+        return;
+      }
+      const days = Number(preset.dataset.sprintPreset);
+      if (!Number.isFinite(days)) return;
+      if (toggle) toggle.checked = false;
+      syncInfinite(form, false);
+      const startInput = form.querySelector('input[name="start_date"]');
+      const endInput = form.querySelector('input[name="end_date"]');
+      const base = startInput?.value ? new Date(`${startInput.value}T00:00:00`) : new Date();
+      if (startInput && !startInput.value) startInput.value = formatIsoDate(base);
+      const end = new Date(base.getTime());
+      end.setDate(end.getDate() + days);
+      if (endInput) endInput.value = formatIsoDate(end);
+      form.querySelectorAll("[data-sprint-preset]").forEach((chip) => {
+        chip.classList.toggle("is-active", chip === preset);
+      });
+      return;
+    }
+
+    const field = event.target.closest?.(".sprint-date-field");
+    if (field && !event.target.matches('input[type="date"]')) {
+      const input = field.querySelector('input[type="date"]');
+      if (input && !input.disabled) {
+        input.focus();
+        input.showPicker?.();
+      }
+    }
+  });
+})();
 
 // "Link kopieren" on the ticket page.
 document.addEventListener("click", async (event) => {
