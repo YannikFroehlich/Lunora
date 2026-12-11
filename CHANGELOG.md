@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Backlog pro Projekt: Tabellen nach Epic gruppiert mit Fortschritt, Reiter Alle offenen, Meine,
+  Überfällig und Erledigt, Sortierung und dieselben Filter wie das Board. Mehrere Tickets lassen sich
+  auf einmal auf einen Status oder ein Epic setzen oder löschen.
 - Neue Ticketseite: Status als Leiste zum Anklicken, Unteraufgaben mit Fortschritt, Kommentare,
   Verlauf und erfasste Zeit als Reiter, Details rechts. Bearbeiten und „Ticket erstellen“ öffnen einen
   Dialog mit Typ, Projekt, Status, Priorität, Bearbeiter, Epic, Start und Fälligkeit; er zeigt vorab die

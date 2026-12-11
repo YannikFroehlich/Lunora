@@ -14,7 +14,7 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
-from app.services.tickets import project_board
+from app.services.tickets import project_backlog, project_board
 from app.services.user_preferences import localtime_for_user
 
 
@@ -457,3 +457,68 @@ class TicketHistoryTests(TestCase):
         response = self.client.get("/tickets/LUNORA/board/")
         self.assertContains(response, 'id="ticket-create"')
         self.assertEqual(response.context["ticket_form_data"]["next_keys"], {self.project.pk: "LUNORA-1"})
+
+
+class BacklogTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.epic = self._ticket("Jira", kind=Task.KIND_EPIC)
+
+    def _ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_views_group_by_epic_and_count(self):
+        late = self._ticket("Spät", epic=self.epic, due_at=timezone.now() - timedelta(days=1))
+        bobs = self._ticket("Bobs", assignee=self.bob)
+        self._ticket("Fertig", epic=self.epic, is_done=True)
+        backlog = project_backlog(self.user, self.project, {})
+        self.assertEqual(
+            {item["value"]: item["count"] for item in backlog["views"]},
+            {"open": 2, "mine": 1, "overdue": 1, "done": 1},
+        )
+        self.assertEqual(
+            [(group["epic"], [card["task"] for card in group["cards"]]) for group in backlog["groups"]],
+            [(self.epic, [late]), (None, [bobs])],
+        )
+        self.assertEqual((backlog["groups"][0]["done"], backlog["groups"][0]["total"]), (1, 2))
+        mine = project_backlog(self.user, self.project, {"view": "mine"})
+        self.assertEqual([card["task"] for group in mine["groups"] for card in group["cards"]], [late])
+
+        response = self.client.get("/tickets/LUNORA/backlog/?view=overdue")
+        self.assertContains(response, "<h1>Backlog</h1>", html=True)
+        self.assertContains(response, late.title)
+        self.assertNotContains(response, "Bobs")
+        self.assertEqual(response.context["sidebar"]["active"], "overdue")
+
+    def test_bulk_actions(self):
+        first, second = self._ticket("Eins"), self._ticket("Zwei")
+        foreign = Task.objects.create(
+            user=self.bob, title="Fremd", assignee=self.user, task_list=self.project
+        )
+        ids = [first.pk, second.pk, foreign.pk]
+
+        def post(action, **extra):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "task_bulk",
+                    "task_ids": ids,
+                    "bulk_action": action,
+                    **extra,
+                    "return_to": "/tickets/LUNORA/backlog/",
+                },
+            )
+
+        self.assertRedirects(post("status", bulk_status="in_test"), "/tickets/LUNORA/backlog/")
+        self.assertEqual(set(Task.objects.filter(pk__in=ids).values_list("stage", flat=True)), {"in_test"})
+        post("epic", bulk_epic=self.epic.pk)
+        self.assertEqual(
+            dict(Task.objects.filter(pk__in=ids).values_list("title", "epic_id")),
+            {"Eins": self.epic.pk, "Zwei": self.epic.pk, "Fremd": None},
+        )
+        self.assertTrue(first.events.filter(field="epic").exists())
+        post("delete")
+        self.assertEqual(list(Task.objects.filter(pk__in=ids).values_list("title", flat=True)), ["Fremd"])

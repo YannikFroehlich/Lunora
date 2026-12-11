@@ -1,0 +1,43 @@
+{# Search and filter bar of the board and backlog: GET form, submitted on change by tickets.js. #}
+<form class="tickets-filters" method="get" role="search" aria-label="{{ label }} filtern" data-ticket-filters>
+    <label class="tickets-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" name="q" value="{{ filters.q }}" placeholder="{{ label }} durchsuchen" aria-label="{{ label }} durchsuchen">
+    </label>
+    {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+    {% if filters.people|length > 1 %}
+    <fieldset class="tickets-people">
+        <legend class="visually-hidden">Nach Person filtern</legend>
+        {% for person in filters.people %}
+        <label class="ticket-avatar is-choice" title="Nur {{ person.name }}">
+            <input type="checkbox" name="person" value="{{ person.id }}" {% if filters.person == person.id|stringformat:"d" %}checked{% endif %} aria-label="Nur {{ person.name }}" data-single-choice>
+            {{ person.initials }}
+        </label>
+        {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% if filters.epics %}
+    <select name="epic" aria-label="Epic">
+        <option value="">Alle Epics</option>
+        {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="kind" aria-label="Typ">
+        <option value="">Alle Typen</option>
+        {% for value, name in filters.kinds %}<option value="{{ value }}" {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% if filters.labels %}
+    <select name="label" aria-label="Label">
+        <option value="">Alle Labels</option>
+        {% for label in filters.labels %}<option value="{{ label.pk }}" {% if filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% if sorts %}
+    <select name="sort" aria-label="Sortieren">
+        {% for value, name in sorts.items %}<option value="{{ value }}" {% if sort == value %}selected{% endif %}>Sortieren: {{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
+    {% if is_filtered %}<a class="tickets-filter-reset" href="{{ request.path }}{% if view %}?view={{ view }}{% endif %}">Filter zurücksetzen</a>{% endif %}
+    {% if hint %}<span class="tickets-filters-hint">{{ hint }}</span>{% endif %}
+</form>
