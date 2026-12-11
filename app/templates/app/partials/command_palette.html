@@ -38,8 +38,14 @@
                 <i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Kalender</span><small>Seite</small>
             </a>
             {% if feature_flags.tasks %}
-            <a class="command-palette-item" id="command-tasks" role="option" href="{% url 'tickets_home' %}" data-command-item data-keywords="todo aufgabe aufgaben hausaufgaben listen projekte jira">
+            <a class="command-palette-item" id="command-tasks" role="option" href="{% url 'tickets_home' %}" data-command-item data-keywords="todo aufgabe aufgaben hausaufgaben listen projekte jira sprint board">
                 <i class="fa-regular fa-square-check" aria-hidden="true"></i><span>Tickets</span><small>Seite</small>
+            </a>
+            <a class="command-palette-item" id="command-tickets-backlog" role="option" href="{% url 'tickets_backlog' %}" data-command-item data-keywords="backlog sprints sprint planen tickets">
+                <i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog &amp; Sprints</span><small>Tickets</small>
+            </a>
+            <a class="command-palette-item" id="command-tickets-archive" role="option" href="{% url 'tickets_archive' %}" data-command-item data-keywords="archiv erledigt archiviert tickets">
+                <i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Ticket-Archiv</span><small>Tickets</small>
             </a>
             <a class="command-palette-item" id="command-task-time" role="option" href="{% url 'task_time_report' %}" data-command-item data-keywords="zeit stunden timer stoppuhr arbeitszeit">
                 <i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span><small>Seite</small>

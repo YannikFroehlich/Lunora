@@ -3,7 +3,15 @@
 {% block title %}Backlog{% if scope.single %} · {{ scope.single.name }}{% endif %} • Lunora{% endblock %}
 
 {% block tickets_content %}
-{% include "app/tickets/page_head.html" with title="Backlog" %}
+<header class="tickets-head">
+    <div class="tickets-head-row">
+        <h1>Backlog</h1>
+        <div class="tickets-head-actions">
+            <button class="ghost-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Sprint erstellen</button>
+            {% include "app/tickets/partials/create_button.html" %}
+        </div>
+    </div>
+</header>
 {% include "app/tickets/partials/scope_chips.html" %}
 
 <nav class="ticket-tabs is-views" aria-label="Ansicht">
@@ -12,7 +20,11 @@
     {% endfor %}
 </nav>
 
+{% if backlog.view == "open" %}
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort hint="Tickets per Drag-and-Drop zwischen Backlog und Sprints ziehen" %}
+{% else %}
 {% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort %}
+{% endif %}
 
 <form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk>
     {% csrf_token %}
@@ -24,6 +36,14 @@
         {% for value, name in backlog.status_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="status">Status setzen</button>
+    {% if backlog.assignable_sprints %}
+    <label class="visually-hidden" for="bulk-sprint">Sprint setzen</label>
+    <select id="bulk-sprint" name="bulk_sprint">
+        <option value="">Backlog (kein Sprint)</option>
+        {% for sprint in backlog.assignable_sprints %}<option value="{{ sprint.pk }}">{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="sprint">Sprint setzen</button>
+    {% endif %}
     {% if backlog.epics %}
     <label class="visually-hidden" for="bulk-epic">Epic setzen</label>
     <select id="bulk-epic" name="bulk_epic">
@@ -40,54 +60,269 @@
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="release">Release setzen</button>
     {% endif %}
+    {% if backlog.view == "done" %}
+    <button class="ghost-button" type="submit" name="bulk_action" value="archive"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
+    {% endif %}
     <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
 </form>
 
-{% for group in backlog.groups %}
-<section class="backlog-group" aria-labelledby="group-{{ forloop.counter }}">
-    <div class="backlog-group-head">
-        {% if group.epic %}
-        {% include "app/tickets/partials/kind_icon.html" with kind="epic" label="Epic" %}
-        <h2 id="group-{{ forloop.counter }}"><a href="{% url 'ticket_detail' group.epic.key %}">{{ group.epic.key }}</a> · {{ group.epic.title }}</h2>
-        <span class="ticket-muted">{{ group.cards|length }} hier · {{ group.done }} von {{ group.total }} erledigt</span>
-        <progress class="ticket-progress" value="{{ group.done }}" max="{{ group.total|default:1 }}" aria-label="Fortschritt von {{ group.epic.key }}"></progress>
+<div id="backlog-content" data-soft-region data-sprint-board>
+    <form method="post" action="{% url 'tasks' %}" hidden data-sprint-move-form>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_sprint">
+        <input type="hidden" name="task_id" value="">
+        <input type="hidden" name="sprint_id" value="">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+    </form>
+
+    {% if backlog.view == "open" %}
+    {% for item in backlog.sprints %}
+    <section class="sprint-box is-{{ item.sprint.state }}" aria-labelledby="sprint-heading-{{ item.sprint.pk }}" data-sprint-drop="{{ item.sprint.pk }}">
+        <header class="sprint-box-head">
+            <div class="sprint-box-title">
+                <span class="sprint-state-badge is-{{ item.sprint.state }}">{{ item.meta.state_label }}</span>
+                <h2 id="sprint-heading-{{ item.sprint.pk }}">{{ item.sprint.name }}</h2>
+                {% if item.meta.is_infinite %}
+                <span class="sprint-pill is-infinite"><i class="fa-solid fa-infinity" aria-hidden="true"></i> Unendlich</span>
+                {% elif item.meta.date_label %}
+                <span class="sprint-pill{% if item.meta.is_overdue %} is-alert{% endif %}"><i class="fa-regular fa-calendar" aria-hidden="true"></i> {{ item.meta.date_label }}</span>
+                {% endif %}
+                {% if item.meta.days_left %}<span class="ticket-muted{% if item.meta.is_overdue %} is-alert{% endif %}">{{ item.meta.days_left }}</span>{% endif %}
+                <span class="ticket-muted">{{ item.open }} offen · {{ item.done }} erledigt</span>
+                {% if item.total %}<progress class="ticket-progress" value="{{ item.done }}" max="{{ item.total }}" aria-label="Fortschritt von {{ item.sprint.name }}"></progress>{% endif %}
+            </div>
+            <div class="sprint-box-actions">
+                {% if item.sprint.state == "active" %}
+                <a class="ghost-button is-compact" href="{% url 'tickets_home' %}?sprint={{ item.sprint.pk }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Board</a>
+                {% endif %}
+                {% if item.is_owner %}
+                {% if item.sprint.state == "planned" %}
+                <button class="primary-button is-compact" type="button" commandfor="sprint-start-{{ item.sprint.pk }}" command="show-modal"><i class="fa-solid fa-play" aria-hidden="true"></i> Sprint starten</button>
+                {% elif item.sprint.state == "active" %}
+                <button class="primary-button is-compact" type="button" commandfor="sprint-complete-{{ item.sprint.pk }}" command="show-modal">Abschließen</button>
+                {% endif %}
+                <button class="ghost-button is-compact" type="button" commandfor="sprint-edit-{{ item.sprint.pk }}" command="show-modal" aria-label="Sprint {{ item.sprint.name }} bearbeiten"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                <form method="post" action="{% url 'tasks' %}" data-confirm="Sprint „{{ item.sprint.name }}“ löschen? Seine Tickets wandern zurück ins Backlog.">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="sprint_delete">
+                    <input type="hidden" name="sprint_id" value="{{ item.sprint.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="ghost-button is-compact" type="submit" aria-label="Sprint {{ item.sprint.name }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                </form>
+                {% endif %}
+            </div>
+        </header>
+        {% if item.sprint.goal %}<p class="sprint-goal">{{ item.sprint.goal }}</p>{% endif %}
+        {% if item.cards %}
+        <div class="backlog-scroll">
+            <table class="backlog-table is-draggable">
+                <thead>
+                    <tr>
+                        <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle in {{ item.sprint.name }} auswählen" data-bulk-all></th>
+                        <th scope="col">Ticket</th>
+                        <th scope="col">Titel</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Priorität</th>
+                        <th scope="col">Bearbeiter</th>
+                        <th scope="col">Fällig</th>
+                        <th scope="col"><span class="visually-hidden">Sprint</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for card in item.cards %}
+                    <tr {% if card.task.user_id == request.user.pk %}draggable="true" data-sprint-ticket="{{ card.task.pk }}" data-current-sprint="{{ item.sprint.pk }}"{% endif %}>
+                        <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
+                        <td><span class="backlog-key">{% if card.task.user_id == request.user.pk %}<i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>{% endif %}{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                        <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
+                        <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                        <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
+                        <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
+                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                        <td class="backlog-row-actions">
+                            {% if card.task.user_id == request.user.pk %}
+                            <form method="post" action="{% url 'tasks' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="form_name" value="ticket_sprint">
+                                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                                <input type="hidden" name="sprint_id" value="">
+                                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                                <button class="icon-button" type="submit" title="Zurück ins Backlog" aria-label="{{ card.key }} zurück ins Backlog"><i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% else %}
-        <h2 id="group-{{ forloop.counter }}">Ohne Epic</h2>
-        <span class="ticket-muted">{{ group.cards|length }}</span>
+        <p class="sprint-drop-empty">Tickets aus dem Backlog hierher ziehen, um diesen Sprint zu füllen.</p>
         {% endif %}
-    </div>
-    <div class="backlog-scroll">
-        <table class="backlog-table">
-            <thead>
-                <tr>
-                    <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle in dieser Gruppe auswählen" data-bulk-all></th>
-                    <th scope="col">Ticket</th>
-                    <th scope="col">Titel</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Priorität</th>
-                    <th scope="col">Bearbeiter</th>
-                    <th scope="col">Fällig</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for card in group.cards %}
-                <tr>
-                    <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
-                    <td><span class="backlog-key">{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
-                    <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
-                    <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
-                    <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
-                    <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
-                    <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</section>
-{% empty %}
-<section class="tickets-panel">
-    <p class="ticket-muted">{% if backlog.is_filtered %}Keine Tickets passen zu den Filtern.{% elif backlog.view == "done" %}Noch nichts erledigt.{% else %}Keine Tickets in dieser Ansicht.{% endif %}</p>
-</section>
+    </section>
+    {% endfor %}
+
+    <section class="sprint-box is-backlog" aria-labelledby="backlog-section-title" data-sprint-drop="">
+        <header class="sprint-box-head">
+            <div class="sprint-box-title">
+                <h2 id="backlog-section-title">Backlog</h2>
+                <span class="ticket-muted">{{ backlog.count }} Ticket{{ backlog.count|pluralize:"s" }}</span>
+            </div>
+            {% if not backlog.sprints %}
+            <button class="ghost-button is-compact" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ersten Sprint anlegen</button>
+            {% endif %}
+        </header>
+        {% for group in backlog.groups %}
+        <div class="backlog-group">
+            <div class="backlog-group-head">
+                {% if group.epic %}
+                {% include "app/tickets/partials/kind_icon.html" with kind="epic" label="Epic" %}
+                <h3 id="group-{{ forloop.counter }}"><a href="{% url 'ticket_detail' group.epic.key %}">{{ group.epic.key }}</a> · {{ group.epic.title }}</h3>
+                <span class="ticket-muted">{{ group.cards|length }} hier · {{ group.done }} von {{ group.total }} erledigt</span>
+                <progress class="ticket-progress" value="{{ group.done }}" max="{{ group.total|default:1 }}" aria-label="Fortschritt von {{ group.epic.key }}"></progress>
+                {% else %}
+                <h3 id="group-{{ forloop.counter }}">Ohne Epic</h3>
+                <span class="ticket-muted">{{ group.cards|length }}</span>
+                {% endif %}
+            </div>
+            <div class="backlog-scroll">
+                <table class="backlog-table is-draggable">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle in dieser Gruppe auswählen" data-bulk-all></th>
+                            <th scope="col">Ticket</th>
+                            <th scope="col">Titel</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Priorität</th>
+                            <th scope="col">Bearbeiter</th>
+                            <th scope="col">Fällig</th>
+                            <th scope="col"><span class="visually-hidden">In Sprint</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for card in group.cards %}
+                        <tr {% if card.task.user_id == request.user.pk %}draggable="true" data-sprint-ticket="{{ card.task.pk }}" data-current-sprint=""{% endif %}>
+                            <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
+                            <td><span class="backlog-key">{% if card.task.user_id == request.user.pk %}<i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>{% endif %}{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                            <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
+                            <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                            <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
+                            <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
+                            <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                            <td class="backlog-row-actions">
+                                {% if card.task.user_id == request.user.pk and backlog.assignable_sprints %}
+                                <details class="backlog-move-menu details-menu">
+                                    <summary aria-label="{{ card.key }} in einen Sprint verschieben" title="In Sprint verschieben"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></summary>
+                                    <div class="ticket-card-menu-list">
+                                        {% for sprint in backlog.assignable_sprints %}
+                                        <form method="post" action="{% url 'tasks' %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="form_name" value="ticket_sprint">
+                                            <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                                            <input type="hidden" name="sprint_id" value="{{ sprint.pk }}">
+                                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                                            <button type="submit">{{ sprint.name }} <small class="ticket-muted">({{ sprint.get_state_display }})</small></button>
+                                        </form>
+                                        {% endfor %}
+                                    </div>
+                                </details>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% empty %}
+        <p class="sprint-drop-empty">{% if backlog.is_filtered %}Keine Backlog-Tickets passen zu den Filtern.{% else %}Das Backlog ist leer. Hierher ziehen legt Tickets aus einem Sprint zurück ins Backlog.{% endif %}</p>
+        {% endfor %}
+    </section>
+
+    {% if backlog.completed_sprints %}
+    <details class="sprint-completed-list disclosure" id="completed-sprints">
+        <summary>Abgeschlossene Sprints ({{ backlog.completed_sprints|length }})</summary>
+        <ul>
+            {% for item in backlog.completed_sprints %}
+            <li>
+                <div>
+                    <strong>{{ item.sprint.name }}</strong>
+                    {% if item.meta.is_infinite %}<span class="sprint-pill is-infinite">Unendlich</span>{% elif item.meta.date_label %}<span class="sprint-pill">{{ item.meta.date_label }}</span>{% endif %}
+                    <span class="ticket-muted">{{ item.total }} Ticket{{ item.total|pluralize:"s" }}{% if item.completed_label %} · abgeschlossen am {{ item.completed_label }}{% endif %}</span>
+                    {% if item.sprint.goal %}<p class="sprint-goal">{{ item.sprint.goal }}</p>{% endif %}
+                </div>
+                <form method="post" action="{% url 'tasks' %}" data-confirm="Abgeschlossenen Sprint „{{ item.sprint.name }}“ löschen?">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="sprint_delete">
+                    <input type="hidden" name="sprint_id" value="{{ item.sprint.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="icon-button" type="submit" aria-label="Sprint {{ item.sprint.name }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+
+    {% else %}
+    {% for group in backlog.groups %}
+    <section class="backlog-group" aria-labelledby="group-{{ forloop.counter }}">
+        <div class="backlog-group-head">
+            {% if group.epic %}
+            {% include "app/tickets/partials/kind_icon.html" with kind="epic" label="Epic" %}
+            <h2 id="group-{{ forloop.counter }}"><a href="{% url 'ticket_detail' group.epic.key %}">{{ group.epic.key }}</a> · {{ group.epic.title }}</h2>
+            <span class="ticket-muted">{{ group.cards|length }} hier · {{ group.done }} von {{ group.total }} erledigt</span>
+            <progress class="ticket-progress" value="{{ group.done }}" max="{{ group.total|default:1 }}" aria-label="Fortschritt von {{ group.epic.key }}"></progress>
+            {% else %}
+            <h2 id="group-{{ forloop.counter }}">Ohne Epic</h2>
+            <span class="ticket-muted">{{ group.cards|length }}</span>
+            {% endif %}
+        </div>
+        <div class="backlog-scroll">
+            <table class="backlog-table">
+                <thead>
+                    <tr>
+                        <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle in dieser Gruppe auswählen" data-bulk-all></th>
+                        <th scope="col">Ticket</th>
+                        <th scope="col">Titel</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Priorität</th>
+                        <th scope="col">Bearbeiter</th>
+                        <th scope="col">Fällig</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for card in group.cards %}
+                    <tr>
+                        <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
+                        <td><span class="backlog-key">{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                        <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% if card.sprint %} <span class="sprint-pill">{{ card.sprint.name }}</span>{% endif %}{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
+                        <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                        <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
+                        <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
+                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% empty %}
+    <section class="tickets-panel">
+        <p class="ticket-muted">{% if backlog.is_filtered %}Keine Tickets passen zu den Filtern.{% elif backlog.view == "done" %}Noch nichts erledigt.{% else %}Keine Tickets in dieser Ansicht.{% endif %}</p>
+    </section>
+    {% endfor %}
+    {% endif %}
+</div>
+
+{% include "app/tickets/partials/sprint_create_dialog.html" %}
+{% for item in backlog.sprints %}
+{% if item.is_owner %}
+{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=item.sprint prefix="sprint-edit" mode="edit" %}
+{% if item.sprint.state == "planned" %}
+{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=item.sprint prefix="sprint-start" mode="start" %}
+{% elif item.sprint.state == "active" %}
+{% include "app/tickets/partials/sprint_complete_dialog.html" with sprint=item.sprint done_count=item.done open_count=item.open targets=item.complete_targets %}
+{% endif %}
+{% endif %}
 {% endfor %}
 {% endblock %}

@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Profile, Release, Task, TaskList, TicketLink, suggest_project_key
+from app.models import Profile, Release, Sprint, Task, TaskList, TicketLink, suggest_project_key
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -15,7 +15,7 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
-from app.services.tickets import project_releases, ticket_backlog, ticket_board
+from app.services.tickets import project_releases, ticket_archive, ticket_backlog, ticket_board
 from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
 from app.tests.helpers import PNG_1X1_BYTES
@@ -351,23 +351,29 @@ class ProjectBoardTests(TestCase):
         self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.client.force_login(self.user)
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
-        self.epic = self._ticket("Jira", kind=Task.KIND_EPIC)
+        self.sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        self.epic = self._ticket("Jira", kind=Task.KIND_EPIC, sprint=None)
 
     def _ticket(self, title, **fields):
+        fields.setdefault("sprint", self.sprint)
         return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
 
     def test_columns_hold_open_tickets_and_done_ones_are_only_counted(self):
         low = self._ticket("Später", priority=Task.PRIORITY_LOW)
         high = self._ticket("Dringend", priority=Task.PRIORITY_HIGH, epic=self.epic)
         review = self._ticket("Prüfen", stage=Task.STATUS_IN_REVIEW, assignee=self.bob)
-        self._ticket("Unteraufgabe", parent=high)
-        self._ticket("Fertig", is_done=True, completed_at=timezone.now())
+        self._ticket("Unteraufgabe", parent=high, sprint=None)
+        done = self._ticket("Fertig", is_done=True, completed_at=timezone.now())
+        self._ticket("Backlog-Idee", sprint=None)
         board = ticket_board(self.user, [self.project], {})
         columns = {
             column["status"]: [card["task"] for card in column["cards"]] for column in board["columns"]
         }
         self.assertEqual(columns["open"], [high, low])
         self.assertEqual(columns["in_review"], [review])
+        self.assertEqual(columns["done"], [done])
         self.assertEqual((board["open_count"], board["done_count"], board["done_this_week"]), (3, 1, 1))
         self.assertEqual({person["id"] for person in board["filters"]["people"]}, {self.user.pk, self.bob.pk})
 
@@ -565,9 +571,18 @@ class OneBoardTests(TestCase):
         self.lunora = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         self.haus = TaskList.objects.create(owner=self.user, name="Haus", key="HAUS")
         self.secret = TaskList.objects.create(owner=self.bob, name="Geheim", key="GEHEIM")
-        self.app = Task.objects.create(user=self.user, title="App bauen", task_list=self.lunora)
+        self.sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        self.app = Task.objects.create(
+            user=self.user, title="App bauen", task_list=self.lunora, sprint=self.sprint
+        )
         self.roof = Task.objects.create(
-            user=self.user, title="Dach prüfen", task_list=self.haus, stage=Task.STATUS_IN_PROGRESS
+            user=self.user,
+            title="Dach prüfen",
+            task_list=self.haus,
+            stage=Task.STATUS_IN_PROGRESS,
+            sprint=self.sprint,
         )
         Task.objects.create(user=self.bob, title="Bobs Sache", task_list=self.secret)
 
@@ -577,7 +592,7 @@ class OneBoardTests(TestCase):
     def test_the_board_shows_every_project_and_chips_narrow_it(self):
         response = self.client.get("/tickets/")
         self.assertEqual(self.cards(response), {self.app, self.roof})
-        self.assertContains(response, "Alle Projekte · 2 offene Tickets")
+        self.assertContains(response, "Alle Projekte · 2 offene · 0 erledigt")
         self.assertContains(response, 'class="ticket-card-project"')
         self.assertContains(response, 'href="?project=LUNORA"')
         self.assertContains(response, '<select name="task_list" required')
@@ -598,17 +613,19 @@ class OneBoardTests(TestCase):
         response = self.client.get("/tickets/?group=project")
         lanes = response.context["board"]["lanes"]
         self.assertEqual([lane["project"] for lane in lanes], [self.lunora, self.haus])
-        self.assertEqual([[len(cell["cards"]) for cell in lane["cells"]] for lane in lanes][1], [0, 1, 0, 0])
+        self.assertEqual(
+            [[len(cell["cards"]) for cell in lane["cells"]] for lane in lanes][1], [0, 1, 0, 0, 0]
+        )
         self.assertContains(response, "Gruppierung aufheben")
         # One project shown: nothing to group.
         self.assertFalse(self.client.get("/tickets/?group=project&project=HAUS").context["grouped"])
 
     def test_backlog_and_timeline_span_projects_and_the_sidebar_counts_all(self):
         response = self.client.get("/tickets/backlog/")
-        self.assertEqual(
-            {card["task"] for group in response.context["backlog"]["groups"] for card in group["cards"]},
-            {self.app, self.roof},
-        )
+        sprint_cards = {
+            card["task"] for item in response.context["backlog"]["sprints"] for card in item["cards"]
+        }
+        self.assertEqual(sprint_cards, {self.app, self.roof})
         self.assertEqual(response.context["sidebar"]["active"], "backlog")
         self.assertEqual(
             {item.key: item.open_count for item in response.context["sidebar"]["projects"]},
@@ -689,8 +706,15 @@ class TicketLinkTests(TestCase):
         self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.client.force_login(self.user)
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
-        self.first = Task.objects.create(user=self.user, title="API", task_list=self.project)
-        self.second = Task.objects.create(user=self.user, title="UI", task_list=self.project)
+        self.sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        self.first = Task.objects.create(
+            user=self.user, title="API", task_list=self.project, sprint=self.sprint
+        )
+        self.second = Task.objects.create(
+            user=self.user, title="UI", task_list=self.project, sprint=self.sprint
+        )
 
     def _link(self, task, kind, key):
         return self.client.post(
@@ -811,7 +835,10 @@ class AssistantAndTimelineDragTests(TestCase):
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
 
     def test_give_a_ticket_to_claude(self):
-        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project)
+        sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project, sprint=sprint)
         self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk, "assigned": "on"})
         ticket.refresh_from_db()
         self.assertTrue(ticket.assistant_assigned)
@@ -952,3 +979,204 @@ class ProjectImageTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post("/tasks/", {"form_name": "task_list_delete", "task_list_id": project.pk})
         self.assertFalse(storage.exists(name))
+
+
+class SprintAndArchiveTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+
+    def _post(self, **data):
+        return self.client.post("/tasks/", {**data, "return_to": data.get("return_to", "/tickets/backlog/")})
+
+    def test_new_tickets_default_to_backlog_and_board_shows_active_sprint_only(self):
+        self._post(form_name="task_add", title="Backlog-Ticket", task_list=self.project.pk)
+        ticket = Task.objects.get(title="Backlog-Ticket")
+        self.assertIsNone(ticket.sprint)
+
+        # Without an active sprint, the board shows its empty state and lists backlog items.
+        board_page = self.client.get("/tickets/")
+        self.assertContains(board_page, "Kein aktiver Sprint")
+        self.assertEqual([card["task"] for card in board_page.context["board"]["backlog_cards"]], [ticket])
+
+        # Create a sprint with name, goal and timeframe, then start it.
+        self._post(
+            form_name="sprint_save",
+            name="Sprint 1",
+            goal="Release fertigstellen",
+            start_date="2026-12-11",
+            end_date="2026-12-25",
+        )
+        sprint = Sprint.objects.get(name="Sprint 1")
+        self.assertEqual(
+            (sprint.state, sprint.goal, sprint.is_infinite),
+            (Sprint.STATE_PLANNED, "Release fertigstellen", False),
+        )
+        self._post(form_name="sprint_start", sprint_id=sprint.pk)
+        sprint.refresh_from_db()
+        self.assertEqual(sprint.state, Sprint.STATE_ACTIVE)
+
+        # Still in backlog: not on the board yet, but available in the board's backlog drawer.
+        board = ticket_board(self.user, [self.project], {})
+        self.assertEqual(board["open_count"], 0)
+        self.assertEqual([card["task"] for card in board["backlog_cards"]], [ticket])
+
+        # Drag from backlog directly onto the Board's "in_progress" column.
+        self._post(
+            form_name="ticket_sprint",
+            task_id=ticket.pk,
+            sprint_id=sprint.pk,
+            stage=Task.STATUS_IN_PROGRESS,
+            return_to="/tickets/",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.sprint_id, ticket.stage), (sprint.pk, Task.STATUS_IN_PROGRESS))
+        self.assertEqual(ticket.events.get(field="sprint").new_value, "Sprint 1")
+
+        board = ticket_board(self.user, [self.project], {})
+        columns = {c["status"]: [card["task"] for card in c["cards"]] for c in board["columns"]}
+        self.assertEqual(columns["in_progress"], [ticket])
+        self.assertEqual(board["backlog_cards"], [])
+
+        response = self.client.get("/tickets/")
+        self.assertContains(response, "Sprint 1")
+        self.assertContains(response, "Release fertigstellen")
+
+    def test_infinite_sprint_and_ticket_archiving(self):
+        self._post(
+            form_name="sprint_save",
+            name="Dauerlauf",
+            goal="Laufende Verbesserungen",
+            is_infinite="on",
+            start_date="2026-12-11",
+            end_date="2026-12-20",  # cleared when infinite
+            start_now="on",
+        )
+        sprint = Sprint.objects.get(name="Dauerlauf")
+        self.assertTrue(sprint.is_infinite)
+        self.assertIsNone(sprint.end_date)
+        self.assertEqual(sprint.state, Sprint.STATE_ACTIVE)
+
+        first = Task.objects.create(
+            user=self.user,
+            title="Fertig 1",
+            task_list=self.project,
+            sprint=sprint,
+            is_done=True,
+            completed_at=timezone.now(),
+        )
+        second = Task.objects.create(
+            user=self.user,
+            title="Fertig 2",
+            task_list=self.project,
+            sprint=sprint,
+            is_done=True,
+            completed_at=timezone.now(),
+        )
+        open_ticket = Task.objects.create(
+            user=self.user, title="Offen", task_list=self.project, sprint=sprint
+        )
+
+        # Board shows infinite pill and unarchived done cards in the Erledigt column.
+        board_page = self.client.get("/tickets/")
+        self.assertContains(board_page, "Unendlich")
+        self.assertContains(board_page, "Fertig 1")
+        self.assertContains(board_page, "Alle archivieren")
+
+        # Archive one ticket: disappears from board, appears in /tickets/archive/.
+        self._post(form_name="ticket_archive", task_id=first.pk, return_to="/tickets/")
+        first.refresh_from_db()
+        self.assertTrue(first.is_archived)
+        self.assertEqual(first.events.get(field="archive").new_value, "Archiviert")
+
+        board = ticket_board(self.user, [self.project], {})
+        done_cards = [
+            c["task"] for c in next(col for col in board["columns"] if col["status"] == "done")["cards"]
+        ]
+        self.assertEqual(done_cards, [second])
+        self.assertEqual(board["archived_count"], 1)
+
+        # Open tickets cannot be archived.
+        self._post(form_name="ticket_archive", task_id=open_ticket.pk)
+        open_ticket.refresh_from_db()
+        self.assertFalse(open_ticket.is_archived)
+
+        # Archive all remaining done tickets in the sprint at once.
+        self._post(form_name="tickets_archive_done", sprint_id=sprint.pk, return_to="/tickets/")
+        second.refresh_from_db()
+        self.assertTrue(second.is_archived)
+        self.assertEqual(
+            {card["task"] for card in ticket_archive(self.user, [self.project], {})["cards"]},
+            {first, second},
+        )
+
+        archive_page = self.client.get("/tickets/archive/")
+        self.assertContains(archive_page, "<h1>Archiv</h1>", html=True)
+        self.assertContains(archive_page, "Fertig 1")
+        self.assertContains(archive_page, "Dauerlauf")
+
+        # Unarchive one ticket: returns to the board's Erledigt column.
+        self._post(form_name="ticket_unarchive", task_id=first.pk, return_to="/tickets/archive/")
+        first.refresh_from_db()
+        self.assertFalse(first.is_archived)
+        self.assertEqual(
+            [card["task"] for card in ticket_archive(self.user, [self.project], {})["cards"]],
+            [second],
+        )
+
+        # Reopening an archived ticket clears archived_at automatically.
+        self._post(form_name="task_status", task_id=second.pk, status=Task.STATUS_OPEN)
+        second.refresh_from_db()
+        self.assertFalse(second.is_archived)
+        self.assertFalse(second.is_done)
+
+    def test_complete_sprint_moves_open_tickets_and_validation(self):
+        # End date before start date is rejected.
+        self._post(
+            form_name="sprint_save",
+            name="Ungültig",
+            start_date="2026-12-20",
+            end_date="2026-12-10",
+        )
+        self.assertFalse(Sprint.objects.filter(name="Ungültig").exists())
+
+        sprint1 = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        sprint2 = Sprint.objects.create(owner=self.user, name="Sprint 2", state=Sprint.STATE_PLANNED)
+        done_t = Task.objects.create(
+            user=self.user, title="Erledigt", task_list=self.project, sprint=sprint1, is_done=True
+        )
+        open_t = Task.objects.create(
+            user=self.user, title="Noch offen", task_list=self.project, sprint=sprint1
+        )
+
+        # Complete sprint1 and move open tickets into sprint2.
+        self._post(form_name="sprint_complete", sprint_id=sprint1.pk, target_sprint_id=sprint2.pk)
+        sprint1.refresh_from_db()
+        done_t.refresh_from_db()
+        open_t.refresh_from_db()
+        self.assertEqual(sprint1.state, Sprint.STATE_COMPLETED)
+        self.assertEqual(done_t.sprint_id, sprint1.pk)
+        self.assertEqual(open_t.sprint_id, sprint2.pk)
+        self.assertEqual(open_t.events.get(field="sprint").new_value, "Sprint 2")
+
+        # Bulk sprint move back to backlog, and sprint delete returns tickets to backlog.
+        self._post(form_name="task_bulk", task_ids=[open_t.pk], bulk_action="sprint", bulk_sprint="")
+        open_t.refresh_from_db()
+        self.assertIsNone(open_t.sprint)
+
+        # Only owner can manage their sprints.
+        self.client.force_login(self.bob)
+        self._post(form_name="sprint_delete", sprint_id=sprint2.pk)
+        self.assertTrue(Sprint.objects.filter(pk=sprint2.pk).exists())
+
+    def test_sprint_survives_trash_only_if_sprint_still_exists(self):
+        sprint = Sprint.objects.create(owner=self.user, name="Sprint X", state=Sprint.STATE_ACTIVE)
+        ticket = Task.objects.create(user=self.user, title="Weg", task_list=self.project, sprint=sprint)
+        item = trash_task(self.user, ticket.pk)
+        sprint.delete()
+        restore_item(self.user, item.pk)
+        self.assertIsNone(Task.objects.get(pk=ticket.pk).sprint)

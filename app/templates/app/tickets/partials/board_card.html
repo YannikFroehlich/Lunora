@@ -12,10 +12,10 @@
         {% include "app/tickets/partials/avatar.html" with person=card.person %}
     </span>
     <details class="ticket-card-menu details-menu">
-        <summary aria-label="Status von {{ card.key }} ändern"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+        <summary aria-label="Aktionen für {{ card.key }}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
         <div class="ticket-card-menu-list">
             {% for value, name in board.status_choices %}{% if value != card.status %}
-            <form method="post" action="{% url 'tasks' %}">
+            <form method="post" action="{% url 'tasks' %}" data-card-status-form>
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="task_status">
                 <input type="hidden" name="task_id" value="{{ card.task.pk }}">
@@ -23,6 +23,36 @@
                 <button type="submit" name="status" value="{{ value }}"><span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}</button>
             </form>
             {% endif %}{% endfor %}
+            {% if card.task.user_id == request.user.pk %}
+            {% if card.task.is_done %}
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_archive">
+                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button type="submit"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
+            </form>
+            {% endif %}
+            {% if card.task.sprint_id %}
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_sprint">
+                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                <input type="hidden" name="sprint_id" value="">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button type="submit"><i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i> Ins Backlog</button>
+            </form>
+            {% endif %}
+            {% endif %}
         </div>
     </details>
+    {% if card.task.is_done and card.task.user_id == request.user.pk %}
+    <form class="ticket-card-archive" method="post" action="{% url 'tasks' %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_archive">
+        <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
+    </form>
+    {% endif %}
 </li>

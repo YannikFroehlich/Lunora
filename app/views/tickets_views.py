@@ -11,6 +11,7 @@ from app.services.tickets import (
     project_overview_extras,
     project_releases,
     scope_chips,
+    ticket_archive,
     ticket_backlog,
     ticket_board,
     ticket_form_data,
@@ -22,7 +23,12 @@ from app.services.tickets import (
 
 PROJECT_TABS = ("overview", "releases")
 # A project's own board, backlog and timeline became the shared ones, filtered to it.
-SHARED_VIEWS = {"board": "tickets_home", "backlog": "tickets_backlog", "timeline": "tickets_timeline"}
+SHARED_VIEWS = {
+    "board": "tickets_home",
+    "backlog": "tickets_backlog",
+    "timeline": "tickets_timeline",
+    "archive": "tickets_archive",
+}
 
 
 def ticket_shell_context(request, project, active, base_url=""):
@@ -67,6 +73,9 @@ def tickets_home(request, view="board"):
     if view == "backlog":
         context["backlog"] = ticket_backlog(request.user, projects, request.GET)
         return render(request, "app/tickets/backlog.html", context)
+    if view == "archive":
+        context["archive"] = ticket_archive(request.user, projects, request.GET)
+        return render(request, "app/tickets/archive.html", context)
     if view == "timeline":
         context["timeline"] = project_timeline(
             request.user,

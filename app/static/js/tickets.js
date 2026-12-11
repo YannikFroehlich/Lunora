@@ -1,6 +1,7 @@
-// Ticket pages (/tickets/…): filters submit on change, and board cards move between columns by
-// drag and drop. A drop posts the same status form as the card's "…" menu (the keyboard route),
-// inside the board's soft region, so base.js re-renders the board from the server's answer.
+// Ticket pages (/tickets/…): filters submit on change, board cards move between columns or back
+// to the backlog, backlog drawer items drag directly onto board columns, and backlog rows drag
+// between Backlog and Sprints. Every drag posts the same form as its keyboard route inside a
+// soft region, so base.js re-renders the affected regions from the server's answer.
 (() => {
   const filters = document.querySelector("[data-ticket-filters]");
   if (filters) {
@@ -15,67 +16,164 @@
     });
   }
 
-  let dragged = null;
+  let draggedCard = null;
+  let draggedBacklogCard = null;
+  let draggedSprintRow = null;
 
   function columnAt(target) {
-    return dragged ? target.closest?.("[data-ticket-column]") : null;
+    return draggedCard || draggedBacklogCard ? target.closest?.("[data-ticket-column]") : null;
+  }
+
+  function backlogDrawerAt(target) {
+    return draggedCard ? target.closest?.("[data-board-backlog-drop]") : null;
+  }
+
+  function sprintZoneAt(target) {
+    return draggedSprintRow ? target.closest?.("[data-sprint-drop]") : null;
   }
 
   function clearTargets() {
-    document.querySelectorAll("[data-ticket-column].is-drop-target").forEach((column) => {
-      column.classList.remove("is-drop-target");
-    });
+    document
+      .querySelectorAll(
+        "[data-ticket-column].is-drop-target, [data-board-backlog-drop].is-drop-target, [data-sprint-drop].is-drop-target",
+      )
+      .forEach((node) => {
+        node.classList.remove("is-drop-target");
+      });
   }
 
   document.addEventListener("dragstart", (event) => {
     const card = event.target.closest?.("[data-ticket-card]");
-    if (!card) return;
-    dragged = card;
-    card.classList.add("is-dragging");
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", card.dataset.ticketCard);
+    if (card) {
+      draggedCard = card;
+      card.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", card.dataset.ticketCard);
+      return;
+    }
+    const backlogCard = event.target.closest?.("[data-backlog-card]");
+    if (backlogCard) {
+      draggedBacklogCard = backlogCard;
+      backlogCard.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", backlogCard.dataset.backlogCard);
+      return;
+    }
+    const row = event.target.closest?.("[data-sprint-ticket]");
+    if (row) {
+      draggedSprintRow = row;
+      row.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", row.dataset.sprintTicket);
+    }
   });
 
   document.addEventListener("dragend", () => {
-    dragged?.classList.remove("is-dragging");
-    dragged = null;
+    draggedCard?.classList.remove("is-dragging");
+    draggedBacklogCard?.classList.remove("is-dragging");
+    draggedSprintRow?.classList.remove("is-dragging");
+    draggedCard = null;
+    draggedBacklogCard = null;
+    draggedSprintRow = null;
     clearTargets();
   });
 
   document.addEventListener("dragover", (event) => {
-    const column = columnAt(event.target);
-    if (!column) return;
+    const target = columnAt(event.target) || backlogDrawerAt(event.target) || sprintZoneAt(event.target);
+    if (!target) return;
     event.preventDefault();
-    if (!column.classList.contains("is-drop-target")) {
+    if (!target.classList.contains("is-drop-target")) {
       clearTargets();
-      column.classList.add("is-drop-target");
+      target.classList.add("is-drop-target");
     }
   });
 
   document.addEventListener("drop", (event) => {
-    const column = columnAt(event.target);
-    if (!column) return;
-    event.preventDefault();
-    const card = dragged;
-    clearTargets();
-    if (card.closest("[data-ticket-column]") === column) return;
-    const template = card.querySelector("form");
-    if (!template) return;
-    const form = template.cloneNode(true);
-    form.hidden = true;
-    const status = document.createElement("input");
-    status.type = "hidden";
-    status.name = "status";
-    status.value = column.dataset.ticketColumn;
-    form.querySelectorAll("button").forEach((button) => button.remove());
-    form.append(status);
-    // Show the move at once; the server's answer replaces the board a moment later.
-    if (column.dataset.ticketColumn === "done") card.remove();
-    else column.querySelector(".ticket-cards")?.append(card);
-    document.querySelector("[data-ticket-board]").append(form);
-    form.requestSubmit();
+    if (draggedBacklogCard) {
+      const column = columnAt(event.target);
+      if (!column) return;
+      event.preventDefault();
+      const item = draggedBacklogCard;
+      clearTargets();
+      const board = document.querySelector("[data-ticket-board]");
+      const form = board?.querySelector("[data-board-pull-form]");
+      if (!board || !form) return;
+      form.elements.task_id.value = item.dataset.backlogCard;
+      form.elements.sprint_id.value = board.dataset.activeSprint || "";
+      form.elements.stage.value = column.dataset.ticketColumn || "";
+      item.remove();
+      form.requestSubmit();
+      return;
+    }
+
+    if (draggedCard) {
+      const drawer = backlogDrawerAt(event.target);
+      if (drawer) {
+        event.preventDefault();
+        const card = draggedCard;
+        clearTargets();
+        const board = document.querySelector("[data-ticket-board]");
+        const form = board?.querySelector("[data-board-pull-form]");
+        if (!form) return;
+        form.elements.task_id.value = card.dataset.ticketCard;
+        form.elements.sprint_id.value = "";
+        form.elements.stage.value = "";
+        card.remove();
+        form.requestSubmit();
+        return;
+      }
+      const column = columnAt(event.target);
+      if (!column) return;
+      event.preventDefault();
+      const card = draggedCard;
+      clearTargets();
+      if (card.closest("[data-ticket-column]") === column) return;
+      const template = card.querySelector("form[data-card-status-form]") || card.querySelector("form");
+      if (!template) return;
+      const form = template.cloneNode(true);
+      form.hidden = true;
+      const status = document.createElement("input");
+      status.type = "hidden";
+      status.name = "status";
+      status.value = column.dataset.ticketColumn;
+      form.querySelectorAll("button").forEach((button) => button.remove());
+      form.append(status);
+      // Show the move at once; the server's answer replaces the board a moment later.
+      column.querySelector(".ticket-cards")?.append(card);
+      document.querySelector("[data-ticket-board]").append(form);
+      form.requestSubmit();
+      return;
+    }
+
+    if (draggedSprintRow) {
+      const zone = sprintZoneAt(event.target);
+      if (!zone) return;
+      event.preventDefault();
+      const row = draggedSprintRow;
+      clearTargets();
+      const targetSprint = zone.dataset.sprintDrop || "";
+      if (targetSprint === (row.dataset.currentSprint || "")) return;
+      const form = document.querySelector("[data-sprint-move-form]");
+      if (!form) return;
+      form.elements.task_id.value = row.dataset.sprintTicket;
+      form.elements.sprint_id.value = targetSprint;
+      form.requestSubmit();
+    }
   });
 })();
+
+// Sprint forms: hide and disable the end date when "Unendlicher Sprint" is ticked.
+document.addEventListener("change", (event) => {
+  const box = event.target.closest?.("[data-sprint-infinite-toggle]");
+  if (!box) return;
+  const form = box.closest("[data-sprint-form]");
+  const wrap = form?.querySelector("[data-sprint-end-wrap]");
+  const input = wrap?.querySelector('input[name="end_date"]');
+  if (!wrap || !input) return;
+  wrap.hidden = box.checked;
+  input.disabled = box.checked;
+  if (box.checked) input.value = "";
+});
 
 // "Link kopieren" on the ticket page.
 document.addEventListener("click", async (event) => {
@@ -117,7 +215,7 @@ document.addEventListener("click", async (event) => {
   });
 })();
 
-// Backlog: "select all" per group, and the bulk bar shows how many tickets are ticked.
+// Backlog & Archive: "select all" per group, and the bulk bar shows how many tickets are ticked.
 (() => {
   const bar = document.querySelector("[data-ticket-bulk]");
   if (!bar) return;
@@ -141,10 +239,11 @@ document.addEventListener("click", async (event) => {
     }
     if (event.target.matches("[data-bulk-all], [data-bulk-item]")) sync();
   });
+  document.addEventListener("lunora:soft-update", sync);
   sync();
 })();
 
-// Small selects that save on change (the release on the ticket page).
+// Small selects that save on change (release and sprint on the ticket page).
 document.addEventListener("change", (event) => {
   if (event.target.matches("select[data-submit-on-change]")) event.target.form.requestSubmit();
 });
