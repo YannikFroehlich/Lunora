@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Administration: Die Schalter sind in Gruppen (Zugang, Kalender & Planung, Bereiche, Werkzeuge)
+  sortiert, mit kürzeren Namen und kurzer Erklärung; die einzelnen Werkzeuge stehen als
+  kompaktes Raster mit Symbol unter „Alle Werkzeuge“.
 - Administration: Jedes Werkzeug (Gewohnheiten, Einkaufszettel, Wunschliste, Kontakte, Kanban, …)
   lässt sich einzeln abschalten. Ein abgeschaltetes Werkzeug verschwindet aus der Werkzeug-Übersicht,
   der Befehlspalette, dem Dashboard, der Suche, dem Teilen-Dialog und dem Zugriff für
