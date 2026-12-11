@@ -34,7 +34,7 @@ from app.services.notes import accessible_notes, filter_by_tags, split_tag_filte
 from app.services.notifications import materialize_saved_search_alert
 from app.services.saved_searches import enabled_search_areas, search_url
 from app.services.system_settings import feature_flags
-from app.services.tasks import visible_tasks
+from app.services.tasks import find_ticket, visible_tasks
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -163,15 +163,21 @@ class GlobalSearch:
         return rows
 
     def tasks(self, limit):
-        tasks = self.text_matches(
-            self.dated(visible_tasks(self.user), "tasks"),
-            ["title", "description", "labels__name", "comments__body"],
-        ).order_by("is_done", "due_at", "-id")[:limit]
+        tasks = list(
+            self.text_matches(
+                self.dated(visible_tasks(self.user), "tasks").select_related("task_list"),
+                ["title", "description", "labels__name", "comments__body"],
+            ).order_by("is_done", "due_at", "-id")[:limit]
+        )
+        # A ticket key ("LUNORA-12") finds its ticket first.
+        ticket = find_ticket(self.user, self.text_query)
+        if ticket is not None:
+            tasks = [ticket] + [task for task in tasks if task.pk != ticket.pk][: limit - 1]
         return [
             {
                 **self.row(
-                    task.title,
-                    reverse("tasks"),
+                    f"{task.key} {task.title}" if task.key else task.title,
+                    reverse("ticket_detail", args=[task.key]) if task.key else reverse("tasks"),
                     icon="fa-regular fa-square-check" if task.is_done else "fa-regular fa-square",
                     subtitle=f"Fällig {format_user_datetime(task.due_at, self.user)}" if task.due_at else "",
                 ),

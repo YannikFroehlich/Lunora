@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Claude kennt die Tickets: Über den KI-Connector liest es ein Ticket per Schlüssel ganz
+  („LUNORA-12“ mit Beschreibung, Unteraufgaben und Kommentaren), legt Tickets mit Projekt, Typ und
+  Epic an und setzt sie auf In Arbeit, In Review, In Test oder Erledigt. Die Suche findet ein Ticket
+  über seinen Schlüssel und öffnet direkt die Ticketseite.
 - Das Board in den Aufgaben hat jetzt eine Spalte je Status (Offen, In Arbeit, In Review, In Test,
   Erledigt) und zeigt die Ticketnummer auf jeder Karte. Erledigte Tickets verschwinden aus dem Board;
   „Erledigte ansehen“ zeigt sie gesammelt in der Liste. Das eigenständige Kanban-Werkzeug entfällt,

@@ -587,7 +587,7 @@ class AssistantTaskTests(TestCase):
         )
         # 14:00 in Berlin is 13:00 UTC in winter.
         self.assertEqual(task.due_at, datetime(2026, 12, 24, 13, 0, tzinfo=UTC))
-        self.assertIn(f"task_id {task.pk}", text)
+        self.assertIn(f"{task.key} „Bericht abgeben“", text)
         self.assertIn("in „Arbeit“", text)
 
     def test_add_with_a_date_only_gets_the_default_time(self):
@@ -601,7 +601,7 @@ class AssistantTaskTests(TestCase):
         foreign_task = Task.objects.create(user=self.friend, title="Bobs Aufgabe")
         text, is_error = self.call("task_add", title="A", list_id=foreign_list.pk)
         self.assertTrue(is_error)
-        self.assertIn("Liste", text)
+        self.assertIn("Projekt", text)
         _text, is_error = self.call("task_add", title="A", parent_id=foreign_task.pk)
         self.assertTrue(is_error)
         text, is_error = self.call("task_add", title="A", due="morgen")
@@ -635,13 +635,13 @@ class AssistantTaskTests(TestCase):
         text, is_error = self.call("tasks_get")
         self.assertFalse(is_error)
         self.assertTrue(text.startswith("Heute ist "))
-        self.assertIn(f"task_id {own.pk}: Fenster putzen (fällig", text)
-        self.assertIn("(überfällig), Priorität mittel, Liste „Haus“)", text)
+        self.assertIn(f"HAUS-1 (task_id {own.pk}): Fenster putzen (fällig", text)
+        self.assertIn("(überfällig), Priorität mittel)", text)
         self.assertIn(f"task_id {assigned.pk}: Auto waschen (von Bob, dir zugewiesen)", text)
         self.assertIn(f"task_id {shared.pk}: Party planen (von Bob)", text)
         self.assertNotIn("Geheim", text)
         self.assertNotIn("Erledigt", text)
-        self.assertIn(f"list_id {task_list.pk}: Haus", text)
+        self.assertIn(f"HAUS (list_id {task_list.pk}): Haus", text)
         # Overdue first, undated after it.
         self.assertLess(text.index("Fenster putzen"), text.index("Auto waschen"))
         text, _ = self.call("tasks_get", view="done")
@@ -1355,3 +1355,83 @@ class AssistantWeatherTests(TestCase):
         self.assertIn("keine echten Wetterdaten", text)
         _text, is_error = self.call("weather_get", place="x" * 200)
         self.assertTrue(is_error)
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantTicketTests(TestCase):
+    """Tickets by key: "mach LUNORA-2" means read it, then move it through the stages."""
+
+    setUp = AssistantTaskTests.setUp
+    rpc = AssistantTaskTests.rpc
+    call = AssistantTaskTests.call
+
+    def test_create_read_and_move_a_ticket_by_key(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        text, is_error = self.call("task_add", title="Tickets", project="lunora", kind="epic")
+        self.assertFalse(is_error, text)
+        self.assertIn("LUNORA-1", text)
+        text, is_error = self.call(
+            "task_add", title="MCP", project="LUNORA", kind="story", epic="LUNORA-1", description="Werkzeuge"
+        )
+        self.assertFalse(is_error, text)
+        story = Task.objects.get(title="MCP")
+        self.assertEqual((story.key, story.kind, story.epic.key), ("LUNORA-2", "story", "LUNORA-1"))
+        self.call("task_add", title="Tests", parent="LUNORA-2")
+        self.assertEqual(Task.objects.get(title="Tests").key, "LUNORA-3")
+
+        text, is_error = self.call("ticket_get", key="lunora-2")
+        self.assertFalse(is_error, text)
+        for part in (
+            "LUNORA-2 (Story",
+            "Status: Offen",
+            "Epic: LUNORA-1 Tickets",
+            "Werkzeuge",
+            "LUNORA-3 [Offen] Tests",
+        ):
+            self.assertIn(part, text)
+        text, _ = self.call("ticket_get", key="LUNORA-1")
+        self.assertIn("Tickets im Epic:\n- LUNORA-2 [Offen] MCP", text)
+
+        for status, label in (
+            ("in_progress", "In Arbeit"),
+            ("in_review", "In Review"),
+            ("in_test", "In Test"),
+        ):
+            text, is_error = self.call("task_set_status", key="LUNORA-2", status=status)
+            self.assertFalse(is_error, text)
+            self.assertEqual(text, f"LUNORA-2 „MCP“ ist jetzt {label}.")
+        text, _ = self.call("tasks_get")
+        self.assertIn("- LUNORA-2 (task_id", text)
+        self.assertIn("In Test", text)
+        self.assertIn("- LUNORA (list_id", text)
+        self.call("task_set_status", key="LUNORA-2", status="done")
+        story.refresh_from_db()
+        self.assertTrue(story.is_done)
+        self.assertEqual(project.tasks.count(), 3)
+
+    def test_update_keeps_the_epic_and_checks_keys(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        epic = Task.objects.create(user=self.user, title="Epic", task_list=project, kind=Task.KIND_EPIC)
+        story = Task.objects.create(user=self.user, title="Story", task_list=project, epic=epic)
+        text, is_error = self.call("task_update", key="LUNORA-2", priority="high")
+        self.assertFalse(is_error, text)
+        story.refresh_from_db()
+        self.assertEqual((story.priority, story.epic), ("high", epic))
+        text, is_error = self.call("task_update", key="LUNORA-2", epic="LUNORA-2")
+        self.assertTrue(is_error)
+        self.assertIn("epic muss ein offenes eigenes Epic sein.", text)
+        text, is_error = self.call("task_update", key="LUNORA-9", title="x")
+        self.assertTrue(is_error)
+        self.assertIn("LUNORA-9", text)
+        text, is_error = self.call("task_add", title="x", project="NOPE")
+        self.assertTrue(is_error)
+        self.assertIn("NOPE", text)
+        _text, is_error = self.call("task_set_status", status="done")
+        self.assertTrue(is_error)
+
+    def test_foreign_tickets_stay_hidden(self):
+        project = TaskList.objects.create(owner=self.friend, name="Bobs", key="BOB")
+        Task.objects.create(user=self.friend, title="Geheim", task_list=project)
+        text, is_error = self.call("ticket_get", key="BOB-1")
+        self.assertTrue(is_error)
+        self.assertNotIn("Geheim", text)
