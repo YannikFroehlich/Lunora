@@ -116,6 +116,15 @@
                     </select>
                 </label>
                 {% endif %}
+                {% if "open" in widget.options %}
+                <label class="dashboard-setting-row">
+                    <span>Pfeil öffnet</span>
+                    <select data-dashboard-setting="open">
+                        <option value="board" {% if widget.options.open == "board" %}selected{% endif %}>Board</option>
+                        <option value="inbox" {% if widget.options.open == "inbox" %}selected{% endif %}>Eingang</option>
+                    </select>
+                </label>
+                {% endif %}
                 {% if "show_tomorrow" in widget.options %}
                 <label class="dashboard-setting-row">
                     <span>Morgen anzeigen</span>

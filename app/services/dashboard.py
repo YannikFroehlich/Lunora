@@ -19,6 +19,8 @@ WIDGET_TONE_LABELS = {
 ITEM_LIMITS = (3, 5, 8)
 MAX_WIDGET_ITEMS = max(ITEM_LIMITS)
 STATS_PERIODS = ("week", "month")
+# Where the tickets widget's arrow leads: the board of every project, or the Eingang.
+TICKET_TARGETS = ("board", "inbox")
 # Quick-action tiles are addressed by their URL name (see view_models._dashboard_nav_tiles).
 QUICK_ACTION_TILE_IDS = (
     "home",
@@ -78,7 +80,7 @@ DASHBOARD_WIDGETS = (
         label="Tickets",
         template="app/partials/dashboard_tasks.html",
         class_name="list-panel",
-        options={"limit": 5},
+        options={"limit": 5, "open": "board"},
         feature_flag="tasks",
     ),
     DashboardWidget(
@@ -231,6 +233,8 @@ def _setting_error(widget, key, value):
         return "" if isinstance(value, bool) else "„Morgen anzeigen“ muss wahr oder falsch sein."
     if key == "period":
         return "" if value in STATS_PERIODS else "Unbekannter Zeitraum."
+    if key == "open":
+        return "" if value in TICKET_TARGETS else "Das Ziel muss das Board oder der Eingang sein."
     if key == "hidden_tiles":
         if (
             not isinstance(value, list)

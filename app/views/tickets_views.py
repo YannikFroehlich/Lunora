@@ -1,26 +1,31 @@
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from app.forms import TaskForm, TaskListForm
 from app.models import TASK_COLOR_CHOICES, Task
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
 from app.services.tickets import (
-    project_backlog,
-    project_board,
     project_overview_extras,
     project_releases,
+    scope_chips,
+    ticket_backlog,
+    ticket_board,
     ticket_form_data,
     ticket_page_context,
+    ticket_projects_context,
+    ticket_scope,
     ticket_sidebar,
-    tickets_home_context,
 )
 
-PROJECT_TABS = ("overview", "timeline", "board", "backlog", "releases")
+PROJECT_TABS = ("overview", "releases")
+# A project's own board, backlog and timeline became the shared ones, filtered to it.
+SHARED_VIEWS = {"board": "tickets_home", "backlog": "tickets_backlog", "timeline": "tickets_timeline"}
 
 
-def ticket_shell_context(request, project, active):
+def ticket_shell_context(request, project, active, base_url=""):
     """What every ticket page needs: the sidebar and the "Ticket erstellen" dialog."""
     create_form = TaskForm(
         user=request.user,
@@ -33,7 +38,7 @@ def ticket_shell_context(request, project, active):
     return {
         "active_page": "tasks",
         "project": project,
-        "sidebar": ticket_sidebar(request.user, project, active),
+        "sidebar": ticket_sidebar(request.user, project, active, base_url or reverse("tickets_home")),
         "create_form": create_form,
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
@@ -42,51 +47,80 @@ def ticket_shell_context(request, project, active):
 
 
 @login_required
-def tickets_home(request):
-    """/tickets/: every project the user sees, plus the form to create one (posted to the tasks view)."""
+def tickets_home(request, view="board"):
+    """/tickets/ (the board), /tickets/backlog/ and /tickets/timeline/: every project's tickets in one
+    view, narrowed to some projects with ?project=KEY."""
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
-    context = tickets_home_context(request.user)
+    scope = ticket_scope(request.user, request.GET)
+    projects = scope["shown"]
+    active = view
+    if view == "backlog" and request.GET.get("view") in ("mine", "overdue", "done"):
+        active = request.GET["view"]
+    context = {
+        **ticket_shell_context(request, scope["single"], active, request.path),
+        "scope": scope,
+        "scope_chips": scope_chips(scope, request.GET),
+        "own_projects": [project for project in projects if project.owner_id == request.user.pk],
+        "show_project": scope["single"] is None,
+    }
+    if view == "backlog":
+        context["backlog"] = ticket_backlog(request.user, projects, request.GET)
+        return render(request, "app/tickets/backlog.html", context)
+    if view == "timeline":
+        context["timeline"] = project_timeline(
+            request.user,
+            projects,
+            request.GET.get("start") or request.GET.get("month"),
+            request.GET.get("scale"),
+        )
+        context["status_choices"] = Task.STATUS_CHOICES
+        return render(request, "app/tickets/timeline.html", context)
+    grouped = request.GET.get("group") == "project" and len(projects) > 1
+    toggled = request.GET.copy()
+    if grouped:
+        toggled.pop("group")
+    else:
+        toggled["group"] = "project"
+    context.update(
+        board=ticket_board(request.user, projects, request.GET, grouped=grouped),
+        grouped=grouped,
+        group_url=f"?{toggled.urlencode()}",
+    )
+    return render(request, "app/tickets/board.html", context)
+
+
+@login_required
+def ticket_projects(request):
+    """/tickets/projects/: every project the user sees, plus the form to create one (posted to the
+    tasks view)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    context = ticket_projects_context(request.user)
     context.update(ticket_shell_context(request, None, "projects"), task_list_form=TaskListForm())
     return render(request, "app/tickets/home.html", context)
 
 
 @login_required
 def ticket_project(request, key, tab="overview"):
-    """A project's pages: summary (/tickets/LUNORA/), board, backlog and timeline."""
+    """A project's own pages: summary (/tickets/LUNORA/) and releases."""
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
-    if tab not in PROJECT_TABS:
+    if tab not in PROJECT_TABS and tab not in SHARED_VIEWS:
         raise Http404
     project = find_project(request.user, key)
     if project is None:
         raise Http404("Dieses Projekt gibt es nicht oder du siehst es nicht.")
+    if tab in SHARED_VIEWS:
+        query = request.GET.copy()
+        query.setlist("project", [project.key])
+        return redirect(f"{reverse(SHARED_VIEWS[tab])}?{query.urlencode()}")
     if key != project.key:
         return redirect(request.get_full_path().replace(f"/{key}/", f"/{project.key}/", 1))
-    active = (
-        request.GET.get("view")
-        if tab == "backlog" and request.GET.get("view") in ("mine", "overdue", "done")
-        else tab
-    )
-    context = {**ticket_shell_context(request, project, active), "tab": tab}
-    if tab == "backlog":
-        context["backlog"] = project_backlog(request.user, project, request.GET)
-        return render(request, "app/tickets/backlog.html", context)
+    context = {**ticket_shell_context(request, project, tab), "tab": tab}
     if tab == "releases":
         context["releases"] = project_releases(request.user, project)
         return render(request, "app/tickets/releases.html", context)
-    if tab == "board":
-        context["board"] = project_board(request.user, project, request.GET)
-        return render(request, "app/tickets/board.html", context)
-    if tab == "timeline":
-        context["timeline"] = project_timeline(
-            request.user,
-            project,
-            request.GET.get("start") or request.GET.get("month"),
-            request.GET.get("scale"),
-        )
-        context["status_choices"] = Task.STATUS_CHOICES
-        return render(request, "app/tickets/timeline.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
     )

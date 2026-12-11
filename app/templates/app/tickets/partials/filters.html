@@ -5,6 +5,7 @@
         <input type="search" name="q" value="{{ filters.q }}" placeholder="{{ label }} durchsuchen" aria-label="{{ label }} durchsuchen">
     </label>
     {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+    {% for name, value in scope_chips.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     {% if filters.people|length > 1 %}
     <fieldset class="tickets-people">
         <legend class="visually-hidden">Nach Person filtern</legend>
@@ -38,6 +39,6 @@
     </select>
     {% endif %}
     <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
-    {% if is_filtered %}<a class="tickets-filter-reset" href="{{ request.path }}{% if view %}?view={{ view }}{% endif %}">Filter zurücksetzen</a>{% endif %}
+    {% if is_filtered %}<a class="tickets-filter-reset" href="{{ scope_chips.reset_url }}">Filter zurücksetzen</a>{% endif %}
     {% if hint %}<span class="tickets-filters-hint">{{ hint }}</span>{% endif %}
 </form>

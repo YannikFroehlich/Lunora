@@ -1,0 +1,11 @@
+{# Project chips above the board, backlog and timeline: each link adds its project to the shown ones or takes it out. #}
+{% if scope_chips.chips|length > 1 %}
+<nav class="ticket-scope" aria-label="Projekte">
+    <a class="ticket-scope-chip" href="{{ scope_chips.all_url }}" {% if scope_chips.all_on %}aria-current="true"{% endif %}>Alle Projekte</a>
+    {% for chip in scope_chips.chips %}
+    <a class="ticket-scope-chip" href="{{ chip.url }}" {% if chip.on %}aria-current="true"{% endif %} title="{% if chip.on %}{{ chip.project.name }} ausblenden{% else %}{{ chip.project.name }} dazunehmen{% endif %}">
+        {% include "app/tickets/partials/project_badge.html" with project=chip.project small=True %}{{ chip.project.name }}
+    </a>
+    {% endfor %}
+</nav>
+{% endif %}
