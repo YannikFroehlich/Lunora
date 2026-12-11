@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Projekte können ein eigenes Bild oder Logo bekommen (JPG, PNG oder WebP); es ersetzt das farbige Kürzel in
+  der Seitenleiste und auf den Projektkarten. Festlegen beim Anlegen oder unter „Projekt bearbeiten“, wo sich
+  jetzt auch die Farbe ändern lässt.
 - Eingabefelder auf den Ticketseiten (z. B. „Projekt anlegen“) und das „⋮“-Menü der Vorlagen im Eingang
   passen jetzt zum Design.
 - KI-Assistenten können über MCP jetzt fast alles im Ticketbereich: Projekte anlegen, umbenennen und

@@ -320,7 +320,7 @@ def tasks(request):
             # Opened from a ticket page (/tasks/?edit=…&back=…): go back there.
             return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_add":
-        list_form = TaskListForm(request.POST)
+        list_form = TaskListForm(request.POST, request.FILES)
         if list_form.is_valid():
             try:
                 project = create_task_list(
@@ -328,16 +328,29 @@ def tasks(request):
                     name=list_form.cleaned_data["name"],
                     color=list_form.cleaned_data["color"],
                     key=list_form.cleaned_data["key"],
+                    image=list_form.cleaned_data.get("image"),
                 )
                 django_messages.success(request, f"Projekt {project.key} erstellt.")
             except ValidationError as error:
                 django_messages.error(request, " ".join(error.messages))
         else:
-            django_messages.error(request, "Der Projektname darf nicht leer sein.")
+            django_messages.error(
+                request,
+                "Der Projektname darf nicht leer sein."
+                if "name" in list_form.errors
+                else " ".join(list_form.errors.get("image", [])) or "Das Projekt ließ sich nicht anlegen.",
+            )
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_rename":
         try:
-            rename_task_list(request.user, request.POST.get("task_list_id"), name=request.POST.get("name"))
+            rename_task_list(
+                request.user,
+                request.POST.get("task_list_id"),
+                name=request.POST.get("name"),
+                color=request.POST.get("color"),
+                image=request.FILES.get("image"),
+                remove_image=request.POST.get("remove_image") == "1",
+            )
         except TaskList.DoesNotExist:
             pass
         except ValidationError as error:

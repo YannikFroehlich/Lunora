@@ -1238,10 +1238,11 @@ class TaskListForm(forms.ModelForm):
 
     class Meta:
         model = TaskList
-        fields = ["name", "color"]
-        labels = {"name": "Projektname", "color": "Farbe"}
+        fields = ["name", "color", "image"]
+        labels = {"name": "Projektname", "color": "Farbe", "image": "Bild"}
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "Neues Projekt …", "autocomplete": "off"}),
+            "image": forms.FileInput(attrs={"accept": PROFILE_IMAGE_ACCEPT}),
         }
 
     def __init__(self, *args, **kwargs):

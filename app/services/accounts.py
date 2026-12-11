@@ -2,7 +2,7 @@
 
 from django.db import transaction
 
-from app.models import ChatMessageAttachment, NoteAttachment, Profile, WhiteboardImage
+from app.models import ChatMessageAttachment, NoteAttachment, Profile, TaskList, WhiteboardImage
 
 
 def account_deletion_blocked_reason(user):
@@ -27,6 +27,7 @@ def delete_account(user):
         if attachment.file
     ]
     files += [image.file for image in WhiteboardImage.objects.filter(board__owner=user) if image.file]
+    files += [project.image for project in TaskList.objects.filter(owner=user) if project.image]
     profile = Profile.objects.filter(user=user).first()
     if profile and profile.profile_image:
         files.append(profile.profile_image)

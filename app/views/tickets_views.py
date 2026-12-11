@@ -3,7 +3,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 
 from app.forms import TaskForm, TaskListForm
-from app.models import Task
+from app.models import TASK_COLOR_CHOICES, Task
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
 from app.services.tickets import (
@@ -37,6 +37,7 @@ def ticket_shell_context(request, project, active):
         "create_form": create_form,
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
+        "project_color_choices": TASK_COLOR_CHOICES,
     }
 
 

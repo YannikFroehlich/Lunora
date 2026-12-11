@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
@@ -17,6 +18,7 @@ from app.services.tasks import (
 from app.services.tickets import project_backlog, project_board, project_releases
 from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
+from app.tests.helpers import PNG_1X1_BYTES
 
 
 class ProjectKeyTests(TestCase):
@@ -775,3 +777,94 @@ class AssistantAndTimelineDragTests(TestCase):
         drag(move_days=1)
         ticket.refresh_from_db()
         self.assertEqual(ticket.start_date, date(2026, 12, 8))
+
+
+class ProjectImageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="ada", password="pw")
+        Profile.objects.create(user=self.user, display_name="Ada")
+        self.client.force_login(self.user)
+
+    def upload(self, data=PNG_1X1_BYTES, name="logo.png"):
+        return SimpleUploadedFile(name, data, content_type="image/png")
+
+    def test_create_with_image_shows_it_instead_of_the_color(self):
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_list_add",
+                "name": "Website",
+                "key": "WEB",
+                "color": "red",
+                "image": self.upload(),
+            },
+        )
+        project = TaskList.objects.get(key="WEB")
+        self.assertTrue(project.image.name.startswith("projects/"))
+        self.assertNotIn("logo", project.image.name)  # random name, not guessable
+        page = self.client.get("/tickets/").content.decode()
+        self.assertIn(f'src="{project.image.url}"', page)
+        self.assertIn("tickets-project-badge is-image", page)
+
+    def test_edit_replaces_and_removes_the_image_and_deletes_old_files(self):
+        project = TaskList.objects.create(owner=self.user, name="Web", key="WEB", image=self.upload())
+        storage, first = project.image.storage, project.image.name
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "task_list_rename",
+                    "task_list_id": project.pk,
+                    "name": "Web",
+                    "color": "violet",
+                    "image": self.upload(name="neu.png"),
+                },
+            )
+        project.refresh_from_db()
+        self.assertEqual(project.color, "violet")
+        self.assertNotEqual(project.image.name, first)
+        self.assertFalse(storage.exists(first))
+        second = project.image.name
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "task_list_rename",
+                    "task_list_id": project.pk,
+                    "name": "Web",
+                    "remove_image": "1",
+                },
+            )
+        project.refresh_from_db()
+        self.assertFalse(project.image)
+        self.assertFalse(storage.exists(second))
+
+    def test_rejects_files_that_are_not_images(self):
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_list_add",
+                "name": "Web",
+                "image": self.upload(data=b"<svg onload=alert(1)>"),
+            },
+        )
+        self.assertFalse(TaskList.objects.filter(name="Web").exists())
+        project = TaskList.objects.create(owner=self.user, name="Web", key="WEB")
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_list_rename",
+                "task_list_id": project.pk,
+                "name": "Web",
+                "image": self.upload(data=b"not an image"),
+            },
+        )
+        project.refresh_from_db()
+        self.assertFalse(project.image)
+
+    def test_deleting_the_project_deletes_its_image(self):
+        project = TaskList.objects.create(owner=self.user, name="Web", key="WEB", image=self.upload())
+        storage, name = project.image.storage, project.image.name
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/tasks/", {"form_name": "task_list_delete", "task_list_id": project.pk})
+        self.assertFalse(storage.exists(name))

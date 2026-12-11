@@ -1,0 +1,2 @@
+{# A project's logo, or its colored badge with the first two letters of its key. #}
+{% if project.image %}<img class="tickets-project-badge is-image{% if small %} is-small{% endif %}" src="{{ project.image.url }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="tickets-project-badge{% if small %} is-small{% endif %} tone-{{ project.color }}" aria-hidden="true">{{ project.key|slice:":2" }}</span>{% endif %}

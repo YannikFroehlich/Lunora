@@ -159,6 +159,79 @@
   font-size: var(--text-2xs);
 }
 
+/* A project's own image replaces the color: kept whole (logos), on a neutral tile. */
+:is(.tickets-project-badge, .tickets-project-dot).is-image {
+  object-fit: contain;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line);
+}
+
+.tickets-project-dot.is-image {
+  width: 18px;
+  height: 18px;
+}
+
+.project-look {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-look legend {
+  margin-bottom: 6px;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.project-image-field {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px !important;
+}
+
+.project-image-field .tickets-project-badge {
+  grid-row: span 2;
+  width: 48px;
+  height: 48px;
+}
+
+.project-image-field input[type="file"],
+.project-image-upload input[type="file"] {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.project-image-field input[type="file"] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.tickets-main input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-image-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
 .tickets-switcher {
   position: relative;
 }

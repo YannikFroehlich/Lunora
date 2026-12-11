@@ -17,7 +17,7 @@
         {% for card in cards %}
         <article class="tickets-project-card">
             <a class="tickets-project-card-head" href="{% url 'ticket_project' card.project.key %}">
-                <span class="tickets-project-badge tone-{{ card.project.color }}" aria-hidden="true">{{ card.project.key|slice:":2" }}</span>
+                {% include "app/tickets/partials/project_badge.html" with project=card.project %}
                 <span class="tickets-switcher-copy"><strong>{{ card.project.name }}</strong><small>{{ card.project.key }}</small></span>
             </a>
             <progress class="ticket-progress" value="{{ card.percent }}" max="100" aria-label="{{ card.percent }} % erledigt"></progress>
@@ -68,7 +68,7 @@
 <section class="tickets-panel" id="project-add" aria-labelledby="project-add-title">
     <h2 id="project-add-title">Projekt anlegen</h2>
     <p class="ticket-muted">Der Schlüssel steht vor jeder Ticketnummer (LUNORA-12) und lässt sich später nicht mehr ändern.</p>
-    <form method="post" action="{% url 'tasks' %}" class="tickets-project-form">
+    <form method="post" action="{% url 'tasks' %}" class="tickets-project-form" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="form_name" value="task_list_add">
         <input type="hidden" name="return_to" value="{{ request.path }}">
@@ -82,6 +82,7 @@
             </label>
             {% endfor %}
         </fieldset>
+        <label class="project-image-upload">Bild (optional) {{ task_list_form.image }}</label>
         <button class="primary-button" type="submit">Projekt erstellen</button>
     </form>
 </section>
