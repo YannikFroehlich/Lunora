@@ -3,7 +3,8 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from app.models import Profile, Task, TaskList, suggest_project_key
-from app.services.tasks import create_task_list, find_ticket, set_task_status
+from app.services.tasks import create_task_list, dashboard_open_tasks, find_ticket, set_task_status
+from app.services.user_preferences import localtime_for_user
 
 
 class ProjectKeyTests(TestCase):
@@ -190,3 +191,18 @@ class TicketBoardTests(TestCase):
         response = self.client.get("/search/", {"q": "lunora-2"})
         [row] = response.context["task_results"]
         self.assertEqual((row["title"], row["url"]), ("LUNORA-2 Andere", "/browse/LUNORA-2/"))
+
+    def test_epics_show_their_progress_and_the_dashboard_puts_work_in_progress_first(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        epic = Task.objects.create(user=self.user, title="Epic", task_list=project, kind=Task.KIND_EPIC)
+        Task.objects.create(user=self.user, title="Fertig", task_list=project, epic=epic, is_done=True)
+        Task.objects.create(
+            user=self.user, title="Prüfen", task_list=project, epic=epic, stage=Task.STATUS_IN_TEST
+        )
+        response = self.client.get("/tasks/")
+        [item] = [item for item in response.context["tasks"] if item["task"].pk == epic.pk]
+        self.assertEqual((item["epic_done"], item["epic_total"]), (1, 2))
+        self.assertContains(self.client.get("/browse/LUNORA-1/"), 'value="1" max="2"')
+
+        rows = dashboard_open_tasks(self.user, localtime_for_user(profile_or_user=self.user))
+        self.assertEqual((rows[0]["title"], rows[0]["status_name"]), ("Prüfen", "In Test"))

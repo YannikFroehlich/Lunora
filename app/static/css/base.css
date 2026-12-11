@@ -1678,3 +1678,36 @@ dialog .glass-panel {
     width: auto;
   }
 }
+
+/* Ticket keys (LUNORA-12), also on the dashboard and in search (partials/task_key_chip.html). */
+.task-key-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  margin-right: 4px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-pill);
+}
+
+a.task-key-chip:hover {
+  color: var(--color-heading);
+}
+
+.task-key-chip.kind-epic {
+  color: var(--color-accent);
+}
+
+.task-key-chip.kind-bug {
+  color: var(--color-danger);
+}
+
+.task-key-chip.kind-story {
+  color: var(--color-success);
+}

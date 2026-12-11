@@ -5,7 +5,7 @@ from itertools import islice
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Max, Q
+from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When
 from django.utils import timezone
 
 from app.models import (
@@ -538,14 +538,23 @@ def _task_view_bucket(task, now, user):
 
 
 def dashboard_open_tasks(user, now, limit=5):
+    """Open tasks for the dashboard: tickets someone is working on first, then by due date."""
     tasks = (
         visible_tasks(user)
         .filter(is_done=False)
-        .order_by(F("due_at").asc(nulls_last=True), "-created_at")[:limit]
+        .select_related("task_list")
+        .annotate(
+            working=Case(
+                When(is_in_progress=True, then=Value(0)), default=Value(1), output_field=IntegerField()
+            )
+        )
+        .order_by("working", F("due_at").asc(nulls_last=True), "-created_at")[:limit]
     )
     return [
         {
             "id": task.id,
+            "task": task,
+            "status_name": dict(Task.STATUS_CHOICES)[task.status] if task.is_in_progress else "",
             "title": task.title,
             "due_label": _task_due_label(task, now, user),
             "due_state": _task_due_state(task, now, user),
@@ -611,6 +620,15 @@ def get_tasks_context(user, *, now=None, sort=None):
         "in_progress": 0,
     }
     task_items = []
+    # (done, total) per epic, over all its tickets (also ones shared away from this user).
+    epic_progress = {
+        row["epic_id"]: (row["done"], row["total"])
+        for row in Task.objects.filter(
+            epic__in=[task for task in top_level_tasks if task.kind == Task.KIND_EPIC]
+        )
+        .values("epic_id")
+        .annotate(total=Count("id"), done=Count("id", filter=Q(is_done=True)))
+    }
 
     def build_item(task, *, is_subtask, filter_view=None, filter_task_list_id=None):
         due_state = _task_due_state(task, now, user)
@@ -700,6 +718,8 @@ def get_tasks_context(user, *, now=None, sort=None):
             )
             for child in children
         ]
+        if task.kind == Task.KIND_EPIC:
+            item["epic_done"], item["epic_total"] = epic_progress.get(task.pk, (0, 0))
         item["subtask_count"] = len(children)
         item["open_subtask_count"] = sum(1 for child in children if not child.is_done)
         if item["assigned_to_me"] and not task.is_done:

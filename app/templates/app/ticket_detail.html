@@ -51,6 +51,7 @@
             {% if ticket.kind == "epic" %}
             <section class="glass-panel ticket-section" aria-labelledby="ticket-epic-title">
                 <h2 id="ticket-epic-title">Tickets in diesem Epic <small>{{ epic_done }} von {{ epic_items|length }} erledigt</small></h2>
+                {% if epic_items %}<progress class="ticket-progress" value="{{ epic_done }}" max="{{ epic_items|length }}" aria-label="Fortschritt des Epics">{{ epic_done }} von {{ epic_items|length }}</progress>{% endif %}
                 {% include "app/partials/ticket_rows.html" with rows=epic_items empty="Noch keine Tickets in diesem Epic." %}
             </section>
             {% endif %}

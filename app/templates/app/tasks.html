@@ -443,6 +443,10 @@
 
                     <span class="task-status is-{{ item.status_tone }}">{{ item.status_label }}</span>
 
+                    {% if item.epic_total %}
+                    <span class="task-label-chip" title="{{ item.epic_done }} von {{ item.epic_total }} Tickets im Epic erledigt"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ item.epic_done }}/{{ item.epic_total }}</span>
+                    {% endif %}
+
                     {% if item.subtask_count %}
                     <button type="button" class="task-subtask-toggle" data-task-subtask-toggle aria-expanded="true" aria-label="Unteraufgaben ein-/ausblenden">
                         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
