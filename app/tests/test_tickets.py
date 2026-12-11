@@ -184,13 +184,15 @@ class TicketBoardTests(TestCase):
         Profile.objects.create(user=self.user, display_name="Ada")
         self.client.force_login(self.user)
 
-    def test_board_has_a_column_per_status_and_done_only_links_to_the_list(self):
+    def test_old_project_links_on_the_tasks_page_open_the_project(self):
         project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         Task.objects.create(user=self.user, title="Prüfen", task_list=project, stage=Task.STATUS_IN_TEST)
+        self.assertRedirects(
+            self.client.get(f"/tasks/?project={project.pk}&layout=board"), "/tickets/LUNORA/board/"
+        )
+        self.assertRedirects(self.client.get(f"/tasks/?project={project.pk}"), "/tickets/LUNORA/backlog/")
         response = self.client.get("/tasks/")
-        columns = [column["key"] for column in response.context["task_board_columns"]]
-        self.assertEqual(columns, ["open", "in_progress", "in_review", "in_test", "done"])
-        self.assertContains(response, "data-task-show-done")
+        self.assertContains(response, 'href="/tickets/LUNORA/"')
         self.assertContains(response, 'href="/browse/LUNORA-1/"')
 
     def test_old_kanban_links_land_on_the_tasks(self):

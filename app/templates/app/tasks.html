@@ -1,7 +1,7 @@
 {% extends 'app/base.html' %}
 {% load static static_versioning %}
 
-{% block title %}Tickets • Lunora{% endblock %}
+{% block title %}Eingang • Lunora{% endblock %}
 
 {% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
@@ -11,8 +11,8 @@
 <section class="page-shell tasks-shell">
     <header class="page-hero">
         <div class="task-hero-copy">
-            <h1>Tickets</h1>
-            <p>Behalte deine Projekte, Fristen und Unteraufgaben im Blick.</p>
+            <h1>Eingang</h1>
+            <p>Deine persönlichen Aufgaben, dazu alles, was dir zugewiesen oder mit dir geteilt ist. Projekte stehen unter <a href="{% url 'tickets_home' %}">Tickets</a>.</p>
         </div>
         <span class="task-hero-icon" aria-hidden="true">
             <i class="fa-solid fa-list-check"></i>
@@ -56,25 +56,7 @@
             <div class="task-lists-section">
                 <div class="task-lists-heading">
                     <span>Projekte</span>
-                    <details class="task-inline-add details-menu">
-                        <summary aria-label="Projekt hinzufügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
-                        <form method="post" class="task-inline-add-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="form_name" value="task_list_add">
-                            <label class="visually-hidden" for="{{ task_list_form.name.id_for_label }}">Name des neuen Projekts</label>
-                            {{ task_list_form.name }}
-                            <label class="visually-hidden" for="{{ task_list_form.key.id_for_label }}">Schlüssel für Ticketnummern (leer: aus dem Namen)</label>
-                            {{ task_list_form.key }}
-                            <div class="task-color-grid">
-                                {% for value, label in task_list_form.fields.color.choices %}
-                                <label class="task-color-dot tone-{{ value }}" title="{{ label }}">
-                                    <input type="radio" name="color" value="{{ value }}" {% if forloop.first %}checked{% endif %}>
-                                </label>
-                                {% endfor %}
-                            </div>
-                            <button type="submit">Projekt erstellen</button>
-                        </form>
-                    </details>
+                    <a class="task-lists-heading-link" href="{% url 'tickets_home' %}#project-add" aria-label="Projekt anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></a>
                 </div>
 
                 <ul class="task-list-nav">
@@ -88,31 +70,11 @@
                     {% for list in task_lists %}
                     <li class="task-list-nav-item" data-task-list-item data-task-list-id="{{ list.id }}" draggable="true">
                         <span class="task-drag-handle" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
-                        <button type="button" class="task-view-link" data-task-view-link="list" data-task-view-list="{{ list.id }}">
+                        <a class="task-view-link" href="{% url 'ticket_project' list.key %}">
                             <span class="task-list-dot tone-{{ list.color }}" aria-hidden="true"></span>
                             <span>{{ list.name }} <small class="task-project-key">{{ list.key }}</small></span>
                             <em id="task-list-count-{{ list.id }}" data-soft-region>{{ list.open_count }}</em>
-                        </button>
-                        <details class="task-list-manage details-menu">
-                            <summary aria-label="{{ list.name }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                            <div class="task-list-manage-popover">
-                                <form method="post" class="task-list-rename-form">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_list_rename">
-                                    <input type="hidden" name="task_list_id" value="{{ list.id }}">
-                                    <input type="text" name="name" value="{{ list.name }}" maxlength="80" required aria-label="Projekt „{{ list.name }}“ umbenennen">
-                                    <button type="submit" aria-label="Namen speichern"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-                                </form>
-                                <form method="post">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_list_delete">
-                                    <input type="hidden" name="task_list_id" value="{{ list.id }}">
-                                    <button type="submit" class="task-list-delete-button">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Projekt löschen
-                                    </button>
-                                </form>
-                            </div>
-                        </details>
+                        </a>
                     </li>
                     {% endfor %}
                 </ul>
@@ -169,10 +131,7 @@
 
         <section class="glass-panel task-panel">
             <div class="panel-title task-panel-title">
-                <h2>Tickets</h2>
-                {% for list in task_lists %}
-                <a class="ghost-button" href="{% url 'ticket_project' list.key %}" data-project-link="{{ list.id }}" hidden><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Übersicht &amp; Zeitachse</a>
-                {% endfor %}
+                <h2>Aufgaben</h2>
                 <a class="ghost-button task-time-link" href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i> Zeiterfassung</a>
                 <a class="ghost-button" href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Papierkorb</a>
             </div>
@@ -331,14 +290,6 @@
 
                 <p id="task-reorder-hint" class="visually-hidden">Bei manueller Sortierung verschiebt Alt und Pfeil nach oben oder unten die fokussierte Aufgabe; ebenso Listen in der Seitenleiste.</p>
                 <div class="task-view-actions">
-                    <div class="task-layout-switch" role="group" aria-label="Darstellung">
-                        <button type="button" data-task-layout="list" aria-pressed="true" title="Liste">
-                            <i class="fa-solid fa-list" aria-hidden="true"></i><span>Liste</span>
-                        </button>
-                        <button type="button" data-task-layout="board" aria-pressed="false" title="Board">
-                            <i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span>
-                        </button>
-                    </div>
                     <label class="task-sort-control">
                         <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i>
                         <span>Sortieren</span>
@@ -663,30 +614,6 @@
             </div>
             <p class="task-results-status" data-task-results-status aria-live="polite"></p>
 
-            <div class="task-board" data-task-board hidden>
-                {% for column in task_board_columns %}
-                <section class="task-board-column is-{{ column.key }}" data-task-board-column="{{ column.key }}" aria-labelledby="task-board-{{ column.key }}">
-                    <h3 id="task-board-{{ column.key }}">{{ column.label }} <span data-task-board-count>{{ column.items|length }}</span></h3>
-                    {% if column.key == "done" %}
-                    <p class="task-board-done-hint">Hierher ziehen schließt ab. Erledigte stehen nicht im Board.</p>
-                    <button type="button" class="ghost-button task-board-done-show" data-task-show-done>
-                        <i class="fa-solid fa-box-archive" aria-hidden="true"></i> Erledigte ansehen
-                    </button>
-                    {% endif %}
-                    <ul class="task-board-cards" data-task-board-drop="{{ column.key }}">
-                        {% for item in column.items %}
-                        {% include 'app/partials/task_board_card.html' %}
-                        {% endfor %}
-                    </ul>
-                </section>
-                {% endfor %}
-            </div>
-            <form id="task-status-form" method="post" hidden>
-                {% csrf_token %}
-                <input type="hidden" name="form_name" value="task_status">
-                <input type="hidden" name="task_id" data-task-status-id>
-                <input type="hidden" name="status" data-task-status-value>
-            </form>
             {% else %}
             <div class="task-empty-state">
                 <i class="fa-regular fa-square-check" aria-hidden="true"></i>
