@@ -1802,3 +1802,81 @@ a.tickets-project-card-head {
 .ticket-link-delete {
   margin-left: auto;
 }
+
+/* Releases */
+.release-state {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  font-size: var(--text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.release-state.is-released {
+  background: color-mix(in srgb, var(--status-done) 16%, transparent);
+  color: color-mix(in srgb, var(--status-done) 70%, var(--color-text));
+}
+
+.release-state.is-overdue {
+  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  color: var(--color-danger);
+}
+
+.release-card .ticket-progress {
+  width: 120px;
+}
+
+.release-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.release-menu {
+  position: relative;
+}
+
+.release-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.release-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.release-edit {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 4px);
+  right: 0;
+  background: var(--surface-panel-solid);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--yf-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 280px;
+  padding: 14px;
+}
+
+.release-edit .ticket-form-grid {
+  grid-template-columns: 1fr;
+}
+
+.ticket-inline-select select {
+  width: 100%;
+  max-width: 180px;
+  padding: 4px 6px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel-solid);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}

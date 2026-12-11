@@ -32,6 +32,7 @@ from app.models import (
     NoteTag,
     NoteTemplate,
     Recipe,
+    Release,
     RetroBoard,
     SavedSearch,
     ScheduledChatMessage,
@@ -488,6 +489,7 @@ def _notes(user, archive):
 def _tasks(user):
     tasks = (
         Task.objects.filter(user=user)
+        .select_related("release")
         .prefetch_related(
             "labels",
             "comments__author",
@@ -500,6 +502,11 @@ def _tasks(user):
     )
     return {
         "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "key", "color")),
+        "releases": list(
+            Release.objects.filter(task_list__owner=user).values(
+                "id", "task_list_id", "name", "release_date", "released_at"
+            )
+        ),
         "labels": list(TaskLabel.objects.filter(owner=user).values("id", "name", "color")),
         "tasks": [
             {
@@ -545,6 +552,7 @@ def _tasks(user):
                     }
                     for event in task.events.all()
                 ],
+                "release": task.release.name if task.release_id else None,
                 "links": [
                     {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
                     for link in task.links_out.all()

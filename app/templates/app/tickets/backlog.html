@@ -31,6 +31,14 @@
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="epic">Epic setzen</button>
     {% endif %}
+    {% if backlog.releases %}
+    <label class="visually-hidden" for="bulk-release">Release setzen</label>
+    <select id="bulk-release" name="bulk_release">
+        <option value="">Kein Release</option>
+        {% for release in backlog.releases %}<option value="{{ release.pk }}">{{ release.name }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="release">Release setzen</button>
+    {% endif %}
     <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
 </form>
 

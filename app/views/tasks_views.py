@@ -1,8 +1,11 @@
+from datetime import date
+
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.utils.http import content_disposition_header
 
 from app.forms import (
@@ -48,7 +51,14 @@ from app.services.tasks import (
     toggle_task,
     visible_tasks,
 )
-from app.services.tickets import add_ticket_link, bulk_update_tickets, delete_ticket_link
+from app.services.tickets import (
+    add_ticket_link,
+    bulk_update_tickets,
+    delete_ticket_link,
+    own_release,
+    save_release,
+    set_ticket_release,
+)
 from app.services.time_tracking import (
     add_manual_entry,
     annotate_task_items,
@@ -122,6 +132,33 @@ def tasks(request):
             is None
         ):
             django_messages.error(request, "Status konnte nicht geändert werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "release_save":
+        try:
+            release_date = date.fromisoformat(request.POST.get("release_date") or "")
+        except ValueError:
+            release_date = None
+        error = save_release(
+            request.user,
+            request.POST.get("task_list_id"),
+            request.POST.get("name"),
+            release_date,
+            request.POST.get("release_id"),
+        )
+        if error:
+            django_messages.error(request, error)
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name in ("release_toggle", "release_delete"):
+        release = own_release(request.user, request.POST.get("release_id"))
+        if release and form_name == "release_delete":
+            release.delete()
+            django_messages.success(request, f"Release „{release.name}“ gelöscht.")
+        elif release:
+            release.released_at = None if release.released_at else timezone.now()
+            release.save(update_fields=["released_at"])
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_release":
+        set_ticket_release(request.user, request.POST.get("task_id"), request.POST.get("release_id"))
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_link_add":
         error = add_ticket_link(

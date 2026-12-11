@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Releases pro Projekt: anlegen mit Datum, Tickets auf der Ticketseite oder im Backlog zuordnen,
+  Fortschritt sehen und als veröffentlicht markieren.
 - Tickets lassen sich verknüpfen: „blockiert“, „wird blockiert von“ und „hängt zusammen mit“. Die
   Ticketseite zeigt die Verknüpfungen von beiden Seiten, auf dem Board markiert ein Symbol Tickets, die
   noch von einem offenen Ticket blockiert werden.
