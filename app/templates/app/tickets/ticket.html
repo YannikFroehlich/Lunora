@@ -104,6 +104,51 @@
         </section>
         {% endif %}
 
+        {% if ticket.number %}
+        <section class="tickets-panel" aria-labelledby="ticket-links-title" id="ticket-links" data-soft-region>
+            <div class="ticket-panel-head">
+                <h2 id="ticket-links-title">Verknüpfungen</h2>
+                {% if links %}<span class="ticket-muted">{{ links|length }}</span>{% endif %}
+            </div>
+            {% if links %}
+            <ul class="ticket-subtasks">
+                {% for item in links %}
+                <li class="{% if item.other.is_done %}is-done{% endif %}">
+                    <span class="ticket-link-label{% if item.blocks_this %} is-alert{% endif %}">{% if item.blocks_this %}<i class="fa-solid fa-ban" aria-hidden="true"></i> {% endif %}{{ item.label }}</span>
+                    <a class="ticket-subtask-key" href="{% url 'ticket_detail' item.other.key %}">{{ item.other.key }}</a>
+                    <span class="ticket-row-title">{{ item.other.title }}</span>
+                    <span class="ticket-status-chip is-{{ item.other.status }}">{{ item.status_name }}</span>
+                    {% if item.link.from_task.user_id == request.user.pk or item.link.to_task.user_id == request.user.pk %}
+                    <form class="ticket-link-delete" method="post" action="{% url 'tasks' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_link_delete">
+                        <input type="hidden" name="link_id" value="{{ item.link.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                        <button class="icon-button" type="submit" aria-label="Verknüpfung mit {{ item.other.key }} entfernen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="ticket-muted">Keine Verknüpfungen.</p>
+            {% endif %}
+            {% if can_edit %}
+            <form class="ticket-subtask-add" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_link_add">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <select name="link_kind" aria-label="Art der Verknüpfung">
+                    {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+                </select>
+                <input type="text" name="link_key" maxlength="40" required placeholder="Ticket, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off">
+                <button class="ghost-button" type="submit">Verknüpfen</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+
         <section class="tickets-panel ticket-activity" id="ticket-activity" aria-label="Aktivität">
             <nav class="ticket-tabs" aria-label="Aktivität">
                 <a href="?activity=comments#ticket-activity" {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>

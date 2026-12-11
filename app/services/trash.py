@@ -11,6 +11,7 @@ import json
 from django.contrib.auth import get_user_model
 from django.core import serializers
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from app.models import (
@@ -28,6 +29,7 @@ from app.models import (
     TaskShare,
     TaskTimeEntry,
     TicketEvent,
+    TicketLink,
     TrashedItem,
     VocabularyCard,
     VocabularyList,
@@ -114,6 +116,7 @@ def trash_task(user, task_id):
         *TaskShare.objects.filter(task__in=tasks),
         *TaskComment.objects.filter(task__in=tasks),
         *TicketEvent.objects.filter(task__in=tasks),
+        *TicketLink.objects.filter(Q(from_task__in=tasks) | Q(to_task__in=tasks)),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)
@@ -199,6 +202,11 @@ def _restorable(user, item, deserialized):
         model = type(obj)
         if model in ROOT_OWNER:
             if (model, obj.pk) not in roots:
+                continue
+        elif model is TicketLink:
+            # A link has two ends; it comes back only when the other end still exists too.
+            ends = {obj.from_task_id, obj.to_task_id}
+            if not ends <= root_ids | set(Task.objects.filter(pk__in=ends).values_list("pk", flat=True)):
                 continue
         elif model in CHILDREN:
             parent_field, person_fields = CHILDREN[model]

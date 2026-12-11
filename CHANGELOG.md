@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets lassen sich verknüpfen: „blockiert“, „wird blockiert von“ und „hängt zusammen mit“. Die
+  Ticketseite zeigt die Verknüpfungen von beiden Seiten, auf dem Board markiert ein Symbol Tickets, die
+  noch von einem offenen Ticket blockiert werden.
 - Die Zeitachse lässt sich in Wochen, Monaten oder Quartalen anzeigen, hat eine Legende und mehr Platz
   für die Balken; Start und Fälligkeit stehen jetzt im Tooltip.
 - Die Projektübersicht zeigt klickbare Kacheln (führen in den gefilterten Backlog), die Epics mit
