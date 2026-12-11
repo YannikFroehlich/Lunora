@@ -22,6 +22,8 @@ from app.models import (
 from app.services.note_content import document_plain_text
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.user_preferences import (
+    GERMAN_MONTH_NAMES,
+    format_user_date,
     format_user_datetime,
     format_user_time,
     get_user_zoneinfo,
@@ -741,6 +743,7 @@ def get_tasks_context(user, *, now=None, sort=None):
         {
             "id": task_list.id,
             "name": task_list.name,
+            "key": task_list.key,
             "color": task_list.color,
             "open_count": sum(
                 1 for item in task_items if item["task_list_id"] == task_list.id and not item["is_done"]
@@ -870,4 +873,219 @@ def ticket_context(user, task):
         ],
         "created_label": format_user_datetime(task.created_at, user),
         "updated_label": format_user_datetime(task.updated_at, user),
+    }
+
+
+def find_project(user, key):
+    """The project with this key (any case) if the user owns it or sees one of its tickets."""
+    return (
+        TaskList.objects.filter(key=(key or "").strip().upper())
+        .filter(Q(owner=user) | Q(pk__in=visible_tasks(user).values("task_list_id")))
+        .first()
+    )
+
+
+def _project_tickets(user, project):
+    return visible_tasks(user).filter(task_list=project, number__isnull=False).select_related("task_list")
+
+
+OVERVIEW_DAYS = 14
+
+
+def project_overview(user, project):
+    """The project summary page: status split, created vs. done per day, epics with progress, recent."""
+    now = timezone.now()
+    today = localtime_for_user(now, user).date()
+    tickets = list(_project_tickets(user, project))
+    names = dict(Task.STATUS_CHOICES)
+    total = len(tickets)
+    by_status = dict.fromkeys(names, 0)
+    for ticket in tickets:
+        by_status[ticket.status] += 1
+
+    # The donut is a conic-gradient: each status gets a slice from where the previous one ended.
+    slices, start = [], 0.0
+    for value, count in by_status.items():
+        share = count * 100 / total if total else 0
+        slices.append(
+            {
+                "status": value,
+                "name": names[value],
+                "count": count,
+                "percent": round(share),
+                "from": round(start, 2),
+                "to": round(start + share, 2),
+            }
+        )
+        start += share
+    gradient = ", ".join(
+        f"var(--status-{row['status']}) {row['from']}% {row['to']}%" for row in slices if row["count"]
+    )
+
+    days = [today - timedelta(days=offset) for offset in range(OVERVIEW_DAYS - 1, -1, -1)]
+    created = dict.fromkeys(days, 0)
+    resolved = dict.fromkeys(days, 0)
+    for ticket in tickets:
+        created_day = localtime_for_user(ticket.created_at, user).date()
+        if created_day in created:
+            created[created_day] += 1
+        if ticket.completed_at:
+            done_day = localtime_for_user(ticket.completed_at, user).date()
+            if done_day in resolved:
+                resolved[done_day] += 1
+    peak = max([*created.values(), *resolved.values(), 1])
+    activity = [
+        {
+            "day": day,
+            "created": created[day],
+            "resolved": resolved[day],
+            "created_height": round(created[day] * 100 / peak),
+            "resolved_height": round(resolved[day] * 100 / peak),
+        }
+        for day in days
+    ]
+
+    epic_children = {}
+    for ticket in tickets:
+        if ticket.epic_id:
+            epic_children.setdefault(ticket.epic_id, []).append(ticket)
+    epics = []
+    for epic in sorted((t for t in tickets if t.kind == Task.KIND_EPIC), key=lambda t: t.number):
+        children = epic_children.get(epic.pk, [])
+        done = sum(1 for child in children if child.is_done)
+        epics.append(
+            {
+                **_ticket_row(epic),
+                "done": done,
+                "total": len(children),
+                "percent": round(done * 100 / len(children)) if children else 0,
+                "due_label": format_user_date(epic.due_at, user) if epic.due_at else "",
+            }
+        )
+
+    open_tickets = [ticket for ticket in tickets if not ticket.is_done]
+    return {
+        "total": total,
+        "done": by_status[Task.STATUS_DONE],
+        "done_percent": round(by_status[Task.STATUS_DONE] * 100 / total) if total else 0,
+        "working": sum(by_status[value] for value in Task.WORKING_STAGES),
+        "open": by_status[Task.STATUS_OPEN],
+        "overdue": sum(1 for ticket in open_tickets if ticket.due_at and ticket.due_at < now),
+        "due_soon": sum(
+            1 for ticket in open_tickets if ticket.due_at and now <= ticket.due_at < now + timedelta(days=7)
+        ),
+        "status_slices": slices,
+        "status_gradient": gradient,
+        "activity": activity,
+        "activity_created": sum(created.values()),
+        "activity_resolved": sum(resolved.values()),
+        "epics": epics,
+        "recent": [
+            {**_ticket_row(ticket), "updated_label": format_user_datetime(ticket.updated_at, user)}
+            for ticket in sorted(tickets, key=lambda t: t.updated_at, reverse=True)[:8]
+        ],
+    }
+
+
+TIMELINE_MONTHS = 3
+
+
+def _ticket_span(ticket, user):
+    """(start, end) dates of a ticket's bar, or None: its start date (else its creation day) to its due day."""
+    due = localtime_for_user(ticket.due_at, user).date() if ticket.due_at else None
+    start = ticket.start_date or (localtime_for_user(ticket.created_at, user).date() if due else None)
+    if start is None:
+        return None
+    end = max(due or start, start)
+    return start, end
+
+
+def project_timeline(user, project, month=None):
+    """Jira's timeline: epics with their tickets as rows, each with a bar over TIMELINE_MONTHS months.
+
+    Epics without dates of their own span their tickets (shown as rolled up). month ("2026-11")
+    picks the first month; it defaults to the one before today's."""
+    today = localtime_for_user(profile_or_user=user).date()
+    try:
+        first = datetime.strptime(month or "", "%Y-%m").date()
+    except ValueError:
+        first = _add_months(today.replace(day=1), -1)
+    window_end = _add_months(first, TIMELINE_MONTHS)  # exclusive
+    window_days = (window_end - first).days
+
+    def position(day):
+        return round((day - first).days * 100 / window_days, 3)
+
+    months = []
+    cursor = first
+    while cursor < window_end:
+        following = _add_months(cursor, 1)
+        months.append(
+            {
+                "label": f"{GERMAN_MONTH_NAMES[cursor.month - 1]} {cursor.year}",
+                "width": round((following - cursor).days * 100 / window_days, 3),
+            }
+        )
+        cursor = following
+
+    tickets = sorted(_project_tickets(user, project).filter(parent__isnull=True), key=lambda t: t.number)
+    spans = {ticket.pk: _ticket_span(ticket, user) for ticket in tickets}
+    children = {}
+    for ticket in tickets:
+        if ticket.epic_id and ticket.kind != Task.KIND_EPIC:
+            children.setdefault(ticket.epic_id, []).append(ticket)
+    epic_ids = {ticket.pk for ticket in tickets if ticket.kind == Task.KIND_EPIC}
+
+    def row(ticket, depth):
+        span, rolled_up = spans[ticket.pk], False
+        if span is None and ticket.pk in children:
+            child_spans = [spans[child.pk] for child in children[ticket.pk] if spans[child.pk]]
+            if child_spans:
+                span = (min(s for s, _e in child_spans), max(e for _s, e in child_spans))
+                rolled_up = True
+        bar = None
+        if span:
+            start, end = span
+            end_exclusive = end + timedelta(days=1)
+            if end_exclusive <= first:
+                bar = {"off": "before"}
+            elif start >= window_end:
+                bar = {"off": "after"}
+            else:
+                left = position(max(start, first))
+                bar = {
+                    "left": left,
+                    "width": max(position(min(end_exclusive, window_end)) - left, 0.6),
+                    "cut_start": start < first,
+                    "cut_end": end_exclusive > window_end,
+                }
+        return {
+            **_ticket_row(ticket),
+            "depth": depth,
+            "start_label": format_user_date(span[0], user) if span else "",
+            "end_label": format_user_date(span[1], user) if span else "",
+            "rolled_up": rolled_up,
+            "bar": bar,
+            "has_children": bool(children.get(ticket.pk)),
+        }
+
+    rows = []
+    for ticket in tickets:
+        if ticket.kind == Task.KIND_EPIC:
+            rows.append(row(ticket, 0))
+            rows.extend(row(child, 1) for child in children.get(ticket.pk, []))
+    rows.extend(
+        row(ticket, 0)
+        for ticket in tickets
+        if ticket.kind != Task.KIND_EPIC and ticket.epic_id not in epic_ids
+    )
+
+    return {
+        "rows": rows,
+        "months": months,
+        "today_left": position(today) if first <= today < window_end else None,
+        "window_label": f"{months[0]['label']} – {months[-1]['label']}",
+        "previous_month": _add_months(first, -1).strftime("%Y-%m"),
+        "next_month": _add_months(first, 1).strftime("%Y-%m"),
+        "is_current": first == _add_months(today.replace(day=1), -1),
     }

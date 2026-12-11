@@ -237,6 +237,10 @@
       link.classList.toggle("is-active", isActive);
       link.setAttribute("aria-pressed", String(isActive));
     });
+    // The open project's own pages (summary, timeline) get a link in the panel title.
+    document.querySelectorAll("[data-project-link]").forEach((link) => {
+      link.hidden = !(activeView === "list" && link.dataset.projectLink === activeListId);
+    });
   }
 
   document.addEventListener("click", (event) => {
@@ -744,6 +748,16 @@
       `task:${row.dataset.taskId}`,
     );
   });
+
+  // A project page links to /tasks/?project=<id>&layout=board|list: open that project that way.
+  const linkParams = new URLSearchParams(window.location.search);
+  if (["board", "list"].includes(linkParams.get("layout"))) activeLayout = linkParams.get("layout");
+  if (linkParams.has("project")) {
+    activeView = "list";
+    activeListId = linkParams.get("project");
+    syncViewLinks();
+    window.history.replaceState(null, "", window.location.pathname);
+  }
 
   // Sorting moves the rows in the DOM, which drops focus, so restore it afterwards.
   setLayout(activeLayout);

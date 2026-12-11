@@ -991,6 +991,12 @@ class TaskForm(forms.ModelForm):
             format="%Y-%m-%dT%H:%M",
         ),
     )
+    start_date = forms.DateField(
+        label="Start",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+    )
     task_list = forms.ModelChoiceField(
         label="Projekt",
         queryset=TaskList.objects.none(),
@@ -1067,6 +1073,7 @@ class TaskForm(forms.ModelForm):
             "title",
             "description",
             "due_at",
+            "start_date",
             "task_list",
             "kind",
             "epic",
@@ -1137,6 +1144,9 @@ class TaskForm(forms.ModelForm):
         if cleaned_data.get("recurrence_rule") in {None, "", Task.RECURRENCE_NONE}:
             cleaned_data["recurrence_until"] = None
             cleaned_data["recurrence_count"] = None
+        start_date, due_at = cleaned_data.get("start_date"), cleaned_data.get("due_at")
+        if start_date and due_at and start_date > due_at.date():
+            self.add_error("start_date", "Der Start muss am oder vor der Fälligkeit liegen.")
         if cleaned_data.get("parent") and cleaned_data.get("assignee"):
             # Subtasks follow their parent's assignee instead of having their own.
             self.add_error("assignee", "Nur Hauptaufgaben können zugewiesen werden.")

@@ -12,7 +12,7 @@
     <nav class="ticket-breadcrumb" aria-label="Pfad">
         <a href="{% url 'tasks' %}">Aufgaben</a>
         <span aria-hidden="true">/</span>
-        <span class="task-list-dot tone-{{ project.color }}" aria-hidden="true"></span> {{ project.name }}
+        <span class="task-list-dot tone-{{ project.color }}" aria-hidden="true"></span> <a href="{% url 'project_overview' project.key %}">{{ project.name }}</a>
         {% if ticket.epic %}
         <span aria-hidden="true">/</span>
         {% include "app/partials/task_key_chip.html" with task=ticket.epic %}
@@ -98,6 +98,7 @@
                 {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}{{ ticket.parent.title }}</dd>{% endif %}
                 <dt>Priorität</dt><dd>{{ ticket.get_priority_display }}</dd>
                 <dt>Fällig</dt><dd>{{ due_label }}</dd>
+                {% if ticket.start_date %}<dt>Start</dt><dd>{{ ticket.start_date|date:"j. F Y" }}</dd>{% endif %}
                 <dt>Bearbeiter</dt><dd>{{ assignee_name|default:owner_name }}</dd>
                 <dt>Erstellt</dt><dd>{{ created_label }} von {{ owner_name }}</dd>
                 <dt>Geändert</dt><dd>{{ updated_label }}</dd>

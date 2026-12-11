@@ -770,6 +770,18 @@ class AssistantTaskTests(TestCase):
         self.assertIsNone(task.email_notified_at)
         self.assertEqual(task.recurrence_rule, "none")
 
+    def test_update_sets_and_clears_the_start_date(self):
+        task = Task.objects.create(user=self.user, title="Planen")
+        text, is_error = self.call("task_update", task_id=task.pk, start="2026-12-01")
+        self.assertFalse(is_error, text)
+        task.refresh_from_db()
+        self.assertEqual(task.start_date, date(2026, 12, 1))
+        text, is_error = self.call("task_update", task_id=task.pk, start="morgen")
+        self.assertTrue(is_error)
+        self.call("task_update", task_id=task.pk, start="")
+        task.refresh_from_db()
+        self.assertIsNone(task.start_date)
+
     def test_update_and_delete_only_own_tasks(self):
         assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
         for name, arguments in (("task_update", {"title": "Weg"}), ("task_delete", {})):

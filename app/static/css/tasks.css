@@ -2542,18 +2542,35 @@
   min-width: 0;
 }
 
-.ticket-status-chip {
-  padding: 2px 9px;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  white-space: nowrap;
-  background: var(--surface-control);
-  border-radius: var(--radius-pill);
+/* Status colors shared by the lozenges, the timeline bars and the project donut. */
+:root {
+  --status-open: color-mix(in srgb, var(--color-muted) 70%, transparent);
+  --status-in_progress: #5f93ba;
+  --status-in_review: #9a83b4;
+  --status-in_test: #b98f57;
+  --status-done: var(--color-success);
 }
 
-.ticket-status-chip.is-done {
-  color: var(--color-success);
+/* Jira-style status lozenge: small caps on a tinted background. */
+.ticket-status-chip {
+  --status: var(--status-open);
+  display: inline-block;
+  padding: 2px 6px;
+  color: color-mix(in srgb, var(--status) 72%, var(--color-heading));
+  font-size: var(--text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--status) 18%, transparent);
+  border-radius: 4px;
 }
+
+.ticket-status-chip.is-in_progress { --status: var(--status-in_progress); }
+.ticket-status-chip.is-in_review { --status: var(--status-in_review); }
+.ticket-status-chip.is-in_test { --status: var(--status-in_test); }
+.ticket-status-chip.is-done { --status: var(--status-done); }
 
 .ticket-comments li {
   padding: 10px 0;
@@ -2623,4 +2640,448 @@
   height: 8px;
   margin-bottom: 8px;
   accent-color: var(--color-success);
+}
+
+/* Project pages (/projects/KEY/): summary and timeline, after Jira's. */
+.project-shell {
+  display: grid;
+  gap: 16px;
+}
+
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+}
+
+.project-head-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.project-head-title .task-list-dot {
+  width: 14px;
+  height: 14px;
+}
+
+.project-head h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.project-head-kicker {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.project-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.project-tabs a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--color-muted);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.project-tabs a:hover {
+  color: var(--color-heading);
+}
+
+.project-tabs a[aria-current="page"] {
+  color: var(--color-heading);
+  border-bottom-color: var(--color-heading);
+}
+
+.project-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.project-stat {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+}
+
+.project-stat strong {
+  font-size: var(--text-2xl);
+  line-height: 1.1;
+}
+
+.project-stat span {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.project-stat.is-alert strong {
+  color: var(--color-danger);
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
+
+.project-card,
+.project-timeline {
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.project-card h2,
+.project-section-head h2 {
+  margin: 0 0 14px;
+  font-size: var(--text-lg);
+}
+
+.project-card h2 small,
+.project-section-head h2 small {
+  margin-left: 6px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.project-donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+}
+
+.project-donut {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+}
+
+.project-donut > span {
+  display: grid;
+  place-items: center;
+  width: 108px;
+  height: 108px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+  background: var(--surface-panel);
+  border-radius: 50%;
+}
+
+.project-donut strong {
+  display: block;
+  color: var(--color-heading);
+  font-size: var(--text-2xl);
+}
+
+.project-legend {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-legend li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.project-legend strong {
+  margin-left: auto;
+}
+
+.project-legend small {
+  width: 3.5em;
+  color: var(--color-muted);
+  text-align: right;
+}
+
+.project-legend.is-inline {
+  display: flex;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.project-legend.is-inline strong {
+  margin-left: 0;
+}
+
+.project-legend-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--status-open);
+  border-radius: 3px;
+}
+
+.project-legend-dot.is-in_progress { background: var(--status-in_progress); }
+.project-legend-dot.is-in_review { background: var(--status-in_review); }
+.project-legend-dot.is-in_test { background: var(--status-in_test); }
+.project-legend-dot.is-done { background: var(--status-done); }
+.project-legend-dot.is-created { background: var(--status-in_progress); }
+
+.project-activity {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 150px;
+}
+
+.project-activity-day {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 4px;
+  height: 100%;
+  text-align: center;
+}
+
+.project-activity-day small {
+  color: var(--color-muted);
+  font-size: var(--text-2xs);
+}
+
+.project-activity-bars {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.project-activity-bars span {
+  width: 40%;
+  max-width: 10px;
+  border-radius: 2px 2px 0 0;
+}
+
+.project-activity-bars .is-created { background: var(--status-in_progress); }
+.project-activity-bars .is-resolved { background: var(--status-done); }
+
+.project-table,
+.timeline-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.project-table th,
+.project-table td,
+.timeline-table th,
+.timeline-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.project-table thead th,
+.timeline-table thead th {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.project-table tbody th {
+  font-weight: 600;
+}
+
+.project-progress-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 160px;
+}
+
+.project-progress-cell small {
+  color: var(--color-muted);
+}
+
+.project-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.project-timeline-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.project-timeline-nav [aria-current] {
+  opacity: 0.6;
+}
+
+.timeline-scroll {
+  overflow-x: auto;
+}
+
+.timeline-table {
+  min-width: 980px;
+  table-layout: fixed;
+}
+
+.timeline-table th:nth-child(1) { width: 300px; }
+.timeline-table th:nth-child(2) { width: 120px; }
+.timeline-table th:nth-child(3),
+.timeline-table th:nth-child(4) { width: 104px; }
+
+.timeline-table tbody th,
+.timeline-table tbody td {
+  height: 42px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.timeline-ticket {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  font-weight: 600;
+}
+
+.timeline-table tr.depth-1 .timeline-ticket {
+  padding-left: 30px;
+}
+
+.timeline-table tr.is-done .timeline-ticket-title {
+  color: var(--color-muted);
+}
+
+.timeline-ticket-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-date {
+  color: var(--color-muted);
+}
+
+.timeline-date i {
+  font-size: 0.7em;
+}
+
+.timeline-table .timeline-chart-cell {
+  position: relative;
+  padding: 0;
+}
+
+.timeline-months,
+.timeline-track {
+  display: flex;
+  height: 100%;
+}
+
+.timeline-months span {
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 1px solid var(--color-line);
+}
+
+.timeline-track {
+  position: relative;
+  height: 42px;
+}
+
+.timeline-month-line {
+  height: 100%;
+  border-left: 1px solid var(--color-line);
+}
+
+.timeline-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-warning);
+}
+
+.timeline-bar {
+  --status: var(--status-open);
+  position: absolute;
+  top: 11px;
+  height: 20px;
+  background: var(--status);
+  border-radius: 5px;
+}
+
+.timeline-bar.is-in_progress { --status: var(--status-in_progress); }
+.timeline-bar.is-in_review { --status: var(--status-in_review); }
+.timeline-bar.is-in_test { --status: var(--status-in_test); }
+.timeline-bar.is-done { --status: var(--status-done); }
+
+.timeline-bar:hover {
+  filter: brightness(1.1);
+}
+
+/* Epics stand out with stripes, like Jira's; rolled-up dates only show an outline. */
+.timeline-bar.kind-epic {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--status) 0 8px,
+    color-mix(in srgb, var(--status) 70%, var(--color-heading)) 8px 14px
+  );
+}
+
+.timeline-bar.is-rolled-up {
+  background: color-mix(in srgb, var(--status) 22%, transparent);
+  border: 2px dashed var(--status);
+}
+
+.timeline-bar.is-cut-start {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.timeline-bar.is-cut-end {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.timeline-off {
+  position: absolute;
+  top: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  background: var(--surface-control);
+  border-radius: 50%;
+}
+
+.timeline-off.is-before { left: 6px; }
+.timeline-off.is-after { right: 6px; }
+
+.project-table-title {
+  margin-left: 2px;
 }

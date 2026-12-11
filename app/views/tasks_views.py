@@ -32,11 +32,14 @@ from app.services.tasks import (
     delete_task_list,
     delete_task_template,
     edit_task_comment,
+    find_project,
     find_ticket,
     get_tasks_context,
     leave_task_share,
     move_task,
     move_task_list,
+    project_overview,
+    project_timeline,
     rearm_task_reminders,
     rename_task_list,
     reschedule_task,
@@ -327,6 +330,24 @@ def ticket_detail(request, key):
     if key != task.key:
         return redirect("ticket_detail", task.key)
     return render(request, "app/ticket_detail.html", ticket_context(request.user, task))
+
+
+@login_required
+def project_detail(request, key, tab="overview"):
+    """A project's own pages, like Jira's: a summary (/projects/LUNORA/) and a timeline (…/timeline/)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    project = find_project(request.user, key)
+    if project is None:
+        raise Http404("Dieses Projekt gibt es nicht oder du siehst es nicht.")
+    if key != project.key:
+        return redirect(request.path.replace(f"/{key}/", f"/{project.key}/", 1))
+    context = {"active_page": "tasks", "project": project, "tab": tab}
+    if tab == "timeline":
+        context["timeline"] = project_timeline(request.user, project, request.GET.get("month"))
+    else:
+        context["overview"] = project_overview(request.user, project)
+    return render(request, "app/project.html", context)
 
 
 @login_required

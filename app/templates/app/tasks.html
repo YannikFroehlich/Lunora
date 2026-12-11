@@ -170,6 +170,9 @@
         <section class="glass-panel task-panel">
             <div class="panel-title task-panel-title">
                 <h2>Aufgaben</h2>
+                {% for list in task_lists %}
+                <a class="ghost-button" href="{% url 'project_overview' list.key %}" data-project-link="{{ list.id }}" hidden><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Übersicht &amp; Zeitachse</a>
+                {% endfor %}
                 <a class="ghost-button task-time-link" href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i> Zeiterfassung</a>
                 <a class="ghost-button" href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Papierkorb</a>
             </div>
@@ -733,6 +736,12 @@
                 <span>{{ edit_form.due_at.label }}</span>
                 {{ edit_form.due_at }}
                 {{ edit_form.due_at.errors }}
+            </label>
+
+            <label class="task-add-more-field" for="{{ edit_form.start_date.id_for_label }}">
+                <span>{{ edit_form.start_date.label }} <small>(für die Zeitachse)</small></span>
+                {{ edit_form.start_date }}
+                {{ edit_form.start_date.errors }}
             </label>
 
             <label class="task-add-more-field">
