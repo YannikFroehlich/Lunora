@@ -131,6 +131,8 @@ TRACKED_FIELDS = {
     "assistant": "KI-Bearbeiter",
     "epic": "Epic",
     "release": "Release",
+    "sprint": "Sprint",
+    "archive": "Archiv",
     "task_list": "Projekt",
     "start_date": "Start",
     "due_at": "Fällig",
@@ -149,6 +151,8 @@ def ticket_snapshot(task):
         "assistant": "Claude" if task.assistant_assigned else "",
         "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
         "release": task.release.name if task.release_id else "",
+        "sprint": task.sprint.name if task.sprint_id else "Backlog",
+        "archive": "Archiviert" if task.archived_at else "",
         "task_list": task.task_list.name if task.task_list_id else "",
         "start_date": format_user_date(task.start_date, task.user) if task.start_date else "",
         "due_at": format_user_datetime(task.due_at, task.user) if task.due_at else "",
@@ -192,7 +196,10 @@ def _apply_task_status(task, status, *, now=None):
         task.completed_at = now or timezone.now()
     elif not task.is_done:
         task.completed_at = None
-    task.save(update_fields=["stage", "is_done", "is_in_progress", "completed_at", "updated_at"])
+        task.archived_at = None
+    task.save(
+        update_fields=["stage", "is_done", "is_in_progress", "completed_at", "archived_at", "updated_at"]
+    )
     if is_done:
         # Finishing a task stops every timer still running on it.
         TaskTimeEntry.objects.filter(task=task, ended_at__isnull=True).update(ended_at=task.completed_at)

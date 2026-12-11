@@ -857,6 +857,39 @@ class Release(models.Model):
         return self.name
 
 
+class Sprint(models.Model):
+    """A Jira-like sprint over the user's tickets: name, goal, timeframe or infinite, and lifecycle state."""
+
+    STATE_PLANNED = "planned"
+    STATE_ACTIVE = "active"
+    STATE_COMPLETED = "completed"
+    STATE_CHOICES = [
+        (STATE_PLANNED, "Geplant"),
+        (STATE_ACTIVE, "Aktiv"),
+        (STATE_COMPLETED, "Abgeschlossen"),
+    ]
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sprints")
+    name = models.CharField(max_length=80)
+    goal = models.TextField(max_length=500, blank=True, default="")
+    state = models.CharField(max_length=12, choices=STATE_CHOICES, default=STATE_PLANNED)
+    is_infinite = models.BooleanField(default=False)
+    start_date = models.DateField(blank=True, null=True)
+    end_date = models.DateField(blank=True, null=True)
+    started_at = models.DateTimeField(blank=True, null=True)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "name"], name="unique_sprint_name_per_owner"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class TaskLabel(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_labels")
     name = models.CharField(max_length=40)
@@ -938,6 +971,12 @@ class Task(models.Model):
     release = models.ForeignKey(
         Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
     )
+    # The sprint the ticket belongs to; None means the ticket sits in the backlog.
+    sprint = models.ForeignKey(
+        Sprint, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
+    )
+    # Set when a finished ticket is archived: hides it from the board and moves it to the archive view.
+    archived_at = models.DateTimeField(blank=True, null=True)
     due_at = models.DateTimeField(blank=True, null=True)
     # Where the ticket's bar starts on the project timeline (Jira's start date); optional.
     start_date = models.DateField(blank=True, null=True)
@@ -1017,6 +1056,10 @@ class Task(models.Model):
         return f"{self.task_list.key}-{self.number}"
 
     @property
+    def is_archived(self):
+        return self.archived_at is not None
+
+    @property
     def kind_label(self):
         return "Unteraufgabe" if self.parent_id else dict(self.KIND_CHOICES).get(self.kind, "Aufgabe")
 
@@ -1048,6 +1091,12 @@ class Task(models.Model):
                 if self.number is not None:
                     self.number = None
                     changed.add("number")
+                if self.sprint_id is not None:
+                    self.sprint_id = None
+                    changed.add("sprint")
+                if self.archived_at is not None:
+                    self.archived_at = None
+                    changed.add("archived_at")
             elif moved or self.number is None:
                 project = TaskList.objects.select_for_update().only("next_number").get(pk=self.task_list_id)
                 self.number = project.next_number

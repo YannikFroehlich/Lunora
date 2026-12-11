@@ -6,25 +6,115 @@
 <header class="tickets-head">
     <div class="tickets-head-row">
         <h1>Board</h1>
-        <span class="tickets-head-meta" id="board-meta" data-soft-region>{% if scope.single %}{{ scope.single.name }}{% elif scope.picked %}{{ scope.picked|length }} von {{ scope.projects|length }} Projekten{% else %}Alle Projekte{% endif %} · {{ board.open_count }} offene Ticket{{ board.open_count|pluralize:"s" }}{% if board.overdue_count %} · <span class="is-alert">{{ board.overdue_count }} überfällig</span>{% endif %}</span>
+        <span class="tickets-head-meta" id="board-meta" data-soft-region>{% if scope.single %}{{ scope.single.name }}{% elif scope.picked %}{{ scope.picked|length }} von {{ scope.projects|length }} Projekten{% else %}Alle Projekte{% endif %}{% if board.active_sprint %} · {{ board.open_count }} offene{{ board.open_count|pluralize:"s," }} · {{ board.done_count }} erledigt{% if board.overdue_count %} · <span class="is-alert">{{ board.overdue_count }} überfällig</span>{% endif %}{% else %} · Kein aktiver Sprint{% endif %}</span>
         <div class="tickets-head-actions">
-            {% if scope.shown|length > 1 %}<a class="ghost-button" href="{{ group_url }}" {% if grouped %}aria-current="true"{% endif %}><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {% if grouped %}Gruppierung aufheben{% else %}Nach Projekt gruppieren{% endif %}</a>{% endif %}
+            <button class="ghost-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Sprint erstellen</button>
+            {% if board.active_sprint and scope.shown|length > 1 %}<a class="ghost-button" href="{{ group_url }}" {% if grouped %}aria-current="true"{% endif %}><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {% if grouped %}Gruppierung aufheben{% else %}Nach Projekt gruppieren{% endif %}</a>{% endif %}
             {% include "app/tickets/partials/create_button.html" %}
         </div>
     </div>
 </header>
 
 {% include "app/tickets/partials/scope_chips.html" %}
-{% include "app/tickets/partials/filters.html" with filters=board.filters is_filtered=board.is_filtered label="Board" hint="Ziehen zwischen Spalten ändert den Status" %}
+
+<div id="board-sprint-bar" data-soft-region>
+{% if board.active_sprint %}
+<section class="sprint-banner" aria-label="Aktiver Sprint">
+    {% if board.sprint_tabs %}
+    <nav class="sprint-switcher" aria-label="Aktive Sprints">
+        {% for tab in board.sprint_tabs %}
+        <a class="ticket-scope-chip" href="{{ tab.url }}" {% if tab.on %}aria-current="true"{% endif %}>{{ tab.sprint.name }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+    <div class="sprint-banner-row">
+        <div class="sprint-banner-info">
+            <div class="sprint-banner-title">
+                <span class="sprint-state-badge is-active">Aktiv</span>
+                <h2>{{ board.active_sprint.name }}</h2>
+                {% if board.active_sprint_meta.is_infinite %}
+                <span class="sprint-pill is-infinite"><i class="fa-solid fa-infinity" aria-hidden="true"></i> Unendlich</span>
+                {% elif board.active_sprint_meta.date_label %}
+                <span class="sprint-pill{% if board.active_sprint_meta.is_overdue %} is-alert{% endif %}"><i class="fa-regular fa-calendar" aria-hidden="true"></i> {{ board.active_sprint_meta.date_label }}</span>
+                {% endif %}
+                {% if board.active_sprint_meta.days_left %}
+                <span class="ticket-muted{% if board.active_sprint_meta.is_overdue %} is-alert{% endif %}">{{ board.active_sprint_meta.days_left }}</span>
+                {% endif %}
+            </div>
+            {% if board.active_sprint.goal %}<p class="sprint-goal">{{ board.active_sprint.goal }}</p>{% endif %}
+        </div>
+        <div class="sprint-banner-side">
+            <div class="sprint-progress-box">
+                <span class="ticket-muted">{{ board.done_count }} von {{ board.sprint_total }} erledigt</span>
+                <progress class="ticket-progress" value="{{ board.done_count }}" max="{{ board.sprint_total|default:1 }}" aria-label="Fortschritt von {{ board.active_sprint.name }}"></progress>
+            </div>
+            {% if board.active_sprint_is_owner %}
+            <div class="sprint-banner-actions">
+                <button class="ghost-button is-compact" type="button" commandfor="sprint-edit-{{ board.active_sprint.pk }}" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>
+                <button class="primary-button is-compact" type="button" commandfor="sprint-complete-{{ board.active_sprint.pk }}" command="show-modal">Sprint abschließen</button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endif %}
+</div>
+
+{% if board.active_sprint %}
+{% include "app/tickets/partials/filters.html" with filters=board.filters is_filtered=board.is_filtered label="Board" hint="Ziehen zwischen Spalten oder aus dem Backlog ändert Status & Sprint" %}
+
+<div id="board-backlog-region" data-soft-region>
+<details class="board-backlog" id="board-backlog-drawer" data-board-backlog-drop>
+    <summary>
+        <i class="fa-solid fa-list" aria-hidden="true"></i>
+        <strong>Backlog</strong>
+        <span class="ticket-column-count">{{ board.backlog_cards|length }}</span>
+        <span class="ticket-muted">Tickets hier heraus direkt auf eine Board-Spalte ziehen – oder Karten hierher zurücklegen</span>
+    </summary>
+    {% if board.backlog_cards %}
+    <ul class="board-backlog-list">
+        {% for card in board.backlog_cards %}
+        <li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}">
+            <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
+            {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}
+            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+            <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
+            <a class="board-backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
+            {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
+            {% if card.task.user_id == request.user.pk %}
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_sprint">
+                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
+                <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button class="ghost-button is-compact" type="submit" aria-label="{{ card.key }} in {{ board.active_sprint.name }} ziehen"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ins Board</button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ticket-muted board-backlog-empty">Keine offenen Tickets im Backlog. Neue Tickets erscheinen automatisch hier.</p>
+    {% endif %}
+</details>
+</div>
 
 <div class="ticket-board-scroll">
     {% if grouped %}
-    <div class="ticket-lanes" id="ticket-board" data-soft-region data-ticket-board>
+    <div class="ticket-lanes" id="ticket-board" data-soft-region data-ticket-board data-active-sprint="{{ board.active_sprint.pk }}">
+        <form method="post" action="{% url 'tasks' %}" hidden data-board-pull-form>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_sprint">
+            <input type="hidden" name="task_id" value="">
+            <input type="hidden" name="sprint_id" value="">
+            <input type="hidden" name="stage" value="">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        </form>
         <div class="ticket-lane-heads">
             {% for column in board.columns %}
-            <h2 data-ticket-column="{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
+            <h2{% if column.status == "done" %} class="is-done"{% endif %} data-ticket-column="{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
             {% endfor %}
-            <h2 class="is-done" data-ticket-column="done"><span class="ticket-status-dot is-done" aria-hidden="true"></span>Erledigt<span class="ticket-column-count">{{ board.done_count }}</span></h2>
         </div>
         {% for lane in board.lanes %}
         <details class="ticket-lane" {% if lane.count %}open{% endif %}>
@@ -35,7 +125,7 @@
             </summary>
             <div class="ticket-lane-cells">
                 {% for cell in lane.cells %}
-                <section class="ticket-lane-cell" aria-label="{{ lane.project.name }}: {{ cell.name }}" data-ticket-column="{{ cell.status }}">
+                <section class="ticket-lane-cell{% if cell.status == 'done' %} is-done{% endif %}" aria-label="{{ lane.project.name }}: {{ cell.name }}" data-ticket-column="{{ cell.status }}">
                     <ol class="ticket-cards">
                         {% for card in cell.cards %}{% include "app/tickets/partials/board_card.html" with show_project=False %}{% endfor %}
                     </ol>
@@ -46,20 +136,45 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="ticket-board" id="ticket-board" data-soft-region data-ticket-board>
+    <div class="ticket-board" id="ticket-board" data-soft-region data-ticket-board data-active-sprint="{{ board.active_sprint.pk }}">
+        <form method="post" action="{% url 'tasks' %}" hidden data-board-pull-form>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_sprint">
+            <input type="hidden" name="task_id" value="">
+            <input type="hidden" name="sprint_id" value="">
+            <input type="hidden" name="stage" value="">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        </form>
         {% for column in board.columns %}
-        <section class="ticket-column" aria-labelledby="column-{{ column.status }}" data-ticket-column="{{ column.status }}">
+        <section class="ticket-column{% if column.status == 'done' %} is-done{% endif %}" aria-labelledby="column-{{ column.status }}" data-ticket-column="{{ column.status }}">
             <h2 id="column-{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
+            {% if column.status == "done" and board.own_done_count %}
+            <div class="ticket-done-tools">
+                <form method="post" action="{% url 'tasks' %}" data-confirm="Alle {{ board.own_done_count }} erledigten Tickets dieses Sprints archivieren?">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="tickets_archive_done">
+                    <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
+                    {% for project in scope.picked %}<input type="hidden" name="project" value="{{ project.key }}">{% endfor %}
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Alle archivieren</button>
+                </form>
+                <a class="tickets-filter-reset" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}">Archiv ({{ board.archived_count }})</a>
+            </div>
+            {% endif %}
             <ol class="ticket-cards">
                 {% for card in column.cards %}{% include "app/tickets/partials/board_card.html" with show_project=show_project %}{% endfor %}
             </ol>
-            {% if own_projects %}
+            {% if column.status == "done" and not column.cards %}
+            <p class="ticket-done-hint">Fertige Tickets erscheinen hier und lassen sich einzeln oder gesammelt archivieren.</p>
+            {% if board.archived_count %}<a class="ghost-button is-compact" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archiv ansehen ({{ board.archived_count }})</a>{% endif %}
+            {% elif column.status != "done" and own_projects %}
             <details class="ticket-column-add">
                 <summary>+ Ticket erstellen</summary>
                 <form method="post" action="{% url 'tasks' %}">
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="task_add">
                     <input type="hidden" name="stage" value="{{ column.status }}">
+                    <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
                     {% if own_projects|length == 1 %}
                     <input type="hidden" name="task_list" value="{{ own_projects.0.pk }}">
@@ -75,13 +190,45 @@
             {% endif %}
         </section>
         {% endfor %}
-        <section class="ticket-column is-done" aria-labelledby="column-done" data-ticket-column="done">
-            <h2 id="column-done"><span class="ticket-status-dot is-done" aria-hidden="true"></span>Erledigt<span class="ticket-column-count">{{ board.done_count }}</span></h2>
-            <p>Hierher ziehen schließt ein Ticket ab. Erledigte verschwinden vom Board.</p>
-            <p>Diese Woche: <strong>{{ board.done_this_week }} erledigt</strong></p>
-            <a class="ghost-button" href="{% url 'tickets_backlog' %}?view=done{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}">Archiv ansehen</a>
-        </section>
     </div>
     {% endif %}
 </div>
+{% else %}
+<section class="tickets-panel sprint-empty" id="ticket-board" data-soft-region>
+    <h2>Kein aktiver Sprint</h2>
+    <p class="ticket-muted">Das Board zeigt immer deinen aktiven Sprint. Neue Tickets landen standardmäßig im Backlog ({{ board.backlog_cards|length }} offen) – starte einen Sprint, um Tickets aufs Board zu ziehen.</p>
+    <div class="sprint-empty-actions">
+        <button class="primary-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Sprint erstellen &amp; starten</button>
+        <a class="ghost-button" href="{% url 'tickets_backlog' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-list" aria-hidden="true"></i> Zum Backlog</a>
+    </div>
+    {% if board.planned_sprints %}
+    <div class="sprint-empty-planned">
+        <h3>Geplante Sprints</h3>
+        <ul>
+            {% for item in board.planned_sprints %}
+            <li>
+                <div>
+                    <strong>{{ item.sprint.name }}</strong>
+                    <span class="ticket-muted">{{ item.count }} Ticket{{ item.count|pluralize:"s" }}{% if item.meta.date_label %} · {{ item.meta.date_label }}{% endif %}</span>
+                    {% if item.sprint.goal %}<p class="sprint-goal">{{ item.sprint.goal }}</p>{% endif %}
+                </div>
+                <button class="ghost-button is-compact" type="button" commandfor="sprint-start-{{ item.sprint.pk }}" command="show-modal"><i class="fa-solid fa-play" aria-hidden="true"></i> Starten</button>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% include "app/tickets/partials/sprint_create_dialog.html" with default_start_now=True %}
+{% if board.active_sprint_is_owner %}
+{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=board.active_sprint prefix="sprint-edit" mode="edit" %}
+{% include "app/tickets/partials/sprint_complete_dialog.html" with sprint=board.active_sprint done_count=board.done_count open_count=board.open_count targets=board.complete_targets %}
+{% endif %}
+{% if not board.active_sprint %}
+{% for item in board.planned_sprints %}
+{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=item.sprint prefix="sprint-start" mode="start" %}
+{% endfor %}
+{% endif %}
 {% endblock %}

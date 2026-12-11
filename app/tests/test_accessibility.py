@@ -31,8 +31,10 @@ from app.models import (
     Recipe,
     SavedSearch,
     ScheduledChatMessage,
+    Sprint,
     SystemSettings,
     Task,
+    TaskList,
     UmlDiagram,
     VocabularyCard,
     VocabularyList,
@@ -179,6 +181,28 @@ class PageAccessibilityMarkupTests(TestCase):
         )
         SavedSearch.objects.create(owner=self.mira, query="Pack")
         SavedSearch.objects.create(owner=self.mira, query="Reise", area="bookmarks")
+        self.project = TaskList.objects.create(owner=self.mira, name="Projekt", key="PROJ")
+        self.active_sprint = Sprint.objects.create(
+            owner=self.mira,
+            name="Sprint 1",
+            goal="Ziel",
+            state=Sprint.STATE_ACTIVE,
+            started_at=timezone.now(),
+        )
+        Sprint.objects.create(owner=self.mira, name="Sprint 2", state=Sprint.STATE_PLANNED, is_infinite=True)
+        self.sprint_ticket = Task.objects.create(
+            user=self.mira, title="Im Sprint", task_list=self.project, sprint=self.active_sprint
+        )
+        Task.objects.create(user=self.mira, title="Im Backlog", task_list=self.project)
+        Task.objects.create(
+            user=self.mira,
+            title="Archiviert",
+            task_list=self.project,
+            sprint=self.active_sprint,
+            is_done=True,
+            completed_at=timezone.now(),
+            archived_at=timezone.now(),
+        )
         self.recipe = Recipe.objects.create(
             owner=self.mira,
             title="Pfannkuchen",
@@ -241,6 +265,10 @@ class PageAccessibilityMarkupTests(TestCase):
             f"/calendar/events/{self.event.pk}/",
             "/tasks/",
             "/tasks/time/",
+            "/tickets/",
+            "/tickets/backlog/",
+            "/tickets/archive/",
+            f"/browse/{self.sprint_ticket.key}/",
             "/trash/",
             "/notes/",
             f"/notes/{self.note.pk}/",

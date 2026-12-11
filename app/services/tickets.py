@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.models import Conversation, Release, Task, TaskLabel, TaskList, TicketEvent, TicketLink
+from app.models import Conversation, Release, Sprint, Task, TaskLabel, TaskList, TicketEvent, TicketLink
 from app.services.notes import display_name
 from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
@@ -48,7 +48,7 @@ def ticket_scope(user, params):
 
 
 # Query parameters a project chip keeps when it changes the picked projects.
-SCOPE_KEEPS = ("group", "view", "sort", "scale", "start")
+SCOPE_KEEPS = ("group", "view", "sort", "scale", "start", "sprint")
 
 
 def scope_chips(scope, params):
@@ -76,7 +76,7 @@ def scope_chips(scope, params):
             for project in scope["projects"]
         ],
         "hidden": [("project", key) for key in picked]
-        + [(name, value) for name, value in kept if name == "group"],
+        + [(name, value) for name, value in kept if name in ("group", "sprint")],
         "reset_url": query(picked),
         "query": urlencode([("project", key) for key in picked]),
     }
@@ -95,16 +95,18 @@ def ticket_sidebar(user, project, active, base_url=""):
     tickets = (
         visible_tasks(user).filter(number__isnull=False, parent__isnull=True).exclude(kind=Task.KIND_EPIC)
     )
-    counts = tickets.aggregate(
+    active_tickets = tickets.filter(archived_at__isnull=True)
+    counts = active_tickets.aggregate(
         mine=Count("pk", filter=mine_filter(user) & Q(is_done=False)),
         overdue=Count("pk", filter=Q(is_done=False, due_at__lt=timezone.now())),
         done=Count("pk", filter=Q(is_done=True)),
     )
+    counts["archived"] = tickets.filter(archived_at__isnull=False).count()
     counts["inbox"] = (
         visible_tasks(user).filter(task_list__isnull=True, parent__isnull=True, is_done=False).count()
     )
     open_counts = dict(
-        tickets.filter(is_done=False).order_by().values_list("task_list_id").annotate(Count("pk"))
+        active_tickets.filter(is_done=False).order_by().values_list("task_list_id").annotate(Count("pk"))
     )
     projects = list(visible_projects(user))
     for item in projects:
@@ -168,7 +170,7 @@ def ticket_projects_context(user):
     }
 
 
-BOARD_STAGES = [(value, name) for value, name in Task.STATUS_CHOICES if value != Task.STATUS_DONE]
+BOARD_STAGES = list(Task.STATUS_CHOICES)
 PRIORITY_RANK = {Task.PRIORITY_HIGH: 0, Task.PRIORITY_MEDIUM: 1, Task.PRIORITY_LOW: 2, Task.PRIORITY_NONE: 3}
 
 
@@ -193,6 +195,9 @@ def ticket_card(ticket, user, now):
         "priority": ticket.priority if ticket.priority != Task.PRIORITY_NONE else "",
         "priority_label": ticket.get_priority_display(),
         "epic": ticket.epic,
+        "sprint": ticket.sprint,
+        "is_archived": ticket.is_archived,
+        "archived_label": format_user_date(ticket.archived_at, user) if ticket.archived_at else "",
         "due_label": format_user_date(ticket.due_at, user) if ticket.due_at else "",
         "is_overdue": bool(ticket.due_at and not ticket.is_done and ticket.due_at < now),
         "person": ASSISTANT_PERSON if ticket.assistant_assigned else _person(worker),
@@ -245,36 +250,120 @@ def filter_tickets(tickets, filters):
     return tickets
 
 
+def visible_sprints(user, *, states=None):
+    """Sprints the user owns or sees a ticket of."""
+    qs = Sprint.objects.filter(Q(owner=user) | Q(pk__in=visible_tasks(user).values("sprint_id")))
+    if states is not None:
+        qs = qs.filter(state__in=states)
+    return qs.distinct()
+
+
+def own_sprint(user, sprint_id):
+    return Sprint.objects.filter(owner=user, pk=sprint_id if str(sprint_id).isdigit() else 0).first()
+
+
+def _sprint_meta(sprint, user, today):
+    """Display strings for a sprint's timeframe, goal and remaining days."""
+    if sprint.is_infinite:
+        date_label = "Unendlich"
+        days_left = ""
+        is_overdue = False
+    else:
+        start_str = format_user_date(sprint.start_date, user) if sprint.start_date else ""
+        end_str = format_user_date(sprint.end_date, user) if sprint.end_date else ""
+        if start_str and end_str:
+            date_label = f"{start_str} – {end_str}"
+        elif start_str:
+            date_label = f"ab {start_str}"
+        elif end_str:
+            date_label = f"bis {end_str}"
+        else:
+            date_label = ""
+        is_overdue = bool(sprint.state == Sprint.STATE_ACTIVE and sprint.end_date and sprint.end_date < today)
+        if sprint.state == Sprint.STATE_ACTIVE and sprint.end_date:
+            delta = (sprint.end_date - today).days
+            if delta == 0:
+                days_left = "endet heute"
+            elif delta == 1:
+                days_left = "noch 1 Tag"
+            elif delta > 1:
+                days_left = f"noch {delta} Tage"
+            elif delta == -1:
+                days_left = "seit 1 Tag überfällig"
+            else:
+                days_left = f"seit {-delta} Tagen überfällig"
+        else:
+            days_left = ""
+    return {
+        "state_label": sprint.get_state_display(),
+        "date_label": date_label,
+        "days_left": days_left,
+        "is_overdue": is_overdue,
+        "is_infinite": sprint.is_infinite,
+    }
+
+
 def _board_order(card):
     ticket = card["task"]
     return (PRIORITY_RANK.get(ticket.priority, 3), ticket.due_at is None, ticket.due_at, ticket.number)
 
 
+def _done_order(card):
+    ticket = card["task"]
+    completed = ticket.completed_at.timestamp() if ticket.completed_at else 0
+    return (-completed, ticket.number or 0)
+
+
 def ticket_board(user, projects, params, *, grouped=False):
-    """The board over ``projects``: one column per open stage (epics and subtasks stay off it), done
-    ones only counted. ``grouped`` also splits the columns into one lane per project."""
+    """The board over ``projects``: shows the active sprint with all five columns (open, working stages
+    and unarchived done tickets), plus a backlog drawer for pulling backlog tickets onto the board."""
     now = timezone.now()
+    today = localtime_for_user(now, user).date()
     filters = board_filters(user, projects, params)
-    tickets = (
-        filter_tickets(scope_tickets(user, projects), filters)
-        .filter(parent__isnull=True)
-        .exclude(kind=Task.KIND_EPIC)
-        .select_related("task_list", "epic", "user__profile", "assignee__profile")
-        .prefetch_related("labels")
-    )
+    active_sprints = list(visible_sprints(user, states=[Sprint.STATE_ACTIVE]).order_by("-started_at", "id"))
+    planned_sprints = list(Sprint.objects.filter(owner=user, state=Sprint.STATE_PLANNED))
+
+    requested_sprint = params.get("sprint") or ""
+    active_sprint = None
+    if requested_sprint.isdigit():
+        active_sprint = next((s for s in active_sprints if s.pk == int(requested_sprint)), None)
+    if active_sprint is None and active_sprints:
+        active_sprint = active_sprints[0]
+
     columns = {value: [] for value, _name in BOARD_STAGES}
-    done = 0
-    blocked = blocked_ticket_ids(tickets)
-    for ticket in tickets:
-        if ticket.is_done:
-            done += 1
-        else:
-            columns[ticket.status].append({**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked})
-    week_start = localtime_for_user(now, user).date() - timedelta(days=6)
-    for cards in columns.values():
-        cards.sort(key=_board_order)
+    open_count = 0
+    done_count = 0
+    own_done_count = 0
+    overdue_count = 0
+    done_this_week = 0
+    week_start = today - timedelta(days=6)
+
+    if active_sprint is not None:
+        tickets = (
+            filter_tickets(scope_tickets(user, projects), filters)
+            .filter(parent__isnull=True, sprint=active_sprint, archived_at__isnull=True)
+            .exclude(kind=Task.KIND_EPIC)
+            .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+            .prefetch_related("labels")
+        )
+        blocked = blocked_ticket_ids(tickets)
+        for ticket in tickets:
+            card = {**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked}
+            columns[ticket.status].append(card)
+            if ticket.is_done:
+                done_count += 1
+                if ticket.user_id == user.pk:
+                    own_done_count += 1
+            else:
+                open_count += 1
+                if card["is_overdue"]:
+                    overdue_count += 1
+        done_this_week = tickets.filter(is_done=True, completed_at__date__gte=week_start).count()
+        for stage, cards in columns.items():
+            cards.sort(key=_done_order if stage == Task.STATUS_DONE else _board_order)
+
     lanes = []
-    if grouped:
+    if grouped and active_sprint is not None:
         for project in projects:
             cells = [
                 {
@@ -284,19 +373,86 @@ def ticket_board(user, projects, params, *, grouped=False):
                 }
                 for value, name in BOARD_STAGES
             ]
-            lanes.append(
-                {"project": project, "cells": cells, "count": sum(len(cell["cards"]) for cell in cells)}
+            open_lane = sum(len(cell["cards"]) for cell in cells if cell["status"] != Task.STATUS_DONE)
+            lanes.append({"project": project, "cells": cells, "count": open_lane})
+
+    backlog_qs = (
+        scope_tickets(user, projects)
+        .filter(parent__isnull=True, sprint__isnull=True, is_done=False, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+        .prefetch_related("labels")
+    )
+    backlog_cards = sorted((ticket_card(ticket, user, now) for ticket in backlog_qs), key=_board_order)
+
+    archived_count = (
+        scope_tickets(user, projects)
+        .filter(parent__isnull=True, archived_at__isnull=False)
+        .exclude(kind=Task.KIND_EPIC)
+        .count()
+    )
+    sprint_total = open_count + done_count
+    sprint_percent = round(done_count * 100 / sprint_total) if sprint_total else 0
+
+    sprint_tabs = []
+    if len(active_sprints) > 1:
+        kept_projects = [("project", key) for key in params.getlist("project") if key.strip()]
+        kept_group = [("group", params.get("group"))] if params.get("group") else []
+        for sprint in active_sprints:
+            sprint_tabs.append(
+                {
+                    "sprint": sprint,
+                    "on": active_sprint is not None and sprint.pk == active_sprint.pk,
+                    "url": "?" + urlencode([*kept_projects, *kept_group, ("sprint", sprint.pk)]),
+                }
             )
+
+    complete_targets = (
+        list(
+            Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).exclude(
+                pk=active_sprint.pk
+            )
+        )
+        if active_sprint and active_sprint.owner_id == user.pk
+        else []
+    )
+    planned_counts = dict(
+        Task.objects.filter(sprint__in=planned_sprints, parent__isnull=True, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .order_by()
+        .values_list("sprint_id")
+        .annotate(Count("pk"))
+    )
+    planned_items = [
+        {
+            "sprint": sprint,
+            "meta": _sprint_meta(sprint, user, today),
+            "count": planned_counts.get(sprint.pk, 0),
+        }
+        for sprint in planned_sprints
+    ]
+
     return {
         "filters": filters,
         "lanes": lanes,
         "status_choices": Task.STATUS_CHOICES,
         "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
         "columns": [{"status": value, "name": name, "cards": columns[value]} for value, name in BOARD_STAGES],
-        "open_count": sum(len(cards) for cards in columns.values()),
-        "overdue_count": sum(card["is_overdue"] for cards in columns.values() for card in cards),
-        "done_count": done,
-        "done_this_week": tickets.filter(is_done=True, completed_at__date__gte=week_start).count(),
+        "open_count": open_count,
+        "overdue_count": overdue_count,
+        "done_count": done_count,
+        "own_done_count": own_done_count,
+        "archived_count": archived_count,
+        "done_this_week": done_this_week,
+        "active_sprint": active_sprint,
+        "active_sprint_meta": _sprint_meta(active_sprint, user, today) if active_sprint else None,
+        "active_sprint_is_owner": bool(active_sprint and active_sprint.owner_id == user.pk),
+        "sprint_total": sprint_total,
+        "sprint_percent": sprint_percent,
+        "sprint_tabs": sprint_tabs,
+        "planned_sprints": planned_items,
+        "complete_targets": complete_targets,
+        "backlog_cards": backlog_cards,
     }
 
 
@@ -328,6 +484,12 @@ def ticket_page_context(user, task, *, activity="comments"):
     context.update(
         links=ticket_links(task),
         project_releases=list(task.task_list.releases.all()) if task.task_list_id else [],
+        assignable_sprints=list(
+            Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).order_by(
+                "state", "created_at", "id"
+            )
+        ),
+        archived_label=format_user_datetime(task.archived_at, user) if task.archived_at else "",
         link_choices=LINK_CHOICES,
         activity=activity if activity in ("comments", "history", "time") else "comments",
         card=ticket_card(task, user, now),
@@ -409,12 +571,18 @@ def _backlog_order(sort):
 
 
 def ticket_backlog(user, projects, params):
-    """The backlog over ``projects``: their tickets (no epics or subtasks) of one view, grouped by epic."""
+    """The backlog over ``projects``: in the main ``open`` view, active and planned sprints sit above the
+    backlog (tickets without a sprint, grouped by epic) so tickets can be dragged between them."""
     now = timezone.now()
+    today = localtime_for_user(now, user).date()
     view = params.get("view") if params.get("view") in BACKLOG_VIEWS else "open"
     sort = params.get("sort") if params.get("sort") in BACKLOG_SORTS else "priority"
     filters = board_filters(user, projects, params)
-    base = scope_tickets(user, projects).filter(parent__isnull=True).exclude(kind=Task.KIND_EPIC)
+    base = (
+        scope_tickets(user, projects)
+        .filter(parent__isnull=True, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+    )
     view_filters = {
         "open": Q(is_done=False),
         "mine": mine_filter(user) & Q(is_done=False),
@@ -424,9 +592,85 @@ def ticket_backlog(user, projects, params):
     counts = base.aggregate(
         **{name: Count("pk", filter=condition) for name, condition in view_filters.items()}
     )
+
+    assignable_sprints = list(
+        Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).order_by(
+            "state", "created_at", "id"
+        )
+    )
+    sprint_sections = []
+    completed_sprints = []
+
+    if view == "open":
+        shown_sprints = list(
+            visible_sprints(user, states=[Sprint.STATE_ACTIVE, Sprint.STATE_PLANNED]).order_by(
+                "state", "created_at", "id"
+            )
+        )
+        sprint_ids = [s.pk for s in shown_sprints]
+        sprint_tickets = (
+            filter_tickets(base.filter(sprint_id__in=sprint_ids), filters)
+            .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
+            .prefetch_related("labels")
+            if sprint_ids
+            else Task.objects.none()
+        )
+        by_sprint = {}
+        for ticket in sprint_tickets:
+            by_sprint.setdefault(ticket.sprint_id, []).append(ticket_card(ticket, user, now))
+        order_fn = _backlog_order(sort)
+        for sprint in shown_sprints:
+            rows = sorted(
+                by_sprint.get(sprint.pk, []), key=lambda card: (card["task"].is_done, order_fn(card))
+            )
+            done = sum(1 for card in rows if card["task"].is_done)
+            total = len(rows)
+            sprint_sections.append(
+                {
+                    "sprint": sprint,
+                    "meta": _sprint_meta(sprint, user, today),
+                    "cards": rows,
+                    "done": done,
+                    "open": total - done,
+                    "total": total,
+                    "percent": round(done * 100 / total) if total else 0,
+                    "is_owner": sprint.owner_id == user.pk,
+                    "complete_targets": [s for s in assignable_sprints if s.pk != sprint.pk]
+                    if sprint.owner_id == user.pk
+                    else [],
+                }
+            )
+        completed_qs = list(
+            Sprint.objects.filter(owner=user, state=Sprint.STATE_COMPLETED).order_by("-completed_at", "-id")[
+                :20
+            ]
+        )
+        if completed_qs:
+            comp_counts = dict(
+                Task.objects.filter(sprint__in=completed_qs, parent__isnull=True)
+                .exclude(kind=Task.KIND_EPIC)
+                .order_by()
+                .values_list("sprint_id")
+                .annotate(Count("pk"))
+            )
+            for sprint in completed_qs:
+                completed_sprints.append(
+                    {
+                        "sprint": sprint,
+                        "meta": _sprint_meta(sprint, user, today),
+                        "total": comp_counts.get(sprint.pk, 0),
+                        "completed_label": format_user_date(sprint.completed_at, user)
+                        if sprint.completed_at
+                        else "",
+                    }
+                )
+        backlog_qs = base.filter(is_done=False, sprint__isnull=True)
+    else:
+        backlog_qs = base.filter(view_filters[view])
+
     tickets = (
-        filter_tickets(base.filter(view_filters[view]), filters)
-        .select_related("task_list", "epic__task_list", "user__profile", "assignee__profile")
+        filter_tickets(backlog_qs, filters)
+        .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
         .prefetch_related("labels")
     )
     cards = sorted((ticket_card(ticket, user, now) for ticket in tickets), key=_backlog_order(sort))
@@ -468,6 +712,9 @@ def ticket_backlog(user, projects, params):
         "sorts": BACKLOG_SORTS,
         "filters": filters,
         "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "sprints": sprint_sections,
+        "completed_sprints": completed_sprints,
+        "assignable_sprints": assignable_sprints,
         "groups": groups,
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
@@ -478,6 +725,53 @@ def ticket_backlog(user, projects, params):
                 released_at=None,
             ).select_related("task_list")
         ),
+    }
+
+
+ARCHIVE_SORTS = {
+    "archived": "Zuletzt archiviert",
+    "completed": "Zuletzt erledigt",
+    "key": "Nummer",
+    "priority": "Priorität",
+}
+
+
+def ticket_archive(user, projects, params):
+    """Archived tickets over ``projects``: hidden from the board, searchable and restorable."""
+    now = timezone.now()
+    sort = params.get("sort") if params.get("sort") in ARCHIVE_SORTS else "archived"
+    filters = board_filters(user, projects, params)
+    tickets = (
+        filter_tickets(
+            scope_tickets(user, projects)
+            .filter(parent__isnull=True, archived_at__isnull=False)
+            .exclude(kind=Task.KIND_EPIC),
+            filters,
+        )
+        .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
+        .prefetch_related("labels")
+    )
+    cards = [ticket_card(ticket, user, now) for ticket in tickets]
+    if sort == "completed":
+        cards.sort(key=_done_order)
+    elif sort == "key":
+        cards.sort(key=lambda card: card["task"].number or 0)
+    elif sort == "priority":
+        cards.sort(key=_board_order)
+    else:
+        cards.sort(
+            key=lambda card: (
+                -(card["task"].archived_at.timestamp() if card["task"].archived_at else 0),
+                card["task"].number or 0,
+            )
+        )
+    return {
+        "filters": filters,
+        "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "sort": sort,
+        "sorts": ARCHIVE_SORTS,
+        "cards": cards,
+        "count": len(cards),
     }
 
 
@@ -509,6 +803,32 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             if release and release.task_list_id != task.task_list_id:
                 continue
             changed += _set_release(task, release, user)
+        return changed
+    if action == "sprint":
+        sprint = None
+        if value:
+            sprint = Sprint.objects.filter(
+                owner=user,
+                pk=value if str(value).isdigit() else 0,
+                state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+            ).first()
+            if sprint is None:
+                return 0
+        changed = 0
+        for task in own.exclude(kind=Task.KIND_EPIC).filter(parent__isnull=True).select_related("sprint"):
+            changed += _set_sprint(task, sprint, user)
+        return changed
+    if action == "archive":
+        changed = 0
+        for task in own.exclude(kind=Task.KIND_EPIC).filter(
+            parent__isnull=True, is_done=True, archived_at__isnull=True
+        ):
+            changed += _set_archived(task, True, user)
+        return changed
+    if action == "unarchive":
+        changed = 0
+        for task in own.filter(archived_at__isnull=False):
+            changed += _set_archived(task, False, user)
         return changed
     if action == "epic":
         epic = None
@@ -808,3 +1128,252 @@ def set_ticket_assistant(user, task_id, assigned, *, via_assistant=False):
     task.save(update_fields=["assistant_assigned", "updated_at"])
     record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("assistant",))
     return True
+
+
+def _set_sprint(task, sprint, actor, *, via_assistant=False):
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    if task.sprint_id == (sprint.pk if sprint else None):
+        return 0
+    before = ticket_snapshot(task)
+    task.sprint = sprint
+    task.save(update_fields=["sprint", "updated_at"])
+    record_ticket_changes(task, before, actor, via_assistant=via_assistant, fields=("sprint",))
+    return 1
+
+
+def _set_archived(task, archived, actor, *, via_assistant=False):
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    if bool(task.archived_at) == archived:
+        return 0
+    before = ticket_snapshot(task)
+    task.archived_at = timezone.now() if archived else None
+    task.save(update_fields=["archived_at", "updated_at"])
+    record_ticket_changes(task, before, actor, via_assistant=via_assistant, fields=("archive",))
+    return 1
+
+
+def save_sprint(
+    user,
+    name,
+    *,
+    goal="",
+    start_date=None,
+    end_date=None,
+    is_infinite=False,
+    sprint_id=None,
+    start_now=False,
+):
+    """Create or edit a sprint owned by ``user``. Returns ``(sprint, error)``."""
+    name = (name or "").strip()[:80]
+    goal = (goal or "").strip()[:500]
+    if not name:
+        return None, "Bitte einen Sprint-Namen angeben."
+    if is_infinite:
+        end_date = None
+    if start_date and end_date and end_date < start_date:
+        return None, "Das Enddatum muss am oder nach dem Startdatum liegen."
+    sprint = own_sprint(user, sprint_id) if sprint_id else None
+    if (
+        Sprint.objects.filter(owner=user, name__iexact=name)
+        .exclude(pk=sprint.pk if sprint else None)
+        .exists()
+    ):
+        return None, f"Den Sprint „{name}“ gibt es schon."
+    if sprint is None:
+        now = timezone.now()
+        state = Sprint.STATE_ACTIVE if start_now else Sprint.STATE_PLANNED
+        if start_now and start_date is None:
+            start_date = localtime_for_user(now, user).date()
+        sprint = Sprint.objects.create(
+            owner=user,
+            name=name,
+            goal=goal,
+            state=state,
+            is_infinite=is_infinite,
+            start_date=start_date,
+            end_date=end_date,
+            started_at=now if start_now else None,
+        )
+    else:
+        sprint.name = name
+        sprint.goal = goal
+        sprint.is_infinite = is_infinite
+        sprint.start_date = start_date
+        sprint.end_date = end_date
+        sprint.save(update_fields=["name", "goal", "is_infinite", "start_date", "end_date"])
+    return sprint, ""
+
+
+def start_sprint(user, sprint_id, *, name=None, goal=None, start_date=None, end_date=None, is_infinite=None):
+    """Start a planned sprint owned by ``user``. Returns ``(sprint, error)``."""
+    sprint = own_sprint(user, sprint_id)
+    if sprint is None or sprint.state != Sprint.STATE_PLANNED:
+        return None, "Sprint nicht gefunden oder bereits gestartet."
+    if name is not None:
+        cleaned = name.strip()[:80]
+        if not cleaned:
+            return None, "Bitte einen Sprint-Namen angeben."
+        if Sprint.objects.filter(owner=user, name__iexact=cleaned).exclude(pk=sprint.pk).exists():
+            return None, f"Den Sprint „{cleaned}“ gibt es schon."
+        sprint.name = cleaned
+    if goal is not None:
+        sprint.goal = goal.strip()[:500]
+    if is_infinite is not None:
+        sprint.is_infinite = bool(is_infinite)
+    if start_date is not None:
+        sprint.start_date = start_date
+    if end_date is not None:
+        sprint.end_date = end_date
+    if sprint.is_infinite:
+        sprint.end_date = None
+    if sprint.start_date and sprint.end_date and sprint.end_date < sprint.start_date:
+        return None, "Das Enddatum muss am oder nach dem Startdatum liegen."
+    now = timezone.now()
+    if sprint.start_date is None:
+        sprint.start_date = localtime_for_user(now, user).date()
+    sprint.state = Sprint.STATE_ACTIVE
+    sprint.started_at = now
+    sprint.save(
+        update_fields=["name", "goal", "is_infinite", "start_date", "end_date", "state", "started_at"]
+    )
+    return sprint, ""
+
+
+def complete_sprint(user, sprint_id, *, target_sprint_id=""):
+    """Complete an active sprint owned by ``user``, moving open tickets to Backlog or ``target_sprint_id``.
+
+    Returns ``(moved_count, done_count, error)``.
+    """
+    sprint = own_sprint(user, sprint_id)
+    if sprint is None or sprint.state != Sprint.STATE_ACTIVE:
+        return 0, 0, "Aktiver Sprint nicht gefunden."
+    target = None
+    if target_sprint_id:
+        target = (
+            Sprint.objects.filter(
+                owner=user,
+                pk=target_sprint_id if str(target_sprint_id).isdigit() else 0,
+                state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+            )
+            .exclude(pk=sprint.pk)
+            .first()
+        )
+        if target is None:
+            return 0, 0, "Ziel-Sprint nicht gefunden."
+    sprint.state = Sprint.STATE_COMPLETED
+    sprint.completed_at = timezone.now()
+    sprint.save(update_fields=["state", "completed_at"])
+    done_count = (
+        Task.objects.filter(sprint=sprint, parent__isnull=True, is_done=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .count()
+    )
+    open_tasks = list(
+        Task.objects.filter(sprint=sprint, parent__isnull=True, is_done=False, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
+    )
+    moved = sum(_set_sprint(task, target, user) for task in open_tasks)
+    return moved, done_count, ""
+
+
+def delete_sprint(user, sprint_id):
+    """Delete a sprint owned by ``user``; its tickets return to the backlog (``SET_NULL``)."""
+    sprint = own_sprint(user, sprint_id)
+    if sprint is None:
+        return None
+    name = sprint.name
+    sprint.delete()
+    return name
+
+
+def set_ticket_sprint(user, task_id, sprint_id, *, stage=None, via_assistant=False):
+    """Assign the user's own top-level ticket to a sprint (or "" for backlog).
+
+    Optional ``stage`` also changes status (used when dropping a backlog card onto a board column).
+    """
+    from app.services.tasks import set_task_status
+
+    task = (
+        Task.objects.filter(
+            user=user, pk=task_id if str(task_id).isdigit() else 0, number__isnull=False, parent__isnull=True
+        )
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
+        .first()
+    )
+    if task is None:
+        return False
+    sprint = None
+    if sprint_id:
+        sprint = Sprint.objects.filter(
+            owner=user,
+            pk=sprint_id if str(sprint_id).isdigit() else 0,
+            state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+        ).first()
+        if sprint is None:
+            return False
+    changed = bool(_set_sprint(task, sprint, user, via_assistant=via_assistant))
+    if stage and stage in dict(Task.STATUS_CHOICES) and stage != task.status:
+        if set_task_status(user, task.pk, stage, via_assistant=via_assistant) is not None:
+            changed = True
+    return changed
+
+
+def archive_ticket(user, task_id, *, via_assistant=False):
+    """Archive one done ticket owned by ``user``."""
+    task = (
+        Task.objects.filter(
+            user=user,
+            pk=task_id if str(task_id).isdigit() else 0,
+            number__isnull=False,
+            parent__isnull=True,
+            is_done=True,
+            archived_at__isnull=True,
+        )
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
+        .first()
+    )
+    if task is None:
+        return False
+    return bool(_set_archived(task, True, user, via_assistant=via_assistant))
+
+
+def unarchive_ticket(user, task_id, *, via_assistant=False):
+    """Restore an archived ticket owned by ``user``."""
+    task = (
+        Task.objects.filter(
+            user=user,
+            pk=task_id if str(task_id).isdigit() else 0,
+            archived_at__isnull=False,
+        )
+        .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
+        .first()
+    )
+    if task is None:
+        return False
+    return bool(_set_archived(task, False, user, via_assistant=via_assistant))
+
+
+def archive_done_tickets(user, *, sprint_id=None, project_keys=None):
+    """Archive all of ``user``'s unarchived done tickets in the given sprint (and optional projects)."""
+    qs = (
+        Task.objects.filter(
+            user=user,
+            number__isnull=False,
+            parent__isnull=True,
+            is_done=True,
+            archived_at__isnull=True,
+        )
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic__task_list", "release", "sprint", "assignee")
+    )
+    if sprint_id and str(sprint_id).isdigit():
+        qs = qs.filter(sprint_id=int(sprint_id))
+    keys = [key.strip().upper() for key in (project_keys or []) if key.strip()]
+    if keys:
+        qs = qs.filter(task_list__key__in=keys)
+    return sum(_set_archived(task, True, user) for task in list(qs))
