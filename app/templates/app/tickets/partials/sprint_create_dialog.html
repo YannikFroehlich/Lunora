@@ -1,5 +1,5 @@
 {# Modal dialog to create a new sprint (used on Board and Backlog). #}
-<dialog class="ticket-dialog" id="sprint-create" aria-labelledby="sprint-create-title">
+<dialog class="ticket-dialog sprint-dialog" id="sprint-create" aria-labelledby="sprint-create-title">
     <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-sprint-form>
         {% csrf_token %}
         <input type="hidden" name="form_name" value="sprint_save">
@@ -8,33 +8,56 @@
             <h2 id="sprint-create-title">Sprint erstellen</h2>
             <button class="icon-button" type="button" commandfor="sprint-create" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <div class="ticket-form-fields">
-            <div class="ticket-field">
-                <label for="sprint-create-name">Name</label>
+        <div class="ticket-form-grid">
+            <label class="is-wide">
+                Name
                 <input id="sprint-create-name" type="text" name="name" maxlength="80" required placeholder="z. B. Sprint 1 oder Dauerlauf" autocomplete="off">
-            </div>
-            <div class="ticket-field">
-                <label for="sprint-create-goal">Sprint-Ziel</label>
-                <textarea id="sprint-create-goal" name="goal" rows="2" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?"></textarea>
-            </div>
-            <label class="sprint-checkbox">
-                <input id="sprint-create-infinite" type="checkbox" name="is_infinite" data-sprint-infinite-toggle>
-                <span>Unendlicher Sprint (kein festes Enddatum)</span>
             </label>
-            <div class="ticket-field-grid">
-                <div class="ticket-field">
-                    <label for="sprint-create-start">Startdatum</label>
+            <label class="is-wide">
+                Sprint-Ziel
+                <textarea id="sprint-create-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?"></textarea>
+            </label>
+            <div class="is-wide sprint-presets" role="group" aria-label="Zeitraum-Schnellwahl">
+                <span class="sprint-presets-label">Zeitraum</span>
+                <div class="sprint-preset-chips">
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="7">1 Woche</button>
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="14">2 Wochen</button>
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="28">4 Wochen</button>
+                    <button class="sprint-preset-chip" type="button" data-sprint-preset="infinite"><i class="fa-solid fa-infinity" aria-hidden="true"></i> Unendlich</button>
+                </div>
+            </div>
+            <label class="sprint-date-label">
+                Startdatum
+                <span class="sprint-date-field">
+                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                     <input id="sprint-create-start" type="date" name="start_date">
-                </div>
-                <div class="ticket-field" data-sprint-end-wrap>
-                    <label for="sprint-create-end">Enddatum</label>
-                    <input id="sprint-create-end" type="date" name="end_date">
-                </div>
-            </div>
-            <label class="sprint-checkbox">
-                <input id="sprint-create-start-now" type="checkbox" name="start_now" {% if default_start_now %}checked{% endif %}>
-                <span>Sprint direkt starten (auf dem Board aktiv)</span>
+                </span>
             </label>
+            <label class="sprint-date-label" data-sprint-end-wrap>
+                Enddatum
+                <span class="sprint-date-field">
+                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                    <input id="sprint-create-end" type="date" name="end_date">
+                </span>
+            </label>
+            <div class="is-wide sprint-toggle-row">
+                <div class="sprint-toggle-text">
+                    <label for="sprint-create-infinite">Unendlicher Sprint</label>
+                    <small>Kein festes Enddatum – fertige Tickets kannst du im Archiv ablegen.</small>
+                </div>
+                <label class="switch">
+                    <input id="sprint-create-infinite" type="checkbox" name="is_infinite" data-sprint-infinite-toggle>
+                </label>
+            </div>
+            <div class="is-wide sprint-toggle-row">
+                <div class="sprint-toggle-text">
+                    <label for="sprint-create-start-now">Direkt starten</label>
+                    <small>Wird sofort als aktiver Sprint auf dem Board angezeigt.</small>
+                </div>
+                <label class="switch">
+                    <input id="sprint-create-start-now" type="checkbox" name="start_now" {% if default_start_now %}checked{% endif %}>
+                </label>
+            </div>
         </div>
         <footer class="ticket-dialog-foot">
             <button class="ghost-button" type="button" commandfor="sprint-create" command="close">Abbrechen</button>
