@@ -64,9 +64,12 @@ from app.services.tasks import (
     UPCOMING_WINDOW_DAYS,
     find_ticket,
     rearm_task_reminders,
+    record_ticket_changes,
+    record_ticket_created,
     reschedule_task,
     set_task_status,
     ticket_context,
+    ticket_snapshot,
     visible_tasks,
 )
 from app.services.trash import trash_events, trash_task
@@ -1307,6 +1310,7 @@ def _save_task_form(user, data, instance=None):
     quick-add in a new title) and save it. Its due date is read in the user's time zone, as the page
     does through UserTimezoneMiddleware."""
     previous_due_at = instance.due_at if instance is not None else None
+    before = ticket_snapshot(instance) if instance is not None else None
     with timezone.override(get_user_zoneinfo(user)):
         form = TaskForm(data=data, instance=instance, user=user)
         if not form.is_valid():
@@ -1336,6 +1340,10 @@ def _save_task_form(user, data, instance=None):
         task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
         task.save()
         form.save_m2m()
+        if before is None:
+            record_ticket_created(task, user, via_assistant=True)
+        else:
+            record_ticket_changes(task, before, user, via_assistant=True)
     return task
 
 
@@ -1427,7 +1435,7 @@ def _task_set_status(user, arguments):
     if before is None:
         raise ToolError("Diese Aufgabe gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
     started = timezone.now()
-    task = set_task_status(user, task_id, status)
+    task = set_task_status(user, task_id, status, via_assistant=True)
     name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
     text = f"{name} ist jetzt {dict(Task.STATUS_CHOICES)[status]}."
     if status == Task.STATUS_DONE and not before.is_done and task.recurrence_rule != Task.RECURRENCE_NONE:

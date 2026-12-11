@@ -7,6 +7,7 @@
     <div class="tickets-head-row">
         <h1>Tickets</h1>
         <span class="tickets-head-meta">{{ cards|length }} Projekt{{ cards|length|pluralize:"e" }}</span>
+        <div class="tickets-head-actions">{% include "app/tickets/partials/create_button.html" %}</div>
     </div>
 </header>
 

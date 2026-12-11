@@ -1,0 +1,18 @@
+<dialog class="ticket-dialog" id="ticket-create" aria-labelledby="ticket-create-title">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-ticket-form>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_add">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-create-title">Ticket erstellen</h2>
+            <button class="icon-button" type="button" commandfor="ticket-create" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        {% include "app/tickets/partials/ticket_form.html" with form=create_form %}
+        <footer class="ticket-dialog-foot">
+            <span class="ticket-muted" data-next-key></span>
+            <button class="ghost-button" type="button" commandfor="ticket-create" command="close">Abbrechen</button>
+            <button class="primary-button" type="submit">Erstellen</button>
+        </footer>
+    </form>
+</dialog>
+{{ ticket_form_data|json_script:"ticket-form-data" }}

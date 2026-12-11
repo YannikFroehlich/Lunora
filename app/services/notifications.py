@@ -555,7 +555,7 @@ def materialize_task_comment_notification(comment):
                 "kind": UserNotification.KIND_TASK_COMMENT,
                 "title": f"{_display_name(comment.author)} hat „{task.title}“ kommentiert",
                 "body": comment.body[:300],
-                "url": "/tasks/",
+                "url": f"/browse/{task.key}/" if task.key else "/tasks/",
                 "source_key": f"task-comment:{comment.pk}",
             }
             for recipient_id in recipients

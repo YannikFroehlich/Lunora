@@ -3,12 +3,38 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from app.forms import TaskListForm
+from app.forms import TaskForm, TaskListForm
 from app.services.system_settings import disabled_feature_response, feature_enabled
-from app.services.tasks import find_project, project_overview, project_timeline
-from app.services.tickets import project_board, ticket_sidebar, tickets_home_context
+from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
+from app.services.tickets import (
+    project_board,
+    ticket_form_data,
+    ticket_page_context,
+    ticket_sidebar,
+    tickets_home_context,
+)
 
 PROJECT_TABS = ("overview", "timeline", "board", "backlog")
+
+
+def _page_context(request, project, active):
+    """What every ticket page needs: the sidebar and the "Ticket erstellen" dialog."""
+    create_form = TaskForm(
+        user=request.user,
+        auto_id="id_new_%s",
+        initial={"task_list": project.pk if project and project.owner_id == request.user.pk else None},
+    )
+    create_form.fields["title"].widget.attrs["placeholder"] = (
+        "Was ist zu tun? z. B. „Login reparieren Freitag !hoch“"
+    )
+    return {
+        "active_page": "tasks",
+        "project": project,
+        "sidebar": ticket_sidebar(request.user, project, active),
+        "create_form": create_form,
+        "ticket_form_data": ticket_form_data(request.user),
+        "stage_choices": TaskForm.STAGE_CHOICES,
+    }
 
 
 @login_required
@@ -17,11 +43,7 @@ def tickets_home(request):
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
     context = tickets_home_context(request.user)
-    context.update(
-        active_page="tasks",
-        sidebar=ticket_sidebar(request.user, None, "projects"),
-        task_list_form=TaskListForm(),
-    )
+    context.update(_page_context(request, None, "projects"), task_list_form=TaskListForm())
     return render(request, "app/tickets/home.html", context)
 
 
@@ -40,12 +62,7 @@ def ticket_project(request, key, tab="overview"):
     if tab == "backlog":
         # ponytail: the old tasks page still draws the list until the backlog lands.
         return redirect(f"{reverse('tasks')}?project={project.pk}&layout=list")
-    context = {
-        "active_page": "tasks",
-        "project": project,
-        "tab": tab,
-        "sidebar": ticket_sidebar(request.user, project, tab),
-    }
+    context = {**_page_context(request, project, tab), "tab": tab}
     if tab == "board":
         context["board"] = project_board(request.user, project, request.GET)
         return render(request, "app/tickets/board.html", context)
@@ -54,3 +71,20 @@ def ticket_project(request, key, tab="overview"):
     else:
         context["overview"] = project_overview(request.user, project)
     return render(request, "app/tickets/project.html", context)
+
+
+@login_required
+def ticket_detail(request, key):
+    """One ticket by its key (/browse/LUNORA-12/), like Jira. Its forms post to the tasks view."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    task = find_ticket(request.user, key)
+    if task is None:
+        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    if key != task.key:
+        return redirect("ticket_detail", task.key)
+    context = _page_context(request, task.task_list, "ticket")
+    context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
+    if context["can_edit"]:
+        context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")
+    return render(request, "app/tickets/ticket.html", context)

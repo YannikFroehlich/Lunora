@@ -7,5 +7,6 @@
     <div class="tickets-head-row">
         <h1>{{ title }}</h1>
         {% if meta %}<span class="tickets-head-meta">{{ meta }}</span>{% endif %}
+        <div class="tickets-head-actions">{% include "app/tickets/partials/create_button.html" %}</div>
     </div>
 </header>

@@ -1066,6 +1066,31 @@ class TaskComment(models.Model):
         return self.body[:80]
 
 
+class TicketEvent(models.Model):
+    """One line of a ticket's history ("Verlauf"): who changed which field from what to what.
+
+    Values are stored as the text shown at the time ("In Arbeit", "Hoch"), so the history stays
+    readable after an epic or person is gone. ``field`` "created" marks the ticket's creation.
+    """
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    # Changed through an AI assistant (MCP) on the actor's behalf.
+    via_assistant = models.BooleanField(default=False)
+    field = models.CharField(max_length=20)
+    old_value = models.CharField(max_length=200, blank=True, default="")
+    new_value = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.field}: {self.old_value} → {self.new_value}"
+
+
 class TaskTimeEntry(models.Model):
     """Time a user spent on a task: a running timer (``ended_at`` null, one per user) or a span."""
 

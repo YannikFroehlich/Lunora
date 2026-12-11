@@ -92,8 +92,8 @@ from .notification_views import (
 from .pwa_views import offline, service_worker, share_note, share_target
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
-from .tasks_views import task_time_report, tasks, ticket_detail
-from .tickets_views import ticket_project, tickets_home
+from .tasks_views import task_time_report, tasks
+from .tickets_views import ticket_detail, ticket_project, tickets_home
 from .tools_views import (
     contracts,
     focus_timer,

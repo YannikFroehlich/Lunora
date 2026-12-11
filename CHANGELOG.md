@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Neue Ticketseite: Status als Leiste zum Anklicken, Unteraufgaben mit Fortschritt, Kommentare,
+  Verlauf und erfasste Zeit als Reiter, Details rechts. Bearbeiten und „Ticket erstellen“ öffnen einen
+  Dialog mit Typ, Projekt, Status, Priorität, Bearbeiter, Epic, Start und Fälligkeit; er zeigt vorab die
+  künftige Nummer. Der Verlauf hält jede Änderung fest, auch die über den KI-Assistenten. Kommentare
+  gehen jetzt bei jedem Ticket, nicht nur bei zugewiesenen.
 - Neues Board pro Projekt: vier Spalten (Offen, In Arbeit, In Review, In Test) mit Karten für Typ,
   Schlüssel, Epic, Priorität, Fälligkeit und Person. Ziehen ändert den Status, ebenso das Menü an jeder
   Karte; eine gestrichelte Spalte schließt Tickets ab. Filter nach Suche, Person, Epic, Typ und Label,

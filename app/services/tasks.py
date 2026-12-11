@@ -17,6 +17,7 @@ from app.models import (
     TaskShare,
     TaskTemplate,
     TaskTimeEntry,
+    TicketEvent,
     UserNotification,
 )
 from app.services.note_content import document_plain_text
@@ -99,20 +100,80 @@ def toggle_task(user, task_id, is_done, *, now=None):
     The assignee and people the task is shared with may tick it off too; the next occurrence stays
     the owner's and keeps the assignee and shares.
     """
-    task = visible_tasks(user).filter(pk=task_id).first()
-    if not task:
-        return None
-    return _apply_task_status(task, Task.STATUS_DONE if is_done else Task.STATUS_OPEN, now=now)
+    return set_task_status(user, task_id, Task.STATUS_DONE if is_done else Task.STATUS_OPEN, now=now)
 
 
-def set_task_status(user, task_id, status, *, now=None):
-    """Move a visible task to one of Task.STATUS_CHOICES (the board's columns)."""
+def set_task_status(user, task_id, status, *, now=None, via_assistant=False):
+    """Move a visible task to one of Task.STATUS_CHOICES (the board's columns); the change goes
+    into the ticket's history as the user's (or their assistant's)."""
     if status not in dict(Task.STATUS_CHOICES):
         return None
     task = visible_tasks(user).filter(pk=task_id).first()
     if not task:
         return None
-    return _apply_task_status(task, status, now=now)
+    before = (
+        {"status": dict(Task.STATUS_CHOICES)[task.stage]} if task.stage in dict(Task.STATUS_CHOICES) else {}
+    )
+    _apply_task_status(task, status, now=now)
+    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("status",))
+    return task
+
+
+# What a ticket's history ("Verlauf") follows, with the names it shows.
+TRACKED_FIELDS = {
+    "title": "Titel",
+    "status": "Status",
+    "kind": "Typ",
+    "priority": "Priorität",
+    "assignee": "Bearbeiter",
+    "epic": "Epic",
+    "task_list": "Projekt",
+    "start_date": "Start",
+    "due_at": "Fällig",
+    "description": "Beschreibung",
+}
+
+
+def ticket_snapshot(task):
+    """The tracked fields as text, to compare before and after a change (record_ticket_changes)."""
+    return {
+        "title": task.title,
+        "status": dict(Task.STATUS_CHOICES).get(task.stage, task.stage),
+        "kind": task.kind_label,
+        "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
+        "assignee": display_name(task.assignee) if task.assignee_id else "",
+        "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
+        "task_list": task.task_list.name if task.task_list_id else "",
+        "start_date": format_user_date(task.start_date, task.user) if task.start_date else "",
+        "due_at": format_user_datetime(task.due_at, task.user) if task.due_at else "",
+        "description": task.description,
+    }
+
+
+def record_ticket_created(task, actor, *, via_assistant=False):
+    TicketEvent.objects.create(task=task, actor=actor, via_assistant=via_assistant, field="created")
+
+
+def record_ticket_changes(task, before, actor, *, via_assistant=False, fields=TRACKED_FIELDS):
+    """One history line per tracked field that differs from ``before`` (a ticket_snapshot).
+
+    A changed description is only noted, not copied: it can be 5000 characters long.
+    """
+    after = ticket_snapshot(task)
+    TicketEvent.objects.bulk_create(
+        [
+            TicketEvent(
+                task=task,
+                actor=actor,
+                via_assistant=via_assistant,
+                field=field,
+                old_value="" if field == "description" else before[field][:200],
+                new_value="" if field == "description" else after[field][:200],
+            )
+            for field in fields
+            if field in before and before[field] != after[field]
+        ]
+    )
 
 
 def _apply_task_status(task, status, *, now=None):
@@ -211,12 +272,13 @@ def _own_task_comments(user):
 
 
 def add_task_comment(user, task_id, body):
-    """Comment on an assigned or shared top-level task as one of its participants; None otherwise."""
+    """Comment on a top-level ticket, or an assigned or shared task, as one of its participants;
+    None otherwise."""
     clean_body = _clean_comment_body(body)
     task = (
         Task.objects.filter(
             Q(user=user) | Q(assignee=user) | Q(pk__in=_shared_task_ids(user)),
-            Q(assignee__isnull=False) | Q(shares__isnull=False),
+            Q(assignee__isnull=False) | Q(shares__isnull=False) | Q(number__isnull=False),
             pk=task_id,
             parent__isnull=True,
         )

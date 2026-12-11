@@ -1,7 +1,7 @@
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import Http404, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.http import content_disposition_header
 
@@ -32,18 +32,19 @@ from app.services.tasks import (
     delete_task_list,
     delete_task_template,
     edit_task_comment,
-    find_ticket,
     get_tasks_context,
     leave_task_share,
     move_task,
     move_task_list,
     rearm_task_reminders,
+    record_ticket_changes,
+    record_ticket_created,
     rename_task_list,
     reschedule_task,
     return_task,
     save_task_template,
     set_task_status,
-    ticket_context,
+    ticket_snapshot,
     toggle_task,
     visible_tasks,
 )
@@ -90,6 +91,7 @@ def tasks(request):
                 task.stage = request.POST["stage"]
             task.save()
             task_form.save_m2m()
+            record_ticket_created(task, request.user)
             materialize_task_assignment_notifications([task])
             materialize_task_share_notifications(task_form.save_shares(task))
             django_messages.success(request, _created_message(task, task_form.quick_add_result, request.user))
@@ -148,8 +150,10 @@ def tasks(request):
                 django_messages.error(request, "Dieses Ticket kann nicht kommentiert werden.")
             else:
                 materialize_task_comment_notification(comment)
-                # Reopen the conversation that was just written in.
-                return redirect(f"{request.get_full_path()}#task-comments-{comment.task_id}")
+                # Back to the ticket page, or reopen the conversation that was just written in.
+                return redirect(
+                    local_return_to(request) or f"{request.get_full_path()}#task-comments-{comment.task_id}"
+                )
         return redirect(request.get_full_path())
     elif form_name in ("task_comment_edit", "task_comment_delete"):
         comment_id = request.POST.get("comment_id") or 0
@@ -206,7 +210,7 @@ def tasks(request):
     elif form_name == "task_delete":
         if item := trash_task(request.user, request.POST.get("task_id") or 0):
             trashed_message(request, item, "Ticket in den Papierkorb gelegt.")
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_edit":
         editing_task_id = request.POST.get("task_id")
         task = Task.objects.filter(user=request.user, pk=editing_task_id).first()
@@ -214,6 +218,7 @@ def tasks(request):
             django_messages.error(request, "Ticket konnte nicht bearbeitet werden.")
             return redirect(request.get_full_path())
         previous_due_at = task.due_at
+        before = ticket_snapshot(task)
         edit_form = TaskForm(request.POST, instance=task, user=request.user, auto_id="id_edit_%s")
         if edit_form.is_valid():
             edited_task = edit_form.save(commit=False)
@@ -222,6 +227,7 @@ def tasks(request):
             edited_task.recurrence_rule = edited_task.recurrence_rule or Task.RECURRENCE_NONE
             edited_task.save()
             edit_form.save_m2m()
+            record_ticket_changes(edited_task, before, request.user)
             materialize_task_assignment_notifications([edited_task])
             materialize_task_share_notifications(edit_form.save_shares(edited_task))
             django_messages.success(request, "Ticket aktualisiert.")
@@ -317,19 +323,6 @@ def tasks(request):
     context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel des Tickets"
     context["editing_task_id"] = editing_task_id
     return render(request, "app/tasks.html", context)
-
-
-@login_required
-def ticket_detail(request, key):
-    """One ticket by its key (/browse/LUNORA-12/), like Jira; status changes post to the tasks view."""
-    if not feature_enabled("tasks"):
-        return disabled_feature_response(request, "tasks")
-    task = find_ticket(request.user, key)
-    if task is None:
-        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
-    if key != task.key:
-        return redirect("ticket_detail", task.key)
-    return render(request, "app/ticket_detail.html", ticket_context(request.user, task))
 
 
 @login_required
