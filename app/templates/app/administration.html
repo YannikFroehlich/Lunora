@@ -12,7 +12,7 @@
     <header class="page-hero">
         <div>
             <h1>Administration</h1>
-            <p>Betriebsmodus, Feature-Schalter und aktive Sitzungen steuern.</p>
+            <p>Betriebsmodus, Feature-Schalter und aktive Sitzungen steuern.{% if sso_enabled %} Konten und Anmeldung verwaltet Keycloak.{% endif %}</p>
         </div>
         <i class="hero-branch fa-solid fa-shield-halved" aria-hidden="true"></i>
     </header>
@@ -102,15 +102,26 @@
                         <strong>{{ account_stats.active_week }}</strong>
                         <span>aktiv in 7 Tagen</span>
                     </article>
+                    {% if sso_enabled %}
+                    <article>
+                        <strong>{{ account_stats.sso_linked }}</strong>
+                        <span>mit yfserver-Konto</span>
+                    </article>
+                    {% endif %}
+                    {% if not oidc_only %}
                     <article>
                         <strong>{{ account_stats.unconfirmed }}</strong>
                         <span>E-Mail unbestätigt</span>
                     </article>
+                    {% endif %}
                     <article>
                         <strong>{{ account_stats.two_factor }}</strong>
-                        <span>mit 2FA</span>
+                        <span>mit Lunora-2FA</span>
                     </article>
                 </div>
+                {% if sso_enabled %}
+                <p class="admin-muted">Neue Konten entstehen bei der ersten Anmeldung mit dem yfserver-Konto. Admin-Rechte kommen aus der Keycloak-Gruppe <code>{{ admin_group }}</code> und werden bei jeder Anmeldung übernommen; im Django-Admin gesetzte Rechte gelten nur bis dahin.{% if oidc_only %} Die zweite Stufe fragt Keycloak ab, Lunora-2FA schützt nur den Notzugang per Passwort.{% endif %}</p>
+                {% endif %}
                 <a class="ghost-button admin-inline-form" href="{% url 'admin:index' %}">
                     <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
                     Django-Admin öffnen
@@ -151,7 +162,7 @@
                     <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                     <h2>Sitzungen beenden</h2>
                 </div>
-                <p>Loggt alle aktuell angemeldeten Nutzer und Geräte aus. Deine aktuelle Admin-Sitzung bleibt aktiv.</p>
+                <p>Loggt alle aktuell angemeldeten Nutzer und Geräte aus. Deine aktuelle Admin-Sitzung bleibt aktiv.{% if sso_enabled %} Die Keycloak-Sitzungen bleiben bestehen: Wer dort noch angemeldet ist, kommt mit „Mit yfserver-Konto anmelden“ ohne Passwort wieder rein. Für eine echte Sperre das Konto auch in Keycloak abmelden oder deaktivieren.{% endif %}</p>
                 <form method="post" data-confirm="Alle anderen aktiven Sitzungen wirklich ausloggen?">
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="force_logout_all">

@@ -48,7 +48,7 @@ from app.models import (
     WishList,
     WishListItem,
 )
-from app.services import audit_log
+from app.services import audit_log, oidc
 from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
@@ -225,6 +225,12 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled": forms.CheckboxInput(),
             "assistant_access_enabled": forms.CheckboxInput(),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # With OIDC_ONLY registration lives in Keycloak; the switch then only gates the sign-in.
+        if oidc.oidc_only():
+            self.fields["normal_login_enabled"].label = "Login für Nutzer (Admins kommen immer rein)"
 
 
 def _clean_half_step_days(value, *, field_label):
