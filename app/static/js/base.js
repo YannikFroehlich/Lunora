@@ -327,7 +327,13 @@ function initSiteHeader() {
   }
 
   const accountMenu = document.querySelector(".account-menu");
+  const notificationMenu = document.querySelector("[data-notification-menu]");
   if (accountMenu) {
+    accountMenu.addEventListener("toggle", () => {
+      if (accountMenu.open && notificationMenu?.open) {
+        notificationMenu.open = false;
+      }
+    });
     document.addEventListener("click", (event) => {
       if (accountMenu.open && !accountMenu.contains(event.target)) {
         accountMenu.open = false;
@@ -1080,6 +1086,168 @@ function syncAppBadge() {
 
 syncAppBadge();
 document.addEventListener("lunora:soft-update", syncAppBadge);
+
+// Header notification dropdown: loads the inbox fragment on demand so normal page loads stay
+// materialization-free, and handles filter switches and read/unread toggles without leaving the page.
+function updateNavNotificationCount(unreadCount) {
+  const region = document.getElementById("nav-notification-count");
+  if (!region) return;
+  const count = Math.max(0, Number(unreadCount) || 0);
+  region.dataset.unreadCount = String(count);
+  if (count > 0) {
+    const srText = document.createElement("span");
+    srText.className = "visually-hidden";
+    srText.textContent = `${count} ungelesen`;
+    const badge = document.createElement("span");
+    badge.className = "nav-notification-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = count > 99 ? "99+" : String(count);
+    region.replaceChildren(srText, badge);
+  } else {
+    region.replaceChildren();
+  }
+  syncAppBadge();
+}
+
+function initNotificationMenu() {
+  const menu = document.querySelector("[data-notification-menu]");
+  const panel = menu?.querySelector("[data-notification-panel]");
+  const popupUrl = menu?.dataset.popupUrl;
+  if (!menu || !panel || !popupUrl) return;
+
+  const accountMenu = document.querySelector(".account-menu");
+  let currentStatus = "unread";
+  let requestSequence = 0;
+
+  function renderPopupHtml(html) {
+    const active = document.activeElement;
+    const focusInsidePanel = Boolean(active && panel.contains(active));
+    const focusedFilter = focusInsidePanel
+      ? active.closest?.("[data-notification-filter]")?.dataset.notificationFilter
+      : null;
+
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    const popup = parsed.querySelector("[data-notification-popup]");
+    if (!popup) return false;
+    currentStatus = popup.dataset.status === "all" ? "all" : "unread";
+    panel.replaceChildren(popup);
+    updateNavNotificationCount(popup.dataset.unreadCount);
+
+    if (focusInsidePanel) {
+      const target =
+        (focusedFilter && panel.querySelector(`[data-notification-filter="${focusedFilter}"]`)) ||
+        panel.querySelector(".notification-popup__filter.is-active") ||
+        panel.querySelector("button:not(:disabled), a[href]");
+      target?.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  async function loadPopup(status = currentStatus) {
+    const sequence = ++requestSequence;
+    panel.setAttribute("aria-busy", "true");
+    try {
+      const url = `${popupUrl}?${new URLSearchParams({ status })}`;
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        headers: { Accept: "text/html" },
+      });
+      if (!response.ok || sequence !== requestSequence) return;
+      const html = await response.text();
+      if (sequence !== requestSequence) return;
+      if (!renderPopupHtml(html) && response.redirected) {
+        window.location.assign(response.url);
+      }
+    } catch (_error) {
+      // Keep the fallback link to /notifications/ usable when offline or temporarily unreachable.
+    } finally {
+      if (sequence === requestSequence) {
+        panel.removeAttribute("aria-busy");
+      }
+    }
+  }
+
+  async function refreshPageNotificationRegions() {
+    if (!document.getElementById("dashboard-body-notifications") && !document.getElementById("notification-panel")) {
+      return;
+    }
+    try {
+      const response = await fetch(window.location.href, {
+        credentials: "same-origin",
+        headers: { Accept: "text/html" },
+      });
+      if (!response.ok) return;
+      const freshDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+      swapSoftRegions(freshDocument);
+    } catch (_error) {
+      // The popup itself is already up to date; ignore background sync errors.
+    }
+  }
+
+  menu.addEventListener("toggle", () => {
+    if (menu.open) {
+      if (accountMenu?.open) accountMenu.open = false;
+      loadPopup(currentStatus);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (menu.open && !menu.contains(event.target)) {
+      menu.open = false;
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+  });
+
+  panel.addEventListener("click", (event) => {
+    const filterButton = event.target.closest("[data-notification-filter]");
+    if (!filterButton) return;
+    event.preventDefault();
+    const nextStatus = filterButton.dataset.notificationFilter === "all" ? "all" : "unread";
+    currentStatus = nextStatus;
+    loadPopup(nextStatus);
+  });
+
+  panel.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches("[data-notification-popup-form]")) return;
+    event.preventDefault();
+    if (form.getAttribute("aria-busy") === "true") return;
+
+    const sequence = ++requestSequence;
+    form.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form, event.submitter),
+        credentials: "same-origin",
+        headers: { Accept: "text/html" },
+      });
+      if (!response.ok) {
+        nativeSubmit(form, event.submitter);
+        return;
+      }
+      const html = await response.text();
+      if (sequence !== requestSequence) return;
+      if (renderPopupHtml(html)) {
+        refreshPageNotificationRegions();
+      } else if (response.redirected) {
+        window.location.assign(response.url);
+      }
+    } catch (_error) {
+      nativeSubmit(form, event.submitter);
+    } finally {
+      form.removeAttribute("aria-busy");
+    }
+  });
+}
+
+initNotificationMenu();
 
 // base.css locks the page while a modal dialog is open. Only a page that actually scrolls keeps its
 // scrollbar's room then (scrollbar-gutter), so neither scrolling nor short pages shift sideways.
