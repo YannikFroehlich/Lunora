@@ -10,13 +10,14 @@ from app.services.tickets import (
     project_backlog,
     project_board,
     project_overview_extras,
+    project_releases,
     ticket_form_data,
     ticket_page_context,
     ticket_sidebar,
     tickets_home_context,
 )
 
-PROJECT_TABS = ("overview", "timeline", "board", "backlog")
+PROJECT_TABS = ("overview", "timeline", "board", "backlog", "releases")
 
 
 def _page_context(request, project, active):
@@ -70,6 +71,9 @@ def ticket_project(request, key, tab="overview"):
     if tab == "backlog":
         context["backlog"] = project_backlog(request.user, project, request.GET)
         return render(request, "app/tickets/backlog.html", context)
+    if tab == "releases":
+        context["releases"] = project_releases(request.user, project)
+        return render(request, "app/tickets/releases.html", context)
     if tab == "board":
         context["board"] = project_board(request.user, project, request.GET)
         return render(request, "app/tickets/board.html", context)

@@ -233,6 +233,25 @@
             <dt>Priorität</dt>
             <dd>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}</dd>
             {% if ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            {% if ticket.task_list_id and not ticket.parent_id %}
+            <dt>Release</dt>
+            <dd>
+                {% if can_edit and project_releases %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-release-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_release">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <select name="release_id" aria-label="Release" data-submit-on-change>
+                        <option value="">Kein Release</option>
+                        {% for release in project_releases %}<option value="{{ release.pk }}" {% if release.pk == ticket.release_id %}selected{% endif %}>{{ release.name }}{% if release.released_at %} (veröffentlicht){% endif %}</option>{% endfor %}
+                    </select>
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif ticket.release %}<a href="{% url 'ticket_project_tab' ticket.task_list.key 'releases' %}">{{ ticket.release.name }}</a>
+                {% else %}<span class="ticket-muted">–</span>{% endif %}
+            </dd>
+            {% endif %}
             {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
             {% if labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
             <dt>Start</dt><dd>{% if ticket.start_date %}{{ ticket.start_date|date:"d.m.Y" }}{% else %}<span class="ticket-muted">–</span>{% endif %}</dd>

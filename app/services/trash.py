@@ -22,6 +22,7 @@ from app.models import (
     HabitCheck,
     MealPlanEntry,
     Recipe,
+    Release,
     Task,
     TaskComment,
     TaskLabel,
@@ -224,6 +225,12 @@ def _restorable(user, item, deserialized):
         if isinstance(obj, Task):
             obj.task_list_id = obj.task_list_id if obj.task_list_id in lists else None
             obj.parent_id = obj.parent_id if obj.parent_id in parents else None
+            obj.release_id = (
+                obj.release_id
+                if obj.task_list_id
+                and Release.objects.filter(pk=obj.release_id, task_list_id=obj.task_list_id).exists()
+                else None
+            )
             obj.assignee_id = obj.assignee_id if obj.assignee_id in people and obj.parent_id is None else None
             entry.m2m_data = {"labels": [pk for pk in entry.m2m_data.get("labels", []) if pk in labels]}
         elif isinstance(obj, CalendarEvent):

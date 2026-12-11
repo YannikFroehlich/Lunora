@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.models import Conversation, Task, TaskLabel, TaskList, TicketEvent, TicketLink
+from app.models import Conversation, Release, Task, TaskLabel, TaskList, TicketEvent, TicketLink
 from app.services.notes import display_name
 from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
@@ -238,6 +238,7 @@ def ticket_page_context(user, task, *, activity="comments"):
     events = list(task.events.select_related("actor__profile"))
     context.update(
         links=ticket_links(task),
+        project_releases=list(task.task_list.releases.all()) if task.task_list_id else [],
         link_choices=LINK_CHOICES,
         activity=activity if activity in ("comments", "history", "time") else "comments",
         card=ticket_card(task, user, now),
@@ -375,6 +376,7 @@ def project_backlog(user, project, params):
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
+        "releases": list(project.releases.filter(released_at=None)) if project.owner_id == user.pk else [],
     }
 
 
@@ -393,6 +395,20 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
     own = Task.objects.filter(user=user, pk__in=ids, number__isnull=False).select_related("task_list", "epic")
     if action == "delete":
         return sum(1 for task in list(own) if trash_task(user, task.pk))
+    if action == "release":
+        release = None
+        if value:
+            release = Release.objects.filter(
+                task_list__owner=user, pk=value if str(value).isdigit() else 0
+            ).first()
+            if release is None:
+                return 0
+        changed = 0
+        for task in own.filter(parent__isnull=True).select_related("release"):
+            if release and release.task_list_id != task.task_list_id:
+                continue
+            changed += _set_release(task, release, user)
+        return changed
     if action == "epic":
         epic = None
         if value:
@@ -575,3 +591,96 @@ def delete_ticket_link(user, link_id):
     link.delete()
     _record_link(task, user, removed=f"{label} {other.key}")
     return True
+
+
+def _set_release(task, release, actor):
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    if task.release_id == (release.pk if release else None):
+        return 0
+    before = ticket_snapshot(task)
+    task.release = release
+    task.save(update_fields=["release", "updated_at"])
+    record_ticket_changes(task, before, actor, fields=("release",))
+    return 1
+
+
+def set_ticket_release(user, task_id, release_id):
+    """Plan the user's own ticket for a release of its project ("" clears it). True when it changed."""
+    task = (
+        Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, parent__isnull=True)
+        .exclude(task_list=None)
+        .select_related("task_list", "epic__task_list", "release", "assignee")
+        .first()
+    )
+    if task is None:
+        return False
+    release = None
+    if release_id:
+        release = task.task_list.releases.filter(pk=release_id if str(release_id).isdigit() else 0).first()
+        if release is None:
+            return False
+    return bool(_set_release(task, release, user))
+
+
+def project_releases(user, project):
+    """The project's releases, each with its visible tickets, progress and state."""
+    now = timezone.now()
+    today = localtime_for_user(now, user).date()
+    cards = {}
+    tickets = (
+        project_tickets(user, project)
+        .filter(release__isnull=False)
+        .select_related("task_list", "epic__task_list", "user__profile", "assignee__profile")
+        .prefetch_related("labels")
+    )
+    for ticket in tickets:
+        cards.setdefault(ticket.release_id, []).append(ticket_card(ticket, user, now))
+    releases = []
+    for release in project.releases.all():
+        rows = sorted(cards.get(release.pk, []), key=lambda card: (card["task"].is_done, *_board_order(card)))
+        done = sum(card["task"].is_done for card in rows)
+        if release.released_at:
+            state, state_name = "released", "Veröffentlicht"
+        elif release.release_date and release.release_date < today:
+            state, state_name = "overdue", "Überfällig"
+        else:
+            state, state_name = "planned", "Geplant"
+        releases.append(
+            {
+                "release": release,
+                "cards": rows,
+                "done": done,
+                "total": len(rows),
+                "percent": round(done * 100 / len(rows)) if rows else 0,
+                "state": state,
+                "state_name": state_name,
+                "date_label": format_user_date(release.release_date, user) if release.release_date else "",
+            }
+        )
+    return releases
+
+
+def save_release(user, project_id, name, release_date=None, release_id=None):
+    """Create (or rename and re-date) a release of the user's own project. Returns an error text or ""."""
+    project = TaskList.objects.filter(owner=user, pk=project_id if str(project_id).isdigit() else 0).first()
+    name = (name or "").strip()[:60]
+    if project is None:
+        return "Projekt nicht gefunden."
+    if not name:
+        return "Bitte einen Namen angeben."
+    release = project.releases.filter(pk=release_id).first() if str(release_id or "").isdigit() else None
+    if project.releases.filter(name__iexact=name).exclude(pk=release.pk if release else None).exists():
+        return f"Das Release „{name}“ gibt es schon."
+    if release is None:
+        Release.objects.create(task_list=project, name=name, release_date=release_date)
+    else:
+        release.name, release.release_date = name, release_date
+        release.save(update_fields=["name", "release_date"])
+    return ""
+
+
+def own_release(user, release_id):
+    return Release.objects.filter(
+        task_list__owner=user, pk=release_id if str(release_id or "").isdigit() else 0
+    ).first()

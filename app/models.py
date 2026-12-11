@@ -831,6 +831,23 @@ class TaskList(models.Model):
         super().save(*args, **kwargs)
 
 
+class Release(models.Model):
+    """A version of a project ("Release 1.4"): tickets planned for it, a target date, released or not."""
+
+    task_list = models.ForeignKey(TaskList, on_delete=models.CASCADE, related_name="releases")
+    name = models.CharField(max_length=60)
+    release_date = models.DateField(blank=True, null=True)
+    released_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = [models.F("release_date").asc(nulls_last=True), "name"]
+        constraints = [models.UniqueConstraint(fields=["task_list", "name"], name="unique_release_name")]
+
+    def __str__(self):
+        return self.name
+
+
 class TaskLabel(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_labels")
     name = models.CharField(max_length=40)
@@ -904,6 +921,10 @@ class Task(models.Model):
     # The epic a story, task or bug belongs to: an epic of the same project (TaskForm.clean).
     epic = models.ForeignKey(
         "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="epic_items"
+    )
+    # The project release the ticket is planned for (same project; set_ticket_release checks).
+    release = models.ForeignKey(
+        Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
     )
     due_at = models.DateTimeField(blank=True, null=True)
     # Where the ticket's bar starts on the project timeline (Jira's start date); optional.

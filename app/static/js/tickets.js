@@ -143,3 +143,8 @@ document.addEventListener("click", async (event) => {
   });
   sync();
 })();
+
+// Small selects that save on change (the release on the ticket page).
+document.addEventListener("change", (event) => {
+  if (event.target.matches("select[data-submit-on-change]")) event.target.form.requestSubmit();
+});

@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Profile, Task, TaskList, TicketLink, suggest_project_key
+from app.models import Profile, Release, Task, TaskList, TicketLink, suggest_project_key
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -14,7 +14,7 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
-from app.services.tickets import project_backlog, project_board
+from app.services.tickets import project_backlog, project_board, project_releases
 from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
 
@@ -657,3 +657,60 @@ class TicketLinkTests(TestCase):
         self.assertFalse(TicketLink.objects.exists())
         restore_item(self.user, item.pk)
         self.assertTrue(TicketLink.objects.filter(from_task_id=self.first.pk, to_task=self.second).exists())
+
+
+class ReleaseTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.other = TaskList.objects.create(owner=self.user, name="Haus", key="HAUS")
+
+    def _post(self, **data):
+        return self.client.post("/tasks/", {**data, "return_to": "/tickets/LUNORA/releases/"})
+
+    def test_create_plan_release_and_page(self):
+        self._post(
+            form_name="release_save", task_list_id=self.project.pk, name="1.4", release_date="2026-12-01"
+        )
+        self._post(form_name="release_save", task_list_id=self.project.pk, name=" 1.4 ")
+        release = Release.objects.get()
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project)
+        done = Task.objects.create(user=self.user, title="UI", task_list=self.project, is_done=True)
+        elsewhere = Task.objects.create(user=self.user, title="Dach", task_list=self.other)
+
+        self._post(form_name="ticket_release", task_id=ticket.pk, release_id=release.pk)
+        self._post(form_name="ticket_release", task_id=elsewhere.pk, release_id=release.pk)
+        self._post(
+            form_name="task_bulk",
+            task_ids=[done.pk, elsewhere.pk],
+            bulk_action="release",
+            bulk_release=release.pk,
+        )
+        self.assertEqual(set(release.tickets.all()), {ticket, done})
+        self.assertEqual(ticket.events.get(field="release").new_value, "1.4")
+
+        [item] = project_releases(self.user, self.project)
+        self.assertEqual((item["done"], item["total"], item["percent"]), (1, 2, 50))
+        self.assertEqual(item["state"], "overdue")
+        self._post(form_name="release_toggle", release_id=release.pk)
+        response = self.client.get("/tickets/LUNORA/releases/")
+        self.assertContains(response, "Veröffentlicht")
+        self.assertContains(response, ticket.key)
+        self.assertContains(self.client.get(f"/browse/{ticket.key}/"), 'name="release_id"')
+
+    def test_only_the_owner_manages_releases(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        self.client.force_login(self.bob)
+        self._post(form_name="release_save", task_list_id=self.project.pk, name="2.0")
+        self._post(form_name="release_delete", release_id=release.pk)
+        self.assertEqual(list(Release.objects.values_list("name", flat=True)), ["1.0"])
+
+    def test_release_comes_back_from_the_trash_only_if_it_still_exists(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project, release=release)
+        item = trash_task(self.user, ticket.pk)
+        release.delete()
+        restore_item(self.user, item.pk)
+        self.assertIsNone(Task.objects.get(pk=ticket.pk).release)

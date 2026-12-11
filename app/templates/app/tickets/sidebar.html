@@ -25,6 +25,7 @@
         <a href="{% url 'ticket_project_tab' project.key 'timeline' %}" {% if active == "timeline" %}aria-current="page"{% endif %}><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i><span>Zeitachse</span></a>
         <a href="{% url 'ticket_project_tab' project.key 'board' %}" {% if active == "board" %}aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span></a>
         <a href="{% url 'ticket_project_tab' project.key 'backlog' %}" {% if active == "backlog" %}aria-current="page"{% endif %}><i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog</span></a>
+        <a href="{% url 'ticket_project_tab' project.key 'releases' %}" {% if active == "releases" %}aria-current="page"{% endif %}><i class="fa-solid fa-rocket" aria-hidden="true"></i><span>Releases</span></a>
     </div>
 
     <div class="tickets-nav-group">
