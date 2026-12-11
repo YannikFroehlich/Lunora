@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Der Eingang sieht jetzt aus wie die Ticketseiten: gleiche Seitenleiste, Reiter für die Ansichten und
+  schlichte Zeilen, deren Aktionen erst beim Überfahren erscheinen.
 - Die alte Aufgabenseite heißt jetzt „Eingang“ und zeigt nur noch die Liste; das alte Board ist weg (das
   Board jedes Projekts liegt unter Tickets). Projekte in ihrer Seitenleiste führen in den Ticketbereich,
   angelegt, umbenannt und gelöscht werden sie dort.

@@ -76,6 +76,7 @@ from app.services.time_tracking import (
 from app.services.trash import trash_task
 from app.services.user_preferences import format_user_datetime
 from app.views.navigation import local_return_to
+from app.views.tickets_views import ticket_shell_context
 from app.views.trash_views import trashed_message
 
 
@@ -395,7 +396,7 @@ def tasks(request):
         return redirect(request.get_full_path())
 
     sort = request.GET.get("sort")
-    context = get_tasks_context(request.user, sort=sort)
+    context = {**ticket_shell_context(request, None, "inbox"), **get_tasks_context(request.user, sort=sort)}
     annotate_task_items(context["tasks"], request.user)
     context["running_timer"] = running_timer_context(request.user)
     context["sort"] = sort

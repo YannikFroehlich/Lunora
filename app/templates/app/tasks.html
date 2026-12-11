@@ -1,140 +1,21 @@
-{% extends 'app/base.html' %}
+{% extends 'app/tickets/layout.html' %}
 {% load static static_versioning %}
 
 {% block title %}Eingang • Lunora{% endblock %}
 
-{% block page_css %}
-<link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
-{% endblock %}
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Eingang" meta="Persönliche Aufgaben, Zugewiesenes und Geteiltes" %}
 
-{% block content %}
-<section class="page-shell tasks-shell">
-    <header class="page-hero">
-        <div class="task-hero-copy">
-            <h1>Eingang</h1>
-            <p>Deine persönlichen Aufgaben, dazu alles, was dir zugewiesen oder mit dir geteilt ist. Projekte stehen unter <a href="{% url 'tickets_home' %}">Tickets</a>.</p>
-        </div>
-        <span class="task-hero-icon" aria-hidden="true">
-            <i class="fa-solid fa-list-check"></i>
-        </span>
-    </header>
+<nav class="ticket-tabs is-views task-views" id="task-views" aria-label="Ansichten" data-task-views data-soft-region>
+    <button type="button" class="is-active" data-task-view-link="all">Alle <small>{{ task_counts.all }}</small></button>
+    <button type="button" data-task-view-link="list" data-task-view-list="">Ohne Projekt <small id="task-list-count-inbox">{{ inbox_open_count }}</small></button>
+    <button type="button" data-task-view-link="today">Heute <small>{{ task_counts.today }}</small></button>
+    <button type="button" data-task-view-link="upcoming">Demnächst <small>{{ task_counts.upcoming }}</small></button>
+    {% if task_counts.assigned %}<button type="button" data-task-view-link="assigned">Mir zugewiesen <small>{{ task_counts.assigned }}</small></button>{% endif %}
+    {% if task_counts.shared %}<button type="button" data-task-view-link="shared">Mit mir geteilt <small>{{ task_counts.shared }}</small></button>{% endif %}
+</nav>
 
-    <div class="task-layout">
-        <section class="glass-panel task-sidebar" aria-label="Ansichten und Projekte">
-            <nav class="task-views" id="task-views" aria-label="Ansichten" data-task-views data-soft-region>
-                <button type="button" class="task-view-link is-active" data-task-view-link="all">
-                    <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-                    <span>Alle</span>
-                    <em>{{ task_counts.all }}</em>
-                </button>
-                <button type="button" class="task-view-link" data-task-view-link="today">
-                    <i class="fa-solid fa-sun" aria-hidden="true"></i>
-                    <span>Heute</span>
-                    <em>{{ task_counts.today }}</em>
-                </button>
-                <button type="button" class="task-view-link" data-task-view-link="upcoming">
-                    <i class="fa-solid fa-calendar-week" aria-hidden="true"></i>
-                    <span>Demnächst</span>
-                    <em>{{ task_counts.upcoming }}</em>
-                </button>
-                {% if task_counts.assigned %}
-                <button type="button" class="task-view-link" data-task-view-link="assigned">
-                    <i class="fa-solid fa-user-check" aria-hidden="true"></i>
-                    <span>Mir zugewiesen</span>
-                    <em>{{ task_counts.assigned }}</em>
-                </button>
-                {% endif %}
-                {% if task_counts.shared %}
-                <button type="button" class="task-view-link" data-task-view-link="shared">
-                    <i class="fa-solid fa-user-group" aria-hidden="true"></i>
-                    <span>Mit mir geteilt</span>
-                    <em>{{ task_counts.shared }}</em>
-                </button>
-                {% endif %}
-            </nav>
-
-            <div class="task-lists-section">
-                <div class="task-lists-heading">
-                    <span>Projekte</span>
-                    <a class="task-lists-heading-link" href="{% url 'tickets_home' %}#project-add" aria-label="Projekt anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></a>
-                </div>
-
-                <ul class="task-list-nav">
-                    <li>
-                        <button type="button" class="task-view-link" data-task-view-link="list" data-task-view-list="">
-                            <span class="task-list-dot tone-sand" aria-hidden="true"></span>
-                            <span>Eingang</span>
-                            <em id="task-list-count-inbox" data-soft-region>{{ inbox_open_count }}</em>
-                        </button>
-                    </li>
-                    {% for list in task_lists %}
-                    <li class="task-list-nav-item" data-task-list-item data-task-list-id="{{ list.id }}" draggable="true">
-                        <span class="task-drag-handle" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
-                        <a class="task-view-link" href="{% url 'ticket_project' list.key %}">
-                            <span class="task-list-dot tone-{{ list.color }}" aria-hidden="true"></span>
-                            <span>{{ list.name }} <small class="task-project-key">{{ list.key }}</small></span>
-                            <em id="task-list-count-{{ list.id }}" data-soft-region>{{ list.open_count }}</em>
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-
-            <div class="task-lists-section">
-                <div class="task-lists-heading">
-                    <span>Vorlagen</span>
-                </div>
-                {% if task_templates %}
-                <ul class="task-list-nav">
-                    {% for template in task_templates %}
-                    <li class="task-list-nav-item task-template-item">
-                        <form method="post">
-                            {% csrf_token %}
-                            <input type="hidden" name="form_name" value="task_template_use">
-                            <input type="hidden" name="template_id" value="{{ template.id }}">
-                            <button type="submit" class="task-view-link" title="Neue Aufgabe aus dieser Vorlage anlegen">
-                                <i class="fa-regular fa-clone" aria-hidden="true"></i>
-                                <span>{{ template.title }}</span>
-                                {% if template.subtask_count %}<em title="{{ template.subtask_count }} Punkte auf der Checkliste">{{ template.subtask_count }}</em>{% endif %}
-                            </button>
-                        </form>
-                        <details class="task-list-manage details-menu">
-                            <summary aria-label="{{ template.title }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                            <div class="task-list-manage-popover">
-                                <form method="post" class="task-list-rename-form">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_template_use">
-                                    <input type="hidden" name="template_id" value="{{ template.id }}">
-                                    <input type="datetime-local" name="due_at" aria-label="Fällig am">
-                                    <button type="submit" aria-label="Mit Fälligkeit anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-                                </form>
-                                <form method="post" data-confirm="Vorlage „{{ template.title }}“ löschen?">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_template_delete">
-                                    <input type="hidden" name="template_id" value="{{ template.id }}">
-                                    <button type="submit" class="task-list-delete-button">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Vorlage löschen
-                                    </button>
-                                </form>
-                            </div>
-                        </details>
-                    </li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="task-templates-hint">
-                    Speichere eine Aufgabe über <i class="fa-regular fa-clone" aria-hidden="true"></i> „Als Vorlage speichern“, samt Unteraufgaben als Checkliste.
-                </p>
-                {% endif %}
-            </div>
-        </section>
-
-        <section class="glass-panel task-panel">
-            <div class="panel-title task-panel-title">
-                <h2>Aufgaben</h2>
-                <a class="ghost-button task-time-link" href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i> Zeiterfassung</a>
-                <a class="ghost-button" href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Papierkorb</a>
-            </div>
+        <section class="tickets-panel task-panel" aria-label="Aufgaben">
             <div class="soft-contents" id="task-running-timer" data-soft-region>
             {% include "app/partials/task_running_timer.html" %}
             </div>
@@ -261,13 +142,6 @@
                 <input type="hidden" name="placement" data-reorder-placement>
             </form>
 
-            <form id="task-list-reorder-form" method="post">
-                {% csrf_token %}
-                <input type="hidden" name="form_name" value="task_list_reorder">
-                <input type="hidden" name="task_list_id" data-list-reorder-task-list-id>
-                <input type="hidden" name="target_id" data-list-reorder-target-id>
-                <input type="hidden" name="placement" data-list-reorder-placement>
-            </form>
 
             <div class="task-toolbar">
                 <div class="task-filters" id="task-filters" role="group" aria-label="Tickets filtern" data-soft-region>
@@ -625,7 +499,51 @@
             {% endif %}
             </div>
         </section>
-    </div>
+
+<section class="tickets-panel task-templates" aria-labelledby="task-templates-title">
+    <h2 id="task-templates-title">Vorlagen</h2>
+                {% if task_templates %}
+                <ul class="task-list-nav">
+                    {% for template in task_templates %}
+                    <li class="task-list-nav-item task-template-item">
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="task_template_use">
+                            <input type="hidden" name="template_id" value="{{ template.id }}">
+                            <button type="submit" class="task-view-link" title="Neue Aufgabe aus dieser Vorlage anlegen">
+                                <i class="fa-regular fa-clone" aria-hidden="true"></i>
+                                <span>{{ template.title }}</span>
+                                {% if template.subtask_count %}<em title="{{ template.subtask_count }} Punkte auf der Checkliste">{{ template.subtask_count }}</em>{% endif %}
+                            </button>
+                        </form>
+                        <details class="task-list-manage details-menu">
+                            <summary aria-label="{{ template.title }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
+                            <div class="task-list-manage-popover">
+                                <form method="post" class="task-list-rename-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_name" value="task_template_use">
+                                    <input type="hidden" name="template_id" value="{{ template.id }}">
+                                    <input type="datetime-local" name="due_at" aria-label="Fällig am">
+                                    <button type="submit" aria-label="Mit Fälligkeit anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                                </form>
+                                <form method="post" data-confirm="Vorlage „{{ template.title }}“ löschen?">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_name" value="task_template_delete">
+                                    <input type="hidden" name="template_id" value="{{ template.id }}">
+                                    <button type="submit" class="task-list-delete-button">
+                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Vorlage löschen
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="task-templates-hint">
+                    Speichere eine Aufgabe über <i class="fa-regular fa-clone" aria-hidden="true"></i> „Als Vorlage speichern“, samt Unteraufgaben als Checkliste.
+                </p>
+                {% endif %}
 </section>
 
 <dialog class="task-edit-dialog" data-task-edit-dialog data-has-errors="{{ edit_form.errors|yesno:'true,false' }}" aria-labelledby="task-edit-dialog-title">
@@ -761,6 +679,7 @@
 {% endblock %}
 
 {% block page_js %}
+{{ block.super }}
 <script src="{% versioned_static 'js/tasks.js' %}"></script>
 <script src="{% versioned_static 'js/task_timer.js' %}"></script>
 {% endblock %}
