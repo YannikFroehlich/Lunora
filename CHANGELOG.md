@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticketseiten (Board, Backlog, Archiv, Zeitachse, Ticket) aktualisieren sich alle 10 Sekunden im Hintergrund:
+  Tickets, die woanders angelegt oder geändert wurden (z. B. über den MCP-Server), erscheinen ohne Neuladen;
+  Scrollposition, Auswahl und angefangene Eingaben bleiben erhalten.
 - Profilmenü oben rechts zeigt jetzt das hinterlegte Profilbild (mit der Initiale als Fallback, wenn kein
   Profilbild gesetzt ist).
 - Ticketliste im Eingang und Dashboard-Tickets-Widget: Zeilenhöhe, Zeilenabstand und Innenabstand vergrößert,
