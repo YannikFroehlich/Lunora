@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from app.services.chat_files import chat_upload_to
 from app.services.dashboard import default_dashboard_layout
-from app.services.image_uploads import validate_profile_image_file
+from app.services.image_uploads import validate_profile_image_file, validate_project_image_file
 from app.services.note_content import document_checklist_counts, empty_note_document
 from app.services.note_files import note_upload_to, private_note_storage
 from app.services.note_search import refresh_note_search_vectors
@@ -801,6 +801,11 @@ def suggest_project_key(name):
     return key
 
 
+def project_image_upload_to(instance, filename):
+    """A random name, so a project's logo URL can't be guessed from its file name."""
+    return f"projects/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
+
+
 class TaskList(models.Model):
     """A project ("Projekt" in the UI; the model kept its old name). Its tasks are tickets numbered
     per project, shown as ``<key>-<number>`` (``LUNORA-12``); see Task.save and Task.key."""
@@ -813,6 +818,10 @@ class TaskList(models.Model):
     # The number the next ticket of this project gets; only ever counts up.
     next_number = models.PositiveIntegerField(default=1)
     color = models.CharField(max_length=12, choices=TASK_COLOR_CHOICES, default="blue")
+    # Optional logo shown instead of the color badge (public media, like profile images).
+    image = models.FileField(
+        upload_to=project_image_upload_to, blank=True, validators=[validate_project_image_file]
+    )
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 

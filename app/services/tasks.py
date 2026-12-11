@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from app.models import (
     PROJECT_KEY_PATTERN,
+    TASK_COLOR_CHOICES,
     Task,
     TaskComment,
     TaskLabel,
@@ -20,6 +21,7 @@ from app.models import (
     TicketEvent,
     UserNotification,
 )
+from app.services.image_uploads import validate_project_image_file
 from app.services.note_content import document_plain_text
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.user_preferences import (
@@ -463,8 +465,10 @@ def move_task_list(user, *, task_list_id, target_id, placement):
     _reindex_task_lists(siblings)
 
 
-def create_task_list(user, *, name, color=None, key=""):
+def create_task_list(user, *, name, color=None, key="", image=None):
     """A new project; without a key one is made from the name (suggest_project_key)."""
+    if image:
+        validate_project_image_file(image)
     clean_name = (name or "").strip()
     if not clean_name:
         raise ValidationError("Der Projektname darf nicht leer sein.")
@@ -480,25 +484,50 @@ def create_task_list(user, *, name, color=None, key=""):
             raise ValidationError(f"Den Schlüssel {clean_key} gibt es schon.")
     next_position = (TaskList.objects.filter(owner=user).aggregate(Max("position"))["position__max"] or 0) + 1
     return TaskList.objects.create(
-        owner=user, name=clean_name, key=clean_key, color=color or "blue", position=next_position
+        owner=user,
+        name=clean_name,
+        key=clean_key,
+        color=color or "blue",
+        position=next_position,
+        image=image or "",
     )
 
 
-def rename_task_list(user, task_list_id, *, name):
+def rename_task_list(user, task_list_id, *, name, color=None, image=None, remove_image=False):
+    """Rename a project and, when given, change its color or replace/remove its image."""
     task_list = TaskList.objects.get(owner=user, pk=task_list_id)
     clean_name = (name or "").strip()
     if not clean_name:
         raise ValidationError("Der Projektname darf nicht leer sein.")
     if TaskList.objects.filter(owner=user, name__iexact=clean_name).exclude(pk=task_list.pk).exists():
         raise ValidationError("Es gibt bereits ein Projekt mit diesem Namen.")
+    if color and color not in dict(TASK_COLOR_CHOICES):
+        raise ValidationError("Unbekannte Farbe.")
+    if image:
+        validate_project_image_file(image)
+    old_image = task_list.image.name if task_list.image else ""
     task_list.name = clean_name
-    task_list.save(update_fields=["name"])
+    task_list.color = color or task_list.color
+    if image:
+        task_list.image = image
+    elif remove_image:
+        task_list.image = ""
+    task_list.save()
+    if old_image and old_image != task_list.image.name:
+        _delete_file_on_commit(task_list.image.storage, old_image)
     return task_list
+
+
+def _delete_file_on_commit(storage, name):
+    transaction.on_commit(lambda: storage.delete(name))
 
 
 def delete_task_list(user, task_list_id):
     task_list = TaskList.objects.get(owner=user, pk=task_list_id)
+    image = task_list.image.name if task_list.image else ""
     task_list.delete()
+    if image:
+        _delete_file_on_commit(task_list.image.storage, image)
 
 
 def create_task_label(user, *, name, color=None):
