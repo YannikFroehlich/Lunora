@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Administration passt zur zentralen Anmeldung: Der Status zeigt Keycloak, ob der Passwort-Login
+  nur noch Admins als Notzugang offensteht, die Zugangsgruppe und den KI-Connector. Die Konten
+  zählen, wie viele mit dem yfserver-Konto verknüpft sind, und erklären, dass Admin-Rechte aus der
+  Keycloak-Gruppe kommen. „Alle anderen ausloggen“ weist darauf hin, dass Keycloak-Sitzungen
+  bestehen bleiben. Im Audit-Log sind Anmeldungen über das yfserver-Konto markiert, abgelehnte
+  werden jetzt als fehlgeschlagene Anmeldung festgehalten.
 - Kontakte & Verliehen: Auf jeder Kontaktkarte steht, was die Person gerade von dir hat oder du
   von ihr – mit Rückgabetermin und Hinweis, wenn er überschritten ist. „Verleihen oder leihen“
   öffnet das Eintragen mit der Person schon ausgefüllt, und in „Verliehen & geliehen“ führt der

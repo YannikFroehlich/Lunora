@@ -170,6 +170,19 @@ class SingleSignOnTests(TestCase):
         self.finish_login(fake_id_token(groups=["admins"]))
         self.assertIn("_auth_user_id", self.client.session)
 
+    def test_sso_logins_are_marked_in_the_audit_log(self):
+        self.finish_login()
+        entry = AuditLogEntry.objects.get(action=AuditLogEntry.ACTION_LOGIN)
+        self.assertEqual(entry.summary, "yfserver-Konto")
+
+    @override_settings(OIDC_REQUIRED_GROUP="dev-access")
+    def test_refused_sso_logins_are_recorded(self):
+        self.finish_login(fake_id_token(groups=[]))
+        entry = AuditLogEntry.objects.get(action=AuditLogEntry.ACTION_LOGIN_FAILED)
+        self.assertEqual(
+            entry.summary, "yfserver-Konto: Dein Konto hat keinen Zugriff auf diese Lunora-Instanz."
+        )
+
     def test_inactive_user_is_rejected(self):
         user = get_user_model().objects.create_user("gone", is_active=False)
         Profile.objects.create(user=user, display_name="G", oidc_subject="kc-user-1")

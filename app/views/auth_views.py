@@ -160,8 +160,11 @@ def login_sso_callback(request):
         id_token, claims = oidc.exchange_code(request, code, login_session)
         user = oidc.user_for_claims(claims)
     except oidc.OIDCError as error:
+        # The messages are fixed German texts from oidc.py, never token contents.
+        audit_log.record(AuditLogEntry.ACTION_LOGIN_FAILED, request, summary=f"yfserver-Konto: {error}")
         messages.error(request, str(error))
         return redirect("login")
+    request.lunora_sso_login = True
     # Keycloak asked for its own second factor; Lunora's TOTP step only guards the password login.
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session[SSO_ID_TOKEN_SESSION_KEY] = id_token

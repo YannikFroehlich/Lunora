@@ -95,6 +95,7 @@ class AdministrationFeatureFlagTests(TestCase):
         self.assertEqual(
             states,
             {
+                "Zentrale Anmeldung": "Aus",
                 "E-Mail-Versand": "SMTP",
                 "Web Push": "Fehlt",
                 "Wetterdaten": "OpenWeather",
@@ -115,9 +116,33 @@ class AdministrationFeatureFlagTests(TestCase):
         # The superuser just logged in; mira and staff have not been active this week.
         self.assertEqual(
             response.context["account_stats"],
-            {"total": 3, "active_week": 1, "unconfirmed": 1, "two_factor": 1},
+            {"total": 3, "active_week": 1, "unconfirmed": 1, "two_factor": 1, "sso_linked": 0},
         )
         self.assertContains(response, 'href="/admin/"')
+
+    @override_settings(
+        OIDC_ISSUER="https://auth.example.com/realms/test",
+        OIDC_CLIENT_ID="lunora",
+        OIDC_CLIENT_SECRET="client-secret",
+        OIDC_REQUIRED_GROUP="dev-access",
+        OIDC_ONLY=True,
+        LUNORA_MCP_CLIENT_IDS=[],
+    )
+    def test_administration_reflects_central_sign_in(self):
+        Profile.objects.filter(user=self.user).update(oidc_subject="kc-user-1")
+        self.client.login(username="admin@example.com", password="secret-12345")
+        response = self.client.get("/administration/")
+        states = {item["label"]: item["state"] for item in response.context["configuration"]}
+        self.assertEqual(states["Zentrale Anmeldung"], "Keycloak")
+        self.assertEqual(states["Passwort-Login"], "Nur Admins (Notzugang)")
+        self.assertEqual(states["Zugang nur für Gruppe"], "dev-access")
+        self.assertEqual(states["KI-Connector"], "Fehlt")
+        self.assertNotIn("Registrierungsschutz", states)
+        self.assertNotIn("client-secret", response.content.decode())
+        self.assertEqual(response.context["account_stats"]["sso_linked"], 1)
+        self.assertNotContains(response, "E-Mail unbestätigt")
+        self.assertContains(response, "Keycloak-Sitzungen bleiben bestehen")
+        self.assertContains(response, "Login für Nutzer (Admins kommen immer rein)")
 
     @override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}})
     def test_superuser_can_send_a_test_mail_to_themselves(self):

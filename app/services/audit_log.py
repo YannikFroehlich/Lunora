@@ -175,7 +175,9 @@ def connect_signals():
 
 
 def _on_login(sender, request, user, **kwargs):
-    record(AuditLogEntry.ACTION_LOGIN, request, actor=user)
+    # login_sso_callback marks the request, so the log tells central sign-ins from the break-glass login.
+    summary = "yfserver-Konto" if getattr(request, "lunora_sso_login", False) else ""
+    record(AuditLogEntry.ACTION_LOGIN, request, actor=user, summary=summary)
 
 
 def _on_logout(sender, request, user, **kwargs):
