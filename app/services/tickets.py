@@ -540,13 +540,18 @@ def blocked_ticket_ids(tickets):
     )
 
 
-def _record_link(task, actor, *, added="", removed=""):
+def _record_link(task, actor, *, added="", removed="", via_assistant=False):
     TicketEvent.objects.create(
-        task=task, actor=actor, field="link", old_value=removed[:200], new_value=added[:200]
+        task=task,
+        actor=actor,
+        via_assistant=via_assistant,
+        field="link",
+        old_value=removed[:200],
+        new_value=added[:200],
     )
 
 
-def add_ticket_link(user, task_id, kind, key):
+def add_ticket_link(user, task_id, kind, key, *, via_assistant=False):
     """Link the user's own ticket to the ticket ``key`` they can see. Returns an error text or ""."""
     from app.services.tasks import find_ticket
 
@@ -570,11 +575,11 @@ def add_ticket_link(user, task_id, kind, key):
     ).exists():
         return f"{task.key} und {other.key} sind schon verknüpft."
     TicketLink.objects.create(from_task=source, to_task=target, kind=stored)
-    _record_link(task, user, added=f"{labels[kind]} {other.key}")
+    _record_link(task, user, added=f"{labels[kind]} {other.key}", via_assistant=via_assistant)
     return ""
 
 
-def delete_ticket_link(user, link_id):
+def delete_ticket_link(user, link_id, *, via_assistant=False):
     """Remove a link the user may change: one of their own tickets is on either side."""
     link = (
         TicketLink.objects.filter(
@@ -594,11 +599,11 @@ def delete_ticket_link(user, link_id):
     if link.kind == TicketLink.KIND_BLOCKS:
         label = "blockiert" if task.pk == link.from_task_id else "wird blockiert von"
     link.delete()
-    _record_link(task, user, removed=f"{label} {other.key}")
+    _record_link(task, user, removed=f"{label} {other.key}", via_assistant=via_assistant)
     return True
 
 
-def _set_release(task, release, actor):
+def _set_release(task, release, actor, *, via_assistant=False):
     from app.services.tasks import record_ticket_changes, ticket_snapshot
 
     if task.release_id == (release.pk if release else None):
@@ -606,11 +611,11 @@ def _set_release(task, release, actor):
     before = ticket_snapshot(task)
     task.release = release
     task.save(update_fields=["release", "updated_at"])
-    record_ticket_changes(task, before, actor, fields=("release",))
+    record_ticket_changes(task, before, actor, via_assistant=via_assistant, fields=("release",))
     return 1
 
 
-def set_ticket_release(user, task_id, release_id):
+def set_ticket_release(user, task_id, release_id, *, via_assistant=False):
     """Plan the user's own ticket for a release of its project ("" clears it). True when it changed."""
     task = (
         Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, parent__isnull=True)
@@ -625,7 +630,7 @@ def set_ticket_release(user, task_id, release_id):
         release = task.task_list.releases.filter(pk=release_id if str(release_id).isdigit() else 0).first()
         if release is None:
             return False
-    return bool(_set_release(task, release, user))
+    return bool(_set_release(task, release, user, via_assistant=via_assistant))
 
 
 def project_releases(user, project):
@@ -691,7 +696,7 @@ def own_release(user, release_id):
     ).first()
 
 
-def set_ticket_assistant(user, task_id, assigned):
+def set_ticket_assistant(user, task_id, assigned, *, via_assistant=False):
     """Hand the user's own open ticket to their AI assistant, or take it back. True when it changed."""
     from app.services.tasks import record_ticket_changes, ticket_snapshot
 
@@ -705,5 +710,5 @@ def set_ticket_assistant(user, task_id, assigned):
     before = ticket_snapshot(task)
     task.assistant_assigned = assigned
     task.save(update_fields=["assistant_assigned", "updated_at"])
-    record_ticket_changes(task, before, user, fields=("assistant",))
+    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("assistant",))
     return True
