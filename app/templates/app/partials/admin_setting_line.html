@@ -1,0 +1,10 @@
+<div class="setting-line">
+    <span>
+        <strong>{{ line.title }}</strong>
+        {% if line.hint %}<small>{{ line.hint }}</small>{% endif %}
+    </span>
+    <label class="switch" for="{{ line.field.id_for_label }}" aria-label="{{ line.title }}">
+        {{ line.field }}
+    </label>
+</div>
+{{ line.field.errors }}

@@ -26,18 +26,30 @@
                 <h2>Schalter</h2>
             </div>
 
-            {% for field in form %}
-            <div class="setting-line">
-                <span>
-                    <strong>{{ field.label }}</strong>
-                    <small>{% if field.value %}Aktiv{% else %}Deaktiviert{% endif %}</small>
-                </span>
-                <label class="switch {% if field.value %}is-on{% endif %}" for="{{ field.id_for_label }}" aria-label="{{ field.label }}">
-                    {{ field }}
-                </label>
-            </div>
-            {{ field.errors }}
+            {% for group in form.switch_groups %}
+            <fieldset class="admin-switch-group">
+                <legend><i class="fa-solid {{ group.icon }}" aria-hidden="true"></i> {{ group.title }}</legend>
+                {% for line in group.lines %}
+                {% include "app/partials/admin_setting_line.html" %}
+                {% endfor %}
+            </fieldset>
             {% endfor %}
+
+            <fieldset class="admin-switch-group">
+                <legend><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Werkzeuge</legend>
+                {% include "app/partials/admin_setting_line.html" with line=form.tools_line %}
+                <p class="admin-muted admin-tool-hint">Einzelne Werkzeuge ausblenden. Ihre Daten bleiben erhalten.</p>
+                <div class="admin-tool-grid">
+                    {% for item in form.tool_switches %}
+                    <label class="admin-tool-switch" for="{{ item.field.id_for_label }}">
+                        <i class="fa-solid {{ item.tool.icon }}" aria-hidden="true"></i>
+                        <span>{{ item.tool.title }}</span>
+                        <span class="switch" aria-hidden="true">{{ item.field }}</span>
+                    </label>
+                    {{ item.field.errors }}
+                    {% endfor %}
+                </div>
+            </fieldset>
 
             <button class="primary-button admin-submit" type="submit">
                 <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>

@@ -242,6 +242,64 @@ class SystemSettingsForm(forms.ModelForm):
         if oidc.oidc_only():
             self.fields["normal_login_enabled"].label = "Login für Nutzer (Admins kommen immer rein)"
 
+    # The administration page shows the switches in these groups; the tools get their own grid.
+    SWITCH_GROUPS = (
+        ("Zugang", "fa-right-to-bracket", ("normal_login_enabled", "assistant_access_enabled")),
+        (
+            "Kalender & Planung",
+            "fa-calendar-days",
+            (
+                "calendar_event_creation_enabled",
+                "calendar_reminders_enabled",
+                "calendar_feed_enabled",
+                "calendar_subscriptions_enabled",
+                "vacation_planner_enabled",
+            ),
+        ),
+        (
+            "Bereiche",
+            "fa-table-cells-large",
+            (
+                "notes_enabled",
+                "note_public_links_enabled",
+                "tasks_enabled",
+                "messages_enabled",
+                "weather_enabled",
+                "dashboard_customization_enabled",
+            ),
+        ),
+    )
+
+    # Inside a titled group the long labels (kept for the audit log) read shorter, with a hint below.
+    SHORT_LABELS = {
+        "assistant_access_enabled": (
+            "KI-Assistenten",
+            "Claude, Gemini & Co. per MCP, soweit jeder Nutzer es erlaubt",
+        ),
+        "calendar_event_creation_enabled": ("Eigene Termine erstellen", ""),
+        "calendar_reminders_enabled": ("Erinnerungen", ""),
+        "calendar_feed_enabled": ("Abo-Link", "Für Google Kalender, Outlook & Co."),
+        "calendar_subscriptions_enabled": ("Externe Kalender", "Per iCal-Adresse abonnieren"),
+        "note_public_links_enabled": ("Öffentliche Notiz-Links", "Lesen ohne Anmeldung"),
+        "tools_enabled": ("Alle Werkzeuge", "Aus schaltet jedes Werkzeug ab, egal wie es unten steht"),
+    }
+
+    def _line(self, name):
+        title, hint = self.SHORT_LABELS.get(name, (self.fields[name].label, ""))
+        return {"field": self[name], "title": title, "hint": hint}
+
+    def switch_groups(self):
+        return [
+            {"title": title, "icon": icon, "lines": [self._line(name) for name in names]}
+            for title, icon, names in self.SWITCH_GROUPS
+        ]
+
+    def tools_line(self):
+        return self._line("tools_enabled")
+
+    def tool_switches(self):
+        return [{"field": self[f"tool_{tool['id']}"], "tool": tool} for tool in TOOLS]
+
     def save(self, commit=True):
         self.instance.disabled_tools = [
             tool["id"] for tool in TOOLS if not self.cleaned_data.get(f"tool_{tool['id']}")

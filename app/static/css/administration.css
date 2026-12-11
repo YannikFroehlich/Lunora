@@ -160,6 +160,80 @@
   line-height: 1.5;
 }
 
+/* Switches in titled groups; the tools as a compact grid under their master switch. */
+.admin-switch-group {
+  min-width: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+
+.admin-switch-group legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-switch-group .setting-line {
+  min-height: 56px;
+  padding: 10px 0;
+}
+
+.admin-tool-hint {
+  margin: 4px 0 12px;
+}
+
+.admin-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.admin-tool-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  color: var(--color-heading);
+  font-weight: 700;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.admin-tool-switch i {
+  width: 18px;
+  color: var(--color-accent);
+  text-align: center;
+}
+
+.admin-tool-switch span:not(.switch) {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-tool-switch:not(:has(input:checked)) {
+  color: var(--color-muted);
+}
+
+.admin-tool-switch:not(:has(input:checked)) i {
+  color: var(--color-muted);
+}
+
+/* With "Werkzeuge" off every tool is off anyway: dim the grid. */
+.admin-switch-group:has(#id_tools_enabled:not(:checked)) .admin-tool-grid {
+  opacity: 0.5;
+}
+
 @media (max-width: 900px) {
   .administration-grid {
     grid-template-columns: 1fr;

@@ -176,6 +176,12 @@ class AdministrationFeatureFlagTests(TestCase):
         self.assertFalse(feature_enabled("tool_shopping"))
         self.assertTrue(feature_enabled("tool_habits"))
 
+    def test_every_switch_is_shown_in_a_group(self):
+        form = SystemSettingsForm(instance=SystemSettings.objects.get_or_create(pk=1)[0])
+        shown = [line["field"].name for group in form.switch_groups() for line in group["lines"]]
+        shown += [form.tools_line()["field"].name] + [item["field"].name for item in form.tool_switches()]
+        self.assertCountEqual(shown, list(form.fields))
+
     def test_tool_switches_follow_the_tools_switch(self):
         SystemSettings.objects.create(tools_enabled=False)
         self.assertFalse(feature_enabled("tool_habits"))
