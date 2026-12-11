@@ -249,7 +249,7 @@ class ProjectPageTests(TestCase):
         response = self.client.get("/tickets/LUNORA/")
         self.assertContains(response, "25 % erledigt")
         self.assertContains(response, 'href="/tickets/LUNORA/board/"')
-        self.assertContains(response, "<h1>Übersicht</h1>", html=True)
+        self.assertContains(response, "<h1>Lunora</h1>", html=True)
 
     def test_ticket_home_and_old_project_links(self):
         self._ticket("Fertig", is_done=True)
@@ -522,3 +522,56 @@ class BacklogTests(TestCase):
         self.assertTrue(first.events.filter(field="epic").exists())
         post("delete")
         self.assertEqual(list(Task.objects.filter(pk__in=ids).values_list("title", flat=True)), ["Fremd"])
+
+
+class OverviewAndHomeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+
+    def _ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_overview_tiles_due_soon_and_activity(self):
+        epic = self._ticket("Jira", kind=Task.KIND_EPIC, assignee=self.bob)
+        soon = self._ticket("Bald", due_at=timezone.now() + timedelta(days=2), stage=Task.STATUS_IN_TEST)
+        self._ticket("Später", due_at=timezone.now() + timedelta(days=30))
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": soon.pk, "status": "in_review"})
+        response = self.client.get("/tickets/LUNORA/")
+        overview = response.context["overview"]
+        self.assertEqual(overview["review_test"], 1)
+        self.assertEqual([card["task"] for card in overview["due_soon_items"]], [soon])
+        self.assertEqual(overview["due_soon_items"][0]["relative"], "in 2 Tagen")
+        self.assertEqual(overview["epics"][0]["person"]["id"], self.bob.pk)
+        [item] = overview["activity_items"]
+        self.assertEqual((item["field"], item["status"]), ("status", "in_review"))
+        self.assertContains(response, 'href="/tickets/LUNORA/backlog/?view=overdue"')
+        self.assertContains(response, 'id="project-edit"')
+        self.assertEqual(epic.key, "LUNORA-1")
+
+    def test_home_lists_my_open_work_across_projects(self):
+        other = TaskList.objects.create(owner=self.bob, name="Haus", key="HAUS")
+        assigned = Task.objects.create(user=self.bob, title="Für Ada", task_list=other, assignee=self.user)
+        mine = self._ticket("Meins", due_at=timezone.now() - timedelta(days=1))
+        self._ticket("Bobs", assignee=self.bob)
+        self._ticket("Fertig", is_done=True)
+        response = self.client.get("/tickets/")
+        self.assertEqual([card["task"] for card in response.context["my_work"]], [mine, assigned])
+        self.assertEqual(response.context["my_work"][0]["relative"], "seit 1 Tag")
+        self.assertContains(response, 'href="/tickets/HAUS/"')
+
+    def test_project_rename_returns_to_the_overview(self):
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_list_rename",
+                "task_list_id": self.project.pk,
+                "name": "Lunora 2",
+                "return_to": "/tickets/LUNORA/",
+            },
+        )
+        self.assertRedirects(response, "/tickets/LUNORA/")
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, "Lunora 2")

@@ -11,29 +11,59 @@
     </div>
 </header>
 
-<div class="tickets-project-grid">
-    {% for card in cards %}
-    <a class="tickets-project-card" href="{% url 'ticket_project' card.project.key %}">
-        <span class="tickets-project-card-head">
-            <span class="tickets-project-badge tone-{{ card.project.color }}" aria-hidden="true">{{ card.project.key|slice:":2" }}</span>
-            <span class="tickets-switcher-copy"><strong>{{ card.project.name }}</strong><small>{{ card.project.key }}</small></span>
-        </span>
-        <progress class="ticket-progress" value="{{ card.percent }}" max="100" aria-label="{{ card.percent }} % erledigt"></progress>
-        <span class="tickets-project-card-stats">
-            <span><strong>{{ card.open }}</strong> offen</span>
-            {% if card.overdue %}<span class="is-alert"><strong>{{ card.overdue }}</strong> überfällig</span>{% endif %}
-            <span>{{ card.percent }} % erledigt</span>
-        </span>
-    </a>
-    {% endfor %}
-    <a class="tickets-project-card is-inbox" href="{% url 'tasks' %}">
-        <span class="tickets-project-card-head">
-            <span class="tickets-project-badge" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span>
-            <span class="tickets-switcher-copy"><strong>Eingang</strong><small>Persönliches ohne Projekt</small></span>
-        </span>
-        <span class="tickets-project-card-stats"><span><strong>{{ inbox_open }}</strong> offen</span></span>
-    </a>
-</div>
+<section class="tickets-home-section" aria-labelledby="projects-title">
+    <h2 id="projects-title">Projekte</h2>
+    <div class="tickets-project-grid">
+        {% for card in cards %}
+        <article class="tickets-project-card">
+            <a class="tickets-project-card-head" href="{% url 'ticket_project' card.project.key %}">
+                <span class="tickets-project-badge tone-{{ card.project.color }}" aria-hidden="true">{{ card.project.key|slice:":2" }}</span>
+                <span class="tickets-switcher-copy"><strong>{{ card.project.name }}</strong><small>{{ card.project.key }}</small></span>
+            </a>
+            <progress class="ticket-progress" value="{{ card.percent }}" max="100" aria-label="{{ card.percent }} % erledigt"></progress>
+            <span class="tickets-project-card-stats">
+                <span><strong>{{ card.open }}</strong> offen</span>
+                {% if card.overdue %}<span class="is-alert"><strong>{{ card.overdue }}</strong> überfällig</span>{% endif %}
+                <span>{{ card.percent }} % erledigt</span>
+            </span>
+            <nav class="tickets-project-card-links" aria-label="{{ card.project.name }}">
+                <a href="{% url 'ticket_project_tab' card.project.key 'board' %}">Board</a>
+                <a href="{% url 'ticket_project_tab' card.project.key 'backlog' %}">Backlog</a>
+                <a href="{% url 'ticket_project_tab' card.project.key 'timeline' %}">Zeitachse</a>
+            </nav>
+        </article>
+        {% endfor %}
+        <a class="tickets-project-card is-inbox" href="{% url 'tasks' %}">
+            <span class="tickets-project-card-head">
+                <span class="tickets-project-badge" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span>
+                <span class="tickets-switcher-copy"><strong>Eingang</strong><small>Persönliches ohne Projekt</small></span>
+            </span>
+            <span class="tickets-project-card-stats"><span><strong>{{ inbox_open }}</strong> offen</span></span>
+        </a>
+    </div>
+</section>
+
+<section class="tickets-panel" aria-labelledby="mine-title">
+    <div class="ticket-panel-head">
+        <h2 id="mine-title">Meine Arbeit</h2>
+        <span class="ticket-muted">{{ my_work_count }} offen</span>
+    </div>
+    {% if my_work %}
+    <ul class="overview-list">
+        {% for card in my_work %}
+        <li>
+            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+            <a class="backlog-key" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
+            <a class="overview-list-title backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
+            <span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span>
+            <span class="overview-list-due {% if card.is_overdue %}is-alert{% else %}ticket-muted{% endif %}">{{ card.relative|default:card.due_label|default:"–" }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ticket-muted">Nichts Offenes für dich. Schön.</p>
+    {% endif %}
+</section>
 
 <section class="tickets-panel" id="project-add" aria-labelledby="project-add-title">
     <h2 id="project-add-title">Projekt anlegen</h2>

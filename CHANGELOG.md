@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Die Projektübersicht zeigt klickbare Kacheln (führen in den gefilterten Backlog), die Epics mit
+  Fortschritt und Verantwortlichen, „Bald fällig“ und die letzten Änderungen; Projekte lassen sich dort
+  umbenennen und löschen. Die Startseite /tickets/ zeigt unter „Meine Arbeit“ alle eigenen offenen
+  Tickets über alle Projekte.
 - Backlog pro Projekt: Tabellen nach Epic gruppiert mit Fortschritt, Reiter Alle offenen, Meine,
   Überfällig und Erledigt, Sortierung und dieselben Filter wie das Board. Mehrere Tickets lassen sich
   auf einmal auf einen Status oder ein Epic setzen oder löschen.

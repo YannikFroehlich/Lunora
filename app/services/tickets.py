@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.models import Conversation, Task, TaskLabel, TaskList
+from app.models import Conversation, Task, TaskLabel, TaskList, TicketEvent
 from app.services.notes import display_name
 from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
@@ -72,8 +72,25 @@ def tickets_home_context(user):
                 "percent": round(row["done"] * 100 / row["total"]) if row["total"] else 0,
             }
         )
+    now = timezone.now()
+    today = localtime_for_user(now, user).date()
+    mine = (
+        tickets.filter(mine_filter(user), is_done=False, parent__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .select_related("task_list", "epic__task_list", "user__profile", "assignee__profile")
+        .prefetch_related("labels")
+    )
+    work = sorted(
+        (ticket_card(ticket, user, now) for ticket in mine),
+        key=lambda card: (card["task"].due_at is None, card["task"].due_at, *_board_order(card)),
+    )
+    for card in work:
+        due = card["task"].due_at
+        card["relative"] = _relative_day(localtime_for_user(due, user).date(), today) if due else ""
     return {
         "cards": cards,
+        "my_work": work[:8],
+        "my_work_count": len(work),
         "inbox_open": visible_tasks(user)
         .filter(task_list__isnull=True, parent__isnull=True, is_done=False)
         .count(),
@@ -389,3 +406,68 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             changed += 1
         return changed
     return 0
+
+
+STATUS_BY_NAME = {name: value for value, name in Task.STATUS_CHOICES}
+
+
+def _relative_day(day, today):
+    """ "heute", "morgen", "in 4 Tagen", "seit 2 Tagen" for a due day."""
+    days = (day - today).days
+    if days == 0:
+        return "heute"
+    if days == 1:
+        return "morgen"
+    if days > 1:
+        return f"in {days} Tagen"
+    return "seit 1 Tag" if days == -1 else f"seit {-days} Tagen"
+
+
+def project_overview_extras(user, project, overview):
+    """Add to project_overview what the overview page shows on top: stage tiles, who leads each
+    epic, what is due soon and the latest history entries."""
+    now = timezone.now()
+    today = localtime_for_user(now, user).date()
+    tickets = project_tickets(user, project)
+    soon = (
+        tickets.filter(is_done=False, due_at__isnull=False, due_at__lt=now + timedelta(days=7))
+        .select_related("task_list", "assignee__profile", "user__profile")
+        .order_by("due_at")[:6]
+    )
+    events = (
+        TicketEvent.objects.filter(task__in=tickets)
+        .select_related("task__task_list", "actor__profile")
+        .order_by("-created_at", "-id")[:8]
+    )
+    epic_people = {
+        epic.pk: _person(epic.assignee or epic.user)
+        for epic in tickets.filter(kind=Task.KIND_EPIC).select_related("assignee__profile", "user__profile")
+    }
+    for epic in overview["epics"]:
+        epic["person"] = epic_people.get(epic["task"].pk)
+    stage_counts = dict(tickets.order_by().values_list("stage").annotate(Count("pk")))
+    overview.update(
+        stage_counts=stage_counts,
+        review_test=stage_counts.get(Task.STATUS_IN_REVIEW, 0) + stage_counts.get(Task.STATUS_IN_TEST, 0),
+        due_soon_items=[
+            {
+                **ticket_card(ticket, user, now),
+                "relative": _relative_day(localtime_for_user(ticket.due_at, user).date(), today),
+            }
+            for ticket in soon
+        ],
+        activity_items=[
+            {
+                "task": event.task,
+                "actor": _person(event.actor) if event.actor else None,
+                "via_assistant": event.via_assistant,
+                "created_at": event.created_at,
+                "field": event.field,
+                "field_name": TRACKED_FIELDS.get(event.field, event.field),
+                "new": _event_line(event)[2],
+                "status": STATUS_BY_NAME.get(event.new_value, "") if event.field == "status" else "",
+            }
+            for event in events
+        ],
+    )
+    return overview

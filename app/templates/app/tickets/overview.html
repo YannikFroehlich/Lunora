@@ -1,0 +1,167 @@
+{% extends 'app/tickets/layout.html' %}
+{% load l10n %}
+
+{% block title %}Übersicht · {{ project.name }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% localize off %}
+<header class="tickets-head">
+    <nav class="tickets-crumbs" aria-label="Pfad"><a href="{% url 'tickets_home' %}">Projekte</a></nav>
+    <div class="tickets-head-row">
+        <span class="tickets-project-badge tone-{{ project.color }}" aria-hidden="true">{{ project.key|slice:":2" }}</span>
+        <h1>{{ project.name }}</h1>
+        <span class="tickets-head-meta">Übersicht · {{ project.key }}</span>
+        <div class="tickets-head-actions">
+            {% if project.owner_id == request.user.pk %}<button class="ghost-button" type="button" commandfor="project-edit" command="show-modal"><i class="fa-solid fa-gear" aria-hidden="true"></i> Projekt bearbeiten</button>{% endif %}
+            {% include "app/tickets/partials/create_button.html" %}
+        </div>
+    </div>
+</header>
+
+{% with counts=overview.stage_counts base=request.path|add:"backlog/" %}
+<div class="overview-tiles">
+    <a class="overview-tile" href="{{ base }}?view=open"><span class="ticket-status-dot is-open" aria-hidden="true"></span><strong>{{ counts.open|default:0 }}</strong><span>Offen</span></a>
+    <a class="overview-tile" href="{{ base }}?view=open&amp;sort=updated"><span class="ticket-status-dot is-in_progress" aria-hidden="true"></span><strong>{{ counts.in_progress|default:0 }}</strong><span>In Arbeit</span></a>
+    <a class="overview-tile" href="{{ base }}?view=open&amp;sort=updated"><span class="ticket-status-dot is-in_review" aria-hidden="true"></span><strong>{{ overview.review_test }}</strong><span>Review &amp; Test</span></a>
+    <a class="overview-tile" href="{{ base }}?view=done"><span class="ticket-status-dot is-done" aria-hidden="true"></span><strong>{{ overview.done }}</strong><span>Erledigt</span></a>
+    <a class="overview-tile{% if overview.overdue %} is-alert{% endif %}" href="{{ base }}?view=overdue"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong>{{ overview.overdue }}</strong><span>Überfällig</span></a>
+    <a class="overview-tile" href="{{ base }}?view=open&amp;sort=due"><i class="fa-regular fa-calendar" aria-hidden="true"></i><strong>{{ overview.due_soon }}</strong><span>Fällig in 7 Tagen</span></a>
+</div>
+{% endwith %}
+
+<div class="overview-grid">
+    <section class="tickets-panel" aria-labelledby="status-title">
+        <h2 id="status-title">Status <small class="ticket-muted">{{ overview.done_percent }} % erledigt</small></h2>
+        {% if overview.total %}
+        <div class="project-donut-wrap">
+            <div class="project-donut" style="background: conic-gradient({{ overview.status_gradient }})" role="img" aria-label="{% for slice in overview.status_slices %}{{ slice.name }} {{ slice.count }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                <span><strong>{{ overview.total }}</strong> Tickets</span>
+            </div>
+            <ul class="project-legend">
+                {% for slice in overview.status_slices %}
+                <li><span class="project-legend-dot is-{{ slice.status }}" aria-hidden="true"></span>{{ slice.name }}<strong>{{ slice.count }}</strong><small>{{ slice.percent }} %</small></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% else %}
+        <p class="ticket-muted">Noch keine Tickets.</p>
+        {% endif %}
+    </section>
+
+    <section class="tickets-panel" aria-labelledby="activity-title">
+        <h2 id="activity-title">Erstellt und erledigt <small class="ticket-muted">letzte 14 Tage</small></h2>
+        <div class="project-activity" role="img" aria-label="{{ overview.activity_created }} erstellt, {{ overview.activity_resolved }} erledigt in den letzten 14 Tagen">
+            {% for day in overview.activity %}
+            <div class="project-activity-day" title="{{ day.day|date:'D, j. M' }}: {{ day.created }} erstellt, {{ day.resolved }} erledigt">
+                <div class="project-activity-bars">
+                    <span class="is-created" style="height: {{ day.created_height }}%"></span>
+                    <span class="is-resolved" style="height: {{ day.resolved_height }}%"></span>
+                </div>
+                <small>{{ day.day|date:"j." }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        <ul class="project-legend is-inline">
+            <li><span class="project-legend-dot is-created" aria-hidden="true"></span>Erstellt <strong>{{ overview.activity_created }}</strong></li>
+            <li><span class="project-legend-dot is-done" aria-hidden="true"></span>Erledigt <strong>{{ overview.activity_resolved }}</strong></li>
+        </ul>
+    </section>
+</div>
+
+<section class="tickets-panel" aria-labelledby="epics-title">
+    <div class="ticket-panel-head">
+        <h2 id="epics-title">Epics</h2>
+        <span class="ticket-muted">{{ overview.epics|length }}</span>
+        <a class="tickets-filter-reset" href="{% url 'ticket_project_tab' project.key 'timeline' %}">In der Zeitachse ansehen</a>
+    </div>
+    {% if overview.epics %}
+    <div class="backlog-scroll is-flat">
+        <table class="backlog-table is-epics">
+            <thead><tr><th scope="col">Epic</th><th scope="col">Status</th><th scope="col">Fortschritt</th><th scope="col">Ziel</th><th scope="col">Verantwortlich</th></tr></thead>
+            <tbody>
+                {% for epic in overview.epics %}
+                {% with person=epic.person %}
+                <tr>
+                    <th scope="row"><span class="backlog-key">{% include "app/tickets/partials/kind_icon.html" with kind="epic" label="Epic" %}<a href="{% url 'ticket_detail' epic.key %}">{{ epic.key }}</a></span> <a class="backlog-title" href="{% url 'ticket_detail' epic.key %}">{{ epic.title }}</a></th>
+                    <td><span class="ticket-status-chip is-{{ epic.status }}">{{ epic.status_name }}</span></td>
+                    <td><span class="overview-progress"><progress class="ticket-progress" value="{{ epic.done }}" max="{{ epic.total|default:1 }}" aria-label="{{ epic.done }} von {{ epic.total }} erledigt"></progress><small>{{ epic.percent }} %</small></span></td>
+                    <td>{{ epic.due_label|default:"–" }}</td>
+                    <td>{% if person %}<span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=person %} {{ person.name }}</span>{% endif %}</td>
+                </tr>
+                {% endwith %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="ticket-muted">Keine Epics. Ein Ticket vom Typ „Epic“ fasst andere zusammen.</p>
+    {% endif %}
+</section>
+
+<div class="overview-grid">
+    <section class="tickets-panel" aria-labelledby="due-title">
+        <h2 id="due-title">Bald fällig</h2>
+        {% if overview.due_soon_items %}
+        <ul class="overview-list">
+            {% for card in overview.due_soon_items %}
+            <li>
+                {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+                <a class="backlog-key" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
+                <span class="overview-list-title">{{ card.title }}</span>
+                <span class="{% if card.is_overdue %}is-alert{% else %}ticket-muted{% endif %}">{{ card.relative|default:card.due_label }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="ticket-muted">In den nächsten 7 Tagen ist nichts fällig.</p>
+        {% endif %}
+    </section>
+
+    <section class="tickets-panel" aria-labelledby="feed-title">
+        <h2 id="feed-title">Aktivität</h2>
+        {% if overview.activity_items %}
+        <ol class="ticket-feed is-compact">
+            {% for item in overview.activity_items %}
+            <li>
+                {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
+                <div>
+                    <p><strong>{{ item.actor.name|default:"Jemand" }}</strong> {% with link=item.task.key %}{% if item.field == "created" %}hat <a href="{% url 'ticket_detail' link %}">{{ link }}</a> erstellt{% elif item.field == "status" %}hat <a href="{% url 'ticket_detail' link %}">{{ link }}</a> auf <span class="ticket-status-chip is-{{ item.status }}">{{ item.new }}</span> gesetzt{% else %}hat bei <a href="{% url 'ticket_detail' link %}">{{ link }}</a> {{ item.field_name }} geändert{% endif %}{% endwith %}</p>
+                    <small class="ticket-muted">vor {{ item.created_at|timesince }}{% if item.via_assistant %} · über KI-Assistent{% endif %}</small>
+                </div>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p class="ticket-muted">Noch keine Aktivität.</p>
+        {% endif %}
+    </section>
+</div>
+
+{% if project.owner_id == request.user.pk %}
+<dialog class="ticket-dialog" id="project-edit" aria-labelledby="project-edit-title">
+    <div class="glass-panel ticket-dialog-panel">
+        <header class="ticket-dialog-head">
+            <h2 id="project-edit-title">Projekt bearbeiten</h2>
+            <button class="icon-button" type="button" commandfor="project-edit" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <form method="post" action="{% url 'tasks' %}" class="ticket-form-grid">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_list_rename">
+            <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.path }}">
+            <label class="is-wide">Name <input type="text" name="name" value="{{ project.name }}" maxlength="80" required></label>
+            <p class="is-wide ticket-muted">Der Schlüssel {{ project.key }} bleibt, damit alle Ticketnummern gültig bleiben.</p>
+            <div class="is-wide ticket-dialog-foot"><button class="primary-button" type="submit">Speichern</button></div>
+        </form>
+        <form method="post" action="{% url 'tasks' %}" data-confirm="Projekt {{ project.name }} löschen? Seine Tickets kommen in den Eingang." data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_list_delete">
+            <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+            <input type="hidden" name="return_to" value="{% url 'tickets_home' %}">
+            <button class="ghost-button is-danger" type="submit"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Projekt löschen</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+{% endlocalize %}
+{% endblock %}
