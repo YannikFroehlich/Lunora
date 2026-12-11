@@ -18,13 +18,15 @@ import time
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from app.forms import CalendarEventForm, ShoppingItemForm, TaskForm, WishListForm
 from app.models import (
+    TASK_COLOR_CHOICES,
     CalendarEvent,
     CalendarEventAttendee,
     Profile,
@@ -32,6 +34,7 @@ from app.models import (
     Task,
     TaskLabel,
     TaskList,
+    TicketLink,
     VacationYear,
     WeatherLocation,
     WishList,
@@ -47,12 +50,14 @@ from app.services.notes import (
     accessible_notes,
     can_edit_note,
     clean_note_tags,
+    display_name,
     filter_by_tags,
     note_tags_by_note,
     save_note,
     set_note_tags,
     split_tag_filters,
 )
+from app.services.notifications import materialize_task_comment_notification
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
 from app.services.shopping import CATEGORIES, classify_item
@@ -62,10 +67,29 @@ from app.services.system_settings import feature_enabled, user_can_login
 from app.services.tasks import (
     DEFAULT_DUE_TIME,
     UPCOMING_WINDOW_DAYS,
+    add_task_comment,
+    create_task_list,
+    delete_task_list,
+    find_ticket,
     rearm_task_reminders,
+    record_ticket_changes,
+    record_ticket_created,
+    rename_task_list,
     reschedule_task,
     set_task_status,
+    ticket_context,
+    ticket_snapshot,
     visible_tasks,
+)
+from app.services.tickets import (
+    LINK_CHOICES,
+    add_ticket_link,
+    delete_ticket_link,
+    mine_filter,
+    save_release,
+    set_ticket_assistant,
+    set_ticket_release,
+    ticket_links,
 )
 from app.services.trash import trash_events, trash_task
 from app.services.user_preferences import (
@@ -96,7 +120,10 @@ INSTRUCTIONS = (
     "Auf eine Wunschliste kommt ein Produkt über den Link zu seiner Seite im Shop; Titel, Preis und "
     "Bild liest Lunora selbst von dort. Welche Listen es gibt, nennt wish_lists_get. "
     "Aufgaben (mit task_id) nennt tasks_get; Fälligkeiten gelten in der Ortszeit des Nutzers und "
-    "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. "
+    "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. Aufgaben in Projekten sind Tickets "
+    "mit Schlüssel wie „LUNORA-12“: ticket_get liest eines ganz, und überall, wo task_id steht, geht "
+    "auch key. Arbeitet der Assistent ein Ticket ab, setzt er es mit task_set_status auf in_progress, "
+    "danach je nach Stand auf in_review, in_test oder done. "
     "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
     "beides in der Ortszeit des Nutzers. "
     "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben. "
@@ -376,6 +403,40 @@ _TASK_EXTRA_PROPERTIES = {
         "description": "Bei WEEKLY: Wochentage, 0 = Montag … 6 = Sonntag",
     },
     "repeat_until": {"type": "string", "description": "Letzter Tag der Wiederholung, „JJJJ-MM-TT“"},
+    "project": {
+        "type": "string",
+        "description": 'Schlüssel eines eigenen Projekts, z. B. „LUNORA“ (tasks_get nennt sie); "" = Eingang',
+    },
+    "kind": {
+        "type": "string",
+        "enum": [choice for choice, _label in Task.KIND_CHOICES],
+        "description": "Tickettyp: task = Aufgabe (Standard), story, bug, epic",
+    },
+    "epic": {
+        "type": "string",
+        "description": 'Schlüssel eines offenen Epics im selben Projekt, z. B. „LUNORA-3“; "" nimmt es weg',
+    },
+    "assignee": {
+        "type": "string",
+        "description": 'Bearbeiter: Name, E-Mail oder Benutzername eines anderen Lunora-Nutzers; "" nimmt ihn weg',
+    },
+    "shared_with": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Teilen mit diesen Nutzern (Name, E-Mail oder Benutzername); ersetzt die bisherigen",
+    },
+    "release": {
+        "type": "string",
+        "description": 'Name eines Releases im Projekt des Tickets (releases_get nennt sie); "" nimmt es weg',
+    },
+    "claude": {
+        "type": "boolean",
+        "description": "true gibt das Ticket dir (dem KI-Assistenten) als Bearbeiter, false nimmt es zurück",
+    },
+}
+_TASK_KEY_PROPERTY = {
+    "type": "string",
+    "description": "Ticket-Schlüssel wie „LUNORA-12“, statt task_id",
 }
 
 TASK_VIEWS = {
@@ -392,8 +453,9 @@ TOOLS += [
         "title": "Aufgaben anzeigen",
         "description": (
             "Zeigt die Aufgaben des Nutzers (eigene, ihm zugewiesene und mit ihm geteilte) mit "
-            "task_id, Fälligkeit, Priorität, Liste, Labels und Unteraufgaben, dazu seine Listen mit "
-            "list_id, seine Labels und das heutige Datum."
+            "Ticket-Schlüssel, task_id, Status, Fälligkeit, Priorität, Projekt, Labels und "
+            "Unteraufgaben, dazu seine Projekte mit Schlüssel und list_id, seine Labels und das "
+            "heutige Datum."
         ),
         "inputSchema": {
             "type": "object",
@@ -426,13 +488,22 @@ TOOLS += [
                 "title": {"type": "string", "description": "Was zu tun ist, z. B. „Steuererklärung abgeben“"},
                 "description": {"type": "string", "description": "Details (optional)"},
                 "due": _due_schema("Fälligkeit (optional)."),
+                "start": {
+                    "type": "string",
+                    "description": "Startdatum für die Zeitachse, z. B. „2026-12-01“ (optional)",
+                },
                 "priority": {
                     "type": "string",
                     "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
                     "description": "none (Standard), low, medium, high",
                 },
-                "list_id": {"type": "integer", "description": "Eigene Liste (list_id aus tasks_get)"},
+                "list_id": {"type": "integer", "description": "Eigenes Projekt (list_id aus tasks_get)"},
                 "parent_id": {"type": "integer", "description": "task_id einer eigenen Hauptaufgabe"},
+                "parent": {
+                    "type": "string",
+                    "description": "Schlüssel einer eigenen Hauptaufgabe, statt parent_id; die Unteraufgabe "
+                    "kommt in deren Projekt",
+                },
                 **_TASK_EXTRA_PROPERTIES,
             },
             "required": ["title"],
@@ -446,10 +517,11 @@ TOOLS += [
     },
     {
         "name": "task_set_status",
-        "title": "Aufgabe abhaken",
+        "title": "Ticketstatus setzen",
         "description": (
-            "Setzt eine Aufgabe auf erledigt, in Arbeit oder wieder offen. Eine wiederkehrende "
-            "Aufgabe legt beim Erledigen ihre nächste Wiederholung an."
+            "Setzt eine Aufgabe oder ein Ticket auf einen Status: open, in_progress, in_review, "
+            "in_test oder done. Eine wiederkehrende Aufgabe legt beim Erledigen ihre nächste "
+            "Wiederholung an."
         ),
         "inputSchema": {
             "type": "object",
@@ -458,7 +530,10 @@ TOOLS += [
                 "status": {
                     "type": "string",
                     "enum": [choice for choice, _label in Task.STATUS_CHOICES],
-                    "description": "done = erledigt (Standard), in_progress = in Arbeit, open = wieder offen",
+                    "description": (
+                        "done = erledigt (Standard), in_progress = in Arbeit, in_review = in Review, "
+                        "in_test = in Test, open = wieder offen"
+                    ),
                 },
             },
             "required": ["task_id"],
@@ -474,9 +549,12 @@ TOOLS += [
         "name": "task_update",
         "title": "Aufgabe bearbeiten",
         "description": (
-            'Ändert eine eigene Aufgabe; nur die angegebenen Felder ändern sich. due "" nimmt die '
-            "Fälligkeit weg, list_id 0 legt sie in den Eingang, labels ersetzt die Labels, repeat "
-            "none beendet die Wiederholung."
+            "Ändert eine eigene Aufgabe oder ein eigenes Ticket; nur die angegebenen Felder ändern sich: "
+            "Titel, Beschreibung, Fälligkeit, Start, Priorität, Projekt, Typ, Epic, Hauptaufgabe, "
+            "Bearbeiter, Teilen, Labels, Release, Wiederholung und ob du es bearbeitest. "
+            'due "" nimmt die Fälligkeit weg, list_id 0 oder project "" legt sie in den Eingang, '
+            "labels und shared_with ersetzen die bisherigen, repeat none beendet die Wiederholung. "
+            "Den Status setzt task_set_status, Verknüpfungen ticket_link."
         ),
         "inputSchema": {
             "type": "object",
@@ -485,12 +563,20 @@ TOOLS += [
                 "title": {"type": "string", "description": "Neuer Titel"},
                 "description": {"type": "string", "description": 'Neue Beschreibung ("" leert sie)'},
                 "due": _due_schema('Neue Fälligkeit, oder "" für keine.'),
+                "start": {
+                    "type": "string",
+                    "description": 'Neues Startdatum für die Zeitachse, oder "" für keins',
+                },
                 "priority": {
                     "type": "string",
                     "enum": [choice for choice, _label in Task.PRIORITY_CHOICES],
                     "description": "none, low, medium, high",
                 },
-                "list_id": {"type": "integer", "description": "Eigene Liste aus tasks_get; 0 = Eingang"},
+                "list_id": {"type": "integer", "description": "Eigenes Projekt aus tasks_get; 0 = Eingang"},
+                "parent": {
+                    "type": "string",
+                    "description": 'Schlüssel einer eigenen Hauptaufgabe: macht sie zur Unteraufgabe; "" löst sie',
+                },
                 **_TASK_EXTRA_PROPERTIES,
             },
             "required": ["task_id"],
@@ -542,6 +628,209 @@ TOOLS += [
             "idempotentHint": True,
             "openWorldHint": False,
         },
+    },
+]
+
+
+TOOLS.append(
+    {
+        "name": "ticket_get",
+        "title": "Ticket lesen",
+        "description": (
+            "Liest ein Ticket ganz: Typ, Status, Projekt, Epic, Priorität, Fälligkeit, Bearbeiter, "
+            "Beschreibung, Unteraufgaben, bei Epics alle Tickets darin, und Kommentare."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"}},
+            "required": ["key"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    }
+)
+TICKET_STATUS_FILTERS = ["open", "all", *(value for value, _name in Task.STATUS_CHOICES)]
+MAX_TICKETS_LISTED = 50
+TOOLS += [
+    {
+        "name": "tickets_list",
+        "title": "Tickets suchen",
+        "description": (
+            "Listet Tickets (Projekt-Aufgaben mit Schlüssel) mit Status, Typ, Priorität, Bearbeiter, "
+            "Fälligkeit, Epic und Release. assigned=claude zeigt die Tickets, die der Nutzer dir "
+            "(dem KI-Assistenten) gegeben hat: die bearbeitest du, mit ticket_get, task_set_status "
+            "und ticket_comment."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“"},
+                "status": {
+                    "type": "string",
+                    "enum": TICKET_STATUS_FILTERS,
+                    "description": "open = alle offenen (Standard), all = auch erledigte, sonst ein Status",
+                },
+                "assigned": {
+                    "type": "string",
+                    "enum": ["any", "me", "claude"],
+                    "description": "me = dem Nutzer zugewiesen oder eigene ohne Bearbeiter, claude = dir gegeben",
+                },
+                "epic": {"type": "string", "description": "Nur Tickets in diesem Epic (Schlüssel)"},
+                "query": {"type": "string", "description": "Suchtext in Titel und Beschreibung"},
+            },
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "ticket_comment",
+        "title": "Ticket kommentieren",
+        "description": (
+            "Schreibt einen Kommentar unter ein Ticket, im Namen des Nutzers und als „über KI-Assistent“ "
+            "markiert. Gut für Zwischenstände und Rückfragen bei Tickets, die dir gegeben wurden."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "text": {"type": "string", "description": "Der Kommentar (höchstens 2000 Zeichen)"},
+            },
+            "required": ["key", "text"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+    },
+]
+# Tools that name one task take its ticket key as well as its task_id.
+for _tool in TOOLS:
+    if _tool["name"] in {"task_set_status", "task_update", "task_delete", "task_reschedule"}:
+        _tool["inputSchema"]["properties"]["key"] = _TASK_KEY_PROPERTY
+        _tool["inputSchema"]["required"].remove("task_id")
+
+_PROJECT_KEY_ARGUMENT = {"type": "string", "description": "Schlüssel eines eigenen Projekts wie „LUNORA“"}
+_COLOR_ARGUMENT = {
+    "type": "string",
+    "enum": [value for value, _label in TASK_COLOR_CHOICES],
+    "description": "Farbe: " + ", ".join(f"{value} = {label}" for value, label in TASK_COLOR_CHOICES),
+}
+_WRITES = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+TOOLS += [
+    {
+        "name": "project_create",
+        "title": "Projekt anlegen",
+        "description": (
+            "Legt ein Projekt an. Ohne key bildet Lunora den Schlüssel aus dem Namen; mit ihm beginnen "
+            "alle Ticket-Schlüssel (z. B. LUNORA-1). Der Schlüssel lässt sich später nicht ändern."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Projektname"},
+                "key": {"type": "string", "description": "2–10 Großbuchstaben oder Ziffern, z. B. „HAUS“"},
+                "color": _COLOR_ARGUMENT,
+            },
+            "required": ["name"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "project_update",
+        "title": "Projekt ändern",
+        "description": "Benennt ein eigenes Projekt um oder ändert seine Farbe. Der Schlüssel bleibt.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_KEY_ARGUMENT,
+                "name": {"type": "string", "description": "Neuer Name"},
+                "color": _COLOR_ARGUMENT,
+            },
+            "required": ["project"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "project_delete",
+        "title": "Projekt löschen",
+        "description": (
+            "Löscht ein eigenes Projekt samt seinen Releases. Seine Aufgaben bleiben erhalten und "
+            "liegen danach im Eingang, ohne Ticket-Schlüssel. Nur auf ausdrücklichen Wunsch des Nutzers."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": _PROJECT_KEY_ARGUMENT},
+            "required": ["project"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "releases_get",
+        "title": "Releases anzeigen",
+        "description": "Zeigt die Releases eines Projekts mit Datum, Stand und wie viele Tickets darin erledigt sind.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": _PROJECT_KEY_ARGUMENT},
+            "required": ["project"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "release_save",
+        "title": "Release anlegen oder ändern",
+        "description": (
+            "Legt in einem eigenen Projekt ein Release an oder ändert eines mit diesem Namen: Datum, "
+            "neuer Name (rename_to) und ob es veröffentlicht ist. Tickets kommen per task_update "
+            "(release) hinein."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_KEY_ARGUMENT,
+                "name": {"type": "string", "description": "Name des Releases, z. B. „Winter 1.0“"},
+                "date": {"type": "string", "description": 'Geplantes Datum „JJJJ-MM-TT“; "" für keins'},
+                "rename_to": {"type": "string", "description": "Neuer Name eines vorhandenen Releases"},
+                "released": {
+                    "type": "boolean",
+                    "description": "true = veröffentlicht, false = wieder geplant",
+                },
+            },
+            "required": ["project", "name"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "release_delete",
+        "title": "Release löschen",
+        "description": "Löscht ein Release eines eigenen Projekts; seine Tickets bleiben, nur ohne Release.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_KEY_ARGUMENT,
+                "name": {"type": "string", "description": "Name des Releases"},
+            },
+            "required": ["project", "name"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "ticket_link",
+        "title": "Tickets verknüpfen",
+        "description": (
+            "Verknüpft ein eigenes Ticket mit einem anderen sichtbaren Ticket (blocks = blockiert, "
+            "blocked_by = wird blockiert von, relates = hängt zusammen mit), oder löst die "
+            "Verknüpfung der beiden mit remove=true."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Eigenes Ticket wie „LUNORA-12“"},
+                "other": {"type": "string", "description": "Das andere Ticket wie „LUNORA-3“"},
+                "kind": {
+                    "type": "string",
+                    "enum": [value for value, _label in LINK_CHOICES],
+                    "description": "blocks, blocked_by oder relates (Standard)",
+                },
+                "remove": {"type": "boolean", "description": "true löst die Verknüpfung"},
+            },
+            "required": ["key", "other"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
     },
 ]
 
@@ -1047,11 +1336,13 @@ def _task_line(user, task, now):
     if task.is_done and task.completed_at:
         details.append(f"erledigt {format_user_datetime(task.completed_at, user)}")
     elif task.is_in_progress:
-        details.append("in Arbeit")
+        details.append(dict(Task.STATUS_CHOICES)[task.status])
+    if task.kind != Task.KIND_TASK:
+        details.append(task.get_kind_display())
     if task.priority and task.priority != Task.PRIORITY_NONE:
         details.append(f"Priorität {task.get_priority_display().lower()}")
-    if task.task_list_id and task.user_id == user.pk:
-        details.append(f"Liste „{task.task_list.name}“")
+    if task.task_list_id and task.user_id == user.pk and not task.key:
+        details.append(f"Projekt „{task.task_list.name}“")
     details += [f"#{label.name}" for label in task.labels.all()]
     if task.recurrence_rule != Task.RECURRENCE_NONE:
         details.append("wiederkehrend")
@@ -1061,7 +1352,7 @@ def _task_line(user, task, now):
         details.append("dir zugewiesen")
     elif task.assignee_id:
         details.append(f"zugewiesen an {_owner_name(task.assignee)}")
-    line = f"task_id {task.pk}: {task.title}"
+    line = f"{task.key} (task_id {task.pk}): {task.title}" if task.key else f"task_id {task.pk}: {task.title}"
     return f"{line} ({', '.join(details)})" if details else line
 
 
@@ -1078,7 +1369,7 @@ def _tasks_get(user, arguments):
     )
     if list_id is not None:
         if not TaskList.objects.filter(owner=user, pk=list_id).exists():
-            raise ToolError("Diese Liste gibt es nicht; list_id nennt tasks_get.")
+            raise ToolError("Dieses Projekt gibt es nicht; list_id nennt tasks_get.")
         tasks = tasks.filter(task_list_id=list_id)
     if view == "done":
         tasks = list(tasks.filter(is_done=True).order_by("-completed_at", "-pk")[:MAX_DONE_SHOWN])
@@ -1116,8 +1407,8 @@ def _tasks_get(user, arguments):
         lines += [f"  - {_task_line(user, child, now)}" for child in children.get(task.pk, [])]
     lists = list(TaskList.objects.filter(owner=user))
     if lists:
-        lines += ["", "Deine Listen (ohne Liste: Eingang):"]
-        lines += [f"- list_id {task_list.pk}: {task_list.name}" for task_list in lists]
+        lines += ["", "Deine Projekte (ohne Projekt: Eingang):"]
+        lines += [f"- {task_list.key} (list_id {task_list.pk}): {task_list.name}" for task_list in lists]
     labels = list(TaskLabel.objects.filter(owner=user).values_list("name", flat=True))
     if labels:
         lines += ["", "Deine Labels: " + ", ".join(f"#{name}" for name in labels)]
@@ -1133,7 +1424,10 @@ def _task_form_data(user, task):
         "title": task.title,
         "description": task.description,
         "due_at": due_at,
+        "start_date": task.start_date.isoformat() if task.start_date else "",
         "task_list": task.task_list_id or "",
+        "kind": task.kind,
+        "epic": task.epic_id or "",
         "parent": task.parent_id or "",
         "priority": task.priority or Task.PRIORITY_NONE,
         "labels": [str(pk) for pk in task.labels.values_list("pk", flat=True)],
@@ -1165,6 +1459,33 @@ def _apply_task_arguments(user, arguments, data):
     if "list_id" in arguments:
         list_id = _id_argument(arguments, "list_id", "tasks_get")
         data["task_list"] = list_id or ""
+    if "project" in arguments:
+        key = arguments["project"]
+        if not isinstance(key, str):
+            raise ToolError("project muss ein Projektschlüssel wie „LUNORA“ sein.")
+        project = (
+            TaskList.objects.filter(owner=user, key=key.strip().upper()).first() if key.strip() else None
+        )
+        if key.strip() and project is None:
+            raise ToolError(f"Ein eigenes Projekt {key} gibt es nicht; tasks_get nennt die Projekte.")
+        data["task_list"] = project.pk if project else ""
+    if "kind" in arguments:
+        if arguments["kind"] not in dict(Task.KIND_CHOICES):
+            raise ToolError("kind muss task, story, bug oder epic sein.")
+        data["kind"] = arguments["kind"]
+    if "epic" in arguments:
+        data["epic"] = _ticket_argument(user, arguments, "epic").pk if arguments["epic"] else ""
+    if "parent" in arguments:
+        data["parent"] = _ticket_argument(user, arguments, "parent").pk if arguments["parent"] else ""
+    if "assignee" in arguments:
+        data["assignee"] = (
+            _user_argument(user, arguments["assignee"], "assignee").pk if arguments["assignee"] else ""
+        )
+    if "shared_with" in arguments:
+        names = arguments["shared_with"]
+        if not isinstance(names, list):
+            raise ToolError("shared_with muss eine Liste von Namen sein.")
+        data["shared_with"] = [str(_user_argument(user, name, "shared_with").pk) for name in names]
     if "due" in arguments:
         if arguments["due"] in (None, ""):
             data["due_at"] = ""
@@ -1173,6 +1494,15 @@ def _apply_task_arguments(user, arguments, data):
             data["due_at"] = datetime.combine(due_date, due_time or DEFAULT_DUE_TIME).strftime(
                 "%Y-%m-%dT%H:%M"
             )
+    if "start" in arguments:
+        start = arguments["start"]
+        if start in (None, ""):
+            data["start_date"] = ""
+        else:
+            try:
+                data["start_date"] = date.fromisoformat(start).isoformat()
+            except (TypeError, ValueError) as error:
+                raise ToolError("start muss ein Datum wie „2026-12-24“ sein.") from error
     if "labels" in arguments:
         names = arguments["labels"]
         if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
@@ -1214,13 +1544,22 @@ def _save_task_form(user, data, instance=None):
     quick-add in a new title) and save it. Its due date is read in the user's time zone, as the page
     does through UserTimezoneMiddleware."""
     previous_due_at = instance.due_at if instance is not None else None
+    before = ticket_snapshot(instance) if instance is not None else None
     with timezone.override(get_user_zoneinfo(user)):
         form = TaskForm(data=data, instance=instance, user=user)
         if not form.is_valid():
             messages = []
             for field, errors in form.errors.items():
                 if field == "task_list":
-                    messages.append("Diese Liste gibt es nicht; list_id nennt tasks_get.")
+                    messages.append("Dieses Projekt gibt es nicht; list_id nennt tasks_get.")
+                elif field == "epic":
+                    # The form's own checks speak for themselves; "not a choice" means no open own epic.
+                    messages += [
+                        error
+                        if error.startswith(("Das Epic", "Ein Epic"))
+                        else "epic muss ein offenes eigenes Epic sein."
+                        for error in errors
+                    ]
                 elif field == "parent":
                     messages.append("parent_id muss eine eigene Hauptaufgabe sein.")
                 else:
@@ -1235,13 +1574,19 @@ def _save_task_form(user, data, instance=None):
         task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
         task.save()
         form.save_m2m()
+        if before is None:
+            record_ticket_created(task, user, via_assistant=True)
+        else:
+            record_ticket_changes(task, before, user, via_assistant=True)
     return task
 
 
 def _task_summary(user, task):
-    text = f"„{task.title}“ (task_id {task.pk})"
+    text = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“ (task_id {task.pk})"
     if task.due_at:
         text += f", fällig {format_user_datetime(task.due_at, user)}"
+    if task.kind != Task.KIND_TASK:
+        text += f", {task.get_kind_display()}"
     text += f", in „{task.task_list.name}“" if task.task_list_id else ", im Eingang"
     labels = [f"#{label.name}" for label in task.labels.all()]
     if labels:
@@ -1263,12 +1608,74 @@ def _task_add(user, arguments):
         "parent": _id_argument(arguments, "parent_id", "tasks_get") or "",
         "recurrence_rule": Task.RECURRENCE_NONE,
     }
-    task = _save_task_form(user, _apply_task_arguments(user, arguments, data))
+    with transaction.atomic():
+        task = _save_task_form(user, _apply_task_arguments(user, arguments, data))
+        _apply_ticket_extras(user, task, arguments)
     return f"Aufgabe {_task_summary(user, task)} angelegt."
 
 
+def _user_argument(user, value, name):
+    """Another active user, named by display name, e-mail or username (as the page's pickers offer)."""
+    wanted = value.strip().casefold() if isinstance(value, str) else ""
+    if not wanted:
+        raise ToolError(f"{name}: gib einen Namen, eine E-Mail oder einen Benutzernamen an.")
+    # ponytail: scans all active users; fine for a household-sized instance, query by field if it grows.
+    candidates = get_user_model().objects.filter(is_active=True).exclude(pk=user.pk).select_related("profile")
+    matches = [
+        other
+        for other in candidates
+        if wanted
+        in {display_name(other).casefold(), (other.email or "").casefold(), other.get_username().casefold()}
+    ]
+    if len(matches) != 1:
+        problem = "mehrdeutig" if matches else "unbekannt"
+        raise ToolError(f"{name}: „{value}“ ist {problem}; nenne die E-Mail des Nutzers.")
+    return matches[0]
+
+
+def _apply_ticket_extras(user, task, arguments):
+    """Release and the assistant flag, which the edit form leaves out; ToolError on bad input."""
+    if "release" in arguments:
+        name = arguments["release"]
+        if not isinstance(name, str):
+            raise ToolError("release muss der Name eines Releases sein.")
+        if task.parent_id or not task.task_list_id:
+            raise ToolError("Ein Release bekommen nur Hauptaufgaben in einem Projekt.")
+        release = task.task_list.releases.filter(name__iexact=name.strip()).first() if name.strip() else None
+        if name.strip() and release is None:
+            raise ToolError(
+                f"Im Projekt {task.task_list.key} gibt es kein Release „{name}“; releases_get nennt sie."
+            )
+        set_ticket_release(user, task.pk, release.pk if release else "", via_assistant=True)
+    if "claude" in arguments:
+        if not isinstance(arguments["claude"], bool):
+            raise ToolError("claude muss true oder false sein.")
+        if task.number is None:
+            raise ToolError("Dir geben lassen sich nur Tickets (Aufgaben in einem Projekt).")
+        set_ticket_assistant(user, task.pk, arguments["claude"], via_assistant=True)
+    task.refresh_from_db()
+
+
+def _ticket_argument(user, arguments, name):
+    """The visible ticket whose key is `arguments[name]`; ToolError otherwise."""
+    key = arguments.get(name)
+    task = find_ticket(user, key) if isinstance(key, str) else None
+    if task is None:
+        raise ToolError(f"{name}: Ein Ticket „{key}“ gibt es nicht oder du siehst es nicht.")
+    return task
+
+
+def _task_id_argument(user, arguments):
+    """The task_id, or the id of the ticket named by `key`."""
+    if arguments.get("key") is not None:
+        return _ticket_argument(user, arguments, "key").pk
+    if arguments.get("task_id") is None:
+        raise ToolError("Gib task_id oder key an.")
+    return _id_argument(arguments, "task_id", "tasks_get", required=True)
+
+
 def _own_task(user, arguments):
-    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    task_id = _task_id_argument(user, arguments)
     task = Task.objects.filter(user=user, pk=task_id).first()
     if task is None:
         raise ToolError("Das geht nur bei eigenen Aufgaben; zugewiesene oder geteilte ändert ihr Besitzer.")
@@ -1277,11 +1684,13 @@ def _own_task(user, arguments):
 
 def _task_update(user, arguments):
     task = _own_task(user, arguments)
-    changes = set(arguments) - {"task_id"}
+    changes = set(arguments) - {"task_id", "key"}
     if not changes:
         raise ToolError("Nichts zu ändern: gib mindestens ein Feld an.")
     data = _apply_task_arguments(user, arguments, _task_form_data(user, task))
-    task = _save_task_form(user, data, instance=task)
+    with transaction.atomic():
+        task = _save_task_form(user, data, instance=task)
+        _apply_ticket_extras(user, task, arguments)
     return f"Aufgabe {_task_summary(user, task)} geändert."
 
 
@@ -1296,16 +1705,17 @@ def _task_delete(user, arguments):
 
 
 def _task_set_status(user, arguments):
-    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    task_id = _task_id_argument(user, arguments)
     status = arguments.get("status", Task.STATUS_DONE)
     if status not in dict(Task.STATUS_CHOICES):
-        raise ToolError("status muss done, in_progress oder open sein.")
+        raise ToolError("status muss open, in_progress, in_review, in_test oder done sein.")
     before = visible_tasks(user).filter(pk=task_id).first()
     if before is None:
         raise ToolError("Diese Aufgabe gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
     started = timezone.now()
-    task = set_task_status(user, task_id, status)
-    text = f"„{task.title}“ ist jetzt {dict(Task.STATUS_CHOICES)[status].lower()}."
+    task = set_task_status(user, task_id, status, via_assistant=True)
+    name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
+    text = f"{name} ist jetzt {dict(Task.STATUS_CHOICES)[status]}."
     if status == Task.STATUS_DONE and not before.is_done and task.recurrence_rule != Task.RECURRENCE_NONE:
         following = (
             Task.objects.filter(
@@ -1320,7 +1730,7 @@ def _task_set_status(user, arguments):
 
 
 def _task_reschedule(user, arguments):
-    task_id = _id_argument(arguments, "task_id", "tasks_get", required=True)
+    task_id = _task_id_argument(user, arguments)
     due_date, due_time = _parse_due(arguments.get("due"))
     task = reschedule_task(user, task_id, due_date=due_date, due_time=due_time)
     if task is None:
@@ -1329,6 +1739,111 @@ def _task_reschedule(user, arguments):
             "ihr Besitzer verschieben."
         )
     return f"„{task.title}“ ist jetzt fällig {format_user_datetime(task.due_at, user)}."
+
+
+def _ticket_get(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    context = ticket_context(user, task)
+    lines = [
+        f"{task.key} ({task.kind_label}, task_id {task.pk}): {task.title}",
+        f"Status: {context['status_name']}",
+        f"Projekt: {task.task_list.name} ({task.task_list.key})",
+    ]
+    if task.epic_id:
+        lines.append(f"Epic: {task.epic.key} {task.epic.title}")
+    if task.parent_id:
+        lines.append(f"Unteraufgabe von: {task.parent.key} {task.parent.title}")
+    lines += [
+        f"Priorität: {task.get_priority_display()}",
+        f"Fällig: {context['due_label']}",
+        f"Bearbeiter: {'du (KI-Assistent)' if task.assistant_assigned else context['assignee_name'] or context['owner_name']}",
+        "",
+        "Beschreibung:",
+        task.description or "(keine)",
+    ]
+    for heading, rows in (("Tickets im Epic", context["epic_items"]), ("Unteraufgaben", context["subtasks"])):
+        if rows:
+            lines += ["", f"{heading}:"]
+            lines += [f"- {row['key']} [{row['status_name']}] {row['title']}" for row in rows]
+    if task.release_id:
+        lines.insert(4, f"Release: {task.release.name}")
+    links = ticket_links(task)
+    if links:
+        lines += ["", "Verknüpfungen:"]
+        lines += [
+            f"- {item['label']} {item['other'].key} [{item['status_name']}] {item['other'].title}"
+            for item in links
+        ]
+    if context["comments"]:
+        lines += ["", "Kommentare:"]
+        lines += [f"- {c['author_name']} ({c['time_label']}): {c['body']}" for c in context["comments"]]
+    return "\n".join(lines)
+
+
+def _tickets_list(user, arguments):
+    status = arguments.get("status") or "open"
+    if status not in TICKET_STATUS_FILTERS:
+        raise ToolError("status muss " + ", ".join(TICKET_STATUS_FILTERS) + " sein.")
+    tickets = (
+        visible_tasks(user)
+        .filter(number__isnull=False, parent__isnull=True)
+        .select_related("task_list", "epic__task_list", "release", "user__profile", "assignee__profile")
+    )
+    project = (arguments.get("project") or "").strip()
+    if project:
+        tickets = tickets.filter(task_list__key=project.upper())
+    if status == "open":
+        tickets = tickets.filter(is_done=False)
+    elif status != "all":
+        tickets = tickets.filter(stage=status)
+    assigned = arguments.get("assigned") or "any"
+    if assigned == "claude":
+        tickets = tickets.filter(user=user, assistant_assigned=True)
+    elif assigned == "me":
+        tickets = tickets.filter(mine_filter(user))
+    elif assigned != "any":
+        raise ToolError("assigned muss any, me oder claude sein.")
+    if arguments.get("epic"):
+        epic = _ticket_argument(user, arguments, "epic")
+        tickets = tickets.filter(epic=epic)
+    query = (arguments.get("query") or "").strip()
+    if query:
+        tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
+    rows = list(tickets.order_by("task_list__key", "number")[: MAX_TICKETS_LISTED + 1])
+    lines = [_today_line(user)]
+    if not rows:
+        lines.append("Keine Tickets gefunden.")
+    statuses = dict(Task.STATUS_CHOICES)
+    for task in rows[:MAX_TICKETS_LISTED]:
+        details = [statuses[task.status], task.kind_label]
+        if task.priority and task.priority != Task.PRIORITY_NONE:
+            details.append(f"Priorität {task.get_priority_display().lower()}")
+        if task.assistant_assigned:
+            details.append("dir gegeben")
+        elif task.assignee_id:
+            details.append(f"Bearbeiter {_owner_name(task.assignee)}")
+        if task.due_at:
+            details.append(f"fällig {format_user_datetime(task.due_at, user)}")
+        if task.epic_id:
+            details.append(f"Epic {task.epic.key}")
+        if task.release_id:
+            details.append(f"Release {task.release.name}")
+        lines.append(f"- {task.key}: {task.title} ({', '.join(details)})")
+    if len(rows) > MAX_TICKETS_LISTED:
+        lines.append(f"(Nur die ersten {MAX_TICKETS_LISTED}; bitte enger filtern.)")
+    return "\n".join(lines)
+
+
+def _ticket_comment(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    try:
+        comment = add_task_comment(user, task.pk, arguments.get("text") or "", via_assistant=True)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    if comment is None:
+        raise ToolError("Dieses Ticket kann nicht kommentiert werden.")
+    materialize_task_comment_notification(comment)
+    return f"Kommentar unter {task.key} geschrieben."
 
 
 def _date_argument(arguments, key, *, required=False):
@@ -1766,6 +2281,141 @@ def _note_append(user, arguments):
     return f"Text an „{note.title}“ angehängt."
 
 
+def _own_project(user, arguments):
+    key = arguments.get("project")
+    project = None
+    if isinstance(key, str) and key.strip():
+        project = TaskList.objects.filter(owner=user, key=key.strip().upper()).first()
+    if project is None:
+        raise ToolError(f"Ein eigenes Projekt „{key}“ gibt es nicht; tasks_get nennt die Projekte.")
+    return project
+
+
+def _color_argument(arguments):
+    color = arguments.get("color")
+    if color is not None and color not in dict(TASK_COLOR_CHOICES):
+        raise ToolError("color muss " + ", ".join(dict(TASK_COLOR_CHOICES)) + " sein.")
+    return color
+
+
+def _project_create(user, arguments):
+    name, key = arguments.get("name"), arguments.get("key") or ""
+    if not isinstance(name, str) or not isinstance(key, str):
+        raise ToolError("name und key müssen Text sein.")
+    try:
+        project = create_task_list(user, name=name, color=_color_argument(arguments), key=key)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    return f"Projekt {project.key} „{project.name}“ angelegt; seine Tickets heißen {project.key}-1, {project.key}-2 …"
+
+
+def _project_update(user, arguments):
+    project = _own_project(user, arguments)
+    color = _color_argument(arguments)
+    if "name" not in arguments and color is None:
+        raise ToolError("Nichts zu ändern: gib name oder color an.")
+    if "name" in arguments:
+        try:
+            project = rename_task_list(
+                user, project.pk, name=arguments["name"] if isinstance(arguments["name"], str) else ""
+            )
+        except ValidationError as error:
+            raise ToolError(" ".join(error.messages)) from error
+    if color:
+        project.color = color
+        project.save(update_fields=["color"])
+    return f"Projekt {project.key} heißt „{project.name}“ ({project.get_color_display()})."
+
+
+def _project_delete(user, arguments):
+    project = _own_project(user, arguments)
+    count = project.tasks.count()
+    delete_task_list(user, project.pk)
+    return f"Projekt {project.key} „{project.name}“ gelöscht; seine {count} Aufgaben liegen jetzt im Eingang."
+
+
+def _releases_get(user, arguments):
+    project = _own_project(user, arguments)
+    releases = project.releases.annotate(
+        total=Count("tickets"), done=Count("tickets", filter=Q(tickets__is_done=True))
+    ).order_by(F("release_date").asc(nulls_last=True), "name")
+    lines = [_today_line(user), f"Releases in {project.key} „{project.name}“:"]
+    for release in releases:
+        when = format_user_date(release.release_date, user) if release.release_date else "ohne Datum"
+        state = "veröffentlicht" if release.released_at else "geplant"
+        lines.append(
+            f"- {release.name}: {when}, {state}, {release.done} von {release.total} Tickets erledigt"
+        )
+    if len(lines) == 2:
+        lines.append("(noch keine)")
+    return "\n".join(lines)
+
+
+def _release_named(project, arguments, key="name"):
+    name = arguments.get(key)
+    release = project.releases.filter(name__iexact=name.strip()).first() if isinstance(name, str) else None
+    if release is None:
+        raise ToolError(f"Im Projekt {project.key} gibt es kein Release „{name}“; releases_get nennt sie.")
+    return release
+
+
+def _release_save(user, arguments):
+    project = _own_project(user, arguments)
+    name = arguments.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolError("name muss den Namen des Releases nennen.")
+    release = project.releases.filter(name__iexact=name.strip()).first()
+    new_name = arguments.get("rename_to") or name
+    if not isinstance(new_name, str):
+        raise ToolError("rename_to muss Text sein.")
+    if "date" in arguments:
+        release_date = _date_argument(arguments, "date")
+    else:
+        release_date = release.release_date if release else None
+    with transaction.atomic():
+        error = save_release(user, project.pk, new_name, release_date, release.pk if release else None)
+        if error:
+            raise ToolError(error)
+        release = project.releases.get(name__iexact=new_name.strip()[:60])
+        if "released" in arguments:
+            if not isinstance(arguments["released"], bool):
+                raise ToolError("released muss true oder false sein.")
+            if arguments["released"] != bool(release.released_at):
+                release.released_at = timezone.now() if arguments["released"] else None
+                release.save(update_fields=["released_at"])
+    when = format_user_date(release.release_date, user) if release.release_date else "ohne Datum"
+    state = "veröffentlicht" if release.released_at else "geplant"
+    return f"Release „{release.name}“ in {project.key}: {when}, {state}."
+
+
+def _release_delete(user, arguments):
+    project = _own_project(user, arguments)
+    release = _release_named(project, arguments)
+    count = release.tickets.count()
+    release.delete()
+    return f"Release „{release.name}“ gelöscht; {count} Tickets sind jetzt ohne Release."
+
+
+def _ticket_link(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    other = _ticket_argument(user, arguments, "other")
+    if task.user_id != user.pk:
+        raise ToolError("Verknüpfen geht nur von eigenen Tickets aus; nimm das eigene als key.")
+    if arguments.get("remove"):
+        link = TicketLink.objects.filter(
+            Q(from_task=task, to_task=other) | Q(from_task=other, to_task=task)
+        ).first()
+        if link is None:
+            raise ToolError(f"{task.key} und {other.key} sind nicht verknüpft.")
+        delete_ticket_link(user, link.pk, via_assistant=True)
+        return f"Verknüpfung zwischen {task.key} und {other.key} gelöst."
+    kind = arguments.get("kind") or TicketLink.KIND_RELATES
+    error = add_ticket_link(user, task.pk, kind, other.key, via_assistant=True)
+    if error:
+        raise ToolError(error)
+    return f"{task.key} {dict(LINK_CHOICES)[kind]} {other.key}."
+
+
 TOOL_HANDLERS = {
     "weather_get": _weather_get,
     "shopping_list_get": _shopping_list_get,
@@ -1781,6 +2431,16 @@ TOOL_HANDLERS = {
     "task_update": _task_update,
     "task_delete": _task_delete,
     "task_reschedule": _task_reschedule,
+    "ticket_get": _ticket_get,
+    "tickets_list": _tickets_list,
+    "ticket_comment": _ticket_comment,
+    "ticket_link": _ticket_link,
+    "project_create": _project_create,
+    "project_update": _project_update,
+    "project_delete": _project_delete,
+    "releases_get": _releases_get,
+    "release_save": _release_save,
+    "release_delete": _release_delete,
     "calendar_events_get": _calendar_events_get,
     "vacation_get": _vacation_get,
     "calendar_event_add": _calendar_event_add,
@@ -1807,6 +2467,16 @@ TOOL_ACCESS = {
     "task_update": ("tasks", WRITE),
     "task_delete": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
+    "ticket_get": ("tasks", READ),
+    "tickets_list": ("tasks", READ),
+    "ticket_comment": ("tasks", WRITE),
+    "ticket_link": ("tasks", WRITE),
+    "project_create": ("tasks", WRITE),
+    "project_update": ("tasks", WRITE),
+    "project_delete": ("tasks", WRITE),
+    "releases_get": ("tasks", READ),
+    "release_save": ("tasks", WRITE),
+    "release_delete": ("tasks", WRITE),
     "calendar_events_get": ("calendar", READ),
     "vacation_get": ("calendar", READ),
     "calendar_event_add": ("calendar", WRITE),

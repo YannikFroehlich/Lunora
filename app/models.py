@@ -1,3 +1,4 @@
+import re
 import uuid
 import zoneinfo
 from datetime import time
@@ -6,7 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVectorField
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
 
@@ -52,6 +53,8 @@ class SystemSettings(models.Model):
     note_public_links_enabled = models.BooleanField(default=True)
     # The MCP endpoint for AI assistants (app/services/assistant_access.py); off until an admin opts in.
     assistant_access_enabled = models.BooleanField(default=False)
+    # Ids from app.services.tool_catalog.TOOLS switched off one by one, under the "tools" switch.
+    disabled_tools = models.JSONField(default=list, blank=True)
     # Per user, for files they uploaded (see app.services.storage_quota). 0 means no limit.
     user_storage_limit_mb = models.PositiveIntegerField(default=1024)
     updated_by = models.ForeignKey(
@@ -783,9 +786,32 @@ class CalendarSubscription(models.Model):
         return self.name
 
 
+PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
+_KEY_UMLAUTS = str.maketrans({"Ä": "AE", "Ö": "OE", "Ü": "UE", "ß": "SS"})
+
+
+def suggest_project_key(name):
+    """A free project key from a name: "Lunora" -> "LUNORA", "Haus & Hof" -> "HAUSHO" (+2, 3, … if taken)."""
+    letters = re.sub(r"[^A-Z0-9]", "", (name or "").upper().translate(_KEY_UMLAUTS)).lstrip("0123456789")
+    base = (letters or "P")[:6].ljust(2, "X")
+    key, suffix = base, 2
+    while TaskList.objects.filter(key=key).exists():
+        key = f"{base[: 10 - len(str(suffix))]}{suffix}"
+        suffix += 1
+    return key
+
+
 class TaskList(models.Model):
+    """A project ("Projekt" in the UI; the model kept its old name). Its tasks are tickets numbered
+    per project, shown as ``<key>-<number>`` (``LUNORA-12``); see Task.save and Task.key."""
+
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_lists")
     name = models.CharField(max_length=80)
+    # Unique across all users, so a ticket key names exactly one ticket (assistants look them up by it).
+    # Fixed once created: changing it would change every ticket key.
+    key = models.CharField(max_length=10, unique=True)
+    # The number the next ticket of this project gets; only ever counts up.
+    next_number = models.PositiveIntegerField(default=1)
     color = models.CharField(max_length=12, choices=TASK_COLOR_CHOICES, default="blue")
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -795,6 +821,28 @@ class TaskList(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["owner", "name"], name="unique_task_list_name_per_owner"),
         ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.key:
+            self.key = suggest_project_key(self.name)
+        super().save(*args, **kwargs)
+
+
+class Release(models.Model):
+    """A version of a project ("Release 1.4"): tickets planned for it, a target date, released or not."""
+
+    task_list = models.ForeignKey(TaskList, on_delete=models.CASCADE, related_name="releases")
+    name = models.CharField(max_length=60)
+    release_date = models.DateField(blank=True, null=True)
+    released_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = [models.F("release_date").asc(nulls_last=True), "name"]
+        constraints = [models.UniqueConstraint(fields=["task_list", "name"], name="unique_release_name")]
 
     def __str__(self):
         return self.name
@@ -838,6 +886,17 @@ class Task(models.Model):
     ]
     RECURRENCE_MAX_INTERVAL = 99
 
+    KIND_EPIC = "epic"
+    KIND_STORY = "story"
+    KIND_TASK = "task"
+    KIND_BUG = "bug"
+    KIND_CHOICES = [
+        (KIND_EPIC, "Epic"),
+        (KIND_STORY, "Story"),
+        (KIND_TASK, "Aufgabe"),
+        (KIND_BUG, "Bug"),
+    ]
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tasks")
     task_list = models.ForeignKey(
         TaskList, on_delete=models.SET_NULL, blank=True, null=True, related_name="tasks"
@@ -856,7 +915,23 @@ class Task(models.Model):
     )
     title = models.CharField(max_length=180)
     description = models.TextField(max_length=5000, blank=True, default="")
+    # Ticket number inside task_list (the project); set by save(), None for tasks in the inbox.
+    number = models.PositiveIntegerField(blank=True, null=True, editable=False)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=KIND_TASK)
+    # The epic a story, task or bug belongs to: an epic of the same project (TaskForm.clean).
+    epic = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="epic_items"
+    )
+    # Handed to the user's AI assistant (Claude): it finds the ticket through tickets_list and
+    # shows as its worker. The person fields stay as they are.
+    assistant_assigned = models.BooleanField(default=False)
+    # The project release the ticket is planned for (same project; set_ticket_release checks).
+    release = models.ForeignKey(
+        Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
+    )
     due_at = models.DateTimeField(blank=True, null=True)
+    # Where the ticket's bar starts on the project timeline (Jira's start date); optional.
+    start_date = models.DateField(blank=True, null=True)
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_NONE, blank=True)
     recurrence_rule = models.CharField(
         max_length=10, choices=RECURRENCE_CHOICES, default=RECURRENCE_NONE, blank=True
@@ -877,7 +952,10 @@ class Task(models.Model):
     )
     position = models.PositiveIntegerField(default=0)
     is_done = models.BooleanField(default=False)
-    # The board's middle column ("In Arbeit"); always False once the task is done.
+    # One of STATUS_CHOICES. is_done and is_in_progress follow it (save keeps them in step), so code
+    # that only knows open/in progress/done keeps working.
+    stage = models.CharField(max_length=12, default="open")
+    # True in every stage between open and done ("In Arbeit", "In Review", "In Test").
     is_in_progress = models.BooleanField(default=False)
     # When the task was last ticked off; None while it isn't done. Set by _apply_task_status.
     completed_at = models.DateTimeField(blank=True, null=True)
@@ -888,24 +966,92 @@ class Task(models.Model):
 
     STATUS_OPEN = "open"
     STATUS_IN_PROGRESS = "in_progress"
+    STATUS_IN_REVIEW = "in_review"
+    STATUS_IN_TEST = "in_test"
     STATUS_DONE = "done"
     STATUS_CHOICES = [
         (STATUS_OPEN, "Offen"),
         (STATUS_IN_PROGRESS, "In Arbeit"),
+        (STATUS_IN_REVIEW, "In Review"),
+        (STATUS_IN_TEST, "In Test"),
         (STATUS_DONE, "Erledigt"),
     ]
+    WORKING_STAGES = {STATUS_IN_PROGRESS, STATUS_IN_REVIEW, STATUS_IN_TEST}
 
     class Meta:
         ordering = ["is_done", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task_list", "number"],
+                condition=models.Q(number__isnull=False),
+                name="unique_ticket_number_per_project",
+            ),
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The project the row was loaded with, to notice a move (deferred: unknown, so no renumbering).
+        self._loaded_task_list_id = self.__dict__.get("task_list_id", ...) if self.pk else None
 
     def __str__(self):
         return self.title
 
     @property
     def status(self):
+        return self.stage
+
+    @property
+    def key(self):
+        """``LUNORA-12``, or "" for a task outside a project."""
+        if self.number is None or self.task_list_id is None:
+            return ""
+        return f"{self.task_list.key}-{self.number}"
+
+    @property
+    def kind_label(self):
+        return "Unteraufgabe" if self.parent_id else dict(self.KIND_CHOICES).get(self.kind, "Aufgabe")
+
+    def _sync_stage(self):
+        # Writers that only set is_done/is_in_progress (imports, old code) still get a fitting stage.
         if self.is_done:
-            return self.STATUS_DONE
-        return self.STATUS_IN_PROGRESS if self.is_in_progress else self.STATUS_OPEN
+            self.stage = self.STATUS_DONE
+        elif self.stage == self.STATUS_DONE or self.stage not in dict(self.STATUS_CHOICES):
+            self.stage = self.STATUS_IN_PROGRESS if self.is_in_progress else self.STATUS_OPEN
+        elif self.is_in_progress and self.stage == self.STATUS_OPEN:
+            self.stage = self.STATUS_IN_PROGRESS
+        self.is_in_progress = self.stage in self.WORKING_STAGES
+
+    def save(self, *args, **kwargs):
+        """Every save keeps the stage flags in step and numbers the ticket in its project: a new task
+        in a project, or one moved into another project, gets that project's next number (a move
+        changes the key, like in Jira); a task taken out of every project loses its number.
+        Subtasks always live in their parent's project."""
+        self._sync_stage()
+        changed = {"stage", "is_in_progress", "is_done"}
+        moved = self._loaded_task_list_id is not ... and self.task_list_id != self._loaded_task_list_id
+        if self.parent_id and (self.pk is None or moved):
+            self.task_list_id = (
+                Task.objects.filter(pk=self.parent_id).values_list("task_list_id", flat=True).first()
+            )
+            moved = self.task_list_id != self._loaded_task_list_id
+        with transaction.atomic():
+            if self.task_list_id is None:
+                if self.number is not None:
+                    self.number = None
+                    changed.add("number")
+            elif moved or self.number is None:
+                project = TaskList.objects.select_for_update().only("next_number").get(pk=self.task_list_id)
+                self.number = project.next_number
+                TaskList.objects.filter(pk=project.pk).update(next_number=models.F("next_number") + 1)
+                changed.add("number")
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], *changed}
+            super().save(*args, **kwargs)
+            if moved and self.parent_id is None:
+                for subtask in self.subtasks.exclude(task_list_id=self.task_list_id):
+                    subtask.task_list_id = self.task_list_id
+                    subtask.save(update_fields=["task_list"])
+        self._loaded_task_list_id = self.task_list_id
 
 
 class TaskShare(models.Model):
@@ -934,6 +1080,8 @@ class TaskComment(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_comments"
     )
     body = models.TextField(max_length=2000)
+    # Written by the author's AI assistant (ticket_comment tool).
+    via_assistant = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(blank=True, null=True)
 
@@ -942,6 +1090,56 @@ class TaskComment(models.Model):
 
     def __str__(self):
         return self.body[:80]
+
+
+class TicketEvent(models.Model):
+    """One line of a ticket's history ("Verlauf"): who changed which field from what to what.
+
+    Values are stored as the text shown at the time ("In Arbeit", "Hoch"), so the history stays
+    readable after an epic or person is gone. ``field`` "created" marks the ticket's creation.
+    """
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    # Changed through an AI assistant (MCP) on the actor's behalf.
+    via_assistant = models.BooleanField(default=False)
+    field = models.CharField(max_length=20)
+    old_value = models.CharField(max_length=200, blank=True, default="")
+    new_value = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.field}: {self.old_value} → {self.new_value}"
+
+
+class TicketLink(models.Model):
+    """A link between two tickets: ``from_task`` blocks ``to_task``, or the two are related."""
+
+    KIND_BLOCKS = "blocks"
+    KIND_RELATES = "relates"
+    KIND_CHOICES = [(KIND_BLOCKS, "blockiert"), (KIND_RELATES, "hängt zusammen mit")]
+
+    from_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_out")
+    to_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_in")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=KIND_BLOCKS)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["from_task", "to_task"], name="unique_ticket_link"),
+            models.CheckConstraint(
+                condition=~models.Q(from_task=models.F("to_task")), name="ticket_link_not_self"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.from_task_id} {self.kind} {self.to_task_id}"
 
 
 class TaskTimeEntry(models.Model):
@@ -1123,101 +1321,6 @@ class WhiteboardImage(models.Model):
     content_type = models.CharField(max_length=40)
     size = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
-
-
-class KanbanBoard(models.Model):
-    """A free kanban board with its own columns and swimlanes (app/services/kanban.py).
-
-    ``updated_at`` is bumped by every change on the board, cards included, so shared boards can
-    poll it to see whether someone else changed something."""
-
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="kanban_boards"
-    )
-    title = models.CharField(max_length=120)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["-updated_at", "-id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanBoardShare(models.Model):
-    """Someone the owner shares a board with; members edit columns, lanes and cards like the owner."""
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="shares")
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shared_kanban_boards"
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["created_at", "id"]
-        constraints = [models.UniqueConstraint(fields=["board", "user"], name="unique_kanban_board_share")]
-
-    def __str__(self):
-        return f"{self.board} -> {self.user}"
-
-
-class KanbanColumn(models.Model):
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="columns")
-    title = models.CharField(max_length=60)
-    position = models.PositiveIntegerField(default=0)
-    # Cards a column should hold at most; more are allowed but shown as over the limit.
-    wip_limit = models.PositiveSmallIntegerField(blank=True, null=True)
-
-    class Meta:
-        ordering = ["position", "id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanLane(models.Model):
-    """A swimlane: a row across all columns. A board always keeps at least one."""
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="lanes")
-    title = models.CharField(max_length=60)
-    position = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["position", "id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanCard(models.Model):
-    COLOR_CHOICES = [("", "Keine"), *TASK_COLOR_CHOICES]
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="cards")
-    column = models.ForeignKey(KanbanColumn, on_delete=models.CASCADE, related_name="cards")
-    lane = models.ForeignKey(KanbanLane, on_delete=models.CASCADE, related_name="cards")
-    title = models.CharField(max_length=200)
-    description = models.TextField(max_length=4000, blank=True)
-    color = models.CharField(max_length=12, choices=COLOR_CHOICES, default="", blank=True)
-    due_date = models.DateField(blank=True, null=True)
-    # Always the owner or a member of the board; cleared when they leave it.
-    assignee = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
-    )
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
-    )
-    # Order inside its column/lane cell.
-    position = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["position", "id"]
-        indexes = [models.Index(fields=["board", "column", "lane", "position"], name="kanbancard_cell_idx")]
-
-    def __str__(self):
-        return self.title
 
 
 class RetroBoard(models.Model):
@@ -2068,8 +2171,6 @@ class UserNotification(models.Model):
     KIND_EXPENSE_GROUP = "expense_group"
     KIND_WHITEBOARD_SHARE = "whiteboard_share"
     KIND_WHITEBOARD_COMMENT = "whiteboard_comment"
-    KIND_KANBAN_SHARE = "kanban_share"
-    KIND_KANBAN_ASSIGNMENT = "kanban_assignment"
     KIND_NOTE_FOLDER_SHARE = "note_folder_share"
     KIND_WISH_LIST_SHARE = "wish_list_share"
     KIND_NOTE_REMINDER = "note_reminder"
@@ -2099,8 +2200,6 @@ class UserNotification(models.Model):
         (KIND_EXPENSE_GROUP, "Geteilte Ausgaben"),
         (KIND_WHITEBOARD_SHARE, "Geteiltes Whiteboard"),
         (KIND_WHITEBOARD_COMMENT, "Whiteboard-Kommentar"),
-        (KIND_KANBAN_SHARE, "Geteiltes Kanban-Board"),
-        (KIND_KANBAN_ASSIGNMENT, "Kanban-Karte zugewiesen"),
         (KIND_NOTE_FOLDER_SHARE, "Geteilter Notizordner"),
         (KIND_WISH_LIST_SHARE, "Geteilte Wunschliste"),
         (KIND_NOTE_REMINDER, "Notizerinnerung"),

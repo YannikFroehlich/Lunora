@@ -69,6 +69,15 @@ urlpatterns = [
     path("calendar/feed/<str:token>.ics", view.calendar_feed, name="calendar_feed"),
     path("tasks/", view.tasks, name="tasks"),
     path("tasks/time/", view.task_time_report, name="task_time_report"),
+    path("browse/<str:key>/", view.ticket_detail, name="ticket_detail"),
+    path("tickets/", view.tickets_home, name="tickets_home"),
+    path("tickets/<str:key>/", view.ticket_project, name="ticket_project"),
+    path("tickets/<str:key>/<str:tab>/", view.ticket_project, name="ticket_project_tab"),
+    # The project pages started under /projects/; keep those links working.
+    path("projects/<str:key>/", RedirectView.as_view(url="/tickets/%(key)s/", permanent=True)),
+    path(
+        "projects/<str:key>/timeline/", RedirectView.as_view(url="/tickets/%(key)s/timeline/", permanent=True)
+    ),
     path("trash/", view.trash, name="trash"),
     path("tools/", view.tools, name="tools"),
     path("tools/habits/", view.habits, name="habits"),
@@ -101,8 +110,9 @@ urlpatterns = [
         view.whiteboard_comments_api,
         name="whiteboard_comments_api",
     ),
-    path("tools/kanban/", view.kanban_boards, name="kanban_boards"),
-    path("tools/kanban/<int:board_id>/", view.kanban_board, name="kanban_board"),
+    # The kanban tool merged into the tasks board; keep old links landing somewhere useful.
+    path("tools/kanban/", RedirectView.as_view(url="/tasks/", permanent=True)),
+    path("tools/kanban/<int:board_id>/", RedirectView.as_view(url="/tasks/", permanent=True)),
     path("tools/retro/", view.retro_boards, name="retro_boards"),
     path("tools/retro/<int:board_id>/", view.retro_board, name="retro_board"),
     path("retro/join/<str:token>/", view.retro_join, name="retro_join"),

@@ -97,7 +97,7 @@
             {% endif %}
             <a class="yf-nav{% if active_page == 'calendar' %} is-on{% endif %}" href="{% url 'calendar' %}" {% if active_page == 'calendar' %}aria-current="page"{% endif %}>Kalender</a>
             {% if feature_flags.tasks %}
-            <a class="yf-nav{% if active_page == 'tasks' %} is-on{% endif %}" href="{% url 'tasks' %}" {% if active_page == 'tasks' %}aria-current="page"{% endif %}>Aufgaben</a>
+            <a class="yf-nav{% if active_page == 'tasks' %} is-on{% endif %}" href="{% url 'tickets_home' %}" {% if active_page == 'tasks' %}aria-current="page"{% endif %}>Tickets</a>
             {% endif %}
             {% if feature_flags.messages %}
             <a class="yf-nav{% if active_page == 'messages' %} is-on{% endif %}" href="{% url 'messages' %}" {% if active_page == 'messages' %}aria-current="page"{% endif %}>Nachrichten</a>

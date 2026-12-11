@@ -1,16 +1,16 @@
 {% url 'tasks' as tasks_url %}
 <div class="soft-contents" id="dashboard-body-tasks" data-soft-region>
-{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Aufgaben" link_url=tasks_url link_label="Aufgaben öffnen" %}
+{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Tickets" link_url=tasks_url link_label="Tickets öffnen" %}
 <ul class="widget-list">
     {% for task in dashboard_tasks %}
     <li data-dashboard-item{% if forloop.counter > widget.options.limit %} hidden{% endif %}>
         <span class="event-dot tone-violet"></span>
         <span class="widget-list-content">
             <strong>
-                {{ task.title }}
+                {% include "app/partials/task_key_chip.html" with task=task.task %}{{ task.title }}
                 {% if task.priority != "none" %}<i class="fa-solid fa-flag task-priority-flag is-{{ task.priority }}" aria-hidden="true"></i>{% endif %}
             </strong>
-            <small class="{{ task.due_state }}">{{ task.due_label }}</small>
+            <small class="{{ task.due_state }}">{% if task.status_name %}{{ task.status_name }} · {% endif %}{{ task.due_label }}</small>
         </span>
         <form method="post" action="{% url 'tasks' %}" class="widget-list-action">
             {% csrf_token %}
@@ -24,7 +24,7 @@
         </form>
     </li>
     {% empty %}
-    <li class="widget-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Keine offenen Aufgaben.</li>
+    <li class="widget-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> Keine offenen Tickets.</li>
     {% endfor %}
 </ul>
 </div>

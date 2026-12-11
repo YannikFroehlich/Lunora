@@ -1,0 +1,1 @@
+{% if priority %}<span class="ticket-priority is-{{ priority }}" title="Priorität {{ label }}"><i class="fa-solid {% if priority == 'high' %}fa-angles-up{% elif priority == 'medium' %}fa-equals{% else %}fa-angle-down{% endif %}" aria-hidden="true"></i><span class="visually-hidden">Priorität {{ label }}</span></span>{% endif %}

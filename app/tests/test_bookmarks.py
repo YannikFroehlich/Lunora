@@ -6,11 +6,10 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 
-from app.models import Bookmark, Contract, Expense, KanbanCard, Recipe, SystemSettings, WishList, WishListItem
+from app.models import Bookmark, Contract, Expense, Recipe, SystemSettings, WishList, WishListItem
 from app.services import bookmarks as bookmark_service
 from app.services.bookmarks import normalize_tags, parse_page_preview
 from app.services.expenses import create_group
-from app.services.kanban import create_board
 from app.services.safe_fetch import FetchError
 
 PAGE = """<html><head>
@@ -212,10 +211,6 @@ class GlobalSearchAreaTests(TestCase):
         Contract.objects.create(
             owner=self.mira, name="Kaffee-Abo", amount=Decimal("9.99"), start_date=date(2026, 1, 1)
         )
-        board = create_board(self.mira, "Haushalt")
-        KanbanCard.objects.create(
-            board=board, column=board.columns.first(), lane=board.lanes.first(), title="Kaffee kaufen"
-        )
         wish_list = WishList.objects.create(owner=self.mira, title="Geburtstag")
         WishListItem.objects.create(wish_list=wish_list, url="https://example.com/p", title="Kaffeemühle")
         group, _error = create_group(self.mira, "WG")
@@ -230,18 +225,14 @@ class GlobalSearchAreaTests(TestCase):
         # The same word in someone else's things stays hidden.
         Bookmark.objects.create(owner=self.lukas, title="Kaffee fremd", url="https://x.example.com")
         Recipe.objects.create(owner=self.lukas, title="Kaffee fremd")
-        create_board(self.lukas, "Kaffee fremd")
 
         response = self.search("kaffee")
 
         self.assertEqual(self.titles(response, "bookmark_results"), ["Shop"])
         self.assertEqual(self.titles(response, "recipe_results"), ["Frühstück"])
         self.assertEqual(self.titles(response, "contract_results"), ["Kaffee-Abo"])
-        self.assertEqual(self.titles(response, "kanban_results"), ["Haushalt"])
         self.assertEqual(self.titles(response, "wishlist_results"), ["Geburtstag"])
         self.assertEqual(self.titles(response, "expense_results"), ["WG"])
-        [board_row] = response.context["kanban_results"]
-        self.assertIn("Kaffee kaufen", "".join(part["text"] for part in board_row["snippet"]))
         self.assertNotContains(response, "fremd")
 
     def test_every_word_must_match_and_minus_excludes(self):

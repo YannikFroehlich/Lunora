@@ -22,7 +22,7 @@ from app.models import (
 )
 from app.services import audit_log
 from app.services.deployment import deployed_commit
-from app.services.system_settings import feature_enabled, system_settings_scope
+from app.services.system_settings import TOOL_IDS, feature_enabled, system_settings_scope
 
 
 class AdministrationFeatureFlagTests(TestCase):
@@ -95,6 +95,7 @@ class AdministrationFeatureFlagTests(TestCase):
         self.assertEqual(
             states,
             {
+                "Zentrale Anmeldung": "Aus",
                 "E-Mail-Versand": "SMTP",
                 "Web Push": "Fehlt",
                 "Wetterdaten": "OpenWeather",
@@ -115,9 +116,80 @@ class AdministrationFeatureFlagTests(TestCase):
         # The superuser just logged in; mira and staff have not been active this week.
         self.assertEqual(
             response.context["account_stats"],
-            {"total": 3, "active_week": 1, "unconfirmed": 1, "two_factor": 1},
+            {"total": 3, "active_week": 1, "unconfirmed": 1, "two_factor": 1, "sso_linked": 0},
         )
         self.assertContains(response, 'href="/admin/"')
+
+    @override_settings(
+        OIDC_ISSUER="https://auth.example.com/realms/test",
+        OIDC_CLIENT_ID="lunora",
+        OIDC_CLIENT_SECRET="client-secret",
+        OIDC_REQUIRED_GROUP="dev-access",
+        OIDC_ONLY=True,
+        LUNORA_MCP_CLIENT_IDS=[],
+    )
+    def test_administration_reflects_central_sign_in(self):
+        Profile.objects.filter(user=self.user).update(oidc_subject="kc-user-1")
+        self.client.login(username="admin@example.com", password="secret-12345")
+        response = self.client.get("/administration/")
+        states = {item["label"]: item["state"] for item in response.context["configuration"]}
+        self.assertEqual(states["Zentrale Anmeldung"], "Keycloak")
+        self.assertEqual(states["Passwort-Login"], "Nur Admins (Notzugang)")
+        self.assertEqual(states["Zugang nur für Gruppe"], "dev-access")
+        self.assertEqual(states["KI-Connector"], "Fehlt")
+        self.assertNotIn("Registrierungsschutz", states)
+        self.assertNotIn("client-secret", response.content.decode())
+        self.assertEqual(response.context["account_stats"]["sso_linked"], 1)
+        self.assertNotContains(response, "E-Mail unbestätigt")
+        self.assertContains(response, "Keycloak-Sitzungen bleiben bestehen")
+        self.assertContains(response, "Login für Nutzer (Admins kommen immer rein)")
+
+    def test_single_tools_can_be_switched_off(self):
+        self.client.login(username="admin@example.com", password="secret-12345")
+        current = SystemSettingsForm(instance=SystemSettings.objects.get_or_create(pk=1)[0]).initial
+        form_data = {name: "on" for name, value in current.items() if value is True}
+        self.assertTrue(all(f"tool_{tool_id}" in form_data for tool_id in TOOL_IDS))
+        del form_data["tool_shopping"]
+        self.client.post("/administration/", {"form_name": "system_settings", **form_data})
+        self.assertEqual(SystemSettings.objects.get().disabled_tools, ["shopping"])
+        self.assertEqual(
+            AuditLogEntry.objects.get(action=AuditLogEntry.ACTION_SETTINGS_CHANGED).summary,
+            "Werkzeug: Einkaufszettel: aus",
+        )
+
+        self.client.logout()
+        self.client.login(username="mira@example.com", password="secret-12345")
+        hub = self.client.get("/tools/")
+        self.assertNotIn("shopping", [tool["id"] for tool in hub.context["tools"]])
+        self.assertIn("habits", [tool["id"] for tool in hub.context["tools"]])
+        self.assertNotContains(hub, 'id="command-shopping"')
+        self.assertContains(hub, 'id="command-habits"')
+
+        page = self.client.get("/tools/shopping/")
+        self.assertEqual(page.status_code, 503)
+        self.assertContains(page, "Einkaufszettel ist vorübergehend deaktiviert.", status_code=503)
+        self.assertEqual(
+            self.client.get("/tools/shopping/scan/", HTTP_ACCEPT="application/json").json()["ok"], False
+        )
+        self.assertEqual(self.client.get("/tools/habits/").status_code, 200)
+
+        self.assertFalse(feature_enabled("tool_shopping"))
+        self.assertTrue(feature_enabled("tool_habits"))
+
+    def test_every_switch_is_shown_in_a_group(self):
+        form = SystemSettingsForm(instance=SystemSettings.objects.get_or_create(pk=1)[0])
+        shown = [line["field"].name for group in form.switch_groups() for line in group["lines"]]
+        shown += [form.tools_line()["field"].name] + [item["field"].name for item in form.tool_switches()]
+        self.assertCountEqual(shown, list(form.fields))
+
+    def test_tool_switches_follow_the_tools_switch(self):
+        SystemSettings.objects.create(tools_enabled=False)
+        self.assertFalse(feature_enabled("tool_habits"))
+        self.client.login(username="mira@example.com", password="secret-12345")
+        # The tool view answers itself with the general "Werkzeuge" message, as before.
+        self.assertContains(
+            self.client.get("/tools/habits/"), "Werkzeuge ist vorübergehend deaktiviert.", status_code=503
+        )
 
     @override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}})
     def test_superuser_can_send_a_test_mail_to_themselves(self):

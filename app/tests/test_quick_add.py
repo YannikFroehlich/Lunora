@@ -108,7 +108,7 @@ class QuickAddFormTests(TestCase):
         self.assertEqual(task.due_at, datetime(2026, 11, 2, 14, 0, tzinfo=BERLIN))
         self.assertEqual(task.priority, Task.PRIORITY_HIGH)
         self.assertEqual(list(task.labels.all()), [label])
-        self.assertContains(response, "Aufgabe „Bericht abgeben“ erstellt – fällig")
+        self.assertContains(response, "Ticket „Bericht abgeben“ erstellt – fällig")
 
     def test_date_only_gets_the_default_time_and_explicit_fields_win(self, _now):
         self.client.post("/tasks/", {"form_name": "task_add", "title": "Steuer morgen"})

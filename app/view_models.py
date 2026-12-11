@@ -55,7 +55,6 @@ from app.services.day_plan import KIND_LABELS as DAY_KIND_LABELS
 from app.services.day_plan import unusual_days
 from app.services.expenses import balances, euro, user_groups
 from app.services.habits import habit_items
-from app.services.kanban import accessible_boards
 from app.services.message_queries import last_messages_by_conversation, unread_total_for_user
 from app.services.notes import accessible_notes
 from app.services.notifications import dashboard_latest_notifications
@@ -64,6 +63,7 @@ from app.services.saved_searches import saved_search_items
 from app.services.shopping import group_items
 from app.services.system_settings import feature_enabled, feature_flags
 from app.services.tasks import dashboard_open_tasks, dashboard_today_tasks, visible_tasks
+from app.services.tool_catalog import TOOLS
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -296,7 +296,7 @@ def _dashboard_stat_tiles(user, now, flags, period):
         tiles.append(
             {
                 "icon": "fa-list-check",
-                "label": "Offene Aufgaben",
+                "label": "Offene Tickets",
                 "value": str(open_tasks),
                 "url_name": "tasks",
             }
@@ -377,7 +377,7 @@ def _dashboard_nav_tiles(user, unread_messages_total, new_note_shares, open_task
         tiles.insert(
             -1,
             {
-                "label": "Aufgaben",
+                "label": "Tickets",
                 "icon": "fa-list-check",
                 "url_name": "tasks",
                 "badge_key": "tasks_due",
@@ -459,119 +459,11 @@ def _dashboard_tool_shortcuts(
 
 
 # Catalog for the /tools/ hub. An entry without url_name renders as "coming soon".
-TOOLS = (
-    {
-        "id": "habits",
-        "title": "Gewohnheiten",
-        "description": "Tägliche und wöchentliche Gewohnheiten abhaken und deine Serien im Blick behalten.",
-        "icon": "fa-seedling",
-        "url_name": "habits",
-    },
-    {
-        "id": "shopping",
-        "title": "Einkaufszettel",
-        "description": "Aufschreiben, was fehlt, und im Laden abhaken.",
-        "icon": "fa-basket-shopping",
-        "url_name": "shopping_list",
-    },
-    {
-        "id": "recipes",
-        "title": "Rezepte",
-        "description": "Lieblingsrezepte sammeln und die Zutaten mit einem Klick auf den Einkaufszettel setzen.",
-        "icon": "fa-utensils",
-        "url_name": "recipes",
-    },
-    {
-        "id": "wishlist",
-        "title": "Wunschliste",
-        "description": "Produktlinks aus Onlineshops sammeln, mit Preis, Bild und Bewertung auflisten und den Gesamtpreis sehen.",
-        "icon": "fa-gift",
-        "url_name": "wish_lists",
-    },
-    {
-        "id": "bookmarks",
-        "title": "Lesezeichen",
-        "description": "Links sammeln, mit Tags ordnen und mit Titel und Beschreibung der Seite wiederfinden.",
-        "icon": "fa-bookmark",
-        "url_name": "bookmarks",
-    },
-    {
-        "id": "contracts",
-        "title": "Verträge & Abos",
-        "description": "Laufende Kosten zusammenrechnen und rechtzeitig vor jeder Kündigungsfrist erinnert werden.",
-        "icon": "fa-file-signature",
-        "url_name": "contracts",
-    },
-    {
-        "id": "contacts",
-        "title": "Kontakte & Geburtstage",
-        "description": "Adressbuch mit Geburtstagen im Kalender und einer Erinnerung rechtzeitig vor jedem Geburtstag.",
-        "icon": "fa-address-book",
-        "url_name": "contacts",
-    },
-    {
-        "id": "loans",
-        "title": "Verliehen & geliehen",
-        "description": "Festhalten, wer was von dir hat und was du von wem hast – mit Erinnerung zum Rückgabedatum.",
-        "icon": "fa-handshake",
-        "url_name": "loans",
-    },
-    {
-        "id": "expenses",
-        "title": "Geteilte Ausgaben",
-        "description": "Gemeinsame Ausgaben eintragen, sehen, wer wem was schuldet, und ausgleichen.",
-        "icon": "fa-scale-balanced",
-        "url_name": "expense_groups",
-    },
-    {
-        "id": "focus",
-        "title": "Fokus-Timer",
-        "description": "Konzentriert arbeiten in festen Intervallen mit kurzen und langen Pausen.",
-        "icon": "fa-hourglass-half",
-        "url_name": "focus_timer",
-    },
-    {
-        "id": "uml",
-        "title": "UML-Klassendiagramm",
-        "description": "Klassen, Interfaces, Enums und Beziehungen zeichnen, als Bild, PlantUML oder Java-Code exportieren.",
-        "icon": "fa-diagram-project",
-        "url_name": "uml_diagrams",
-    },
-    {
-        "id": "whiteboard",
-        "title": "Whiteboard",
-        "description": "Frei skizzieren mit Stift, Formen, Pfeilen und Text, als Bild exportieren.",
-        "icon": "fa-pen-ruler",
-        "url_name": "whiteboards",
-    },
-    {
-        "id": "kanban",
-        "title": "Kanban-Board",
-        "description": "Eigene Spalten und Swimlanes, Karten per Drag & Drop verschieben, gemeinsam planen.",
-        "icon": "fa-table-columns",
-        "url_name": "kanban_boards",
-    },
-    {
-        "id": "retro",
-        "title": "Retrospektive",
-        "description": "Sammeln, gruppieren, abstimmen, besprechen – mit dem Team, Gäste ohne Konto per Link.",
-        "icon": "fa-clock-rotate-left",
-        "url_name": "retro_boards",
-    },
-    {
-        "id": "vocabulary",
-        "title": "Vokabeltrainer",
-        "description": "Vokabellisten anlegen, per Karteikarte, Eintippen oder Multiple Choice abfragen – mit Lernkartei.",
-        "icon": "fa-language",
-        "url_name": "vocabulary_lists",
-    },
-)
 
 
 def get_tools_context(user):
     diagram_count = UmlDiagram.objects.filter(owner=user).count()
     whiteboard_count = accessible_whiteboards(user).count()
-    kanban_count = accessible_boards(user).count()
     retro_count = accessible_retros(user).count()
     vocabulary_count = VocabularyList.objects.filter(owner=user).count()
     due_cards = (
@@ -597,7 +489,6 @@ def get_tools_context(user):
         "focus": "Läuft direkt im Browser",
         "uml": f"{diagram_count} Diagramm(e)" if diagram_count else "Noch keine Diagramme",
         "whiteboard": f"{whiteboard_count} Whiteboard(s)" if whiteboard_count else "Noch keine Whiteboards",
-        "kanban": f"{kanban_count} Board(s)" if kanban_count else "Noch keine Boards",
         "retro": f"{retro_count} Retro(s)" if retro_count else "Noch keine Retros",
         "vocabulary": (
             f"{vocabulary_count} Liste(n) · {due_cards} fällig"
@@ -605,7 +496,8 @@ def get_tools_context(user):
             else "Noch keine Vokabellisten"
         ),
     }
-    tools = [{**tool, "meta": meta.get(tool["id"])} for tool in TOOLS]
+    flags = feature_flags()
+    tools = [{**tool, "meta": meta.get(tool["id"])} for tool in TOOLS if flags[f"tool_{tool['id']}"]]
     return {"active_page": "tools", "tools": tools}
 
 
@@ -798,7 +690,7 @@ def get_settings_context(notification_form=None, notification_preferences_form=N
         ],
         "notification_rows": [
             {"label": "E-Mail Benachrichtigungen", "hint": "Wichtige Updates erhalten"},
-            {"label": "Erinnerungen", "hint": "Aufgaben und Termine im Blick behalten"},
+            {"label": "Erinnerungen", "hint": "Tickets und Termine im Blick behalten"},
             {"label": "Desktop Hinweise", "hint": "Benachrichtigungen auf diesem Gerät"},
             {"label": "Wöchentliche Zusammenfassung", "hint": "Kurzer Rückblick per E-Mail"},
         ],
@@ -907,7 +799,7 @@ def _calendar_markers(user, first_day, last_day):
                 }
                 for marker in day_markers
             )
-    if feature_enabled("tools"):
+    if feature_enabled("tool_contacts"):
         contacts_url = reverse("contacts")
         for day, birthdays in birthdays_between(user, first_day, last_day).items():
             markers.setdefault(day, []).extend(

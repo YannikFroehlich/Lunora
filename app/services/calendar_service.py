@@ -256,7 +256,7 @@ def build_calendar_feed(user, *, calendar_name, now=None):
             user=user, end_date__gte=current_date - timedelta(days=FEED_LOOKBACK_DAYS)
         ).order_by("start_date", "id"):
             lines.extend(_ics_vacation_lines(period))
-    if feature_enabled("tools"):
+    if feature_enabled("tool_contacts"):
         birthdays = Contact.objects.filter(owner=user, birth_day__isnull=False, birth_month__isnull=False)
         for contact in birthdays.order_by("birth_month", "birth_day", "id"):
             lines.extend(_ics_birthday_lines(contact))

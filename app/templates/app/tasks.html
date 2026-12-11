@@ -1,176 +1,21 @@
-{% extends 'app/base.html' %}
+{% extends 'app/tickets/layout.html' %}
 {% load static static_versioning %}
 
-{% block title %}Aufgaben • Lunora{% endblock %}
+{% block title %}Eingang • Lunora{% endblock %}
 
-{% block page_css %}
-<link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
-{% endblock %}
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Eingang" meta="Persönliche Aufgaben, Zugewiesenes und Geteiltes" %}
 
-{% block content %}
-<section class="page-shell tasks-shell">
-    <header class="page-hero">
-        <div class="task-hero-copy">
-            <h1>Aufgaben</h1>
-            <p>Behalte deine Projekte, Fristen und Unteraufgaben im Blick.</p>
-        </div>
-        <span class="task-hero-icon" aria-hidden="true">
-            <i class="fa-solid fa-list-check"></i>
-        </span>
-    </header>
+<nav class="ticket-tabs is-views task-views" id="task-views" aria-label="Ansichten" data-task-views data-soft-region>
+    <button type="button" class="is-active" data-task-view-link="all">Alle <small>{{ task_counts.all }}</small></button>
+    <button type="button" data-task-view-link="list" data-task-view-list="">Ohne Projekt <small id="task-list-count-inbox">{{ inbox_open_count }}</small></button>
+    <button type="button" data-task-view-link="today">Heute <small>{{ task_counts.today }}</small></button>
+    <button type="button" data-task-view-link="upcoming">Demnächst <small>{{ task_counts.upcoming }}</small></button>
+    {% if task_counts.assigned %}<button type="button" data-task-view-link="assigned">Mir zugewiesen <small>{{ task_counts.assigned }}</small></button>{% endif %}
+    {% if task_counts.shared %}<button type="button" data-task-view-link="shared">Mit mir geteilt <small>{{ task_counts.shared }}</small></button>{% endif %}
+</nav>
 
-    <div class="task-layout">
-        <section class="glass-panel task-sidebar" aria-label="Ansichten und Listen">
-            <nav class="task-views" id="task-views" aria-label="Ansichten" data-task-views data-soft-region>
-                <button type="button" class="task-view-link is-active" data-task-view-link="all">
-                    <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-                    <span>Alle</span>
-                    <em>{{ task_counts.all }}</em>
-                </button>
-                <button type="button" class="task-view-link" data-task-view-link="today">
-                    <i class="fa-solid fa-sun" aria-hidden="true"></i>
-                    <span>Heute</span>
-                    <em>{{ task_counts.today }}</em>
-                </button>
-                <button type="button" class="task-view-link" data-task-view-link="upcoming">
-                    <i class="fa-solid fa-calendar-week" aria-hidden="true"></i>
-                    <span>Demnächst</span>
-                    <em>{{ task_counts.upcoming }}</em>
-                </button>
-                {% if task_counts.assigned %}
-                <button type="button" class="task-view-link" data-task-view-link="assigned">
-                    <i class="fa-solid fa-user-check" aria-hidden="true"></i>
-                    <span>Mir zugewiesen</span>
-                    <em>{{ task_counts.assigned }}</em>
-                </button>
-                {% endif %}
-                {% if task_counts.shared %}
-                <button type="button" class="task-view-link" data-task-view-link="shared">
-                    <i class="fa-solid fa-user-group" aria-hidden="true"></i>
-                    <span>Mit mir geteilt</span>
-                    <em>{{ task_counts.shared }}</em>
-                </button>
-                {% endif %}
-            </nav>
-
-            <div class="task-lists-section">
-                <div class="task-lists-heading">
-                    <span>Listen</span>
-                    <details class="task-inline-add details-menu">
-                        <summary aria-label="Liste hinzufügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
-                        <form method="post" class="task-inline-add-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="form_name" value="task_list_add">
-                            <label class="visually-hidden" for="{{ task_list_form.name.id_for_label }}">Name der neuen Liste</label>
-                            {{ task_list_form.name }}
-                            <div class="task-color-grid">
-                                {% for value, label in task_list_form.fields.color.choices %}
-                                <label class="task-color-dot tone-{{ value }}" title="{{ label }}">
-                                    <input type="radio" name="color" value="{{ value }}" {% if forloop.first %}checked{% endif %}>
-                                </label>
-                                {% endfor %}
-                            </div>
-                            <button type="submit">Liste erstellen</button>
-                        </form>
-                    </details>
-                </div>
-
-                <ul class="task-list-nav">
-                    <li>
-                        <button type="button" class="task-view-link" data-task-view-link="list" data-task-view-list="">
-                            <span class="task-list-dot tone-sand" aria-hidden="true"></span>
-                            <span>Eingang</span>
-                            <em id="task-list-count-inbox" data-soft-region>{{ inbox_open_count }}</em>
-                        </button>
-                    </li>
-                    {% for list in task_lists %}
-                    <li class="task-list-nav-item" data-task-list-item data-task-list-id="{{ list.id }}" draggable="true">
-                        <span class="task-drag-handle" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
-                        <button type="button" class="task-view-link" data-task-view-link="list" data-task-view-list="{{ list.id }}">
-                            <span class="task-list-dot tone-{{ list.color }}" aria-hidden="true"></span>
-                            <span>{{ list.name }}</span>
-                            <em id="task-list-count-{{ list.id }}" data-soft-region>{{ list.open_count }}</em>
-                        </button>
-                        <details class="task-list-manage details-menu">
-                            <summary aria-label="{{ list.name }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                            <div class="task-list-manage-popover">
-                                <form method="post" class="task-list-rename-form">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_list_rename">
-                                    <input type="hidden" name="task_list_id" value="{{ list.id }}">
-                                    <input type="text" name="name" value="{{ list.name }}" maxlength="80" required aria-label="Liste „{{ list.name }}“ umbenennen">
-                                    <button type="submit" aria-label="Namen speichern"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-                                </form>
-                                <form method="post">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_list_delete">
-                                    <input type="hidden" name="task_list_id" value="{{ list.id }}">
-                                    <button type="submit" class="task-list-delete-button">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Liste löschen
-                                    </button>
-                                </form>
-                            </div>
-                        </details>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-
-            <div class="task-lists-section">
-                <div class="task-lists-heading">
-                    <span>Vorlagen</span>
-                </div>
-                {% if task_templates %}
-                <ul class="task-list-nav">
-                    {% for template in task_templates %}
-                    <li class="task-list-nav-item task-template-item">
-                        <form method="post">
-                            {% csrf_token %}
-                            <input type="hidden" name="form_name" value="task_template_use">
-                            <input type="hidden" name="template_id" value="{{ template.id }}">
-                            <button type="submit" class="task-view-link" title="Neue Aufgabe aus dieser Vorlage anlegen">
-                                <i class="fa-regular fa-clone" aria-hidden="true"></i>
-                                <span>{{ template.title }}</span>
-                                {% if template.subtask_count %}<em title="{{ template.subtask_count }} Punkte auf der Checkliste">{{ template.subtask_count }}</em>{% endif %}
-                            </button>
-                        </form>
-                        <details class="task-list-manage details-menu">
-                            <summary aria-label="{{ template.title }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
-                            <div class="task-list-manage-popover">
-                                <form method="post" class="task-list-rename-form">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_template_use">
-                                    <input type="hidden" name="template_id" value="{{ template.id }}">
-                                    <input type="datetime-local" name="due_at" aria-label="Fällig am">
-                                    <button type="submit" aria-label="Mit Fälligkeit anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-                                </form>
-                                <form method="post" data-confirm="Vorlage „{{ template.title }}“ löschen?">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="form_name" value="task_template_delete">
-                                    <input type="hidden" name="template_id" value="{{ template.id }}">
-                                    <button type="submit" class="task-list-delete-button">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Vorlage löschen
-                                    </button>
-                                </form>
-                            </div>
-                        </details>
-                    </li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="task-templates-hint">
-                    Speichere eine Aufgabe über <i class="fa-regular fa-clone" aria-hidden="true"></i> „Als Vorlage speichern“, samt Unteraufgaben als Checkliste.
-                </p>
-                {% endif %}
-            </div>
-        </section>
-
-        <section class="glass-panel task-panel">
-            <div class="panel-title task-panel-title">
-                <h2>Aufgaben</h2>
-                <a class="ghost-button task-time-link" href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i> Zeiterfassung</a>
-                <a class="ghost-button" href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Papierkorb</a>
-            </div>
+        <section class="tickets-panel task-panel" aria-label="Aufgaben">
             <div class="soft-contents" id="task-running-timer" data-soft-region>
             {% include "app/partials/task_running_timer.html" %}
             </div>
@@ -205,8 +50,16 @@
                             {{ task_form.description }}
                         </label>
                         <label class="task-add-more-field">
-                            <span>Liste</span>
+                            <span>{{ task_form.task_list.label }}</span>
                             {{ task_form.task_list }}
+                        </label>
+                        <label class="task-add-more-field">
+                            <span>{{ task_form.kind.label }}</span>
+                            {{ task_form.kind }}
+                        </label>
+                        <label class="task-add-more-field">
+                            <span>{{ task_form.epic.label }}</span>
+                            {{ task_form.epic }}
                         </label>
                         <label class="task-add-more-field">
                             <span>Priorität</span>
@@ -289,16 +142,9 @@
                 <input type="hidden" name="placement" data-reorder-placement>
             </form>
 
-            <form id="task-list-reorder-form" method="post">
-                {% csrf_token %}
-                <input type="hidden" name="form_name" value="task_list_reorder">
-                <input type="hidden" name="task_list_id" data-list-reorder-task-list-id>
-                <input type="hidden" name="target_id" data-list-reorder-target-id>
-                <input type="hidden" name="placement" data-list-reorder-placement>
-            </form>
 
             <div class="task-toolbar">
-                <div class="task-filters" id="task-filters" role="group" aria-label="Aufgaben filtern" data-soft-region>
+                <div class="task-filters" id="task-filters" role="group" aria-label="Tickets filtern" data-soft-region>
                     <button class="task-filter is-active" type="button" data-task-filter="all" aria-pressed="true">
                         Alle <span>{{ task_counts.all }}</span>
                     </button>
@@ -318,18 +164,10 @@
 
                 <p id="task-reorder-hint" class="visually-hidden">Bei manueller Sortierung verschiebt Alt und Pfeil nach oben oder unten die fokussierte Aufgabe; ebenso Listen in der Seitenleiste.</p>
                 <div class="task-view-actions">
-                    <div class="task-layout-switch" role="group" aria-label="Darstellung">
-                        <button type="button" data-task-layout="list" aria-pressed="true" title="Liste">
-                            <i class="fa-solid fa-list" aria-hidden="true"></i><span>Liste</span>
-                        </button>
-                        <button type="button" data-task-layout="board" aria-pressed="false" title="Board">
-                            <i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span>
-                        </button>
-                    </div>
                     <label class="task-sort-control">
                         <i class="fa-solid fa-arrow-down-wide-short" aria-hidden="true"></i>
                         <span>Sortieren</span>
-                        <select data-task-sort data-initial-sort="{{ sort|default:'' }}" aria-label="Aufgaben sortieren" aria-describedby="task-reorder-hint">
+                        <select data-task-sort data-initial-sort="{{ sort|default:'' }}" aria-label="Tickets sortieren" aria-describedby="task-reorder-hint">
                             <option value="due">Fälligkeit</option>
                             <option value="priority">Priorität</option>
                             <option value="newest">Neueste zuerst</option>
@@ -396,7 +234,7 @@
 
                     <div class="task-copy">
                         <details class="task-title-details" id="task-details-{{ item.task.id }}">
-                            <summary><strong>{{ item.title }}{% if item.status == "in_progress" %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> In Arbeit</span>{% endif %}</strong>{% if item.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
+                            <summary><strong>{% include "app/partials/task_key_chip.html" with task=item.task %}{{ item.title }}{% if item.task.is_in_progress and not item.is_done %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> {{ item.status_name }}</span>{% endif %}</strong>{% if item.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
                             {% if item.task.description %}<p class="task-description">{{ item.task.description }}</p>{% endif %}
                         </details>
                         <small>
@@ -433,6 +271,10 @@
 
                     <span class="task-status is-{{ item.status_tone }}">{{ item.status_label }}</span>
 
+                    {% if item.epic_total %}
+                    <span class="task-label-chip" title="{{ item.epic_done }} von {{ item.epic_total }} Tickets im Epic erledigt"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ item.epic_done }}/{{ item.epic_total }}</span>
+                    {% endif %}
+
                     {% if item.subtask_count %}
                     <button type="button" class="task-subtask-toggle" data-task-subtask-toggle aria-expanded="true" aria-label="Unteraufgaben ein-/ausblenden">
                         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
@@ -464,6 +306,8 @@
                         data-edit-assignee="{{ item.assignee_id|default_if_none:'' }}"
                         data-edit-shared="{{ item.share_ids }}"
                         data-edit-note="{{ item.note_id|default_if_none:'' }}"
+                        data-edit-kind="{{ item.task.kind }}"
+                        data-edit-epic="{{ item.task.epic_id|default_if_none:'' }}"
                         aria-label="Aufgabe bearbeiten">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                     </button>
@@ -577,7 +421,7 @@
 
                     <div class="task-copy">
                         <details class="task-title-details" id="task-details-{{ child.task.id }}">
-                            <summary><strong>{{ child.title }}{% if child.status == "in_progress" %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> In Arbeit</span>{% endif %}</strong>{% if child.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
+                            <summary><strong>{% include "app/partials/task_key_chip.html" with task=child.task %}{{ child.title }}{% if child.task.is_in_progress and not child.is_done %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> {{ child.status_name }}</span>{% endif %}</strong>{% if child.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
                             {% if child.task.description %}<p class="task-description">{{ child.task.description }}</p>{% endif %}
                         </details>
                         <small>
@@ -611,6 +455,8 @@
                         data-edit-labels="{% for label in child.labels %}{{ label.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
                         data-edit-parent="{{ child.parent_id|default_if_none:'' }}"
                         data-edit-note="{{ child.note_id|default_if_none:'' }}"
+                        data-edit-kind="{{ child.task.kind }}"
+                        data-edit-epic="{{ child.task.epic_id|default_if_none:'' }}"
                         aria-label="Unteraufgabe bearbeiten">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                     </button>
@@ -637,41 +483,67 @@
 
             <div class="task-filter-empty" data-task-filter-empty hidden>
                 <i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i>
-                <strong>Keine passenden Aufgaben</strong>
+                <strong>Keine passenden Tickets</strong>
                 <span>Wähle eine andere Ansicht oder setze die Filter zurück.</span>
             </div>
             <p class="task-results-status" data-task-results-status aria-live="polite"></p>
 
-            <div class="task-board" data-task-board hidden>
-                {% for column in task_board_columns %}
-                <section class="task-board-column is-{{ column.key }}" data-task-board-column="{{ column.key }}" aria-labelledby="task-board-{{ column.key }}">
-                    <h3 id="task-board-{{ column.key }}">{{ column.label }} <span data-task-board-count>{{ column.items|length }}</span></h3>
-                    <ul class="task-board-cards" data-task-board-drop="{{ column.key }}">
-                        {% for item in column.items %}
-                        {% include 'app/partials/task_board_card.html' %}
-                        {% endfor %}
-                    </ul>
-                </section>
-                {% endfor %}
-            </div>
-            <form id="task-status-form" method="post" hidden>
-                {% csrf_token %}
-                <input type="hidden" name="form_name" value="task_status">
-                <input type="hidden" name="task_id" data-task-status-id>
-                <input type="hidden" name="status" data-task-status-value>
-            </form>
             {% else %}
             <div class="task-empty-state">
                 <i class="fa-regular fa-square-check" aria-hidden="true"></i>
                 <div>
-                    <strong>Keine Aufgaben</strong>
+                    <strong>Keine Tickets</strong>
                     <p>Füge oben deine erste Aufgabe hinzu. Du kannst sie später direkt hier abhaken.</p>
                 </div>
             </div>
             {% endif %}
             </div>
         </section>
-    </div>
+
+<section class="tickets-panel task-templates" aria-labelledby="task-templates-title">
+    <h2 id="task-templates-title">Vorlagen</h2>
+                {% if task_templates %}
+                <ul class="task-list-nav">
+                    {% for template in task_templates %}
+                    <li class="task-list-nav-item task-template-item">
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="task_template_use">
+                            <input type="hidden" name="template_id" value="{{ template.id }}">
+                            <button type="submit" class="task-view-link" title="Neue Aufgabe aus dieser Vorlage anlegen">
+                                <i class="fa-regular fa-clone" aria-hidden="true"></i>
+                                <span>{{ template.title }}</span>
+                                {% if template.subtask_count %}<em title="{{ template.subtask_count }} Punkte auf der Checkliste">{{ template.subtask_count }}</em>{% endif %}
+                            </button>
+                        </form>
+                        <details class="task-list-manage details-menu">
+                            <summary aria-label="{{ template.title }} verwalten"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></summary>
+                            <div class="task-list-manage-popover">
+                                <form method="post" class="task-list-rename-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_name" value="task_template_use">
+                                    <input type="hidden" name="template_id" value="{{ template.id }}">
+                                    <input type="datetime-local" name="due_at" aria-label="Fällig am">
+                                    <button type="submit" aria-label="Mit Fälligkeit anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                                </form>
+                                <form method="post" data-confirm="Vorlage „{{ template.title }}“ löschen?">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_name" value="task_template_delete">
+                                    <input type="hidden" name="template_id" value="{{ template.id }}">
+                                    <button type="submit" class="task-list-delete-button">
+                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Vorlage löschen
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="task-templates-hint">
+                    Speichere eine Aufgabe über <i class="fa-regular fa-clone" aria-hidden="true"></i> „Als Vorlage speichern“, samt Unteraufgaben als Checkliste.
+                </p>
+                {% endif %}
 </section>
 
 <dialog class="task-edit-dialog" data-task-edit-dialog data-has-errors="{{ edit_form.errors|yesno:'true,false' }}" aria-labelledby="task-edit-dialog-title">
@@ -687,6 +559,7 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="task_edit">
             <input type="hidden" name="task_id" value="{{ editing_task_id|default:'' }}" data-task-edit-id-input>
+            <input type="hidden" name="return_to" value="" data-task-edit-return>
             {{ edit_form.parent }}
             {% if edit_form.non_field_errors %}
             <div class="task-form-errors is-wide" role="alert">{{ edit_form.non_field_errors }}</div>
@@ -710,9 +583,26 @@
                 {{ edit_form.due_at.errors }}
             </label>
 
+            <label class="task-add-more-field" for="{{ edit_form.start_date.id_for_label }}">
+                <span>{{ edit_form.start_date.label }} <small>(für die Zeitachse)</small></span>
+                {{ edit_form.start_date }}
+                {{ edit_form.start_date.errors }}
+            </label>
+
             <label class="task-add-more-field">
                 <span>{{ edit_form.task_list.label }}</span>
                 {{ edit_form.task_list }}
+            </label>
+
+            <label class="task-add-more-field">
+                <span>{{ edit_form.kind.label }}</span>
+                {{ edit_form.kind }}
+            </label>
+
+            <label class="task-add-more-field">
+                <span>{{ edit_form.epic.label }}</span>
+                {{ edit_form.epic }}
+                {{ edit_form.epic.errors }}
             </label>
 
             <label class="task-add-more-field">
@@ -789,6 +679,7 @@
 {% endblock %}
 
 {% block page_js %}
+{{ block.super }}
 <script src="{% versioned_static 'js/tasks.js' %}"></script>
 <script src="{% versioned_static 'js/task_timer.js' %}"></script>
 {% endblock %}

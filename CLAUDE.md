@@ -70,7 +70,7 @@ Rendered UI strings are German; code identifiers, comments, and commit messages 
 
 ### Feature flags (`app/services/system_settings.py`)
 
-`SystemSettings` is a forced-singleton row (`save()` pins `pk = 1`) toggled from the superuser-only `/administration/` page. Every gated view calls `feature_enabled("<key>")` first and returns `disabled_feature_response(request, key, json_response=...)` — a 503 HTML page or a 503 JSON body depending on the endpoint kind. `app.context_processors.system_settings` also injects `feature_flags` into every template so navigation can hide disabled areas, and `run_scheduled_tasks` re-checks the same flags. A new gated feature needs all three touch points plus a key in `FEATURE_FIELDS`/`FEATURE_LABELS`. Inside a request the row is read once: `get_system_settings` memoizes it in a `ContextVar` scope opened by the `system_settings_scope` middleware (first in `MIDDLEWARE`) and cleared by `SystemSettings.save()`; outside a request (the automations loop, shell) every call reads the database, so flipped switches apply at once.
+`SystemSettings` is a forced-singleton row (`save()` pins `pk = 1`) toggled from the superuser-only `/administration/` page. Every gated view calls `feature_enabled("<key>")` first and returns `disabled_feature_response(request, key, json_response=...)` — a 503 HTML page or a 503 JSON body depending on the endpoint kind. `app.context_processors.system_settings` also injects `feature_flags` into every template so navigation can hide disabled areas, and `run_scheduled_tasks` re-checks the same flags. A new gated feature needs all three touch points plus a key in `FEATURE_FIELDS`/`FEATURE_LABELS`. Single tools have their own switches as `tool_<id>` flags on top of `tools` (`SystemSettings.disabled_tools`, details in [docs/architecture/tools.md](docs/architecture/tools.md)). Inside a request the row is read once: `get_system_settings` memoizes it in a `ContextVar` scope opened by the `system_settings_scope` middleware (first in `MIDDLEWARE`) and cleared by `SystemSettings.save()`; outside a request (the automations loop, shell) every call reads the database, so flipped switches apply at once.
 
 Accounts and security (login throttling, TOTP two-factor, passkeys, data export/import, storage quota, sessions, account deletion) are detailed in [docs/architecture/accounts-security.md](docs/architecture/accounts-security.md). Rules that apply everywhere:
 
@@ -158,7 +158,7 @@ Details per tool in [docs/architecture/tools.md](docs/architecture/tools.md). `/
 
 - **Never trust client JSON** for UML diagrams and whiteboards: `uml_content.py`/`whiteboard_content.py` rebuild documents against exact allowlists, and the JS `LIMITS` mirror them (change both sides together).
 - Fetching any user-supplied URL goes through `app/services/safe_fetch.py` (the SSRF boundary), throttled per user with `count_hit`: recipe import, wish lists, bookmark previews, calendar subscriptions.
-- Sharing (whiteboards, kanban, wish lists, vocabulary, shopping, expenses) goes through `accessible_*`/`list_owner_for` helpers built on subqueries; owner-only actions keep filtering on `owner=request.user`. A share creates an inbox row that is deleted again when the share ends.
+- Sharing (whiteboards, wish lists, vocabulary, shopping, expenses) goes through `accessible_*`/`list_owner_for` helpers built on subqueries; owner-only actions keep filtering on `owner=request.user`. A share creates an inbox row that is deleted again when the share ends.
 
 ### Dashboard customization
 

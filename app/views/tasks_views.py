@@ -1,8 +1,11 @@
+from datetime import date
+
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.utils.http import content_disposition_header
 
 from app.forms import (
@@ -37,13 +40,26 @@ from app.services.tasks import (
     move_task,
     move_task_list,
     rearm_task_reminders,
+    record_ticket_changes,
+    record_ticket_created,
     rename_task_list,
     reschedule_task,
     return_task,
     save_task_template,
     set_task_status,
+    shift_ticket_dates,
+    ticket_snapshot,
     toggle_task,
     visible_tasks,
+)
+from app.services.tickets import (
+    add_ticket_link,
+    bulk_update_tickets,
+    delete_ticket_link,
+    own_release,
+    save_release,
+    set_ticket_assistant,
+    set_ticket_release,
 )
 from app.services.time_tracking import (
     add_manual_entry,
@@ -60,6 +76,7 @@ from app.services.time_tracking import (
 from app.services.trash import trash_task
 from app.services.user_preferences import format_user_datetime
 from app.views.navigation import local_return_to
+from app.views.tickets_views import ticket_shell_context
 from app.views.trash_views import trashed_message
 
 
@@ -67,6 +84,13 @@ from app.views.trash_views import trashed_message
 def tasks(request):
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
+
+    # Old links into a project on this page (?project=<id>&layout=board) open the project's own pages.
+    if request.method == "GET" and request.GET.get("project", "").isdigit():
+        project = TaskList.objects.filter(owner=request.user, pk=request.GET["project"]).first()
+        if project:
+            tab = "board" if request.GET.get("layout") == "board" else "backlog"
+            return redirect("ticket_project_tab", project.key, tab)
 
     form_name = request.POST.get("form_name") if request.method == "POST" else None
     task_form = TaskForm(user=request.user)
@@ -83,8 +107,12 @@ def tasks(request):
             # model's "none" default — normalize so both mean the same thing in the DB.
             task.priority = task.priority or Task.PRIORITY_NONE
             task.recurrence_rule = task.recurrence_rule or Task.RECURRENCE_NONE
+            # "+ Ticket erstellen" in a board column starts the ticket in that column.
+            if request.POST.get("stage") in (Task.STATUS_OPEN, *Task.WORKING_STAGES):
+                task.stage = request.POST["stage"]
             task.save()
             task_form.save_m2m()
+            record_ticket_created(task, request.user)
             materialize_task_assignment_notifications([task])
             materialize_task_share_notifications(task_form.save_shares(task))
             django_messages.success(request, _created_message(task, task_form.quick_add_result, request.user))
@@ -93,7 +121,7 @@ def tasks(request):
     elif form_name == "task_timer":
         task = visible_tasks(request.user).filter(pk=_positive_int(request.POST.get("task_id"))).first()
         if task is None:
-            django_messages.error(request, "Diese Aufgabe wurde nicht gefunden.")
+            django_messages.error(request, "Dieses Ticket wurde nicht gefunden.")
         else:
             try:
                 result = toggle_timer(request.user, task)
@@ -115,6 +143,71 @@ def tasks(request):
         ):
             django_messages.error(request, "Status konnte nicht geändert werden.")
         return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "release_save":
+        try:
+            release_date = date.fromisoformat(request.POST.get("release_date") or "")
+        except ValueError:
+            release_date = None
+        error = save_release(
+            request.user,
+            request.POST.get("task_list_id"),
+            request.POST.get("name"),
+            release_date,
+            request.POST.get("release_id"),
+        )
+        if error:
+            django_messages.error(request, error)
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name in ("release_toggle", "release_delete"):
+        release = own_release(request.user, request.POST.get("release_id"))
+        if release and form_name == "release_delete":
+            release.delete()
+            django_messages.success(request, f"Release „{release.name}“ gelöscht.")
+        elif release:
+            release.released_at = None if release.released_at else timezone.now()
+            release.save(update_fields=["released_at"])
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_dates":
+
+        def days(name):
+            value = request.POST.get(name) or "0"
+            return max(-3650, min(3650, int(value))) if value.lstrip("-").isdigit() else 0
+
+        task = shift_ticket_dates(
+            request.user, request.POST.get("task_id"), move_days=days("move_days"), end_days=days("end_days")
+        )
+        if task is None:
+            django_messages.error(request, "Die Daten konnten nicht verschoben werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_assistant":
+        set_ticket_assistant(request.user, request.POST.get("task_id"), request.POST.get("assigned") == "on")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_release":
+        set_ticket_release(request.user, request.POST.get("task_id"), request.POST.get("release_id"))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_link_add":
+        error = add_ticket_link(
+            request.user,
+            request.POST.get("task_id"),
+            request.POST.get("link_kind"),
+            request.POST.get("link_key"),
+        )
+        if error:
+            django_messages.error(request, error)
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_link_delete":
+        delete_ticket_link(request.user, request.POST.get("link_id"))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "task_bulk":
+        # The backlog's bulk bar: one action for every ticked ticket.
+        action = request.POST.get("bulk_action")
+        value = request.POST.get(f"bulk_{action}", "")
+        changed = bulk_update_tickets(request.user, request.POST.getlist("task_ids"), action, value)
+        if changed:
+            django_messages.success(request, f"{changed} Ticket{'' if changed == 1 else 's'} geändert.")
+        else:
+            django_messages.error(request, "Keine Tickets geändert.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_share_leave":
         task = leave_task_share(request.user, request.POST.get("task_id") or 0)
         if task is not None:
@@ -129,7 +222,7 @@ def tasks(request):
             due_date=reschedule_form.cleaned_data["due_date"],
             due_time=reschedule_form.cleaned_data["due_time"],
         ):
-            django_messages.error(request, "Aufgabe konnte nicht verschoben werden.")
+            django_messages.error(request, "Ticket konnte nicht verschoben werden.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_comment":
         try:
@@ -140,11 +233,13 @@ def tasks(request):
             django_messages.error(request, " ".join(error.messages))
         else:
             if comment is None:
-                django_messages.error(request, "Diese Aufgabe kann nicht kommentiert werden.")
+                django_messages.error(request, "Dieses Ticket kann nicht kommentiert werden.")
             else:
                 materialize_task_comment_notification(comment)
-                # Reopen the conversation that was just written in.
-                return redirect(f"{request.get_full_path()}#task-comments-{comment.task_id}")
+                # Back to the ticket page, or reopen the conversation that was just written in.
+                return redirect(
+                    local_return_to(request) or f"{request.get_full_path()}#task-comments-{comment.task_id}"
+                )
         return redirect(request.get_full_path())
     elif form_name in ("task_comment_edit", "task_comment_delete"):
         comment_id = request.POST.get("comment_id") or 0
@@ -164,7 +259,7 @@ def tasks(request):
     elif form_name == "task_return":
         task = return_task(request.user, request.POST.get("task_id") or 0)
         if task is None:
-            django_messages.error(request, "Diese Aufgabe kann nicht zurückgegeben werden.")
+            django_messages.error(request, "Dieses Ticket kann nicht zurückgegeben werden.")
         else:
             materialize_task_return_notification(
                 task, request.user, (request.POST.get("reason") or "").strip()
@@ -190,9 +285,9 @@ def tasks(request):
             else None
         )
         if task is None:
-            django_messages.error(request, "Aufgabe konnte nicht aus der Vorlage erstellt werden.")
+            django_messages.error(request, "Ticket konnte nicht aus der Vorlage erstellt werden.")
         else:
-            django_messages.success(request, f"Aufgabe „{task.title}“ aus Vorlage erstellt.")
+            django_messages.success(request, f"Ticket „{task.title}“ aus Vorlage erstellt.")
         return redirect(request.get_full_path())
     elif form_name == "task_template_delete":
         if delete_task_template(request.user, request.POST.get("template_id") or 0):
@@ -200,15 +295,16 @@ def tasks(request):
         return redirect(request.get_full_path())
     elif form_name == "task_delete":
         if item := trash_task(request.user, request.POST.get("task_id") or 0):
-            trashed_message(request, item, "Aufgabe in den Papierkorb gelegt.")
-        return redirect(request.get_full_path())
+            trashed_message(request, item, "Ticket in den Papierkorb gelegt.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_edit":
         editing_task_id = request.POST.get("task_id")
         task = Task.objects.filter(user=request.user, pk=editing_task_id).first()
         if task is None:
-            django_messages.error(request, "Aufgabe konnte nicht bearbeitet werden.")
+            django_messages.error(request, "Ticket konnte nicht bearbeitet werden.")
             return redirect(request.get_full_path())
         previous_due_at = task.due_at
+        before = ticket_snapshot(task)
         edit_form = TaskForm(request.POST, instance=task, user=request.user, auto_id="id_edit_%s")
         if edit_form.is_valid():
             edited_task = edit_form.save(commit=False)
@@ -217,25 +313,28 @@ def tasks(request):
             edited_task.recurrence_rule = edited_task.recurrence_rule or Task.RECURRENCE_NONE
             edited_task.save()
             edit_form.save_m2m()
+            record_ticket_changes(edited_task, before, request.user)
             materialize_task_assignment_notifications([edited_task])
             materialize_task_share_notifications(edit_form.save_shares(edited_task))
-            django_messages.success(request, "Aufgabe aktualisiert.")
-            return redirect(request.get_full_path())
+            django_messages.success(request, "Ticket aktualisiert.")
+            # Opened from a ticket page (/tasks/?edit=…&back=…): go back there.
+            return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_add":
         list_form = TaskListForm(request.POST)
         if list_form.is_valid():
             try:
-                create_task_list(
+                project = create_task_list(
                     request.user,
                     name=list_form.cleaned_data["name"],
                     color=list_form.cleaned_data["color"],
+                    key=list_form.cleaned_data["key"],
                 )
-                django_messages.success(request, "Liste erstellt.")
+                django_messages.success(request, f"Projekt {project.key} erstellt.")
             except ValidationError as error:
                 django_messages.error(request, " ".join(error.messages))
         else:
-            django_messages.error(request, "Der Listenname darf nicht leer sein.")
-        return redirect(request.get_full_path())
+            django_messages.error(request, "Der Projektname darf nicht leer sein.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_rename":
         try:
             rename_task_list(request.user, request.POST.get("task_list_id"), name=request.POST.get("name"))
@@ -243,14 +342,14 @@ def tasks(request):
             pass
         except ValidationError as error:
             django_messages.error(request, " ".join(error.messages))
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_delete":
         try:
             delete_task_list(request.user, request.POST.get("task_list_id"))
-            django_messages.success(request, "Liste gelöscht.")
+            django_messages.success(request, "Projekt gelöscht.")
         except TaskList.DoesNotExist:
             pass
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_label_add":
         label_form = TaskLabelForm(request.POST)
         if label_form.is_valid():
@@ -297,7 +396,7 @@ def tasks(request):
         return redirect(request.get_full_path())
 
     sort = request.GET.get("sort")
-    context = get_tasks_context(request.user, sort=sort)
+    context = {**ticket_shell_context(request, None, "inbox"), **get_tasks_context(request.user, sort=sort)}
     annotate_task_items(context["tasks"], request.user)
     context["running_timer"] = running_timer_context(request.user)
     context["sort"] = sort
@@ -307,7 +406,7 @@ def tasks(request):
     # Shares the page with the add form, so its fields get their own ids for <label for>.
     context["edit_form"] = edit_form or TaskForm(user=request.user, auto_id="id_edit_%s")
     # Editing keeps the title as typed, so the quick-add example belongs to the add form only.
-    context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel der Aufgabe"
+    context["edit_form"].fields["title"].widget.attrs["placeholder"] = "Titel des Tickets"
     context["editing_task_id"] = editing_task_id
     return render(request, "app/tasks.html", context)
 
@@ -377,11 +476,11 @@ def _positive_int(value):
 def _created_message(task, quick_add_result, user):
     """Confirm a new task; when its title was read as quick-add text, say what was recognized."""
     if quick_add_result is None:
-        return "Aufgabe erstellt."
+        return "Ticket erstellt."
     details = []
     if task.due_at:
         details.append(f"fällig {format_user_datetime(task.due_at, user)}")
     if quick_add_result.priority:
         details.append(f"Priorität {task.get_priority_display()}")
     details.extend(f"#{label.name}" for label in quick_add_result.labels)
-    return f"Aufgabe „{task.title}“ erstellt – {' · '.join(details)}."
+    return f"Ticket „{task.title}“ erstellt – {' · '.join(details)}."

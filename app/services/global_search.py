@@ -22,7 +22,6 @@ from app.models import (
 )
 from app.services.bookmarks import host_of, search_bookmarks
 from app.services.expenses import user_groups
-from app.services.kanban import accessible_boards
 from app.services.note_search import (
     build_snippet,
     filter_by_query,
@@ -34,7 +33,8 @@ from app.services.note_search import (
 from app.services.notes import accessible_notes, filter_by_tags, split_tag_filters
 from app.services.notifications import materialize_saved_search_alert
 from app.services.saved_searches import enabled_search_areas, search_url
-from app.services.tasks import visible_tasks
+from app.services.system_settings import feature_flags
+from app.services.tasks import find_ticket, visible_tasks
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -163,15 +163,21 @@ class GlobalSearch:
         return rows
 
     def tasks(self, limit):
-        tasks = self.text_matches(
-            self.dated(visible_tasks(self.user), "tasks"),
-            ["title", "description", "labels__name", "comments__body"],
-        ).order_by("is_done", "due_at", "-id")[:limit]
+        tasks = list(
+            self.text_matches(
+                self.dated(visible_tasks(self.user), "tasks").select_related("task_list"),
+                ["title", "description", "labels__name", "comments__body"],
+            ).order_by("is_done", "due_at", "-id")[:limit]
+        )
+        # A ticket key ("LUNORA-12") finds its ticket first.
+        ticket = find_ticket(self.user, self.text_query)
+        if ticket is not None:
+            tasks = [ticket] + [task for task in tasks if task.pk != ticket.pk][: limit - 1]
         return [
             {
                 **self.row(
-                    task.title,
-                    reverse("tasks"),
+                    f"{task.key} {task.title}" if task.key else task.title,
+                    reverse("ticket_detail", args=[task.key]) if task.key else reverse("tasks"),
                     icon="fa-regular fa-square-check" if task.is_done else "fa-regular fa-square",
                     subtitle=f"Fällig {format_user_datetime(task.due_at, self.user)}" if task.due_at else "",
                 ),
@@ -216,27 +222,6 @@ class GlobalSearch:
             )
             for recipe in recipes
         ]
-
-    def kanban(self, limit):
-        boards = self.text_matches(
-            accessible_boards(self.user), ["title", "cards__title", "cards__description"]
-        ).order_by("-updated_at", "-id")[:limit]
-        rows = []
-        for board in boards:
-            # Name the matching cards, so a hit inside a big board can be found there.
-            cards = self.text_matches(board.cards.all(), ["title", "description"]).values_list(
-                "title", flat=True
-            )[:3]
-            rows.append(
-                self.row(
-                    board.title,
-                    reverse("kanban_board", args=[board.pk]),
-                    icon="fa-solid fa-table-columns",
-                    subtitle="Kanban-Board" if board.owner_id == self.user.pk else "Geteiltes Kanban-Board",
-                    text=" · ".join(cards),
-                )
-            )
-        return rows
 
     def wishlists(self, limit):
         lists = self.text_matches(accessible_wish_lists(self.user), ["title", "items__title"]).order_by(
@@ -321,6 +306,7 @@ class GlobalSearch:
         return rows
 
     def tools(self, limit):
+        flags = feature_flags()
         vocabulary_lists = self.text_matches(
             VocabularyList.objects.filter(Q(owner=self.user) | Q(shares__user=self.user)),
             ["title", "cards__term", "cards__translation"],
@@ -336,6 +322,7 @@ class GlobalSearch:
                 subtitle="Vokabelliste" if item.owner_id == self.user.pk else "Geteilte Vokabelliste",
             )
             for item in vocabulary_lists
+            if flags["tool_vocabulary"]
         ]
         diagrams = self.text_matches(UmlDiagram.objects.filter(owner=self.user), ["title"]).order_by(
             "-updated_at", "-id"
@@ -348,6 +335,7 @@ class GlobalSearch:
                 subtitle="UML-Klassendiagramm",
             )
             for diagram in diagrams
+            if flags["tool_uml"]
         ]
         # Texts on a board count too; the snippet shows where the hit is when it isn't in the title.
         boards = self.text_matches(accessible_whiteboards(self.user), ["title", "plain_text"]).order_by(
@@ -362,6 +350,7 @@ class GlobalSearch:
                 text=board.plain_text,
             )
             for board in boards
+            if flags["tool_whiteboard"]
         ]
         return rows[:limit]
 

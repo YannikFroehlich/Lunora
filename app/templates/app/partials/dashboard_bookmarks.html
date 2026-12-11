@@ -1,5 +1,5 @@
 <div class="soft-contents" id="dashboard-body-bookmarks" data-soft-region>
-{% if feature_flags.tools %}{% url 'bookmarks' as bookmarks_url %}{% endif %}
+{% if feature_flags.tool_bookmarks %}{% url 'bookmarks' as bookmarks_url %}{% endif %}
 {% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-bookmark" title="Lesezeichen" action_dialog="bookmark-dialog" action_label="Lesezeichen hinzufügen" link_url=bookmarks_url link_label="Alle Lesezeichen" %}
 {% if dashboard_bookmarks %}
 <ul class="bookmark-grid">

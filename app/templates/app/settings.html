@@ -806,7 +806,7 @@
 
             <section id="settings-panel-export" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
                 <div class="panel-title"><i class="fa-solid fa-file-zipper" aria-hidden="true"></i><h2>Datenexport</h2></div>
-                <p class="panel-description">Lade alle Daten, die du in Lunora angelegt hast, als ZIP-Archiv herunter: Notizen mit Anhängen, Aufgaben, Termine, gesendete Nachrichten, Vokabellisten, UML-Diagramme, Urlaube und deine Einstellungen.</p>
+                <p class="panel-description">Lade alle Daten, die du in Lunora angelegt hast, als ZIP-Archiv herunter: Notizen mit Anhängen, Tickets, Termine, gesendete Nachrichten, Vokabellisten, UML-Diagramme, Urlaube und deine Einstellungen.</p>
                 <div class="calendar-form-actions">
                     <a class="primary-button" href="{% url 'data_export' %}">
                         <i class="fa-solid fa-download" aria-hidden="true"></i>
@@ -837,7 +837,7 @@
 
             <section id="settings-panel-delete" class="glass-panel security-panel" role="tabpanel" aria-labelledby="settings-tab-security" data-settings-panel="security">
                 <div class="panel-title"><i class="fa-solid fa-user-xmark" aria-hidden="true"></i><h2>Konto löschen</h2></div>
-                <p class="panel-description">Löscht dein Konto endgültig mit allen Notizen und Anhängen, Aufgaben, Terminen, gesendeten Nachrichten, Vokabellisten, Diagrammen und Einstellungen. Notizen, die du mit anderen geteilt hast, verschwinden auch bei ihnen. Lade vorher deine Daten herunter, wenn du sie behalten möchtest.</p>
+                <p class="panel-description">Löscht dein Konto endgültig mit allen Notizen und Anhängen, Tickets, Terminen, gesendeten Nachrichten, Vokabellisten, Diagrammen und Einstellungen. Notizen, die du mit anderen geteilt hast, verschwinden auch bei ihnen. Lade vorher deine Daten herunter, wenn du sie behalten möchtest.</p>
                 {% if account_deletion_blocked_reason %}
                 <div class="empty-state-card is-compact">
                     <i class="fa-solid fa-lock" aria-hidden="true"></i>

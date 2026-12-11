@@ -1,0 +1,55 @@
+{# The ticket area's sidebar: the current project's views with counts, then every project. #}
+{% with project=sidebar.project active=sidebar.active counts=sidebar.counts %}
+<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region>
+    {% if project %}
+    <details class="tickets-switcher details-menu">
+        <summary>
+            <span class="tickets-project-badge tone-{{ project.color }}" aria-hidden="true">{{ project.key|slice:":2" }}</span>
+            <span class="tickets-switcher-copy"><strong>{{ project.name }}</strong><small>Projekt · {{ project.key }}</small></span>
+            <i class="fa-solid fa-sort" aria-hidden="true"></i>
+            <span class="visually-hidden">Projekt wechseln</span>
+        </summary>
+        <div class="tickets-switcher-menu">
+            {% for item in sidebar.projects %}
+            <a href="{% url 'ticket_project' item.key %}" {% if item.pk == project.pk %}aria-current="true"{% endif %}>
+                <span class="tickets-project-badge is-small tone-{{ item.color }}" aria-hidden="true">{{ item.key|slice:":2" }}</span>{{ item.name }}<small>{{ item.key }}</small>
+            </a>
+            {% endfor %}
+            <a href="{% url 'tickets_home' %}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>Alle Projekte</a>
+        </div>
+    </details>
+
+    <div class="tickets-nav-group">
+        <span class="tickets-nav-title">Planung</span>
+        <a href="{% url 'ticket_project' project.key %}" {% if active == "overview" %}aria-current="page"{% endif %}><i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span>Übersicht</span></a>
+        <a href="{% url 'ticket_project_tab' project.key 'timeline' %}" {% if active == "timeline" %}aria-current="page"{% endif %}><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i><span>Zeitachse</span></a>
+        <a href="{% url 'ticket_project_tab' project.key 'board' %}" {% if active == "board" %}aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span></a>
+        <a href="{% url 'ticket_project_tab' project.key 'backlog' %}" {% if active == "backlog" %}aria-current="page"{% endif %}><i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog</span></a>
+        <a href="{% url 'ticket_project_tab' project.key 'releases' %}" {% if active == "releases" %}aria-current="page"{% endif %}><i class="fa-solid fa-rocket" aria-hidden="true"></i><span>Releases</span></a>
+    </div>
+
+    <div class="tickets-nav-group">
+        <span class="tickets-nav-title">Tickets</span>
+        <a href="{% url 'ticket_project_tab' project.key 'backlog' %}?view=mine" {% if active == "mine" %}aria-current="page"{% endif %}><i class="fa-regular fa-user" aria-hidden="true"></i><span>Meine Tickets</span><small>{{ counts.mine }}</small></a>
+        <a href="{% url 'ticket_project_tab' project.key 'backlog' %}?view=overdue" {% if active == "overdue" %}aria-current="page"{% endif %}><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Überfällig</span><small{% if counts.overdue %} class="is-alert"{% endif %}>{{ counts.overdue }}</small></a>
+        <a href="{% url 'ticket_project_tab' project.key 'backlog' %}?view=done" {% if active == "done" %}aria-current="page"{% endif %}><i class="fa-solid fa-box-archive" aria-hidden="true"></i><span>Erledigt</span><small>{{ counts.done }}</small></a>
+    </div>
+    {% endif %}
+
+    <div class="tickets-nav-group is-projects">
+        <span class="tickets-nav-title">Projekte <a href="{% url 'tickets_home' %}" {% if active == "projects" %}aria-current="page"{% endif %}>Alle</a></span>
+        {% for item in sidebar.projects %}
+        <a href="{% url 'ticket_project' item.key %}" {% if project and item.pk == project.pk %}class="is-current"{% endif %}>
+            <span class="tickets-project-dot tone-{{ item.color }}" aria-hidden="true"></span><span>{{ item.name }}</span><small>{{ item.key }}</small>
+        </a>
+        {% endfor %}
+        <a href="{% url 'tickets_home' %}#project-add"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Projekt anlegen</span></a>
+    </div>
+
+    <div class="tickets-nav-group is-foot">
+        <a href="{% url 'tasks' %}" {% if sidebar.active == "inbox" %}aria-current="page"{% endif %}><i class="fa-solid fa-inbox" aria-hidden="true"></i><span>Eingang</span></a>
+        <a href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span></a>
+        <a href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Papierkorb</span></a>
+    </div>
+</nav>
+{% endwith %}

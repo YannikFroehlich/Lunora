@@ -11,6 +11,7 @@ import json
 from django.contrib.auth import get_user_model
 from django.core import serializers
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from app.models import (
@@ -21,12 +22,15 @@ from app.models import (
     HabitCheck,
     MealPlanEntry,
     Recipe,
+    Release,
     Task,
     TaskComment,
     TaskLabel,
     TaskList,
     TaskShare,
     TaskTimeEntry,
+    TicketEvent,
+    TicketLink,
     TrashedItem,
     VocabularyCard,
     VocabularyList,
@@ -48,9 +52,9 @@ KIND_ICONS = {
 KIND_FLAGS = {
     TrashedItem.KIND_TASK: "tasks",
     TrashedItem.KIND_EVENT: "calendar_event_creation",
-    TrashedItem.KIND_HABIT: "tools",
-    TrashedItem.KIND_VOCABULARY: "tools",
-    TrashedItem.KIND_RECIPE: "tools",
+    TrashedItem.KIND_HABIT: "tool_habits",
+    TrashedItem.KIND_VOCABULARY: "tool_vocabulary",
+    TrashedItem.KIND_RECIPE: "tool_recipes",
 }
 
 # The deleted things themselves and the field holding their owner.
@@ -66,6 +70,7 @@ CHILDREN = {
     TaskShare: ("task_id", ("user_id",)),
     TaskComment: ("task_id", ("author_id",)),
     TaskTimeEntry: ("task_id", ("user_id",)),
+    TicketEvent: ("task_id", ()),
     CalendarEventAttendee: ("event_id", ("user_id",)),
     CalendarEventComment: ("event_id", ("author_id",)),
     HabitCheck: ("habit_id", ()),
@@ -73,7 +78,7 @@ CHILDREN = {
     VocabularyListShare: ("vocabulary_list_id", ("user_id",)),
     MealPlanEntry: ("recipe_id", ("owner_id",)),
 }
-PERSON_FIELDS = ("user_id", "author_id", "owner_id", "assignee_id", "invited_by_id")
+PERSON_FIELDS = ("user_id", "author_id", "owner_id", "assignee_id", "invited_by_id", "actor_id")
 
 
 class RestoreError(Exception):
@@ -111,6 +116,8 @@ def trash_task(user, task_id):
         *tasks,
         *TaskShare.objects.filter(task__in=tasks),
         *TaskComment.objects.filter(task__in=tasks),
+        *TicketEvent.objects.filter(task__in=tasks),
+        *TicketLink.objects.filter(Q(from_task__in=tasks) | Q(to_task__in=tasks)),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)
@@ -197,6 +204,11 @@ def _restorable(user, item, deserialized):
         if model in ROOT_OWNER:
             if (model, obj.pk) not in roots:
                 continue
+        elif model is TicketLink:
+            # A link has two ends; it comes back only when the other end still exists too.
+            ends = {obj.from_task_id, obj.to_task_id}
+            if not ends <= root_ids | set(Task.objects.filter(pk__in=ends).values_list("pk", flat=True)):
+                continue
         elif model in CHILDREN:
             parent_field, person_fields = CHILDREN[model]
             # Every child model points at a different root model, so the id alone is unambiguous
@@ -213,12 +225,20 @@ def _restorable(user, item, deserialized):
         if isinstance(obj, Task):
             obj.task_list_id = obj.task_list_id if obj.task_list_id in lists else None
             obj.parent_id = obj.parent_id if obj.parent_id in parents else None
+            obj.release_id = (
+                obj.release_id
+                if obj.task_list_id
+                and Release.objects.filter(pk=obj.release_id, task_list_id=obj.task_list_id).exists()
+                else None
+            )
             obj.assignee_id = obj.assignee_id if obj.assignee_id in people and obj.parent_id is None else None
             entry.m2m_data = {"labels": [pk for pk in entry.m2m_data.get("labels", []) if pk in labels]}
         elif isinstance(obj, CalendarEvent):
             obj.subscription_id = None
         elif isinstance(obj, TaskTimeEntry):
             obj.ended_at = obj.ended_at or item.deleted_at
+        elif isinstance(obj, TicketEvent):
+            obj.actor_id = obj.actor_id if obj.actor_id in people else None
         elif isinstance(obj, CalendarEventAttendee):
             obj.invited_by_id = obj.invited_by_id if obj.invited_by_id in people else None
         kept.append(entry)

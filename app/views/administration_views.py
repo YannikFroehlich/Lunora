@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from app.forms import StorageLimitForm, SystemSettingsForm
 from app.models import AuditLogEntry, Profile, UserSession
-from app.services import audit_log, deployment, health
+from app.services import audit_log, deployment, health, oidc
 from app.services.storage_quota import top_storage_users, total_storage_used
 from app.services.system_settings import get_system_settings, logout_other_authenticated_sessions
 from app.services.user_preferences import format_user_datetime
@@ -50,6 +50,7 @@ def _account_stats():
         "active_week": active.count(),
         "unconfirmed": Profile.objects.filter(email_confirmation_pending=True).count(),
         "two_factor": Profile.objects.filter(totp_enabled_at__isnull=False).count(),
+        "sso_linked": Profile.objects.exclude(oidc_subject__isnull=True).exclude(oidc_subject="").count(),
     }
 
 
@@ -71,13 +72,28 @@ def _system_health(user):
 def _configuration_status():
     """Which outside services are set up, from settings alone; never shows a value."""
     smtp = settings.MAILERS["default"]["BACKEND"] == "django.core.mail.backends.smtp.EmailBackend"
+    sso = oidc.is_configured()
     checks = [
+        ("Zentrale Anmeldung", sso, "Keycloak", "Aus"),
+    ]
+    if sso:
+        checks += [
+            ("Passwort-Login", oidc.oidc_only(), "Nur Admins (Notzugang)", "Für alle"),
+            ("KI-Connector", bool(settings.LUNORA_MCP_CLIENT_IDS), "Eingerichtet", "Fehlt"),
+        ]
+        if settings.OIDC_REQUIRED_GROUP:
+            checks.append(("Zugang nur für Gruppe", True, settings.OIDC_REQUIRED_GROUP, ""))
+    checks += [
         ("E-Mail-Versand", smtp, "SMTP", "Nur Konsole"),
         ("Web Push", settings.WEB_PUSH_ENABLED, "Eingerichtet", "Fehlt"),
         ("Wetterdaten", bool(settings.WEATHER_API_KEY), "OpenWeather", "Demodaten"),
-        ("Registrierungsschutz", settings.CLOUDFLARE_TURNSTILE_REQUIRED, "Turnstile", "Aus"),
         ("Fehlermails", bool(settings.ADMINS), "An Admins", "Aus"),
     ]
+    # With OIDC_ONLY nobody registers in Lunora itself, so Turnstile protects nothing.
+    if not oidc.oidc_only():
+        checks.insert(
+            -1, ("Registrierungsschutz", settings.CLOUDFLARE_TURNSTILE_REQUIRED, "Turnstile", "Aus")
+        )
     return [
         {"label": label, "state": on if ok else off, "tone": "ok" if ok else "warning"}
         for label, ok, on, off in checks
@@ -162,6 +178,9 @@ def administration(request):
             "system_health": _system_health(request.user),
             "configuration": _configuration_status(),
             "deployed_commit": deployment.deployed_commit(),
+            "sso_enabled": oidc.is_configured(),
+            "oidc_only": oidc.oidc_only(),
+            "admin_group": oidc.ADMIN_GROUP,
             "total_storage_used": total_storage_used(),
             "top_storage_users": top_storage_users(),
             "audit_log": audit_log.audit_log_page(

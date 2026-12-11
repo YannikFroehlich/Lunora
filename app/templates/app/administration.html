@@ -12,12 +12,13 @@
     <header class="page-hero">
         <div>
             <h1>Administration</h1>
-            <p>Betriebsmodus, Feature-Schalter und aktive Sitzungen steuern.</p>
+            <p>Betriebsmodus, Feature-Schalter und aktive Sitzungen steuern.{% if sso_enabled %} Konten und Anmeldung verwaltet Keycloak.{% endif %}</p>
         </div>
         <i class="hero-branch fa-solid fa-shield-halved" aria-hidden="true"></i>
     </header>
 
     <div class="administration-grid">
+        <div class="admin-main-stack">
         <form class="glass-panel admin-settings-panel" method="post">
             {% csrf_token %}
             <input type="hidden" name="form_name" value="system_settings">
@@ -26,24 +27,53 @@
                 <h2>Schalter</h2>
             </div>
 
-            {% for field in form %}
-            <div class="setting-line">
-                <span>
-                    <strong>{{ field.label }}</strong>
-                    <small>{% if field.value %}Aktiv{% else %}Deaktiviert{% endif %}</small>
-                </span>
-                <label class="switch {% if field.value %}is-on{% endif %}" for="{{ field.id_for_label }}" aria-label="{{ field.label }}">
-                    {{ field }}
-                </label>
-            </div>
-            {{ field.errors }}
+            {% for group in form.switch_groups %}
+            <fieldset class="admin-switch-group">
+                <legend><i class="fa-solid {{ group.icon }}" aria-hidden="true"></i> {{ group.title }}</legend>
+                {% for line in group.lines %}
+                {% include "app/partials/admin_setting_line.html" %}
+                {% endfor %}
+            </fieldset>
             {% endfor %}
+
+            <fieldset class="admin-switch-group">
+                <legend><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Werkzeuge</legend>
+                {% include "app/partials/admin_setting_line.html" with line=form.tools_line %}
+                <p class="admin-muted admin-tool-hint">Einzelne Werkzeuge ausblenden. Ihre Daten bleiben erhalten.</p>
+                <div class="admin-tool-grid">
+                    {% for item in form.tool_switches %}
+                    <label class="admin-tool-switch" for="{{ item.field.id_for_label }}">
+                        <i class="fa-solid {{ item.tool.icon }}" aria-hidden="true"></i>
+                        <span>{{ item.tool.title }}</span>
+                        <span class="switch" aria-hidden="true">{{ item.field }}</span>
+                    </label>
+                    {{ item.field.errors }}
+                    {% endfor %}
+                </div>
+            </fieldset>
 
             <button class="primary-button admin-submit" type="submit">
                 <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                 Speichern
             </button>
         </form>
+
+            <section class="glass-panel admin-danger-panel">
+                <div class="panel-title">
+                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    <h2>Sitzungen beenden</h2>
+                </div>
+                <p>Loggt alle aktuell angemeldeten Nutzer und Geräte aus. Deine aktuelle Admin-Sitzung bleibt aktiv.{% if sso_enabled %} Die Keycloak-Sitzungen bleiben bestehen: Wer dort noch angemeldet ist, kommt mit „Mit yfserver-Konto anmelden“ ohne Passwort wieder rein. Für eine echte Sperre das Konto auch in Keycloak abmelden oder deaktivieren.{% endif %}</p>
+                <form method="post" data-confirm="Alle anderen aktiven Sitzungen wirklich ausloggen?">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="force_logout_all">
+                    <button class="ghost-button danger-button" type="submit">
+                        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+                        Alle anderen ausloggen
+                    </button>
+                </form>
+            </section>
+        </div>
 
         <div class="admin-side-stack">
             <section class="glass-panel admin-status-panel">
@@ -102,15 +132,26 @@
                         <strong>{{ account_stats.active_week }}</strong>
                         <span>aktiv in 7 Tagen</span>
                     </article>
+                    {% if sso_enabled %}
+                    <article>
+                        <strong>{{ account_stats.sso_linked }}</strong>
+                        <span>mit yfserver-Konto</span>
+                    </article>
+                    {% endif %}
+                    {% if not oidc_only %}
                     <article>
                         <strong>{{ account_stats.unconfirmed }}</strong>
                         <span>E-Mail unbestätigt</span>
                     </article>
+                    {% endif %}
                     <article>
                         <strong>{{ account_stats.two_factor }}</strong>
-                        <span>mit 2FA</span>
+                        <span>mit Lunora-2FA</span>
                     </article>
                 </div>
+                {% if sso_enabled %}
+                <p class="admin-muted">Neue Konten entstehen bei der ersten Anmeldung mit dem yfserver-Konto. Admin-Rechte kommen aus der Keycloak-Gruppe <code>{{ admin_group }}</code> und werden bei jeder Anmeldung übernommen; im Django-Admin gesetzte Rechte gelten nur bis dahin.{% if oidc_only %} Die zweite Stufe fragt Keycloak ab, Lunora-2FA schützt nur den Notzugang per Passwort.{% endif %}</p>
+                {% endif %}
                 <a class="ghost-button admin-inline-form" href="{% url 'admin:index' %}">
                     <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
                     Django-Admin öffnen
@@ -146,21 +187,6 @@
                 </form>
             </section>
 
-            <section class="glass-panel admin-danger-panel">
-                <div class="panel-title">
-                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                    <h2>Sitzungen beenden</h2>
-                </div>
-                <p>Loggt alle aktuell angemeldeten Nutzer und Geräte aus. Deine aktuelle Admin-Sitzung bleibt aktiv.</p>
-                <form method="post" data-confirm="Alle anderen aktiven Sitzungen wirklich ausloggen?">
-                    {% csrf_token %}
-                    <input type="hidden" name="form_name" value="force_logout_all">
-                    <button class="ghost-button danger-button" type="submit">
-                        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
-                        Alle anderen ausloggen
-                    </button>
-                </form>
-            </section>
         </div>
     </div>
 

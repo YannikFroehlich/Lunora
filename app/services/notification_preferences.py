@@ -21,7 +21,7 @@ CATEGORY_DEFINITIONS = (
     },
     {
         "key": NotificationPreference.CATEGORY_TASKS,
-        "label": "Aufgaben",
+        "label": "Tickets",
         "hint": "Fälligkeiten, Zuweisungen und Kommentare",
         "icon": "fa-list-check",
     },
@@ -68,8 +68,6 @@ KIND_TO_CATEGORY = {
     UserNotification.KIND_SHOPPING_SHARE: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_WHITEBOARD_SHARE: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_WHITEBOARD_COMMENT: NotificationPreference.CATEGORY_TOOLS,
-    UserNotification.KIND_KANBAN_SHARE: NotificationPreference.CATEGORY_TOOLS,
-    UserNotification.KIND_KANBAN_ASSIGNMENT: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_WISH_LIST_SHARE: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_WISH_PRICE_ALERT: NotificationPreference.CATEGORY_TOOLS,
     UserNotification.KIND_NOTE_FOLDER_SHARE: NotificationPreference.CATEGORY_NOTES,

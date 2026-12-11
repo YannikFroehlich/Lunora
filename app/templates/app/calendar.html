@@ -12,7 +12,7 @@
     <header class="page-hero">
         <div>
             <h1>Kalender</h1>
-            <p>Behalte Termine, Aufgaben und wichtige Tage im Blick.</p>
+            <p>Behalte Termine, Tickets und wichtige Tage im Blick.</p>
         </div>
         <i class="hero-branch fa-solid fa-seedling" aria-hidden="true"></i>
     </header>
@@ -57,7 +57,7 @@
             <p class="calendar-hint">Die nächsten {{ calendar_agenda.day_count }} Tage als Liste; Tage ohne Einträge werden übersprungen. Ein Titel öffnet Details und Kommentare.</p>
             {% include 'app/partials/calendar_agenda.html' %}
             {% elif calendar_year %}
-            <p class="calendar-hint">Ein Tag öffnet die Tagesansicht, ein Monatsname die Monatsansicht. Je kräftiger ein Tag gefärbt ist, desto mehr Termine und Aufgaben liegen darauf.</p>
+            <p class="calendar-hint">Ein Tag öffnet die Tagesansicht, ein Monatsname die Monatsansicht. Je kräftiger ein Tag gefärbt ist, desto mehr Termine und Tickets liegen darauf.</p>
             {% include 'app/partials/calendar_year.html' %}
             {% elif calendar_grid %}
             {% if calendar_event_creation_enabled %}
@@ -388,8 +388,8 @@
             {% if tasks_enabled %}
             <section class="glass-panel reminder-panel">
                 <div class="panel-title panel-title-between">
-                    <h2>Fällige Aufgaben</h2>
-                    <a class="icon-button" href="{% url 'tasks' %}" aria-label="Alle Aufgaben ansehen"><i class="fa-solid fa-arrow-right"></i></a>
+                    <h2>Fällige Tickets</h2>
+                    <a class="icon-button" href="{% url 'tasks' %}" aria-label="Alle Tickets ansehen"><i class="fa-solid fa-arrow-right"></i></a>
                 </div>
                 {% if due_tasks %}
                 {% for item in due_tasks %}
@@ -406,8 +406,8 @@
                 <div class="empty-state-card is-compact">
                     <i class="fa-regular fa-square-check" aria-hidden="true"></i>
                     <div>
-                        <strong>Keine fälligen Aufgaben</strong>
-                        <p>Heutige und überfällige Aufgaben erscheinen hier.</p>
+                        <strong>Keine fälligen Tickets</strong>
+                        <p>Heutige und überfällige Tickets erscheinen hier.</p>
                     </div>
                 </div>
                 {% endif %}

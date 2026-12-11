@@ -1,13 +1,15 @@
 import calendar
+import re
 from datetime import date, datetime, time, timedelta
 from itertools import islice
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Max, Q
+from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When
 from django.utils import timezone
 
 from app.models import (
+    PROJECT_KEY_PATTERN,
     Task,
     TaskComment,
     TaskLabel,
@@ -15,11 +17,14 @@ from app.models import (
     TaskShare,
     TaskTemplate,
     TaskTimeEntry,
+    TicketEvent,
     UserNotification,
 )
 from app.services.note_content import document_plain_text
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.user_preferences import (
+    GERMAN_MONTH_NAMES,
+    format_user_date,
     format_user_datetime,
     format_user_time,
     get_user_zoneinfo,
@@ -95,32 +100,97 @@ def toggle_task(user, task_id, is_done, *, now=None):
     The assignee and people the task is shared with may tick it off too; the next occurrence stays
     the owner's and keeps the assignee and shares.
     """
-    task = visible_tasks(user).filter(pk=task_id).first()
-    if not task:
-        return None
-    return _apply_task_status(task, Task.STATUS_DONE if is_done else Task.STATUS_OPEN, now=now)
+    return set_task_status(user, task_id, Task.STATUS_DONE if is_done else Task.STATUS_OPEN, now=now)
 
 
-def set_task_status(user, task_id, status, *, now=None):
-    """Move a visible task to open, in progress or done (the board's columns)."""
+def set_task_status(user, task_id, status, *, now=None, via_assistant=False):
+    """Move a visible task to one of Task.STATUS_CHOICES (the board's columns); the change goes
+    into the ticket's history as the user's (or their assistant's)."""
     if status not in dict(Task.STATUS_CHOICES):
         return None
     task = visible_tasks(user).filter(pk=task_id).first()
     if not task:
         return None
-    return _apply_task_status(task, status, now=now)
+    before = (
+        {"status": dict(Task.STATUS_CHOICES)[task.stage]} if task.stage in dict(Task.STATUS_CHOICES) else {}
+    )
+    _apply_task_status(task, status, now=now)
+    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("status",))
+    return task
+
+
+# What a ticket's history ("Verlauf") follows, with the names it shows.
+TRACKED_FIELDS = {
+    "title": "Titel",
+    "status": "Status",
+    "kind": "Typ",
+    "priority": "Priorität",
+    "assignee": "Bearbeiter",
+    "assistant": "KI-Bearbeiter",
+    "epic": "Epic",
+    "release": "Release",
+    "task_list": "Projekt",
+    "start_date": "Start",
+    "due_at": "Fällig",
+    "description": "Beschreibung",
+}
+
+
+def ticket_snapshot(task):
+    """The tracked fields as text, to compare before and after a change (record_ticket_changes)."""
+    return {
+        "title": task.title,
+        "status": dict(Task.STATUS_CHOICES).get(task.stage, task.stage),
+        "kind": task.kind_label,
+        "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
+        "assignee": display_name(task.assignee) if task.assignee_id else "",
+        "assistant": "Claude" if task.assistant_assigned else "",
+        "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
+        "release": task.release.name if task.release_id else "",
+        "task_list": task.task_list.name if task.task_list_id else "",
+        "start_date": format_user_date(task.start_date, task.user) if task.start_date else "",
+        "due_at": format_user_datetime(task.due_at, task.user) if task.due_at else "",
+        "description": task.description,
+    }
+
+
+def record_ticket_created(task, actor, *, via_assistant=False):
+    TicketEvent.objects.create(task=task, actor=actor, via_assistant=via_assistant, field="created")
+
+
+def record_ticket_changes(task, before, actor, *, via_assistant=False, fields=TRACKED_FIELDS):
+    """One history line per tracked field that differs from ``before`` (a ticket_snapshot).
+
+    A changed description is only noted, not copied: it can be 5000 characters long.
+    """
+    after = ticket_snapshot(task)
+    TicketEvent.objects.bulk_create(
+        [
+            TicketEvent(
+                task=task,
+                actor=actor,
+                via_assistant=via_assistant,
+                field=field,
+                old_value="" if field == "description" else before[field][:200],
+                new_value="" if field == "description" else after[field][:200],
+            )
+            for field in fields
+            if field in before and before[field] != after[field]
+        ]
+    )
 
 
 def _apply_task_status(task, status, *, now=None):
     was_done = task.is_done
+    task.stage = status
     task.is_done = status == Task.STATUS_DONE
-    task.is_in_progress = status == Task.STATUS_IN_PROGRESS
+    task.is_in_progress = status in Task.WORKING_STAGES
     is_done = task.is_done and not was_done
     if is_done:
         task.completed_at = now or timezone.now()
     elif not task.is_done:
         task.completed_at = None
-    task.save(update_fields=["is_done", "is_in_progress", "completed_at", "updated_at"])
+    task.save(update_fields=["stage", "is_done", "is_in_progress", "completed_at", "updated_at"])
     if is_done:
         # Finishing a task stops every timer still running on it.
         TaskTimeEntry.objects.filter(task=task, ended_at__isnull=True).update(ended_at=task.completed_at)
@@ -139,6 +209,8 @@ def _apply_task_status(task, status, *, now=None):
             user=task.user,
             assignee=task.assignee,
             task_list=task.task_list,
+            kind=task.kind,
+            epic=task.epic,
             parent=task.parent,
             title=task.title,
             description=task.description,
@@ -203,13 +275,14 @@ def _own_task_comments(user):
     )
 
 
-def add_task_comment(user, task_id, body):
-    """Comment on an assigned or shared top-level task as one of its participants; None otherwise."""
+def add_task_comment(user, task_id, body, *, via_assistant=False):
+    """Comment on a top-level ticket, or an assigned or shared task, as one of its participants;
+    None otherwise."""
     clean_body = _clean_comment_body(body)
     task = (
         Task.objects.filter(
             Q(user=user) | Q(assignee=user) | Q(pk__in=_shared_task_ids(user)),
-            Q(assignee__isnull=False) | Q(shares__isnull=False),
+            Q(assignee__isnull=False) | Q(shares__isnull=False) | Q(number__isnull=False),
             pk=task_id,
             parent__isnull=True,
         )
@@ -218,7 +291,7 @@ def add_task_comment(user, task_id, body):
     )
     if task is None:
         return None
-    return TaskComment.objects.create(task=task, author=user, body=clean_body)
+    return TaskComment.objects.create(task=task, author=user, body=clean_body, via_assistant=via_assistant)
 
 
 def edit_task_comment(user, comment_id, body):
@@ -351,7 +424,7 @@ def move_task(user, *, task_id, target_id, placement):
     task = Task.objects.select_for_update().get(user=user, pk=task_id)
     target = Task.objects.select_for_update().get(user=user, pk=target_id)
     if task.parent_id != target.parent_id:
-        raise ValidationError("Aufgaben können nur innerhalb derselben Ebene sortiert werden.")
+        raise ValidationError("Tickets können nur innerhalb derselben Ebene sortiert werden.")
 
     siblings = list(
         Task.objects.filter(user=user, parent_id=task.parent_id)
@@ -390,23 +463,34 @@ def move_task_list(user, *, task_list_id, target_id, placement):
     _reindex_task_lists(siblings)
 
 
-def create_task_list(user, *, name, color=None):
+def create_task_list(user, *, name, color=None, key=""):
+    """A new project; without a key one is made from the name (suggest_project_key)."""
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("Der Listenname darf nicht leer sein.")
+        raise ValidationError("Der Projektname darf nicht leer sein.")
     if TaskList.objects.filter(owner=user, name__iexact=clean_name).exists():
-        raise ValidationError("Es gibt bereits eine Liste mit diesem Namen.")
+        raise ValidationError("Es gibt bereits ein Projekt mit diesem Namen.")
+    clean_key = (key or "").strip().upper()
+    if clean_key:
+        if not PROJECT_KEY_PATTERN.match(clean_key):
+            raise ValidationError(
+                "Der Schlüssel braucht 2 bis 10 Großbuchstaben oder Ziffern und beginnt mit einem Buchstaben."
+            )
+        if TaskList.objects.filter(key=clean_key).exists():
+            raise ValidationError(f"Den Schlüssel {clean_key} gibt es schon.")
     next_position = (TaskList.objects.filter(owner=user).aggregate(Max("position"))["position__max"] or 0) + 1
-    return TaskList.objects.create(owner=user, name=clean_name, color=color or "blue", position=next_position)
+    return TaskList.objects.create(
+        owner=user, name=clean_name, key=clean_key, color=color or "blue", position=next_position
+    )
 
 
 def rename_task_list(user, task_list_id, *, name):
     task_list = TaskList.objects.get(owner=user, pk=task_list_id)
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("Der Listenname darf nicht leer sein.")
+        raise ValidationError("Der Projektname darf nicht leer sein.")
     if TaskList.objects.filter(owner=user, name__iexact=clean_name).exclude(pk=task_list.pk).exists():
-        raise ValidationError("Es gibt bereits eine Liste mit diesem Namen.")
+        raise ValidationError("Es gibt bereits ein Projekt mit diesem Namen.")
     task_list.name = clean_name
     task_list.save(update_fields=["name"])
     return task_list
@@ -522,14 +606,23 @@ def _task_view_bucket(task, now, user):
 
 
 def dashboard_open_tasks(user, now, limit=5):
+    """Open tasks for the dashboard: tickets someone is working on first, then by due date."""
     tasks = (
         visible_tasks(user)
         .filter(is_done=False)
-        .order_by(F("due_at").asc(nulls_last=True), "-created_at")[:limit]
+        .select_related("task_list")
+        .annotate(
+            working=Case(
+                When(is_in_progress=True, then=Value(0)), default=Value(1), output_field=IntegerField()
+            )
+        )
+        .order_by("working", F("due_at").asc(nulls_last=True), "-created_at")[:limit]
     )
     return [
         {
             "id": task.id,
+            "task": task,
+            "status_name": dict(Task.STATUS_CHOICES)[task.status] if task.is_in_progress else "",
             "title": task.title,
             "due_label": _task_due_label(task, now, user),
             "due_state": _task_due_state(task, now, user),
@@ -595,6 +688,15 @@ def get_tasks_context(user, *, now=None, sort=None):
         "in_progress": 0,
     }
     task_items = []
+    # (done, total) per epic, over all its tickets (also ones shared away from this user).
+    epic_progress = {
+        row["epic_id"]: (row["done"], row["total"])
+        for row in Task.objects.filter(
+            epic__in=[task for task in top_level_tasks if task.kind == Task.KIND_EPIC]
+        )
+        .values("epic_id")
+        .annotate(total=Count("id"), done=Count("id", filter=Q(is_done=True)))
+    }
 
     def build_item(task, *, is_subtask, filter_view=None, filter_task_list_id=None):
         due_state = _task_due_state(task, now, user)
@@ -684,6 +786,8 @@ def get_tasks_context(user, *, now=None, sort=None):
             )
             for child in children
         ]
+        if task.kind == Task.KIND_EPIC:
+            item["epic_done"], item["epic_total"] = epic_progress.get(task.pk, (0, 0))
         item["subtask_count"] = len(children)
         item["open_subtask_count"] = sum(1 for child in children if not child.is_done)
         if item["assigned_to_me"] and not task.is_done:
@@ -692,19 +796,11 @@ def get_tasks_context(user, *, now=None, sort=None):
             counts["shared"] += 1
         task_items.append(item)
 
-    board_columns = [
-        {
-            "key": key,
-            "label": label,
-            "items": [item for item in task_items if item["status"] == key],
-        }
-        for key, label in Task.STATUS_CHOICES
-    ]
-
     task_lists = [
         {
             "id": task_list.id,
             "name": task_list.name,
+            "key": task_list.key,
             "color": task_list.color,
             "open_count": sum(
                 1 for item in task_items if item["task_list_id"] == task_list.id and not item["is_done"]
@@ -717,7 +813,6 @@ def get_tasks_context(user, *, now=None, sort=None):
     return {
         "active_page": "tasks",
         "tasks": task_items,
-        "task_board_columns": board_columns,
         "task_status_choices": Task.STATUS_CHOICES,
         "task_counts": counts,
         "task_lists": task_lists,
@@ -769,3 +864,352 @@ def create_tasks_from_checklist(user, note):
         open_titles.add(title)
         created += 1
     return created, skipped
+
+
+TICKET_KEY_PATTERN = re.compile(r"^([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$")
+
+
+def find_ticket(user, key):
+    """The ticket ``LUNORA-12`` (any case) if the user can see it, else None."""
+    match = TICKET_KEY_PATTERN.match((key or "").strip())
+    if not match:
+        return None
+    return (
+        visible_tasks(user)
+        .filter(task_list__key=match.group(1).upper(), number=int(match.group(2)))
+        .select_related(
+            "task_list", "epic__task_list", "parent__task_list", "user__profile", "assignee__profile"
+        )
+        .first()
+    )
+
+
+def _ticket_row(task):
+    return {
+        "task": task,
+        "key": task.key,
+        "title": task.title,
+        "kind_label": task.kind_label,
+        "status": task.status,
+        "status_name": dict(Task.STATUS_CHOICES)[task.status],
+        "is_done": task.is_done,
+    }
+
+
+def ticket_context(user, task):
+    """What the ticket page shows: details, subtasks, an epic's items and the conversation."""
+    zone_now = localtime_for_user(profile_or_user=user)
+    subtasks = task.subtasks.select_related("task_list").order_by("created_at", "id")
+    epic_items = (
+        task.epic_items.select_related("task_list").order_by("is_done", "number")
+        if task.kind == Task.KIND_EPIC
+        else Task.objects.none()
+    )
+    epic_items = list(epic_items)
+    return {
+        "active_page": "tasks",
+        "ticket": task,
+        "project": task.task_list,
+        "status_name": dict(Task.STATUS_CHOICES)[task.status],
+        "status_choices": Task.STATUS_CHOICES,
+        "can_edit": task.user_id == user.pk,
+        "due_label": _task_due_detail(task, zone_now, user),
+        "owner_name": display_name(task.user),
+        "assignee_name": display_name(task.assignee) if task.assignee else "",
+        "subtasks": [_ticket_row(subtask) for subtask in subtasks],
+        "epic_items": [_ticket_row(item) for item in epic_items],
+        "epic_done": sum(1 for item in epic_items if item.is_done),
+        "comments": [
+            {
+                "author_name": display_name(comment.author),
+                "time_label": format_user_datetime(comment.created_at, user),
+                "body": comment.body,
+            }
+            for comment in task.comments.select_related("author__profile")
+        ],
+        "created_label": format_user_datetime(task.created_at, user),
+        "updated_label": format_user_datetime(task.updated_at, user),
+    }
+
+
+def find_project(user, key):
+    """The project with this key (any case) if the user owns it or sees one of its tickets."""
+    return (
+        TaskList.objects.filter(key=(key or "").strip().upper())
+        .filter(Q(owner=user) | Q(pk__in=visible_tasks(user).values("task_list_id")))
+        .first()
+    )
+
+
+def _project_tickets(user, project):
+    return visible_tasks(user).filter(task_list=project, number__isnull=False).select_related("task_list")
+
+
+OVERVIEW_DAYS = 14
+
+
+def project_overview(user, project):
+    """The project summary page: status split, created vs. done per day, epics with progress, recent."""
+    now = timezone.now()
+    today = localtime_for_user(now, user).date()
+    tickets = list(_project_tickets(user, project))
+    names = dict(Task.STATUS_CHOICES)
+    total = len(tickets)
+    by_status = dict.fromkeys(names, 0)
+    for ticket in tickets:
+        by_status[ticket.status] += 1
+
+    # The donut is a conic-gradient: each status gets a slice from where the previous one ended.
+    slices, start = [], 0.0
+    for value, count in by_status.items():
+        share = count * 100 / total if total else 0
+        slices.append(
+            {
+                "status": value,
+                "name": names[value],
+                "count": count,
+                "percent": round(share),
+                "from": round(start, 2),
+                "to": round(start + share, 2),
+            }
+        )
+        start += share
+    gradient = ", ".join(
+        f"var(--status-{row['status']}) {row['from']}% {row['to']}%" for row in slices if row["count"]
+    )
+
+    days = [today - timedelta(days=offset) for offset in range(OVERVIEW_DAYS - 1, -1, -1)]
+    created = dict.fromkeys(days, 0)
+    resolved = dict.fromkeys(days, 0)
+    for ticket in tickets:
+        created_day = localtime_for_user(ticket.created_at, user).date()
+        if created_day in created:
+            created[created_day] += 1
+        if ticket.completed_at:
+            done_day = localtime_for_user(ticket.completed_at, user).date()
+            if done_day in resolved:
+                resolved[done_day] += 1
+    peak = max([*created.values(), *resolved.values(), 1])
+    activity = [
+        {
+            "day": day,
+            "created": created[day],
+            "resolved": resolved[day],
+            "created_height": round(created[day] * 100 / peak),
+            "resolved_height": round(resolved[day] * 100 / peak),
+        }
+        for day in days
+    ]
+
+    epic_children = {}
+    for ticket in tickets:
+        if ticket.epic_id:
+            epic_children.setdefault(ticket.epic_id, []).append(ticket)
+    epics = []
+    for epic in sorted((t for t in tickets if t.kind == Task.KIND_EPIC), key=lambda t: t.number):
+        children = epic_children.get(epic.pk, [])
+        done = sum(1 for child in children if child.is_done)
+        epics.append(
+            {
+                **_ticket_row(epic),
+                "done": done,
+                "total": len(children),
+                "percent": round(done * 100 / len(children)) if children else 0,
+                "due_label": format_user_date(epic.due_at, user) if epic.due_at else "",
+            }
+        )
+
+    open_tickets = [ticket for ticket in tickets if not ticket.is_done]
+    return {
+        "total": total,
+        "done": by_status[Task.STATUS_DONE],
+        "done_percent": round(by_status[Task.STATUS_DONE] * 100 / total) if total else 0,
+        "working": sum(by_status[value] for value in Task.WORKING_STAGES),
+        "open": by_status[Task.STATUS_OPEN],
+        "overdue": sum(1 for ticket in open_tickets if ticket.due_at and ticket.due_at < now),
+        "due_soon": sum(
+            1 for ticket in open_tickets if ticket.due_at and now <= ticket.due_at < now + timedelta(days=7)
+        ),
+        "status_slices": slices,
+        "status_gradient": gradient,
+        "activity": activity,
+        "activity_created": sum(created.values()),
+        "activity_resolved": sum(resolved.values()),
+        "epics": epics,
+        "recent": [
+            {**_ticket_row(ticket), "updated_label": format_user_datetime(ticket.updated_at, user)}
+            for ticket in sorted(tickets, key=lambda t: t.updated_at, reverse=True)[:8]
+        ],
+    }
+
+
+TIMELINE_MONTHS = 3
+
+
+def _ticket_span(ticket, user):
+    """(start, end) dates of a ticket's bar, or None: its start date (else its creation day) to its due day."""
+    due = localtime_for_user(ticket.due_at, user).date() if ticket.due_at else None
+    start = ticket.start_date or (localtime_for_user(ticket.created_at, user).date() if due else None)
+    if start is None:
+        return None
+    end = max(due or start, start)
+    return start, end
+
+
+TIMELINE_SCALES = {"weeks": "Wochen", "months": "Monate", "quarters": "Quartale"}
+
+
+def _timeline_window(scale, start, today):
+    """(first day, exclusive end, columns, step back, step forward) of the timeline's window.
+
+    weeks: 6 weeks from a Monday, one column per calendar week; months: TIMELINE_MONTHS months;
+    quarters: 4 quarters. Without a start, weeks and months open one step before today's,
+    quarters at today's quarter."""
+    if scale == "weeks":
+        base = start or today - timedelta(days=7)
+        monday = base - timedelta(days=base.weekday())
+        columns = []
+        for index in range(6):
+            day = monday + timedelta(weeks=index)
+            columns.append(
+                {"start": day, "end": day + timedelta(weeks=1), "label": f"KW {day.isocalendar()[1]}"}
+            )
+        return monday, columns[-1]["end"], columns, monday - timedelta(weeks=1), monday + timedelta(weeks=1)
+    if scale == "quarters":
+        base = start or today
+        first = base.replace(day=1, month=(base.month - 1) // 3 * 3 + 1)
+        columns = []
+        for index in range(4):
+            day = _add_months(first, index * 3)
+            label = f"Q{(day.month - 1) // 3 + 1} {day.year}"
+            columns.append({"start": day, "end": _add_months(day, 3), "label": label})
+        return first, columns[-1]["end"], columns, _add_months(first, -3), _add_months(first, 3)
+    first = (start or _add_months(today.replace(day=1), -1)).replace(day=1)
+    columns = []
+    for index in range(TIMELINE_MONTHS):
+        day = _add_months(first, index)
+        label = f"{GERMAN_MONTH_NAMES[day.month - 1]} {day.year}"
+        columns.append({"start": day, "end": _add_months(day, 1), "label": label})
+    return first, columns[-1]["end"], columns, _add_months(first, -1), _add_months(first, 1)
+
+
+def project_timeline(user, project, start=None, scale="months"):
+    """Jira's timeline: epics with their tickets as rows, each with a bar over the window.
+
+    Epics without dates of their own span their tickets (shown as rolled up). scale is one of
+    TIMELINE_SCALES; start ("2026-11" or "2026-11-30") picks where the window opens."""
+    today = localtime_for_user(profile_or_user=user).date()
+    scale = scale if scale in TIMELINE_SCALES else "months"
+    parsed = None
+    for pattern in ("%Y-%m-%d", "%Y-%m"):
+        try:
+            parsed = datetime.strptime(start or "", pattern).date()
+            break
+        except ValueError:
+            continue
+    first, window_end, columns, previous, following = _timeline_window(scale, parsed, today)
+    current_first = _timeline_window(scale, None, today)[0]
+    window_days = (window_end - first).days
+
+    def position(day):
+        return round((day - first).days * 100 / window_days, 3)
+
+    for column in columns:
+        column["width"] = round((column["end"] - column["start"]).days * 100 / window_days, 3)
+
+    tickets = sorted(_project_tickets(user, project).filter(parent__isnull=True), key=lambda t: t.number)
+    spans = {ticket.pk: _ticket_span(ticket, user) for ticket in tickets}
+    children = {}
+    for ticket in tickets:
+        if ticket.epic_id and ticket.kind != Task.KIND_EPIC:
+            children.setdefault(ticket.epic_id, []).append(ticket)
+    epic_ids = {ticket.pk for ticket in tickets if ticket.kind == Task.KIND_EPIC}
+
+    def row(ticket, depth):
+        span, rolled_up = spans[ticket.pk], False
+        if span is None and ticket.pk in children:
+            child_spans = [spans[child.pk] for child in children[ticket.pk] if spans[child.pk]]
+            if child_spans:
+                span = (min(s for s, _e in child_spans), max(e for _s, e in child_spans))
+                rolled_up = True
+        bar = None
+        if span:
+            start, end = span
+            end_exclusive = end + timedelta(days=1)
+            if end_exclusive <= first:
+                bar = {"off": "before"}
+            elif start >= window_end:
+                bar = {"off": "after"}
+            else:
+                left = position(max(start, first))
+                bar = {
+                    "left": left,
+                    "width": max(position(min(end_exclusive, window_end)) - left, 0.6),
+                    "cut_start": start < first,
+                    "cut_end": end_exclusive > window_end,
+                }
+        return {
+            **_ticket_row(ticket),
+            "depth": depth,
+            "start_label": format_user_date(span[0], user) if span else "",
+            "end_label": format_user_date(span[1], user) if span else "",
+            "rolled_up": rolled_up,
+            "bar": bar,
+            # Own tickets with their own dates can be dragged (shift_ticket_dates).
+            "movable": ticket.user_id == user.pk and not rolled_up and span is not None,
+            "has_children": bool(children.get(ticket.pk)),
+        }
+
+    rows = []
+    for ticket in tickets:
+        if ticket.kind == Task.KIND_EPIC:
+            rows.append(row(ticket, 0))
+            rows.extend(row(child, 1) for child in children.get(ticket.pk, []))
+    rows.extend(
+        row(ticket, 0)
+        for ticket in tickets
+        if ticket.kind != Task.KIND_EPIC and ticket.epic_id not in epic_ids
+    )
+
+    return {
+        "rows": rows,
+        "columns": columns,
+        "window_days": window_days,
+        "scale": scale,
+        "scales": TIMELINE_SCALES,
+        "today_left": position(today) if first <= today < window_end else None,
+        "window_label": f"{format_user_date(first, user)} – {format_user_date(window_end - timedelta(days=1), user)}",
+        "previous": previous.isoformat(),
+        "next": following.isoformat(),
+        "is_current": first == current_first,
+    }
+
+
+def shift_ticket_dates(user, task_id, *, move_days=0, end_days=0):
+    """Drag on the timeline: move the user's own ticket by move_days (start and due date) and/or
+    stretch its end by end_days. Returns the ticket, or None when nothing changed or the end would
+    land before the start."""
+    task = (
+        Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, number__isnull=False)
+        .select_related("task_list", "epic__task_list", "release", "assignee")
+        .first()
+    )
+    span = _ticket_span(task, user) if task else None
+    if span is None or not (move_days or end_days):
+        return None
+    start, end = span
+    new_start, new_end = start + timedelta(days=move_days), end + timedelta(days=move_days + end_days)
+    if new_end < new_start:
+        return None
+    before = ticket_snapshot(task)
+    previous_due_at = task.due_at
+    task.start_date = new_start
+    if task.due_at or end_days:
+        due_time = localtime_for_user(task.due_at, user).time() if task.due_at else DEFAULT_DUE_TIME
+        task.due_at = datetime.combine(new_end, due_time.replace(tzinfo=None), tzinfo=get_user_zoneinfo(user))
+        rearm_task_reminders(task, previous_due_at)
+    task.save(
+        update_fields=["start_date", "due_at", "email_notified_at", "desktop_notified_at", "updated_at"]
+    )
+    record_ticket_changes(task, before, user, fields=("start_date", "due_at"))
+    return task

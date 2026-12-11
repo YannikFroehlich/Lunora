@@ -6,6 +6,84 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten können über MCP jetzt fast alles im Ticketbereich: Projekte anlegen, umbenennen und
+  löschen, Releases verwalten, Tickets verknüpfen und bei Tickets auch Bearbeiter, Teilen, Hauptaufgabe,
+  Release und „An Claude geben“ setzen.
+- Der Eingang sieht jetzt aus wie die Ticketseiten: gleiche Seitenleiste, Reiter für die Ansichten und
+  schlichte Zeilen, deren Aktionen erst beim Überfahren erscheinen.
+- Die alte Aufgabenseite heißt jetzt „Eingang“ und zeigt nur noch die Liste; das alte Board ist weg (das
+  Board jedes Projekts liegt unter Tickets). Projekte in ihrer Seitenleiste führen in den Ticketbereich,
+  angelegt, umbenannt und gelöscht werden sie dort.
+- Tickets lassen sich an Claude geben: Claude erscheint dann als Bearbeiter, findet sie über das neue
+  MCP-Werkzeug `tickets_list` und kann mit `ticket_comment` Kommentare schreiben (markiert als „über
+  KI-Assistent“).
+- In der Zeitachse lassen sich Balken eigener Tickets ziehen (Start und Fälligkeit verschieben) oder am
+  rechten Rand verlängern; mit der Tastatur über Alt+Pfeiltasten.
+- Releases pro Projekt: anlegen mit Datum, Tickets auf der Ticketseite oder im Backlog zuordnen,
+  Fortschritt sehen und als veröffentlicht markieren.
+- Tickets lassen sich verknüpfen: „blockiert“, „wird blockiert von“ und „hängt zusammen mit“. Die
+  Ticketseite zeigt die Verknüpfungen von beiden Seiten, auf dem Board markiert ein Symbol Tickets, die
+  noch von einem offenen Ticket blockiert werden.
+- Die Zeitachse lässt sich in Wochen, Monaten oder Quartalen anzeigen, hat eine Legende und mehr Platz
+  für die Balken; Start und Fälligkeit stehen jetzt im Tooltip.
+- Die Projektübersicht zeigt klickbare Kacheln (führen in den gefilterten Backlog), die Epics mit
+  Fortschritt und Verantwortlichen, „Bald fällig“ und die letzten Änderungen; Projekte lassen sich dort
+  umbenennen und löschen. Die Startseite /tickets/ zeigt unter „Meine Arbeit“ alle eigenen offenen
+  Tickets über alle Projekte.
+- Backlog pro Projekt: Tabellen nach Epic gruppiert mit Fortschritt, Reiter Alle offenen, Meine,
+  Überfällig und Erledigt, Sortierung und dieselben Filter wie das Board. Mehrere Tickets lassen sich
+  auf einmal auf einen Status oder ein Epic setzen oder löschen.
+- Neue Ticketseite: Status als Leiste zum Anklicken, Unteraufgaben mit Fortschritt, Kommentare,
+  Verlauf und erfasste Zeit als Reiter, Details rechts. Bearbeiten und „Ticket erstellen“ öffnen einen
+  Dialog mit Typ, Projekt, Status, Priorität, Bearbeiter, Epic, Start und Fälligkeit; er zeigt vorab die
+  künftige Nummer. Der Verlauf hält jede Änderung fest, auch die über den KI-Assistenten. Kommentare
+  gehen jetzt bei jedem Ticket, nicht nur bei zugewiesenen.
+- Neues Board pro Projekt: vier Spalten (Offen, In Arbeit, In Review, In Test) mit Karten für Typ,
+  Schlüssel, Epic, Priorität, Fälligkeit und Person. Ziehen ändert den Status, ebenso das Menü an jeder
+  Karte; eine gestrichelte Spalte schließt Tickets ab. Filter nach Suche, Person, Epic, Typ und Label,
+  neue Tickets direkt in einer Spalte.
+- Aufgaben heißen jetzt Tickets. Unter /tickets/ liegen alle Projekte als Karten; jedes Projekt hat
+  eine Seitenleiste mit Übersicht, Zeitachse, Board und Backlog, dazu Meine Tickets, Überfällig und
+  Erledigt mit Zahlen. Alte Links auf /projects/… leiten weiter.
+- Projekte haben eigene Seiten wie in Jira: Die Übersicht zeigt Status als Ring, erstellte und
+  erledigte Tickets der letzten 14 Tage und die Epics mit Fortschritt. Die Zeitachse zeigt Epics und
+  ihre Tickets als Balken über drei Monate, mit Heute-Linie. Tickets haben dafür ein optionales
+  Startdatum, das auch Claude setzen kann. Status erscheinen überall als farbige Lozenges.
+- Das Menü eines Projekts (Umbenennen, Löschen) passt wieder in die Seitenleiste und ist nicht mehr
+  durchsichtig.
+- Epics zeigen ihren Fortschritt („2/5“ in Liste und Board, Balken auf der Ticketseite). Das
+  Aufgaben-Widget im Dashboard zeigt Ticketnummern und stellt Tickets in Arbeit, Review oder Test
+  nach oben.
+- Claude kennt die Tickets: Über den KI-Connector liest es ein Ticket per Schlüssel ganz
+  („LUNORA-12“ mit Beschreibung, Unteraufgaben und Kommentaren), legt Tickets mit Projekt, Typ und
+  Epic an und setzt sie auf In Arbeit, In Review, In Test oder Erledigt. Die Suche findet ein Ticket
+  über seinen Schlüssel und öffnet direkt die Ticketseite.
+- Das Board in den Aufgaben hat jetzt eine Spalte je Status (Offen, In Arbeit, In Review, In Test,
+  Erledigt) und zeigt die Ticketnummer auf jeder Karte. Erledigte Tickets verschwinden aus dem Board;
+  „Erledigte ansehen“ zeigt sie gesammelt in der Liste. Das eigenständige Kanban-Werkzeug entfällt,
+  alte Kanban-Links führen zu den Aufgaben.
+- Aufgaben werden zu Tickets wie in Jira: Listen heißen jetzt Projekte und haben einen Schlüssel
+  (z. B. `LUNORA`), jede Aufgabe in einem Projekt bekommt eine feste Nummer wie `LUNORA-12`.
+  Tickets haben einen Typ (Epic, Story, Aufgabe, Bug; Unteraufgaben gehören zum Projekt ihres
+  Tickets), können einem Epic zugeordnet werden und durchlaufen die Stufen Offen, In Arbeit,
+  In Review, In Test und Erledigt. Jedes Ticket hat eine eigene Seite unter `/browse/LUNORA-12/`
+  mit Status, Details, Unteraufgaben und – bei Epics – allen Tickets darin.
+- Administration: Kein gestrecktes, leeres Schalter-Feld mehr neben der rechten Spalte;
+  „Sitzungen beenden“ steht jetzt unter den Schaltern, damit beide Spalten ähnlich lang sind.
+- Administration: Die Schalter sind in Gruppen (Zugang, Kalender & Planung, Bereiche, Werkzeuge)
+  sortiert, mit kürzeren Namen und kurzer Erklärung; die einzelnen Werkzeuge stehen als
+  kompaktes Raster mit Symbol unter „Alle Werkzeuge“.
+- Administration: Jedes Werkzeug (Gewohnheiten, Einkaufszettel, Wunschliste, Kontakte, Kanban, …)
+  lässt sich einzeln abschalten. Ein abgeschaltetes Werkzeug verschwindet aus der Werkzeug-Übersicht,
+  der Befehlspalette, dem Dashboard, der Suche, dem Teilen-Dialog und dem Zugriff für
+  KI-Assistenten; seine Seiten melden „vorübergehend deaktiviert“, und seine Erinnerungen und
+  Hintergrundjobs pausieren. Die Daten bleiben erhalten.
+- Administration passt zur zentralen Anmeldung: Der Status zeigt Keycloak, ob der Passwort-Login
+  nur noch Admins als Notzugang offensteht, die Zugangsgruppe und den KI-Connector. Die Konten
+  zählen, wie viele mit dem yfserver-Konto verknüpft sind, und erklären, dass Admin-Rechte aus der
+  Keycloak-Gruppe kommen. „Alle anderen ausloggen“ weist darauf hin, dass Keycloak-Sitzungen
+  bestehen bleiben. Im Audit-Log sind Anmeldungen über das yfserver-Konto markiert, abgelehnte
+  werden jetzt als fehlgeschlagene Anmeldung festgehalten.
 - Kontakte & Verliehen: Auf jeder Kontaktkarte steht, was die Person gerade von dir hat oder du
   von ihr – mit Rückgabetermin und Hinweis, wenn er überschritten ist. „Verleihen oder leihen“
   öffnet das Eintragen mit der Person schon ausgefüllt, und in „Verliehen & geliehen“ führt der

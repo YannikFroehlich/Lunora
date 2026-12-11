@@ -1,0 +1,1 @@
+<span class="ticket-avatar{% if person.is_assistant %} is-assistant{% endif %}" title="{{ person.name }}" aria-label="{{ person.name }}" role="img">{% if person.is_assistant %}<i class="fa-solid fa-robot" aria-hidden="true"></i>{% else %}{{ person.initials }}{% endif %}</span>

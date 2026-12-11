@@ -1,0 +1,90 @@
+{% extends 'app/tickets/layout.html' %}
+{% load l10n %}
+
+{% block title %}Zeitachse · {{ project.name }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Zeitachse" %}
+{% localize off %}
+    <div class="timeline-toolbar">
+        <strong>{{ timeline.window_label }}</strong>
+        <nav class="ticket-segmented" aria-label="Maßstab">
+            {% for value, name in timeline.scales.items %}
+            <a href="?scale={{ value }}" {% if timeline.scale == value %}aria-current="page"{% endif %}>{{ name }}</a>
+            {% endfor %}
+        </nav>
+        <nav class="project-timeline-nav" aria-label="Zeitraum">
+            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.previous }}" aria-label="Früher"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
+            <a class="ghost-button" href="?scale={{ timeline.scale }}" {% if timeline.is_current %}aria-current="true"{% endif %}>Heute</a>
+            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.next }}" aria-label="Später"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+        </nav>
+    </div>
+    <section class="tickets-panel project-timeline" aria-label="Zeitachse {{ timeline.window_label }}" id="ticket-timeline" data-soft-region>
+        <form method="post" action="{% url 'tasks' %}" hidden data-timeline-form>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_dates">
+            <input type="hidden" name="task_id">
+            <input type="hidden" name="move_days" value="0">
+            <input type="hidden" name="end_days" value="0">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        </form>
+        {% if timeline.rows %}
+        <div class="timeline-scroll">
+            <table class="timeline-table" data-window-days="{{ timeline.window_days }}">
+                <thead>
+                    <tr>
+                        <th scope="col">Ticket</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="timeline-chart-cell">
+                            <div class="timeline-months">
+                                {% for column in timeline.columns %}<span style="width: {{ column.width }}%">{{ column.label }}</span>{% endfor %}
+                            </div>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in timeline.rows %}
+                    <tr class="depth-{{ row.depth }}{% if row.is_done %} is-done{% endif %}">
+                        <th scope="row">
+                            <div class="timeline-ticket">
+                                {% include "app/tickets/partials/kind_icon.html" with kind=row.task.kind label=row.task.get_kind_display %}
+                                <a class="backlog-key" href="{% url 'ticket_detail' row.key %}">{{ row.key }}</a>
+                                <span class="timeline-ticket-title" title="{{ row.title }}{% if row.start_label %} · {{ row.start_label }} – {{ row.end_label }}{% endif %}">{{ row.title }}</span>
+                            </div>
+                        </th>
+                        <td><span class="ticket-status-chip is-{{ row.status }}">{{ row.status_name }}</span></td>
+                        <td class="timeline-chart-cell">
+                            <div class="timeline-track">
+                                {% for column in timeline.columns %}<span class="timeline-month-line" style="width: {{ column.width }}%"></span>{% endfor %}
+                                {% if timeline.today_left is not None %}<span class="timeline-today" style="left: {{ timeline.today_left }}%" aria-hidden="true"></span>{% endif %}
+                                {% if row.bar.off == "before" %}
+                                <span class="timeline-off is-before" title="Liegt vor diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></span>
+                                {% elif row.bar.off == "after" %}
+                                <span class="timeline-off is-after" title="Liegt nach diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                                {% elif row.bar %}
+                                <a class="timeline-bar is-{{ row.status }} kind-{{ row.task.kind }}{% if row.rolled_up %} is-rolled-up{% endif %}{% if row.bar.cut_start %} is-cut-start{% endif %}{% if row.bar.cut_end %} is-cut-end{% endif %}"
+                                   style="left: {{ row.bar.left }}%; width: {{ row.bar.width }}%"
+                                   href="{% url 'ticket_detail' row.key %}"
+                                   {% if row.movable %}draggable="false" data-timeline-bar="{{ row.task.pk }}" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"{% endif %}
+                                   title="{{ row.key }} {{ row.title }}: {{ row.start_label }} – {{ row.end_label }}{% if row.movable %} · Ziehen verschiebt, rechter Rand ändert das Ende (Alt+Pfeile, mit Umschalt das Ende){% endif %}"><span class="visually-hidden">{{ row.key }} {{ row.start_label }} bis {{ row.end_label }}</span>{% if row.movable %}<span class="timeline-bar-end" aria-hidden="true"></span>{% endif %}</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <ul class="timeline-legend" aria-label="Legende">
+            <li><span class="timeline-bar kind-epic" aria-hidden="true"></span>Epic</li>
+            <li><span class="timeline-bar kind-epic is-rolled-up" aria-hidden="true"></span>Epic ohne eigene Daten (aus seinen Tickets)</li>
+            {% for value, name in status_choices %}<li><span class="timeline-bar is-{{ value }}" aria-hidden="true"></span>{{ name }}</li>{% endfor %}
+            <li><span class="timeline-legend-today" aria-hidden="true"></span>Heute</li>
+        </ul>
+        <p class="ticket-muted">Ein Balken reicht vom Start (sonst dem Anlegetag) bis zur Fälligkeit. Tickets ohne beides bekommen keinen.</p>
+        {% else %}
+        <p class="ticket-muted">Noch keine Tickets in diesem Projekt.</p>
+        {% endif %}
+    </section>
+{% endlocalize %}
+{% endblock %}

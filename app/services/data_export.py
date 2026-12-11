@@ -25,7 +25,6 @@ from app.models import (
     DayPlanException,
     ExpenseGroup,
     Habit,
-    KanbanBoard,
     MealPlanEntry,
     Note,
     NoteFolder,
@@ -33,6 +32,7 @@ from app.models import (
     NoteTag,
     NoteTemplate,
     Recipe,
+    Release,
     RetroBoard,
     SavedSearch,
     ScheduledChatMessage,
@@ -64,16 +64,15 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - konto.json: Konto- und Profileinstellungen
 - notizen.json, notizen/*.md: Notizen (Original-Dokument und Markdown), Ordner, Vorlagen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
-- aufgaben.json: Aufgaben, Listen, Labels und deine erfasste Zeit
+- aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
-- papierkorb.json: Gelöschtes (Aufgaben, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
+- papierkorb.json: Gelöschtes (Tickets, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
 - nachrichten.json, nachrichten/anhaenge/: Nachrichten (auch geplante und Umfragen) und Dateien, die du gesendet hast
 - vokabeln.json: Vokabellisten mit Lernfortschritt
 - uml/*.json: UML-Diagramme (lassen sich im Editor wieder importieren)
 - whiteboards/*.json: Whiteboards (lassen sich im Editor wieder importieren)
 - whiteboards/*-bilder/: die Bilder darauf, benannt nach der file-Angabe im JSON
 - whiteboard-kommentare.json: deine Kommentare auf Whiteboards
-- kanban.json: deine Kanban-Boards mit Spalten, Swimlanes und Karten
 - retros.json: deine Retrospektiven mit Karten, Stimmen und Actions (ohne Einladungslink)
 - urlaub.json: Urlaubsjahre, Urlaube und eigene Feiertage
 - gewohnheiten.json: Gewohnheiten mit allen abgehakten Tagen
@@ -305,7 +304,6 @@ def write_user_export(user, fileobj):
             for image in board.images.all():
                 extension = Path(image.file.name).suffix
                 _add_file(archive, f"whiteboards/{board.pk}-bilder/{image.file_id}{extension}", image.file)
-        _add_json(archive, "kanban.json", _kanban_boards(user))
         _add_json(archive, "retros.json", _retros(user))
         _add_json(
             archive,
@@ -355,37 +353,6 @@ def _retros(user):
             }
         )
     return retros
-
-
-def _kanban_boards(user):
-    """Own boards; assignees by display name, so other people's e-mails stay out."""
-    boards = []
-    for board in KanbanBoard.objects.filter(owner=user).prefetch_related(
-        "columns", "lanes", "cards__assignee__profile"
-    ):
-        columns = {column.pk: column.title for column in board.columns.all()}
-        lanes = {lane.pk: lane.title for lane in board.lanes.all()}
-        boards.append(
-            {
-                "title": board.title,
-                "columns": list(columns.values()),
-                "lanes": list(lanes.values()),
-                "cards": [
-                    {
-                        "title": card.title,
-                        "description": card.description,
-                        "column": columns[card.column_id],
-                        "lane": lanes[card.lane_id],
-                        "color": card.color,
-                        "due_date": card.due_date,
-                        "assignee": display_name(card.assignee) if card.assignee else "",
-                        "created_at": card.created_at,
-                    }
-                    for card in board.cards.all()
-                ],
-            }
-        )
-    return boards
 
 
 def _expense_groups(user):
@@ -522,15 +489,30 @@ def _notes(user, archive):
 def _tasks(user):
     tasks = (
         Task.objects.filter(user=user)
-        .prefetch_related("labels", "comments__author", "shares__user")
+        .select_related("release")
+        .prefetch_related(
+            "labels",
+            "comments__author",
+            "shares__user",
+            "events__actor",
+            "links_out__to_task__task_list",
+            "links_in__from_task__task_list",
+        )
         .order_by("id")
     )
     return {
-        "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "color")),
+        "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "key", "color")),
+        "releases": list(
+            Release.objects.filter(task_list__owner=user).values(
+                "id", "task_list_id", "name", "release_date", "released_at"
+            )
+        ),
         "labels": list(TaskLabel.objects.filter(owner=user).values("id", "name", "color")),
         "tasks": [
             {
                 "id": task.pk,
+                "key": task.key,
+                "kind": task.kind,
                 "title": task.title,
                 "description": task.description,
                 "due_at": task.due_at,
@@ -542,10 +524,12 @@ def _tasks(user):
                 "recurrence_count": task.recurrence_count,
                 "is_done": task.is_done,
                 "is_in_progress": task.is_in_progress,
+                "status": task.status,
                 "completed_at": task.completed_at,
                 "shared_with": [share.user.get_username() for share in task.shares.all()],
                 "list_id": task.task_list_id,
                 "parent_id": task.parent_id,
+                "epic_id": task.epic_id,
                 "label_ids": [label.pk for label in task.labels.all()],
                 "created_at": task.created_at,
                 "comments": [
@@ -554,8 +538,30 @@ def _tasks(user):
                         "body": comment.body,
                         "created_at": comment.created_at,
                         "edited_at": comment.edited_at,
+                        "via_assistant": comment.via_assistant,
                     }
                     for comment in task.comments.all()
+                ],
+                "history": [
+                    {
+                        "actor": event.actor.get_username() if event.actor else None,
+                        "via_assistant": event.via_assistant,
+                        "field": event.field,
+                        "old": event.old_value,
+                        "new": event.new_value,
+                        "at": event.created_at,
+                    }
+                    for event in task.events.all()
+                ],
+                "release": task.release.name if task.release_id else None,
+                "assistant_assigned": task.assistant_assigned,
+                "links": [
+                    {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
+                    for link in task.links_out.all()
+                ]
+                + [
+                    {"kind": link.kind, "blocked_by" if link.kind == "blocks" else "with": link.from_task.key}
+                    for link in task.links_in.all()
                 ],
             }
             for task in tasks

@@ -1,0 +1,303 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}{{ ticket.key }} {{ ticket.title }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+<nav class="tickets-crumbs" aria-label="Pfad">
+    <a href="{% url 'tickets_home' %}">Projekte</a><span aria-hidden="true">/</span>
+    <a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a><span aria-hidden="true">/</span>
+    {% with up=ticket.epic|default:ticket.parent %}{% if up %}<a href="{% url 'ticket_detail' up.key %}">{{ up.key }} {{ up.title|truncatechars:40 }}</a><span aria-hidden="true">/</span>{% endif %}{% endwith %}
+    <span aria-current="page">{{ ticket.key }}</span>
+</nav>
+
+<header class="ticket-page-head">
+    <div class="ticket-page-title">
+        <p>{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %} {{ card.kind_label }} · {{ ticket.key }}</p>
+        <h1>{{ ticket.title }}</h1>
+    </div>
+    <div class="tickets-head-actions">
+        {% if edit_form %}<button class="ghost-button" type="button" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
+        <button class="ghost-button" type="button" data-copy-link="{{ request.build_absolute_uri }}"><i class="fa-solid fa-link" aria-hidden="true"></i> <span data-copy-label>Link kopieren</span></button>
+        {% if can_edit %}
+        <form method="post" action="{% url 'tasks' %}" data-confirm="{{ ticket.key }} in den Papierkorb legen?" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_delete">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{% url 'ticket_project_tab' project.key 'board' %}">
+            <button class="ghost-button" type="submit" aria-label="Ticket löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+        </form>
+        {% endif %}
+    </div>
+</header>
+
+<div class="ticket-stepper" role="group" aria-label="Status setzen" id="ticket-stepper" data-soft-region>
+    {% for value, name in status_choices %}
+    <form method="post" action="{% url 'tasks' %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_status">
+        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <button type="submit" name="status" value="{{ value }}" aria-pressed="{% if value == ticket.status %}true{% else %}false{% endif %}">
+            <span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}
+        </button>
+    </form>
+    {% endfor %}
+</div>
+
+<div class="ticket-page-grid">
+    <div class="ticket-page-main">
+        <section class="tickets-panel" aria-labelledby="ticket-description-title">
+            <h2 id="ticket-description-title">Beschreibung</h2>
+            {% if ticket.description %}<div class="ticket-description">{{ ticket.description|linebreaks }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
+        </section>
+
+        {% if ticket.kind == "epic" %}
+        <section class="tickets-panel" aria-labelledby="ticket-epic-title">
+            <div class="ticket-panel-head">
+                <h2 id="ticket-epic-title">Tickets in diesem Epic</h2>
+                <span class="ticket-muted">{{ epic_done }} von {{ epic_items|length }}</span>
+                {% if epic_items %}<progress class="ticket-progress" value="{{ epic_done }}" max="{{ epic_items|length }}" aria-label="Fortschritt des Epics"></progress>{% endif %}
+            </div>
+            {% include "app/partials/ticket_rows.html" with rows=epic_items empty="Noch keine Tickets in diesem Epic." %}
+        </section>
+        {% endif %}
+
+        {% if not ticket.parent_id %}
+        <section class="tickets-panel" aria-labelledby="ticket-subtasks-title" id="ticket-subtasks" data-soft-region>
+            <div class="ticket-panel-head">
+                <h2 id="ticket-subtasks-title">Unteraufgaben</h2>
+                {% if subtasks %}
+                <span class="ticket-muted">{{ subtasks_done }} von {{ subtasks|length }}</span>
+                <progress class="ticket-progress" value="{{ subtasks_done }}" max="{{ subtasks|length }}" aria-label="Fortschritt der Unteraufgaben"></progress>
+                {% endif %}
+            </div>
+            {% if subtasks %}
+            <ul class="ticket-subtasks">
+                {% for row in subtasks %}
+                <li class="{% if row.is_done %}is-done{% endif %}">
+                    <form method="post" action="{% url 'tasks' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="task_toggle">
+                        <input type="hidden" name="task_id" value="{{ row.task.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                        <button class="ticket-check" type="submit" {% if not row.is_done %}name="is_done" value="on"{% endif %} aria-pressed="{{ row.is_done|yesno:'true,false' }}" aria-label="{{ row.key }} erledigt"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+                    </form>
+                    <a class="ticket-subtask-key" href="{% url 'ticket_detail' row.key %}">{{ row.key }}</a>
+                    <span class="ticket-row-title">{{ row.title }}</span>
+                    <span class="ticket-status-chip is-{{ row.status }}">{{ row.status_name }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="ticket-muted">Keine Unteraufgaben.</p>
+            {% endif %}
+            {% if can_edit %}
+            <form class="ticket-subtask-add" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="task_add">
+                <input type="hidden" name="parent" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <input type="text" name="title" maxlength="180" required placeholder="+ Unteraufgabe" aria-label="Neue Unteraufgabe" autocomplete="off">
+                <button class="ghost-button" type="submit">Hinzufügen</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if ticket.number %}
+        <section class="tickets-panel" aria-labelledby="ticket-links-title" id="ticket-links" data-soft-region>
+            <div class="ticket-panel-head">
+                <h2 id="ticket-links-title">Verknüpfungen</h2>
+                {% if links %}<span class="ticket-muted">{{ links|length }}</span>{% endif %}
+            </div>
+            {% if links %}
+            <ul class="ticket-subtasks">
+                {% for item in links %}
+                <li class="{% if item.other.is_done %}is-done{% endif %}">
+                    <span class="ticket-link-label{% if item.blocks_this %} is-alert{% endif %}">{% if item.blocks_this %}<i class="fa-solid fa-ban" aria-hidden="true"></i> {% endif %}{{ item.label }}</span>
+                    <a class="ticket-subtask-key" href="{% url 'ticket_detail' item.other.key %}">{{ item.other.key }}</a>
+                    <span class="ticket-row-title">{{ item.other.title }}</span>
+                    <span class="ticket-status-chip is-{{ item.other.status }}">{{ item.status_name }}</span>
+                    {% if item.link.from_task.user_id == request.user.pk or item.link.to_task.user_id == request.user.pk %}
+                    <form class="ticket-link-delete" method="post" action="{% url 'tasks' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_link_delete">
+                        <input type="hidden" name="link_id" value="{{ item.link.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                        <button class="icon-button" type="submit" aria-label="Verknüpfung mit {{ item.other.key }} entfernen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="ticket-muted">Keine Verknüpfungen.</p>
+            {% endif %}
+            {% if can_edit %}
+            <form class="ticket-subtask-add" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_link_add">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <select name="link_kind" aria-label="Art der Verknüpfung">
+                    {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+                </select>
+                <input type="text" name="link_key" maxlength="40" required placeholder="Ticket, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off">
+                <button class="ghost-button" type="submit">Verknüpfen</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="tickets-panel ticket-activity" id="ticket-activity" aria-label="Aktivität">
+            <nav class="ticket-tabs" aria-label="Aktivität">
+                <a href="?activity=comments#ticket-activity" {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>
+                <a href="?activity=history#ticket-activity" {% if activity == "history" %}aria-current="page"{% endif %}>Verlauf <small>{{ event_count }}</small></a>
+                <a href="?activity=time#ticket-activity" {% if activity == "time" %}aria-current="page"{% endif %}>Zeit {% if time_total %}<small>{{ time_total }}</small>{% endif %}</a>
+            </nav>
+
+            {% if activity == "history" %}
+            {% if history %}
+            <ol class="ticket-feed">
+                {% for item in history %}
+                <li>
+                    {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
+                    <div>
+                        <p><strong>{{ item.actor.name|default:"Jemand" }}</strong> {{ item.text }}{% if item.old or item.new %}: <span class="ticket-feed-old">{{ item.old }}</span> <i class="fa-solid fa-arrow-right" aria-label="zu"></i> <span>{{ item.new }}</span>{% endif %}</p>
+                        <small class="ticket-muted">{{ item.time_label }}{% if item.via_assistant %} · über KI-Assistent{% endif %}</small>
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+            {% else %}
+            <p class="ticket-muted">Noch keine Änderungen aufgezeichnet.</p>
+            {% endif %}
+
+            {% elif activity == "time" %}
+            <div class="ticket-time-head">
+                <p>Deine Zeit: <strong>{{ time_total|default:"noch keine" }}</strong></p>
+                {% if not ticket.is_done %}
+                <form method="post" action="{% url 'tasks' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="task_timer">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="ghost-button" type="submit"><i class="fa-solid {% if timer_running %}fa-stop{% else %}fa-play{% endif %}" aria-hidden="true"></i> {% if timer_running %}Timer stoppen{% else %}Timer starten{% endif %}</button>
+                </form>
+                {% endif %}
+                <a class="tickets-filter-reset" href="{% url 'task_time_report' %}">Zeiterfassung</a>
+            </div>
+            {% if time_entries %}
+            <ul class="ticket-time-list">
+                {% for entry in time_entries %}<li><span>{{ entry.day }}</span><strong>{{ entry.duration }}</strong>{% if entry.running %}<small class="ticket-muted">läuft</small>{% endif %}</li>{% endfor %}
+            </ul>
+            {% endif %}
+
+            {% else %}
+            {% if can_comment %}
+            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="task_comment">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
+                <textarea name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+                <button class="primary-button" type="submit">Kommentieren</button>
+            </form>
+            {% endif %}
+            {% if comment_items %}
+            <ol class="ticket-feed">
+                {% for item in comment_items %}
+                <li>
+                    {% include "app/tickets/partials/avatar.html" with person=item.author %}
+                    <div>
+                        <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
+                        <div class="ticket-comment-body">{{ item.comment.body|linebreaks }}</div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+            {% elif not can_comment %}
+            <p class="ticket-muted">Unteraufgaben haben keine eigenen Kommentare.</p>
+            {% endif %}
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title">
+        <h2 id="ticket-details-title">Details</h2>
+        <dl>
+            <dt>Bearbeiter</dt>
+            <dd>{% if worker %}{% include "app/tickets/partials/avatar.html" with person=worker %} {{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}</dd>
+            {% if ticket.number and not ticket.parent_id %}
+            <dt>KI-Assistent</dt>
+            <dd>
+                {% if can_edit %}
+                <form method="post" action="{% url 'tasks' %}" id="ticket-assistant-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_assistant">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {% if ticket.assistant_assigned %}
+                    <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-robot" aria-hidden="true"></i> Claude zurücknehmen</button>
+                    {% else %}
+                    <input type="hidden" name="assigned" value="on">
+                    <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-robot" aria-hidden="true"></i> An Claude geben</button>
+                    {% endif %}
+                </form>
+                {% elif ticket.assistant_assigned %}Claude{% else %}<span class="ticket-muted">–</span>{% endif %}
+            </dd>
+            {% endif %}
+            <dt>Melder</dt>
+            <dd>{% include "app/tickets/partials/avatar.html" with person=reporter %} {{ reporter.name }}</dd>
+            <dt>Priorität</dt>
+            <dd>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}</dd>
+            {% if ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            {% if ticket.task_list_id and not ticket.parent_id %}
+            <dt>Release</dt>
+            <dd>
+                {% if can_edit and project_releases %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-release-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_release">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <select name="release_id" aria-label="Release" data-submit-on-change>
+                        <option value="">Kein Release</option>
+                        {% for release in project_releases %}<option value="{{ release.pk }}" {% if release.pk == ticket.release_id %}selected{% endif %}>{{ release.name }}{% if release.released_at %} (veröffentlicht){% endif %}</option>{% endfor %}
+                    </select>
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif ticket.release %}<a href="{% url 'ticket_project_tab' ticket.task_list.key 'releases' %}">{{ ticket.release.name }}</a>
+                {% else %}<span class="ticket-muted">–</span>{% endif %}
+            </dd>
+            {% endif %}
+            {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
+            {% if labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
+            <dt>Start</dt><dd>{% if ticket.start_date %}{{ ticket.start_date|date:"d.m.Y" }}{% else %}<span class="ticket-muted">–</span>{% endif %}</dd>
+            <dt>Fällig</dt><dd class="{% if card.is_overdue %}is-alert{% endif %}">{{ due_label }}</dd>
+            {% if time_total %}<dt>Zeit erfasst</dt><dd>{{ time_total }}</dd>{% endif %}
+        </dl>
+        <p class="ticket-muted ticket-details-foot">Erstellt {{ created_label }}<br>Geändert {{ updated_label }}</p>
+    </section>
+</div>
+
+{% if edit_form %}
+<dialog class="ticket-dialog" id="ticket-edit" aria-labelledby="ticket-edit-title">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-ticket-form>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_edit">
+        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.path }}">
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-edit-title">{{ ticket.key }} bearbeiten</h2>
+            <button class="icon-button" type="button" commandfor="ticket-edit" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        {% include "app/tickets/partials/ticket_form.html" with form=edit_form stage_choices=None %}
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="ticket-edit" command="close">Abbrechen</button>
+            <button class="primary-button" type="submit">Speichern</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}

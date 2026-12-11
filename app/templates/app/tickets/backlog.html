@@ -1,0 +1,92 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Backlog · {{ project.name }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Backlog" %}
+
+<nav class="ticket-tabs is-views" aria-label="Ansicht">
+    {% for item in backlog.views %}
+    <a href="?view={{ item.value }}" {% if backlog.view == item.value %}aria-current="page"{% endif %}>{{ item.name }} <small{% if item.value == "overdue" and item.count %} class="is-alert"{% endif %}>{{ item.count }}</small></a>
+    {% endfor %}
+</nav>
+
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort %}
+
+<form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk>
+    {% csrf_token %}
+    <input type="hidden" name="form_name" value="task_bulk">
+    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+    <strong data-bulk-count>Auswahl</strong>
+    <label class="visually-hidden" for="bulk-status">Status setzen</label>
+    <select id="bulk-status" name="bulk_status">
+        {% for value, name in backlog.status_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="status">Status setzen</button>
+    {% if backlog.epics %}
+    <label class="visually-hidden" for="bulk-epic">Epic setzen</label>
+    <select id="bulk-epic" name="bulk_epic">
+        <option value="">Kein Epic</option>
+        {% for epic in backlog.epics %}<option value="{{ epic.pk }}">{{ epic.key }} {{ epic.title }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="epic">Epic setzen</button>
+    {% endif %}
+    {% if backlog.releases %}
+    <label class="visually-hidden" for="bulk-release">Release setzen</label>
+    <select id="bulk-release" name="bulk_release">
+        <option value="">Kein Release</option>
+        {% for release in backlog.releases %}<option value="{{ release.pk }}">{{ release.name }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="release">Release setzen</button>
+    {% endif %}
+    <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
+</form>
+
+{% for group in backlog.groups %}
+<section class="backlog-group" aria-labelledby="group-{{ forloop.counter }}">
+    <div class="backlog-group-head">
+        {% if group.epic %}
+        {% include "app/tickets/partials/kind_icon.html" with kind="epic" label="Epic" %}
+        <h2 id="group-{{ forloop.counter }}"><a href="{% url 'ticket_detail' group.epic.key %}">{{ group.epic.key }}</a> · {{ group.epic.title }}</h2>
+        <span class="ticket-muted">{{ group.cards|length }} hier · {{ group.done }} von {{ group.total }} erledigt</span>
+        <progress class="ticket-progress" value="{{ group.done }}" max="{{ group.total|default:1 }}" aria-label="Fortschritt von {{ group.epic.key }}"></progress>
+        {% else %}
+        <h2 id="group-{{ forloop.counter }}">Ohne Epic</h2>
+        <span class="ticket-muted">{{ group.cards|length }}</span>
+        {% endif %}
+    </div>
+    <div class="backlog-scroll">
+        <table class="backlog-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="is-check"><input type="checkbox" aria-label="Alle in dieser Gruppe auswählen" data-bulk-all></th>
+                    <th scope="col">Ticket</th>
+                    <th scope="col">Titel</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Priorität</th>
+                    <th scope="col">Bearbeiter</th>
+                    <th scope="col">Fällig</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for card in group.cards %}
+                <tr>
+                    <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
+                    <td><span class="backlog-key">{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                    <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
+                    <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                    <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
+                    <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
+                    <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% empty %}
+<section class="tickets-panel">
+    <p class="ticket-muted">{% if backlog.is_filtered %}Keine Tickets passen zu den Filtern.{% elif backlog.view == "done" %}Noch nichts erledigt.{% else %}Keine Tickets in dieser Ansicht.{% endif %}</p>
+</section>
+{% endfor %}
+{% endblock %}

@@ -17,7 +17,6 @@ from app.models import (
     ExpenseShare,
     Habit,
     HabitCheck,
-    KanbanBoard,
     MealPlanEntry,
     Note,
     Task,
@@ -80,9 +79,9 @@ def _tasks(user, start, end):
         _slide(
             "tasks",
             "fa-list-check",
-            "Aufgaben",
+            "Tickets",
             number(count),
-            "Aufgaben erledigt",
+            "Tickets erledigt",
             [f"{number(created)} neu angelegt"],
         )
     ]
@@ -102,7 +101,7 @@ def _time(user, start, end):
     top, top_seconds = totals.most_common(1)[0]
     value = f"{number(round(hours))} h" if hours >= 10 else f"{hours:.1f} h".replace(".", ",")
     lines = [f"Am längsten: {top} ({top_seconds / 3600:.1f} h)".replace(".", ",")]
-    return [_slide("time", "fa-stopwatch", "Zeit", value, "konzentriert an Aufgaben gearbeitet", lines)]
+    return [_slide("time", "fa-stopwatch", "Zeit", value, "konzentriert an Tickets gearbeitet", lines)]
 
 
 def _habits(user, year):
@@ -232,7 +231,6 @@ def _boards(user, start, end):
     in_year = {"owner": user, "created_at__gte": start, "created_at__lt": end}
     counts = [
         (Whiteboard.objects.filter(**in_year).count(), "Whiteboards"),
-        (KanbanBoard.objects.filter(**in_year).count(), "Kanban-Boards"),
         (UmlDiagram.objects.filter(**in_year).count(), "UML-Diagramme"),
     ]
     total = sum(count for count, _label in counts)
@@ -262,13 +260,15 @@ def year_in_review(user, year):
     slides += _calendar(user, start, end)
     if feature_enabled("messages"):
         slides += _messages(user, start, end)
-    if feature_enabled("tools"):
-        slides += (
-            _habits(user, year)
-            + _meals(user, year)
-            + _expenses(user, year)
-            + _vocabulary(user, start, end)
-            + _boards(user, start, end)
-            + _gifts(user, start, end)
-        )
+    tool_slides = (
+        ("tool_habits", lambda: _habits(user, year)),
+        ("tool_recipes", lambda: _meals(user, year)),
+        ("tool_expenses", lambda: _expenses(user, year)),
+        ("tool_vocabulary", lambda: _vocabulary(user, start, end)),
+        ("tools", lambda: _boards(user, start, end)),
+        ("tool_wishlist", lambda: _gifts(user, start, end)),
+    )
+    for flag, slide in tool_slides:
+        if feature_enabled(flag):
+            slides += slide()
     return slides

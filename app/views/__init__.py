@@ -37,7 +37,6 @@ from .core_views import (
     wrapped,
 )
 from .expense_views import expense_group_detail, expense_groups
-from .kanban_views import kanban_board, kanban_boards
 from .loan_views import loans
 from .message_views import chat_attachment_download, chat_typing_ping, messages, messages_live_updates
 from .note_views import (
@@ -94,6 +93,7 @@ from .pwa_views import offline, service_worker, share_note, share_target
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
 from .tasks_views import task_time_report, tasks
+from .tickets_views import ticket_detail, ticket_project, tickets_home
 from .tools_views import (
     contracts,
     focus_timer,
@@ -215,7 +215,10 @@ __all__ = [
     "quick_search",
     "saved_searches",
     "tasks",
+    "ticket_project",
+    "tickets_home",
     "task_time_report",
+    "ticket_detail",
     "trash",
     "tools",
     "habits",
@@ -232,8 +235,6 @@ __all__ = [
     "whiteboard_image",
     "whiteboard_image_upload_api",
     "whiteboard_sync_api",
-    "kanban_boards",
-    "kanban_board",
     "retro_boards",
     "retro_board",
     "retro_join",

@@ -1,0 +1,12 @@
+{# Breadcrumb, title and actions at the top of a ticket page: include with title= (and optional meta=). #}
+<header class="tickets-head">
+    <nav class="tickets-crumbs" aria-label="Pfad">
+        <a href="{% url 'tickets_home' %}">Projekte</a>
+        {% if project %}<span aria-hidden="true">/</span><a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a>{% endif %}
+    </nav>
+    <div class="tickets-head-row">
+        <h1>{{ title }}</h1>
+        {% if meta %}<span class="tickets-head-meta">{{ meta }}</span>{% endif %}
+        <div class="tickets-head-actions">{% include "app/tickets/partials/create_button.html" %}</div>
+    </div>
+</header>

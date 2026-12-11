@@ -1,0 +1,86 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Releases · {{ project.name }} • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% include "app/tickets/page_head.html" with title="Releases" %}
+
+{% for item in releases %}
+<section class="tickets-panel release-card" aria-labelledby="release-{{ item.release.pk }}">
+    <div class="ticket-panel-head">
+        <i class="fa-solid fa-rocket ticket-muted" aria-hidden="true"></i>
+        <h2 id="release-{{ item.release.pk }}">{{ item.release.name }}</h2>
+        <span class="release-state is-{{ item.state }}">{{ item.state_name }}</span>
+        <span class="ticket-muted">{% if item.date_label %}{{ item.date_label }} · {% endif %}{{ item.done }} von {{ item.total }} erledigt</span>
+        <progress class="ticket-progress" value="{{ item.done }}" max="{{ item.total|default:1 }}" aria-label="Fortschritt von {{ item.release.name }}"></progress>
+        {% if project.owner_id == request.user.pk %}
+        <div class="release-actions">
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="release_toggle">
+                <input type="hidden" name="release_id" value="{{ item.release.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}">
+                <button class="ghost-button" type="submit">{% if item.release.released_at %}Wieder öffnen{% else %}Veröffentlichen{% endif %}</button>
+            </form>
+            <details class="details-menu release-menu">
+                <summary class="icon-button" aria-label="{{ item.release.name }} bearbeiten"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+                <div class="release-edit">
+                    <form method="post" action="{% url 'tasks' %}" class="ticket-form-grid">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="release_save">
+                        <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+                        <input type="hidden" name="release_id" value="{{ item.release.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.path }}">
+                        <label>Name <input type="text" name="name" value="{{ item.release.name }}" maxlength="60" required></label>
+                        <label>Datum <input type="date" name="release_date" value="{{ item.release.release_date|date:'Y-m-d' }}"></label>
+                        <button class="primary-button" type="submit">Speichern</button>
+                    </form>
+                    <form method="post" action="{% url 'tasks' %}" data-confirm="Release {{ item.release.name }} löschen? Die Tickets bleiben, nur ohne Release." data-no-soft>
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="release_delete">
+                        <input type="hidden" name="release_id" value="{{ item.release.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.path }}">
+                        <button class="ghost-button is-danger" type="submit">Löschen</button>
+                    </form>
+                </div>
+            </details>
+        </div>
+        {% endif %}
+    </div>
+    {% if item.cards %}
+    <ul class="overview-list">
+        {% for card in item.cards %}
+        <li>
+            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+            <a class="backlog-key" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
+            <a class="overview-list-title backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
+            <span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span>
+            {% include "app/tickets/partials/avatar.html" with person=card.person %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ticket-muted">Noch keine Tickets. Im Backlog mehrere auswählen und „Release setzen“, oder auf der Ticketseite.</p>
+    {% endif %}
+</section>
+{% empty %}
+<section class="tickets-panel">
+    <p class="ticket-muted">Noch keine Releases. Ein Release sammelt die Tickets einer Version, z. B. „1.4“ oder „Winter-Update“.</p>
+</section>
+{% endfor %}
+
+{% if project.owner_id == request.user.pk %}
+<section class="tickets-panel" aria-labelledby="release-add-title">
+    <h2 id="release-add-title">Release anlegen</h2>
+    <form method="post" action="{% url 'tasks' %}" class="tickets-project-form">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="release_save">
+        <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.path }}">
+        <label>Name <input type="text" name="name" maxlength="60" required placeholder="z. B. 1.4"></label>
+        <label>Datum <input type="date" name="release_date"></label>
+        <button class="primary-button" type="submit">Release anlegen</button>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -29,7 +29,6 @@ from app.models import (
     Expense,
     Habit,
     HolidayOverride,
-    KanbanCard,
     Loan,
     Note,
     NotificationPreference,
@@ -48,7 +47,7 @@ from app.models import (
     WishList,
     WishListItem,
 )
-from app.services import audit_log
+from app.services import audit_log, oidc
 from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
@@ -69,7 +68,6 @@ from app.services.contacts import clean_birthday
 from app.services.expenses import euro
 from app.services.habits import WEEKDAY_SHORT
 from app.services.image_uploads import PROFILE_IMAGE_ACCEPT, validate_profile_image_file
-from app.services.kanban import board_members
 from app.services.linked_notes import linkable_notes
 from app.services.notes import display_name, note_title
 from app.services.notification_preferences import CATEGORY_DEFINITIONS
@@ -79,6 +77,7 @@ from app.services.storage_quota import ensure_storage_available
 from app.services.tasks import DEFAULT_DUE_TIME, update_task_shares
 from app.services.throttle import count_hit
 from app.services.time_tracking import MANUAL_ENTRY_MAX_MINUTES, trackable_tasks
+from app.services.tool_catalog import TOOLS
 from app.services.user_preferences import get_user_zoneinfo, localtime_for_user
 
 LOGIN_ATTEMPT_LIMIT = 5
@@ -204,7 +203,7 @@ class SystemSettingsForm(forms.ModelForm):
             "vacation_planner_enabled": "Urlaubsplaner",
             "weather_enabled": "Wetter",
             "dashboard_customization_enabled": "Dashboard anpassen",
-            "tasks_enabled": "Aufgaben",
+            "tasks_enabled": "Tickets",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
             "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
@@ -225,6 +224,85 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled": forms.CheckboxInput(),
             "assistant_access_enabled": forms.CheckboxInput(),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # One switch per tool, stored as the list of switched-off ids (SystemSettings.disabled_tools).
+        disabled = set(self.instance.disabled_tools or ())
+        for tool in TOOLS:
+            self.fields[f"tool_{tool['id']}"] = forms.BooleanField(
+                label=f"Werkzeug: {tool['title']}",
+                required=False,
+                widget=forms.CheckboxInput(),
+            )
+            self.initial.setdefault(f"tool_{tool['id']}", tool["id"] not in disabled)
+        # With OIDC_ONLY registration lives in Keycloak; the switch then only gates the sign-in.
+        if oidc.oidc_only():
+            self.fields["normal_login_enabled"].label = "Login für Nutzer (Admins kommen immer rein)"
+
+    # The administration page shows the switches in these groups; the tools get their own grid.
+    SWITCH_GROUPS = (
+        ("Zugang", "fa-right-to-bracket", ("normal_login_enabled", "assistant_access_enabled")),
+        (
+            "Kalender & Planung",
+            "fa-calendar-days",
+            (
+                "calendar_event_creation_enabled",
+                "calendar_reminders_enabled",
+                "calendar_feed_enabled",
+                "calendar_subscriptions_enabled",
+                "vacation_planner_enabled",
+            ),
+        ),
+        (
+            "Bereiche",
+            "fa-table-cells-large",
+            (
+                "notes_enabled",
+                "note_public_links_enabled",
+                "tasks_enabled",
+                "messages_enabled",
+                "weather_enabled",
+                "dashboard_customization_enabled",
+            ),
+        ),
+    )
+
+    # Inside a titled group the long labels (kept for the audit log) read shorter, with a hint below.
+    SHORT_LABELS = {
+        "assistant_access_enabled": (
+            "KI-Assistenten",
+            "Claude, Gemini & Co. per MCP, soweit jeder Nutzer es erlaubt",
+        ),
+        "calendar_event_creation_enabled": ("Eigene Termine erstellen", ""),
+        "calendar_reminders_enabled": ("Erinnerungen", ""),
+        "calendar_feed_enabled": ("Abo-Link", "Für Google Kalender, Outlook & Co."),
+        "calendar_subscriptions_enabled": ("Externe Kalender", "Per iCal-Adresse abonnieren"),
+        "note_public_links_enabled": ("Öffentliche Notiz-Links", "Lesen ohne Anmeldung"),
+        "tools_enabled": ("Alle Werkzeuge", "Aus schaltet jedes Werkzeug ab, egal wie es unten steht"),
+    }
+
+    def _line(self, name):
+        title, hint = self.SHORT_LABELS.get(name, (self.fields[name].label, ""))
+        return {"field": self[name], "title": title, "hint": hint}
+
+    def switch_groups(self):
+        return [
+            {"title": title, "icon": icon, "lines": [self._line(name) for name in names]}
+            for title, icon, names in self.SWITCH_GROUPS
+        ]
+
+    def tools_line(self):
+        return self._line("tools_enabled")
+
+    def tool_switches(self):
+        return [{"field": self[f"tool_{tool['id']}"], "tool": tool} for tool in TOOLS]
+
+    def save(self, commit=True):
+        self.instance.disabled_tools = [
+            tool["id"] for tool in TOOLS if not self.cleaned_data.get(f"tool_{tool['id']}")
+        ]
+        return super().save(commit=commit)
 
 
 def _clean_half_step_days(value, *, field_label):
@@ -913,11 +991,24 @@ class TaskForm(forms.ModelForm):
             format="%Y-%m-%dT%H:%M",
         ),
     )
+    start_date = forms.DateField(
+        label="Start",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+    )
     task_list = forms.ModelChoiceField(
-        label="Liste",
+        label="Projekt",
         queryset=TaskList.objects.none(),
         required=False,
-        empty_label="Eingang",
+        empty_label="Eingang (kein Projekt)",
+    )
+    kind = forms.ChoiceField(label="Typ", choices=Task.KIND_CHOICES, required=False, initial=Task.KIND_TASK)
+    epic = forms.ModelChoiceField(
+        label="Epic",
+        queryset=Task.objects.none(),
+        required=False,
+        empty_label="Kein Epic",
     )
     parent = forms.ModelChoiceField(
         label="Übergeordnete Aufgabe",
@@ -982,7 +1073,10 @@ class TaskForm(forms.ModelForm):
             "title",
             "description",
             "due_at",
+            "start_date",
             "task_list",
+            "kind",
+            "epic",
             "parent",
             "priority",
             "labels",
@@ -1005,12 +1099,23 @@ class TaskForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"rows": 3, "placeholder": "Details, Links, Notizen …"}),
         }
 
+    # Where a new ticket can start (the create dialog, a board column); done needs _apply_task_status.
+    STAGE_CHOICES = [(value, name) for value, name in Task.STATUS_CHOICES if value != Task.STATUS_DONE]
+
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
         self.quick_add_result = None
         if user is not None:
             self.fields["task_list"].queryset = TaskList.objects.filter(owner=user)
+            self.fields["task_list"].label_from_instance = lambda project: f"{project.name} ({project.key})"
+            self.fields["epic"].queryset = (
+                Task.objects.filter(user=user, kind=Task.KIND_EPIC, task_list__isnull=False, is_done=False)
+                .exclude(pk=self.instance.pk)
+                .select_related("task_list")
+                .order_by("task_list__position", "number")
+            )
+            self.fields["epic"].label_from_instance = lambda epic: f"{epic.key} {epic.title}"
             # A parent must itself be a top-level task, which caps subtasks at one level deep.
             self.fields["parent"].queryset = Task.objects.filter(user=user, parent__isnull=True)
             self.fields["labels"].queryset = TaskLabel.objects.filter(owner=user)
@@ -1042,11 +1147,28 @@ class TaskForm(forms.ModelForm):
         if cleaned_data.get("recurrence_rule") in {None, "", Task.RECURRENCE_NONE}:
             cleaned_data["recurrence_until"] = None
             cleaned_data["recurrence_count"] = None
+        start_date, due_at = cleaned_data.get("start_date"), cleaned_data.get("due_at")
+        if start_date and due_at and start_date > due_at.date():
+            self.add_error("start_date", "Der Start muss am oder vor der Fälligkeit liegen.")
         if cleaned_data.get("parent") and cleaned_data.get("assignee"):
             # Subtasks follow their parent's assignee instead of having their own.
             self.add_error("assignee", "Nur Hauptaufgaben können zugewiesen werden.")
         if cleaned_data.get("parent") and cleaned_data.get("shared_with"):
             self.add_error("shared_with", "Nur Hauptaufgaben können geteilt werden.")
+        # Partial POSTs (quick forms) leave the type out: keep the task's own, or a plain task.
+        cleaned_data["kind"] = cleaned_data.get("kind") or self.instance.kind or Task.KIND_TASK
+        parent = cleaned_data.get("parent")
+        if parent:
+            # Subtasks live in their parent's project (Task.save) and belong to no epic of their own.
+            cleaned_data["task_list"] = parent.task_list
+            cleaned_data["kind"] = Task.KIND_TASK
+            cleaned_data["epic"] = None
+        epic = cleaned_data.get("epic")
+        if epic:
+            if cleaned_data["kind"] == Task.KIND_EPIC:
+                self.add_error("epic", "Ein Epic kann nicht zu einem anderen Epic gehören.")
+            elif epic.task_list_id != getattr(cleaned_data.get("task_list"), "pk", None):
+                self.add_error("epic", "Das Epic gehört zu einem anderen Projekt.")
         # Only new tasks read their title as quick-add text; editing keeps the title as typed.
         if self.instance.pk is None and self.user is not None and cleaned_data.get("title"):
             self._apply_quick_add(cleaned_data)
@@ -1100,12 +1222,26 @@ class CalendarEventMoveForm(forms.Form):
 
 
 class TaskListForm(forms.ModelForm):
+    # Checked by create_task_list; empty means one is made from the name.
+    key = forms.CharField(
+        label="Schlüssel",
+        required=False,
+        max_length=10,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Schlüssel, z. B. LUNORA",
+                "autocomplete": "off",
+                "autocapitalize": "characters",
+            }
+        ),
+    )
+
     class Meta:
         model = TaskList
         fields = ["name", "color"]
-        labels = {"name": "Listenname", "color": "Farbe"}
+        labels = {"name": "Projektname", "color": "Farbe"}
         widgets = {
-            "name": forms.TextInput(attrs={"placeholder": "Neue Liste …", "autocomplete": "off"}),
+            "name": forms.TextInput(attrs={"placeholder": "Neues Projekt …", "autocomplete": "off"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -1585,42 +1721,6 @@ class WishListItemForm(forms.ModelForm):
     class Meta:
         model = WishListItem
         fields = ["title", "price", "quantity", "priority", "target_price"]
-
-
-class KanbanCardForm(forms.ModelForm):
-    """A card's details from the board's edit dialog; column, lane and assignee are limited to the
-    card's own board and its members."""
-
-    class Meta:
-        model = KanbanCard
-        fields = ["title", "description", "color", "due_date", "assignee", "column", "lane"]
-        labels = {
-            "title": "Titel",
-            "description": "Beschreibung",
-            "color": "Farbe",
-            "due_date": "Fällig am",
-            "assignee": "Zuständig",
-            "column": "Spalte",
-            "lane": "Swimlane",
-        }
-        widgets = {
-            "title": forms.TextInput(attrs={"autocomplete": "off"}),
-            "description": forms.Textarea(attrs={"rows": 5}),
-            "due_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        }
-
-    def __init__(self, *args, board, **kwargs):
-        kwargs.setdefault("auto_id", "kanban_card_%s")
-        super().__init__(*args, **kwargs)
-        self.fields["column"].queryset = board.columns.all()
-        self.fields["column"].empty_label = None
-        self.fields["lane"].queryset = board.lanes.all()
-        self.fields["lane"].empty_label = None
-        self.fields["assignee"].queryset = User.objects.filter(
-            pk__in=[user.pk for user in board_members(board)]
-        )
-        self.fields["assignee"].label_from_instance = display_name
-        self.fields["assignee"].empty_label = "Niemand"
 
 
 class TaskLabelForm(forms.ModelForm):

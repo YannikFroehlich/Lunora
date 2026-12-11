@@ -190,6 +190,10 @@ class AssistantAccessTests(TestCase):
         self.assertEqual(self.rpc("resources/list").json()["error"]["code"], -32601)
         self.assertEqual(self.client.get("/mcp/", headers={"Authorization": "Bearer x"}).status_code, 405)
 
+    def test_a_switched_off_tool_disappears_for_assistants(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"disabled_tools": ["shopping"]})
+        self.assertEqual(self.rpc("tools/list").json()["result"]["tools"], [])
+
     def test_unknown_protocol_version_gets_the_newest(self):
         result = self.rpc("initialize", {"protocolVersion": "1999-01-01"}).json()["result"]
         self.assertEqual(result["protocolVersion"], "2025-11-25")
@@ -437,8 +441,8 @@ class AssistantWishListTests(TestCase):
             headers={"Authorization": f"Bearer {access_token()}"},
         ).json()["result"]
 
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+    def call(self, tool, /, **arguments):
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments})
         return result["content"][0]["text"], result["isError"]
 
     def test_wish_lists_stay_closed_until_the_user_opens_them(self):
@@ -538,8 +542,8 @@ class AssistantTaskTests(TestCase):
             headers={"Authorization": f"Bearer {access_token()}"},
         ).json()["result"]
 
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
+    def call(self, tool, /, **arguments):
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments})
         return result["content"][0]["text"], result["isError"]
 
     def test_tasks_stay_closed_until_the_user_opens_them(self):
@@ -549,7 +553,7 @@ class AssistantTaskTests(TestCase):
         self.assertFalse([name for name in names if name.startswith("task")])
         text, is_error = self.call("tasks_get")
         self.assertTrue(is_error)
-        self.assertIn("Aufgaben", text)
+        self.assertIn("Tickets", text)
 
     def test_read_only_lists_but_cannot_add(self):
         self.profile.assistant_permissions = {"tasks": "read"}
@@ -583,7 +587,7 @@ class AssistantTaskTests(TestCase):
         )
         # 14:00 in Berlin is 13:00 UTC in winter.
         self.assertEqual(task.due_at, datetime(2026, 12, 24, 13, 0, tzinfo=UTC))
-        self.assertIn(f"task_id {task.pk}", text)
+        self.assertIn(f"{task.key} „Bericht abgeben“", text)
         self.assertIn("in „Arbeit“", text)
 
     def test_add_with_a_date_only_gets_the_default_time(self):
@@ -597,7 +601,7 @@ class AssistantTaskTests(TestCase):
         foreign_task = Task.objects.create(user=self.friend, title="Bobs Aufgabe")
         text, is_error = self.call("task_add", title="A", list_id=foreign_list.pk)
         self.assertTrue(is_error)
-        self.assertIn("Liste", text)
+        self.assertIn("Projekt", text)
         _text, is_error = self.call("task_add", title="A", parent_id=foreign_task.pk)
         self.assertTrue(is_error)
         text, is_error = self.call("task_add", title="A", due="morgen")
@@ -631,13 +635,13 @@ class AssistantTaskTests(TestCase):
         text, is_error = self.call("tasks_get")
         self.assertFalse(is_error)
         self.assertTrue(text.startswith("Heute ist "))
-        self.assertIn(f"task_id {own.pk}: Fenster putzen (fällig", text)
-        self.assertIn("(überfällig), Priorität mittel, Liste „Haus“)", text)
+        self.assertIn(f"HAUS-1 (task_id {own.pk}): Fenster putzen (fällig", text)
+        self.assertIn("(überfällig), Priorität mittel)", text)
         self.assertIn(f"task_id {assigned.pk}: Auto waschen (von Bob, dir zugewiesen)", text)
         self.assertIn(f"task_id {shared.pk}: Party planen (von Bob)", text)
         self.assertNotIn("Geheim", text)
         self.assertNotIn("Erledigt", text)
-        self.assertIn(f"list_id {task_list.pk}: Haus", text)
+        self.assertIn(f"HAUS (list_id {task_list.pk}): Haus", text)
         # Overdue first, undated after it.
         self.assertLess(text.index("Fenster putzen"), text.index("Auto waschen"))
         text, _ = self.call("tasks_get", view="done")
@@ -765,6 +769,32 @@ class AssistantTaskTests(TestCase):
         self.assertEqual(task.due_at, datetime(2026, 12, 20, 8, 0, tzinfo=UTC))
         self.assertIsNone(task.email_notified_at)
         self.assertEqual(task.recurrence_rule, "none")
+
+    def test_update_sets_and_clears_the_start_date(self):
+        task = Task.objects.create(user=self.user, title="Planen")
+        text, is_error = self.call("task_update", task_id=task.pk, start="2026-12-01")
+        self.assertFalse(is_error, text)
+        task.refresh_from_db()
+        self.assertEqual(task.start_date, date(2026, 12, 1))
+        text, is_error = self.call("task_update", task_id=task.pk, start="morgen")
+        self.assertTrue(is_error)
+        self.call("task_update", task_id=task.pk, start="")
+        task.refresh_from_db()
+        self.assertIsNone(task.start_date)
+
+    def test_changes_through_the_assistant_land_in_the_ticket_history(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        text, is_error = self.call("task_add", title="Login reparieren", list_id=project.pk)
+        self.assertFalse(is_error, text)
+        task = Task.objects.get(title="Login reparieren")
+        self.call("task_update", task_id=task.pk, priority="high")
+        self.call("task_set_status", task_id=task.pk, status="in_review")
+        events = list(
+            task.events.order_by("created_at", "id").values_list("field", "new_value", "via_assistant")
+        )
+        self.assertEqual(
+            events, [("created", "", True), ("priority", "Hoch", True), ("status", "In Review", True)]
+        )
 
     def test_update_and_delete_only_own_tasks(self):
         assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
@@ -1351,3 +1381,202 @@ class AssistantWeatherTests(TestCase):
         self.assertIn("keine echten Wetterdaten", text)
         _text, is_error = self.call("weather_get", place="x" * 200)
         self.assertTrue(is_error)
+
+
+@override_settings(**MCP_SETTINGS)
+class AssistantTicketTests(TestCase):
+    """Tickets by key: "mach LUNORA-2" means read it, then move it through the stages."""
+
+    setUp = AssistantTaskTests.setUp
+    rpc = AssistantTaskTests.rpc
+    call = AssistantTaskTests.call
+
+    def test_tickets_list_and_comment_for_tickets_given_to_claude(self):
+        from app.models import Release, TaskComment, TicketLink
+
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        release = Release.objects.create(task_list=project, name="1.0")
+        mine = Task.objects.create(
+            user=self.user, title="API bauen", task_list=project, assistant_assigned=True, release=release
+        )
+        other = Task.objects.create(user=self.user, title="UI", task_list=project, stage="in_review")
+        Task.objects.create(user=self.user, title="Alt", task_list=project, is_done=True)
+        TicketLink.objects.create(from_task=other, to_task=mine)
+
+        text, is_error = self.call("tickets_list", assigned="claude")
+        self.assertFalse(is_error, text)
+        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, dir gegeben, Release 1.0)", text)
+        self.assertNotIn("LUNORA-2", text)
+        text, _ = self.call("tickets_list", project="lunora", status="in_review")
+        self.assertIn("LUNORA-2: UI", text)
+        self.assertNotIn("LUNORA-1", text)
+        text, _ = self.call("tickets_list", status="all", query="alt")
+        self.assertIn("LUNORA-3", text)
+        _text, is_error = self.call("tickets_list", status="fertig")
+        self.assertTrue(is_error)
+
+        text, _ = self.call("ticket_get", key="LUNORA-1")
+        self.assertIn("Bearbeiter: du (KI-Assistent)", text)
+        self.assertIn("Release: 1.0", text)
+        self.assertIn("wird blockiert von LUNORA-2 [In Review] UI", text)
+
+        text, is_error = self.call("ticket_comment", key="LUNORA-1", text="Erster Entwurf steht.")
+        self.assertFalse(is_error, text)
+        comment = TaskComment.objects.get()
+        self.assertEqual((comment.task, comment.author, comment.via_assistant), (mine, self.user, True))
+        _text, is_error = self.call("ticket_comment", key="LUNORA-1", text="   ")
+        self.assertTrue(is_error)
+
+    def test_create_read_and_move_a_ticket_by_key(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        text, is_error = self.call("task_add", title="Tickets", project="lunora", kind="epic")
+        self.assertFalse(is_error, text)
+        self.assertIn("LUNORA-1", text)
+        text, is_error = self.call(
+            "task_add", title="MCP", project="LUNORA", kind="story", epic="LUNORA-1", description="Werkzeuge"
+        )
+        self.assertFalse(is_error, text)
+        story = Task.objects.get(title="MCP")
+        self.assertEqual((story.key, story.kind, story.epic.key), ("LUNORA-2", "story", "LUNORA-1"))
+        self.call("task_add", title="Tests", parent="LUNORA-2")
+        self.assertEqual(Task.objects.get(title="Tests").key, "LUNORA-3")
+
+        text, is_error = self.call("ticket_get", key="lunora-2")
+        self.assertFalse(is_error, text)
+        for part in (
+            "LUNORA-2 (Story",
+            "Status: Offen",
+            "Epic: LUNORA-1 Tickets",
+            "Werkzeuge",
+            "LUNORA-3 [Offen] Tests",
+        ):
+            self.assertIn(part, text)
+        text, _ = self.call("ticket_get", key="LUNORA-1")
+        self.assertIn("Tickets im Epic:\n- LUNORA-2 [Offen] MCP", text)
+
+        for status, label in (
+            ("in_progress", "In Arbeit"),
+            ("in_review", "In Review"),
+            ("in_test", "In Test"),
+        ):
+            text, is_error = self.call("task_set_status", key="LUNORA-2", status=status)
+            self.assertFalse(is_error, text)
+            self.assertEqual(text, f"LUNORA-2 „MCP“ ist jetzt {label}.")
+        text, _ = self.call("tasks_get")
+        self.assertIn("- LUNORA-2 (task_id", text)
+        self.assertIn("In Test", text)
+        self.assertIn("- LUNORA (list_id", text)
+        self.call("task_set_status", key="LUNORA-2", status="done")
+        story.refresh_from_db()
+        self.assertTrue(story.is_done)
+        self.assertEqual(project.tasks.count(), 3)
+
+    def test_update_keeps_the_epic_and_checks_keys(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        epic = Task.objects.create(user=self.user, title="Epic", task_list=project, kind=Task.KIND_EPIC)
+        story = Task.objects.create(user=self.user, title="Story", task_list=project, epic=epic)
+        text, is_error = self.call("task_update", key="LUNORA-2", priority="high")
+        self.assertFalse(is_error, text)
+        story.refresh_from_db()
+        self.assertEqual((story.priority, story.epic), ("high", epic))
+        text, is_error = self.call("task_update", key="LUNORA-2", epic="LUNORA-2")
+        self.assertTrue(is_error)
+        self.assertIn("epic muss ein offenes eigenes Epic sein.", text)
+        text, is_error = self.call("task_update", key="LUNORA-9", title="x")
+        self.assertTrue(is_error)
+        self.assertIn("LUNORA-9", text)
+        text, is_error = self.call("task_add", title="x", project="NOPE")
+        self.assertTrue(is_error)
+        self.assertIn("NOPE", text)
+        _text, is_error = self.call("task_set_status", status="done")
+        self.assertTrue(is_error)
+
+    def test_foreign_tickets_stay_hidden(self):
+        project = TaskList.objects.create(owner=self.friend, name="Bobs", key="BOB")
+        Task.objects.create(user=self.friend, title="Geheim", task_list=project)
+        text, is_error = self.call("ticket_get", key="BOB-1")
+        self.assertTrue(is_error)
+        self.assertNotIn("Geheim", text)
+
+    def test_projects_releases_and_full_ticket_edit(self):
+        from app.models import Release, TicketEvent, TicketLink
+
+        colleague = get_user_model().objects.create_user(
+            username="mia", email="mia@example.com", password="pw"
+        )
+        text, is_error = self.call("project_create", name="Haushalt", key="HAUS", color="green")
+        self.assertFalse(is_error, text)
+        project = TaskList.objects.get(key="HAUS")
+        self.assertEqual((project.owner, project.color), (self.user, "green"))
+        _text, is_error = self.call("project_create", name="Haushalt")
+        self.assertTrue(is_error)
+        text, is_error = self.call("project_update", project="haus", name="Wohnung")
+        self.assertFalse(is_error, text)
+        project.refresh_from_db()
+        self.assertEqual(project.name, "Wohnung")
+
+        text, is_error = self.call("release_save", project="HAUS", name="Frühjahr", date="2027-03-01")
+        self.assertFalse(is_error, text)
+        text, is_error = self.call(
+            "release_save", project="HAUS", name="frühjahr", rename_to="März", released=True
+        )
+        self.assertFalse(is_error, text)
+        release = Release.objects.get()
+        self.assertEqual((release.name, str(release.release_date)), ("März", "2027-03-01"))
+        self.assertIsNotNone(release.released_at)
+
+        self.call("task_add", title="Keller", project="HAUS")
+        self.call("task_add", title="Dachboden", project="HAUS")
+        text, is_error = self.call(
+            "task_update",
+            key="HAUS-1",
+            assignee="mia@example.com",
+            release="märz",
+            claude=True,
+            priority="high",
+        )
+        self.assertFalse(is_error, text)
+        ticket = Task.objects.get(title="Keller")
+        self.assertEqual(
+            (ticket.assignee, ticket.release, ticket.assistant_assigned, ticket.priority),
+            (colleague, release, True, "high"),
+        )
+        self.assertTrue(TicketEvent.objects.filter(task=ticket, field="release", via_assistant=True).exists())
+        _text, is_error = self.call("task_update", key="HAUS-1", release="Gibtsnicht", title="Neu")
+        self.assertTrue(is_error)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Keller")  # the failed call changed nothing
+
+        text, is_error = self.call("task_update", key="HAUS-2", parent="HAUS-1")
+        self.assertFalse(is_error, text)
+        self.assertEqual(Task.objects.get(title="Dachboden").parent, ticket)
+        self.call("task_update", key="HAUS-2", parent="")
+        self.assertIsNone(Task.objects.get(title="Dachboden").parent)
+
+        text, is_error = self.call("ticket_link", key="HAUS-1", other="HAUS-2", kind="blocks")
+        self.assertFalse(is_error, text)
+        self.assertTrue(TicketLink.objects.filter(from_task=ticket, kind="blocks").exists())
+        text, is_error = self.call("ticket_link", key="HAUS-2", other="HAUS-1", remove=True)
+        self.assertFalse(is_error, text)
+        self.assertFalse(TicketLink.objects.exists())
+
+        text, _ = self.call("releases_get", project="HAUS")
+        self.assertIn("März: ", text)
+        self.assertIn("veröffentlicht, 0 von 1 Tickets erledigt", text)
+        text, is_error = self.call("release_delete", project="HAUS", name="März")
+        self.assertFalse(is_error, text)
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.release)
+
+        text, is_error = self.call("project_delete", project="HAUS")
+        self.assertFalse(is_error, text)
+        self.assertFalse(TaskList.objects.filter(key="HAUS").exists())
+        self.assertEqual(Task.objects.filter(task_list=None).count(), 2)
+
+    def test_project_tools_only_touch_own_projects(self):
+        stranger = get_user_model().objects.create_user(username="fremd", password="pw")
+        TaskList.objects.create(owner=stranger, name="Fremd", key="FREMD")
+        for tool in ("project_update", "project_delete", "releases_get"):
+            _text, is_error = self.call(tool, project="FREMD", name="X")
+            self.assertTrue(is_error, tool)
+        self.assertTrue(TaskList.objects.filter(key="FREMD", name="Fremd").exists())
