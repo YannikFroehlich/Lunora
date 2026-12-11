@@ -1226,7 +1226,10 @@ class TaskBoardAndShareTests(TestCase):
             column["key"]: [item["title"] for item in column["items"]]
             for column in response.context["task_board_columns"]
         }
-        self.assertEqual(columns, {"open": ["Offen"], "in_progress": ["Läuft"], "done": ["Fertig"]})
+        self.assertEqual(
+            columns,
+            {"open": ["Offen"], "in_progress": ["Läuft"], "in_review": [], "in_test": [], "done": ["Fertig"]},
+        )
         self.assertEqual(response.context["task_counts"]["in_progress"], 1)
         self.assertContains(response, 'data-task-board-column="in_progress"')
         self.assertContains(response, 'id="id_title"', count=1)

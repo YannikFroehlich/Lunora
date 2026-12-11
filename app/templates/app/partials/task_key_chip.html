@@ -1,0 +1,1 @@
+{% if task.key %}<a class="task-key-chip kind-{% if task.parent_id %}subtask{% else %}{{ task.kind }}{% endif %}" href="{% url 'ticket_detail' task.key %}" title="{{ task.kind_label }} {{ task.key }} öffnen">{{ task.key }}</a> {% elif task.kind != "task" %}<span class="task-key-chip kind-{{ task.kind }}">{{ task.kind_label }}</span> {% endif %}

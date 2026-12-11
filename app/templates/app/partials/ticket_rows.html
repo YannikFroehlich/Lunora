@@ -1,0 +1,13 @@
+{% if rows %}
+<ul class="ticket-rows">
+    {% for row in rows %}
+    <li class="{% if row.is_done %}is-done{% endif %}">
+        {% include "app/partials/task_key_chip.html" with task=row.task %}
+        <span class="ticket-row-title">{{ row.title }}</span>
+        <span class="ticket-status-chip is-{{ row.status }}">{{ row.status_name }}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="ticket-muted">{{ empty }}</p>
+{% endif %}

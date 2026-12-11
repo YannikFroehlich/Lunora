@@ -994,10 +994,17 @@ class TaskForm(forms.ModelForm):
         ),
     )
     task_list = forms.ModelChoiceField(
-        label="Liste",
+        label="Projekt",
         queryset=TaskList.objects.none(),
         required=False,
-        empty_label="Eingang",
+        empty_label="Eingang (kein Projekt)",
+    )
+    kind = forms.ChoiceField(label="Typ", choices=Task.KIND_CHOICES, required=False, initial=Task.KIND_TASK)
+    epic = forms.ModelChoiceField(
+        label="Epic",
+        queryset=Task.objects.none(),
+        required=False,
+        empty_label="Kein Epic",
     )
     parent = forms.ModelChoiceField(
         label="Übergeordnete Aufgabe",
@@ -1063,6 +1070,8 @@ class TaskForm(forms.ModelForm):
             "description",
             "due_at",
             "task_list",
+            "kind",
+            "epic",
             "parent",
             "priority",
             "labels",
@@ -1091,6 +1100,14 @@ class TaskForm(forms.ModelForm):
         self.quick_add_result = None
         if user is not None:
             self.fields["task_list"].queryset = TaskList.objects.filter(owner=user)
+            self.fields["task_list"].label_from_instance = lambda project: f"{project.name} ({project.key})"
+            self.fields["epic"].queryset = (
+                Task.objects.filter(user=user, kind=Task.KIND_EPIC, task_list__isnull=False, is_done=False)
+                .exclude(pk=self.instance.pk)
+                .select_related("task_list")
+                .order_by("task_list__position", "number")
+            )
+            self.fields["epic"].label_from_instance = lambda epic: f"{epic.key} {epic.title}"
             # A parent must itself be a top-level task, which caps subtasks at one level deep.
             self.fields["parent"].queryset = Task.objects.filter(user=user, parent__isnull=True)
             self.fields["labels"].queryset = TaskLabel.objects.filter(owner=user)
@@ -1127,6 +1144,20 @@ class TaskForm(forms.ModelForm):
             self.add_error("assignee", "Nur Hauptaufgaben können zugewiesen werden.")
         if cleaned_data.get("parent") and cleaned_data.get("shared_with"):
             self.add_error("shared_with", "Nur Hauptaufgaben können geteilt werden.")
+        # Partial POSTs (quick forms) leave the type out: keep the task's own, or a plain task.
+        cleaned_data["kind"] = cleaned_data.get("kind") or self.instance.kind or Task.KIND_TASK
+        parent = cleaned_data.get("parent")
+        if parent:
+            # Subtasks live in their parent's project (Task.save) and belong to no epic of their own.
+            cleaned_data["task_list"] = parent.task_list
+            cleaned_data["kind"] = Task.KIND_TASK
+            cleaned_data["epic"] = None
+        epic = cleaned_data.get("epic")
+        if epic:
+            if cleaned_data["kind"] == Task.KIND_EPIC:
+                self.add_error("epic", "Ein Epic kann nicht zu einem anderen Epic gehören.")
+            elif epic.task_list_id != getattr(cleaned_data.get("task_list"), "pk", None):
+                self.add_error("epic", "Das Epic gehört zu einem anderen Projekt.")
         # Only new tasks read their title as quick-add text; editing keeps the title as typed.
         if self.instance.pk is None and self.user is not None and cleaned_data.get("title"):
             self._apply_quick_add(cleaned_data)
@@ -1180,12 +1211,26 @@ class CalendarEventMoveForm(forms.Form):
 
 
 class TaskListForm(forms.ModelForm):
+    # Checked by create_task_list; empty means one is made from the name.
+    key = forms.CharField(
+        label="Schlüssel",
+        required=False,
+        max_length=10,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Schlüssel, z. B. LUNORA",
+                "autocomplete": "off",
+                "autocapitalize": "characters",
+            }
+        ),
+    )
+
     class Meta:
         model = TaskList
         fields = ["name", "color"]
-        labels = {"name": "Listenname", "color": "Farbe"}
+        labels = {"name": "Projektname", "color": "Farbe"}
         widgets = {
-            "name": forms.TextInput(attrs={"placeholder": "Neue Liste …", "autocomplete": "off"}),
+            "name": forms.TextInput(attrs={"placeholder": "Neues Projekt …", "autocomplete": "off"}),
         }
 
     def __init__(self, *args, **kwargs):

@@ -399,6 +399,8 @@
     const descriptionInput = editForm?.querySelector("textarea[name='description']");
     const dueInput = editForm?.querySelector("input[name='due_at']");
     const listSelect = editForm?.querySelector("select[name='task_list']");
+    const kindSelect = editForm?.querySelector("select[name='kind']");
+    const epicSelect = editForm?.querySelector("select[name='epic']");
     const prioritySelect = editForm?.querySelector("select[name='priority']");
     const recurrenceSelect = editForm?.querySelector("select[name='recurrence_rule']");
     const intervalInput = editForm?.querySelector("input[name='recurrence_interval']");
@@ -418,6 +420,8 @@
       if (descriptionInput) descriptionInput.value = data.description || "";
       if (dueInput) dueInput.value = data.due || "";
       if (listSelect) listSelect.value = data.list || "";
+      if (kindSelect) kindSelect.value = data.kind || "task";
+      if (epicSelect) epicSelect.value = data.epic || "";
       if (prioritySelect) prioritySelect.value = data.priority || "none";
       if (recurrenceSelect) recurrenceSelect.value = data.recurrence || "none";
       if (intervalInput) intervalInput.value = data.interval || "1";
@@ -471,6 +475,8 @@
         assignee: button.dataset.editAssignee,
         shared: button.dataset.editShared,
         note: button.dataset.editNote,
+        kind: button.dataset.editKind,
+        epic: button.dataset.editEpic,
       });
     });
 
@@ -483,6 +489,22 @@
         editDialog.close();
       }
     });
+
+    // A ticket page's "Bearbeiten" opens /tasks/?edit=<id>&back=<ticket path>: open that task's
+    // dialog and go back to the ticket after saving (the server checks return_to again).
+    const returnInput = editForm?.querySelector("[data-task-edit-return]");
+    editDialog.addEventListener("close", () => {
+      if (returnInput) returnInput.value = "";
+    });
+    const pageParams = new URLSearchParams(window.location.search);
+    const editId = pageParams.get("edit");
+    if (editId) {
+      const opener = document.querySelector(`[data-task-edit-open][data-task-id="${CSS.escape(editId)}"]`);
+      opener?.click();
+      const back = pageParams.get("back") || "";
+      if (opener && returnInput && back.startsWith("/") && !back.startsWith("//")) returnInput.value = back;
+      window.history.replaceState(null, "", window.location.pathname);
+    }
 
     if (editDialog.dataset.hasErrors === "true") {
       if (!editDialog.open) {

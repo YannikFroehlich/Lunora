@@ -1,4 +1,5 @@
 import calendar
+import re
 from datetime import date, datetime, time, timedelta
 from itertools import islice
 
@@ -8,6 +9,7 @@ from django.db.models import F, Max, Q
 from django.utils import timezone
 
 from app.models import (
+    PROJECT_KEY_PATTERN,
     Task,
     TaskComment,
     TaskLabel,
@@ -102,7 +104,7 @@ def toggle_task(user, task_id, is_done, *, now=None):
 
 
 def set_task_status(user, task_id, status, *, now=None):
-    """Move a visible task to open, in progress or done (the board's columns)."""
+    """Move a visible task to one of Task.STATUS_CHOICES (the board's columns)."""
     if status not in dict(Task.STATUS_CHOICES):
         return None
     task = visible_tasks(user).filter(pk=task_id).first()
@@ -113,14 +115,15 @@ def set_task_status(user, task_id, status, *, now=None):
 
 def _apply_task_status(task, status, *, now=None):
     was_done = task.is_done
+    task.stage = status
     task.is_done = status == Task.STATUS_DONE
-    task.is_in_progress = status == Task.STATUS_IN_PROGRESS
+    task.is_in_progress = status in Task.WORKING_STAGES
     is_done = task.is_done and not was_done
     if is_done:
         task.completed_at = now or timezone.now()
     elif not task.is_done:
         task.completed_at = None
-    task.save(update_fields=["is_done", "is_in_progress", "completed_at", "updated_at"])
+    task.save(update_fields=["stage", "is_done", "is_in_progress", "completed_at", "updated_at"])
     if is_done:
         # Finishing a task stops every timer still running on it.
         TaskTimeEntry.objects.filter(task=task, ended_at__isnull=True).update(ended_at=task.completed_at)
@@ -139,6 +142,8 @@ def _apply_task_status(task, status, *, now=None):
             user=task.user,
             assignee=task.assignee,
             task_list=task.task_list,
+            kind=task.kind,
+            epic=task.epic,
             parent=task.parent,
             title=task.title,
             description=task.description,
@@ -390,23 +395,34 @@ def move_task_list(user, *, task_list_id, target_id, placement):
     _reindex_task_lists(siblings)
 
 
-def create_task_list(user, *, name, color=None):
+def create_task_list(user, *, name, color=None, key=""):
+    """A new project; without a key one is made from the name (suggest_project_key)."""
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("Der Listenname darf nicht leer sein.")
+        raise ValidationError("Der Projektname darf nicht leer sein.")
     if TaskList.objects.filter(owner=user, name__iexact=clean_name).exists():
-        raise ValidationError("Es gibt bereits eine Liste mit diesem Namen.")
+        raise ValidationError("Es gibt bereits ein Projekt mit diesem Namen.")
+    clean_key = (key or "").strip().upper()
+    if clean_key:
+        if not PROJECT_KEY_PATTERN.match(clean_key):
+            raise ValidationError(
+                "Der Schlüssel braucht 2 bis 10 Großbuchstaben oder Ziffern und beginnt mit einem Buchstaben."
+            )
+        if TaskList.objects.filter(key=clean_key).exists():
+            raise ValidationError(f"Den Schlüssel {clean_key} gibt es schon.")
     next_position = (TaskList.objects.filter(owner=user).aggregate(Max("position"))["position__max"] or 0) + 1
-    return TaskList.objects.create(owner=user, name=clean_name, color=color or "blue", position=next_position)
+    return TaskList.objects.create(
+        owner=user, name=clean_name, key=clean_key, color=color or "blue", position=next_position
+    )
 
 
 def rename_task_list(user, task_list_id, *, name):
     task_list = TaskList.objects.get(owner=user, pk=task_list_id)
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError("Der Listenname darf nicht leer sein.")
+        raise ValidationError("Der Projektname darf nicht leer sein.")
     if TaskList.objects.filter(owner=user, name__iexact=clean_name).exclude(pk=task_list.pk).exists():
-        raise ValidationError("Es gibt bereits eine Liste mit diesem Namen.")
+        raise ValidationError("Es gibt bereits ein Projekt mit diesem Namen.")
     task_list.name = clean_name
     task_list.save(update_fields=["name"])
     return task_list
@@ -769,3 +785,69 @@ def create_tasks_from_checklist(user, note):
         open_titles.add(title)
         created += 1
     return created, skipped
+
+
+TICKET_KEY_PATTERN = re.compile(r"^([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$")
+
+
+def find_ticket(user, key):
+    """The ticket ``LUNORA-12`` (any case) if the user can see it, else None."""
+    match = TICKET_KEY_PATTERN.match((key or "").strip())
+    if not match:
+        return None
+    return (
+        visible_tasks(user)
+        .filter(task_list__key=match.group(1).upper(), number=int(match.group(2)))
+        .select_related(
+            "task_list", "epic__task_list", "parent__task_list", "user__profile", "assignee__profile"
+        )
+        .first()
+    )
+
+
+def _ticket_row(task):
+    return {
+        "task": task,
+        "key": task.key,
+        "title": task.title,
+        "kind_label": task.kind_label,
+        "status": task.status,
+        "status_name": dict(Task.STATUS_CHOICES)[task.status],
+        "is_done": task.is_done,
+    }
+
+
+def ticket_context(user, task):
+    """What the ticket page shows: details, subtasks, an epic's items and the conversation."""
+    zone_now = localtime_for_user(profile_or_user=user)
+    subtasks = task.subtasks.select_related("task_list").order_by("created_at", "id")
+    epic_items = (
+        task.epic_items.select_related("task_list").order_by("is_done", "number")
+        if task.kind == Task.KIND_EPIC
+        else Task.objects.none()
+    )
+    epic_items = list(epic_items)
+    return {
+        "active_page": "tasks",
+        "ticket": task,
+        "project": task.task_list,
+        "status_name": dict(Task.STATUS_CHOICES)[task.status],
+        "status_choices": Task.STATUS_CHOICES,
+        "can_edit": task.user_id == user.pk,
+        "due_label": _task_due_detail(task, zone_now, user),
+        "owner_name": display_name(task.user),
+        "assignee_name": display_name(task.assignee) if task.assignee else "",
+        "subtasks": [_ticket_row(subtask) for subtask in subtasks],
+        "epic_items": [_ticket_row(item) for item in epic_items],
+        "epic_done": sum(1 for item in epic_items if item.is_done),
+        "comments": [
+            {
+                "author_name": display_name(comment.author),
+                "time_label": format_user_datetime(comment.created_at, user),
+                "body": comment.body,
+            }
+            for comment in task.comments.select_related("author__profile")
+        ],
+        "created_label": format_user_datetime(task.created_at, user),
+        "updated_label": format_user_datetime(task.updated_at, user),
+    }

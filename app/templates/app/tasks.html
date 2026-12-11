@@ -20,7 +20,7 @@
     </header>
 
     <div class="task-layout">
-        <section class="glass-panel task-sidebar" aria-label="Ansichten und Listen">
+        <section class="glass-panel task-sidebar" aria-label="Ansichten und Projekte">
             <nav class="task-views" id="task-views" aria-label="Ansichten" data-task-views data-soft-region>
                 <button type="button" class="task-view-link is-active" data-task-view-link="all">
                     <i class="fa-solid fa-inbox" aria-hidden="true"></i>
@@ -55,14 +55,16 @@
 
             <div class="task-lists-section">
                 <div class="task-lists-heading">
-                    <span>Listen</span>
+                    <span>Projekte</span>
                     <details class="task-inline-add details-menu">
-                        <summary aria-label="Liste hinzufügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+                        <summary aria-label="Projekt hinzufügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
                         <form method="post" class="task-inline-add-form">
                             {% csrf_token %}
                             <input type="hidden" name="form_name" value="task_list_add">
-                            <label class="visually-hidden" for="{{ task_list_form.name.id_for_label }}">Name der neuen Liste</label>
+                            <label class="visually-hidden" for="{{ task_list_form.name.id_for_label }}">Name des neuen Projekts</label>
                             {{ task_list_form.name }}
+                            <label class="visually-hidden" for="{{ task_list_form.key.id_for_label }}">Schlüssel für Ticketnummern (leer: aus dem Namen)</label>
+                            {{ task_list_form.key }}
                             <div class="task-color-grid">
                                 {% for value, label in task_list_form.fields.color.choices %}
                                 <label class="task-color-dot tone-{{ value }}" title="{{ label }}">
@@ -70,7 +72,7 @@
                                 </label>
                                 {% endfor %}
                             </div>
-                            <button type="submit">Liste erstellen</button>
+                            <button type="submit">Projekt erstellen</button>
                         </form>
                     </details>
                 </div>
@@ -88,7 +90,7 @@
                         <span class="task-drag-handle" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
                         <button type="button" class="task-view-link" data-task-view-link="list" data-task-view-list="{{ list.id }}">
                             <span class="task-list-dot tone-{{ list.color }}" aria-hidden="true"></span>
-                            <span>{{ list.name }}</span>
+                            <span>{{ list.name }} <small class="task-project-key">{{ list.key }}</small></span>
                             <em id="task-list-count-{{ list.id }}" data-soft-region>{{ list.open_count }}</em>
                         </button>
                         <details class="task-list-manage details-menu">
@@ -98,7 +100,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="form_name" value="task_list_rename">
                                     <input type="hidden" name="task_list_id" value="{{ list.id }}">
-                                    <input type="text" name="name" value="{{ list.name }}" maxlength="80" required aria-label="Liste „{{ list.name }}“ umbenennen">
+                                    <input type="text" name="name" value="{{ list.name }}" maxlength="80" required aria-label="Projekt „{{ list.name }}“ umbenennen">
                                     <button type="submit" aria-label="Namen speichern"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
                                 </form>
                                 <form method="post">
@@ -106,7 +108,7 @@
                                     <input type="hidden" name="form_name" value="task_list_delete">
                                     <input type="hidden" name="task_list_id" value="{{ list.id }}">
                                     <button type="submit" class="task-list-delete-button">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Liste löschen
+                                        <i class="fa-solid fa-trash" aria-hidden="true"></i> Projekt löschen
                                     </button>
                                 </form>
                             </div>
@@ -205,8 +207,16 @@
                             {{ task_form.description }}
                         </label>
                         <label class="task-add-more-field">
-                            <span>Liste</span>
+                            <span>{{ task_form.task_list.label }}</span>
                             {{ task_form.task_list }}
+                        </label>
+                        <label class="task-add-more-field">
+                            <span>{{ task_form.kind.label }}</span>
+                            {{ task_form.kind }}
+                        </label>
+                        <label class="task-add-more-field">
+                            <span>{{ task_form.epic.label }}</span>
+                            {{ task_form.epic }}
                         </label>
                         <label class="task-add-more-field">
                             <span>Priorität</span>
@@ -396,7 +406,7 @@
 
                     <div class="task-copy">
                         <details class="task-title-details" id="task-details-{{ item.task.id }}">
-                            <summary><strong>{{ item.title }}{% if item.status == "in_progress" %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> In Arbeit</span>{% endif %}</strong>{% if item.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
+                            <summary><strong>{% include "app/partials/task_key_chip.html" with task=item.task %}{{ item.title }}{% if item.task.is_in_progress and not item.is_done %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> {{ item.status_name }}</span>{% endif %}</strong>{% if item.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
                             {% if item.task.description %}<p class="task-description">{{ item.task.description }}</p>{% endif %}
                         </details>
                         <small>
@@ -464,6 +474,8 @@
                         data-edit-assignee="{{ item.assignee_id|default_if_none:'' }}"
                         data-edit-shared="{{ item.share_ids }}"
                         data-edit-note="{{ item.note_id|default_if_none:'' }}"
+                        data-edit-kind="{{ item.task.kind }}"
+                        data-edit-epic="{{ item.task.epic_id|default_if_none:'' }}"
                         aria-label="Aufgabe bearbeiten">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                     </button>
@@ -577,7 +589,7 @@
 
                     <div class="task-copy">
                         <details class="task-title-details" id="task-details-{{ child.task.id }}">
-                            <summary><strong>{{ child.title }}{% if child.status == "in_progress" %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> In Arbeit</span>{% endif %}</strong>{% if child.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
+                            <summary><strong>{% include "app/partials/task_key_chip.html" with task=child.task %}{{ child.title }}{% if child.task.is_in_progress and not child.is_done %} <span class="task-progress-chip"><i class="fa-solid fa-person-digging" aria-hidden="true"></i> {{ child.status_name }}</span>{% endif %}</strong>{% if child.task.description %}<i class="fa-solid fa-align-left task-description-hint" aria-hidden="true"></i><span class="visually-hidden">(mit Beschreibung)</span>{% endif %}</summary>
                             {% if child.task.description %}<p class="task-description">{{ child.task.description }}</p>{% endif %}
                         </details>
                         <small>
@@ -611,6 +623,8 @@
                         data-edit-labels="{% for label in child.labels %}{{ label.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
                         data-edit-parent="{{ child.parent_id|default_if_none:'' }}"
                         data-edit-note="{{ child.note_id|default_if_none:'' }}"
+                        data-edit-kind="{{ child.task.kind }}"
+                        data-edit-epic="{{ child.task.epic_id|default_if_none:'' }}"
                         aria-label="Unteraufgabe bearbeiten">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                     </button>
@@ -687,6 +701,7 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="task_edit">
             <input type="hidden" name="task_id" value="{{ editing_task_id|default:'' }}" data-task-edit-id-input>
+            <input type="hidden" name="return_to" value="" data-task-edit-return>
             {{ edit_form.parent }}
             {% if edit_form.non_field_errors %}
             <div class="task-form-errors is-wide" role="alert">{{ edit_form.non_field_errors }}</div>
@@ -713,6 +728,17 @@
             <label class="task-add-more-field">
                 <span>{{ edit_form.task_list.label }}</span>
                 {{ edit_form.task_list }}
+            </label>
+
+            <label class="task-add-more-field">
+                <span>{{ edit_form.kind.label }}</span>
+                {{ edit_form.kind }}
+            </label>
+
+            <label class="task-add-more-field">
+                <span>{{ edit_form.epic.label }}</span>
+                {{ edit_form.epic }}
+                {{ edit_form.epic.errors }}
             </label>
 
             <label class="task-add-more-field">

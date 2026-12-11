@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Aufgaben werden zu Tickets wie in Jira: Listen heißen jetzt Projekte und haben einen Schlüssel
+  (z. B. `LUNORA`), jede Aufgabe in einem Projekt bekommt eine feste Nummer wie `LUNORA-12`.
+  Tickets haben einen Typ (Epic, Story, Aufgabe, Bug; Unteraufgaben gehören zum Projekt ihres
+  Tickets), können einem Epic zugeordnet werden und durchlaufen die Stufen Offen, In Arbeit,
+  In Review, In Test und Erledigt. Jedes Ticket hat eine eigene Seite unter `/browse/LUNORA-12/`
+  mit Status, Details, Unteraufgaben und – bei Epics – allen Tickets darin.
 - Administration: Kein gestrecktes, leeres Schalter-Feld mehr neben der rechten Spalte;
   „Sitzungen beenden“ steht jetzt unter den Schaltern, damit beide Spalten ähnlich lang sind.
 - Administration: Die Schalter sind in Gruppen (Zugang, Kalender & Planung, Bereiche, Werkzeuge)
