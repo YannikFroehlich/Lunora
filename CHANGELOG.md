@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticketliste im Eingang und Dashboard-Tickets-Widget: Zeilenhöhe, Zeilenabstand und Innenabstand vergrößert,
+  damit Ticket-Schlüssel und Projekt-Badge sich nicht mehr berühren.
 - Benachrichtigungen öffnen sich beim Klick auf die Glocke oben rechts jetzt direkt als Popup/Dropdown auf der
   aktuellen Seite – inklusive Filter („Ungelesen“ / „Alle“), Gelesen-Schalter und „Alle gelesen“ ohne
   Seitenwechsel; die volle Übersicht bleibt über „Alle Benachrichtigungen öffnen“ erreichbar.

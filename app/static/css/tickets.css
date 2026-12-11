@@ -266,6 +266,7 @@
 .tickets-switcher-copy {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   flex: 1;
   min-width: 0;
 }
@@ -2236,7 +2237,7 @@ a.tickets-project-card-head {
   min-height: 48px;
   grid-template-columns: 26px minmax(0, 1fr) 22px auto auto 34px 34px 34px 34px;
   gap: 8px;
-  padding-right: 6px;
+  padding: 10px 6px 10px 14px;
   background: transparent;
   border: 0;
   border-radius: 0;
