@@ -383,3 +383,77 @@ class ProjectBoardTests(TestCase):
             },
         )
         self.assertEqual(Task.objects.get(title="Gleich fertig").stage, Task.STATUS_OPEN)
+
+
+class TicketHistoryTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        Profile.objects.create(user=self.user, display_name="Ada")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+
+    def test_page_changes_are_recorded_and_shown(self):
+        self.client.post(
+            "/tasks/",
+            {"form_name": "task_add", "title": "Login", "task_list": self.project.pk, "kind": "bug"},
+        )
+        task = Task.objects.get(title="Login")
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": task.pk, "status": "in_progress"})
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_edit",
+                "task_id": task.pk,
+                "title": "Login reparieren",
+                "task_list": self.project.pk,
+                "kind": "bug",
+                "priority": "high",
+                "description": "Lang",
+                "recurrence_rule": "none",
+            },
+        )
+        fields = sorted(task.events.values_list("field", flat=True))
+        self.assertEqual(fields, ["created", "description", "priority", "status", "title"])
+        title = task.events.get(field="title")
+        self.assertEqual(
+            (title.old_value, title.new_value, title.actor, title.via_assistant),
+            ("Login", "Login reparieren", self.user, False),
+        )
+
+        response = self.client.get(f"/browse/{task.key}/?activity=history")
+        self.assertContains(response, "hat Titel geändert")
+        self.assertContains(response, 'aria-pressed="true">', count=1)
+        self.assertContains(response, 'id="ticket-edit"')
+
+    def test_own_ticket_takes_comments_without_an_assignee(self):
+        task = Task.objects.create(user=self.user, title="Notizen", task_list=self.project)
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_comment",
+                "task_id": task.pk,
+                "body": "Merke",
+                "return_to": f"/browse/{task.key}/",
+            },
+        )
+        self.assertRedirects(response, f"/browse/{task.key}/", fetch_redirect_response=False)
+        self.assertContains(self.client.get(f"/browse/{task.key}/"), "Merke")
+        inbox = Task.objects.create(user=self.user, title="Privat")
+        self.client.post("/tasks/", {"form_name": "task_comment", "task_id": inbox.pk, "body": "Nein"})
+        self.assertFalse(inbox.comments.exists())
+
+    def test_history_survives_the_trash(self):
+        from app.services.trash import restore_item, trash_task
+
+        task = Task.objects.create(user=self.user, title="Weg", task_list=self.project)
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": task.pk, "status": "in_test"})
+        item = trash_task(self.user, task.pk)
+        restore_item(self.user, item.pk)
+        self.assertEqual(
+            list(Task.objects.get(pk=task.pk).events.values_list("field", flat=True)), ["status"]
+        )
+
+    def test_create_dialog_offers_the_next_key(self):
+        response = self.client.get("/tickets/LUNORA/board/")
+        self.assertContains(response, 'id="ticket-create"')
+        self.assertEqual(response.context["ticket_form_data"]["next_keys"], {self.project.pk: "LUNORA-1"})

@@ -488,7 +488,7 @@ def _notes(user, archive):
 def _tasks(user):
     tasks = (
         Task.objects.filter(user=user)
-        .prefetch_related("labels", "comments__author", "shares__user")
+        .prefetch_related("labels", "comments__author", "shares__user", "events__actor")
         .order_by("id")
     )
     return {
@@ -526,6 +526,17 @@ def _tasks(user):
                         "edited_at": comment.edited_at,
                     }
                     for comment in task.comments.all()
+                ],
+                "history": [
+                    {
+                        "actor": event.actor.get_username() if event.actor else None,
+                        "via_assistant": event.via_assistant,
+                        "field": event.field,
+                        "old": event.old_value,
+                        "new": event.new_value,
+                        "at": event.created_at,
+                    }
+                    for event in task.events.all()
                 ],
             }
             for task in tasks

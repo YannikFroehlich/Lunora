@@ -11,8 +11,8 @@ from django.utils import timezone
 
 from app.models import Conversation, Task, TaskLabel, TaskList
 from app.services.notes import display_name
-from app.services.tasks import TICKET_KEY_PATTERN, visible_tasks
-from app.services.user_preferences import format_user_date, localtime_for_user
+from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
+from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
 def visible_projects(user):
@@ -190,4 +190,82 @@ def project_board(user, project, params):
         "overdue_count": sum(card["is_overdue"] for cards in columns.values() for card in cards),
         "done_count": done,
         "done_this_week": tickets.filter(is_done=True, completed_at__date__gte=week_start).count(),
+    }
+
+
+def _event_line(event):
+    """One history entry as text: what changed, from what, to what."""
+    if event.field == "created":
+        return "hat das Ticket erstellt", "", ""
+    name = TRACKED_FIELDS.get(event.field, event.field)
+    if event.field == "description":
+        return "hat die Beschreibung geändert", "", ""
+    return f"hat {name} geändert", event.old_value or "–", event.new_value or "–"
+
+
+def ticket_page_context(user, task, *, activity="comments"):
+    """Everything the ticket page shows on top of ticket_context: people, labels, subtask progress,
+    and the activity tab (comments, history or the user's own tracked time)."""
+    from app.services.time_tracking import format_duration, running_entry
+
+    now = timezone.now()
+    context = ticket_context(user, task)
+    subtasks = context["subtasks"]
+    entries = list(task.time_entries.filter(user=user).order_by("-started_at"))
+    total = sum(entry.duration_seconds(now) for entry in entries)
+    running = running_entry(user)
+    events = list(task.events.select_related("actor__profile"))
+    context.update(
+        activity=activity if activity in ("comments", "history", "time") else "comments",
+        card=ticket_card(task, user, now),
+        reporter=_person(task.user),
+        worker=_person(task.assignee) if task.assignee_id else None,
+        labels=list(task.labels.all()),
+        subtasks_done=sum(1 for row in subtasks if row["is_done"]),
+        can_comment=task.parent_id is None,
+        comment_items=[
+            {
+                "comment": comment,
+                "author": _person(comment.author),
+                "time_label": format_user_datetime(comment.created_at, user),
+                "is_own": comment.author_id == user.pk,
+            }
+            for comment in task.comments.select_related("author__profile")
+        ],
+        history=[
+            {
+                "actor": _person(event.actor) if event.actor else None,
+                "via_assistant": event.via_assistant,
+                "time_label": format_user_datetime(event.created_at, user),
+                "text": line[0],
+                "old": line[1],
+                "new": line[2],
+            }
+            for event in events
+            for line in [_event_line(event)]
+        ],
+        time_entries=[
+            {
+                "day": format_user_date(entry.started_at, user),
+                "duration": format_duration(entry.duration_seconds(now)),
+                "running": entry.ended_at is None,
+            }
+            for entry in entries
+        ],
+        time_total=format_duration(total) if total else "",
+        timer_running=running is not None and running.task_id == task.pk,
+        comment_count=task.comments.count(),
+        event_count=len(events),
+    )
+    return context
+
+
+def ticket_form_data(user):
+    """For the create and edit dialogs: the next key per project and each epic's project, so the
+    dialog can say "Wird LUNORA-157" and offer only the chosen project's epics."""
+    projects = TaskList.objects.filter(owner=user)
+    epics = Task.objects.filter(user=user, kind=Task.KIND_EPIC, task_list__isnull=False, is_done=False)
+    return {
+        "next_keys": {project.pk: f"{project.key}-{project.next_number}" for project in projects},
+        "epic_projects": dict(epics.values_list("pk", "task_list_id")),
     }

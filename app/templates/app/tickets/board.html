@@ -1,5 +1,4 @@
 {% extends 'app/tickets/layout.html' %}
-{% load static_versioning %}
 
 {% block title %}Board · {{ project.name }} • Lunora{% endblock %}
 
@@ -13,6 +12,7 @@
         <span class="tickets-head-meta" id="board-meta" data-soft-region>{{ board.open_count }} offene Ticket{{ board.open_count|pluralize:"s" }}{% if board.overdue_count %} · <span class="is-alert">{{ board.overdue_count }} überfällig</span>{% endif %}</span>
         <div class="tickets-head-actions">
             <a class="ghost-button" href="{% url 'ticket_project_tab' project.key 'timeline' %}"><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i> Zeitachse</a>
+            {% include "app/tickets/partials/create_button.html" %}
         </div>
     </div>
 </header>
@@ -110,8 +110,4 @@
         </section>
     </div>
 </div>
-{% endblock %}
-
-{% block page_js %}
-<script src="{% versioned_static 'js/tickets.js' %}"></script>
 {% endblock %}

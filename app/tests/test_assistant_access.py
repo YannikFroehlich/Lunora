@@ -782,6 +782,20 @@ class AssistantTaskTests(TestCase):
         task.refresh_from_db()
         self.assertIsNone(task.start_date)
 
+    def test_changes_through_the_assistant_land_in_the_ticket_history(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        text, is_error = self.call("task_add", title="Login reparieren", list_id=project.pk)
+        self.assertFalse(is_error, text)
+        task = Task.objects.get(title="Login reparieren")
+        self.call("task_update", task_id=task.pk, priority="high")
+        self.call("task_set_status", task_id=task.pk, status="in_review")
+        events = list(
+            task.events.order_by("created_at", "id").values_list("field", "new_value", "via_assistant")
+        )
+        self.assertEqual(
+            events, [("created", "", True), ("priority", "Hoch", True), ("status", "In Review", True)]
+        )
+
     def test_update_and_delete_only_own_tasks(self):
         assigned = Task.objects.create(user=self.friend, title="Auto waschen", assignee=self.user)
         for name, arguments in (("task_update", {"title": "Weg"}), ("task_delete", {})):

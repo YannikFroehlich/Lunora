@@ -76,3 +76,43 @@
     form.requestSubmit();
   });
 })();
+
+// "Link kopieren" on the ticket page.
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest?.("[data-copy-link]");
+  if (!button) return;
+  const label = button.querySelector("[data-copy-label]");
+  try {
+    await navigator.clipboard.writeText(button.dataset.copyLink);
+    if (label) label.textContent = "Kopiert";
+  } catch {
+    if (label) label.textContent = "Kopieren nicht möglich";
+  }
+  window.setTimeout(() => {
+    if (label) label.textContent = "Link kopieren";
+  }, 2000);
+});
+
+// Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
+(() => {
+  const dataElement = document.getElementById("ticket-form-data");
+  if (!dataElement) return;
+  const data = JSON.parse(dataElement.textContent);
+  document.querySelectorAll("[data-ticket-form]").forEach((form) => {
+    const project = form.elements.task_list;
+    const epic = form.elements.epic;
+    const hint = form.querySelector("[data-next-key]");
+    const sync = () => {
+      if (hint)
+        hint.textContent = data.next_keys[project.value]
+          ? `Wird ${data.next_keys[project.value]}`
+          : "Kommt in den Eingang";
+      Array.from(epic.options).forEach((option) => {
+        option.hidden = Boolean(option.value) && String(data.epic_projects[option.value]) !== project.value;
+      });
+      if (epic.selectedOptions[0]?.hidden) epic.value = "";
+    };
+    project.addEventListener("change", sync);
+    sync();
+  });
+})();

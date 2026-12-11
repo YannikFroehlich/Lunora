@@ -27,6 +27,7 @@ from app.models import (
     TaskList,
     TaskShare,
     TaskTimeEntry,
+    TicketEvent,
     TrashedItem,
     VocabularyCard,
     VocabularyList,
@@ -66,6 +67,7 @@ CHILDREN = {
     TaskShare: ("task_id", ("user_id",)),
     TaskComment: ("task_id", ("author_id",)),
     TaskTimeEntry: ("task_id", ("user_id",)),
+    TicketEvent: ("task_id", ()),
     CalendarEventAttendee: ("event_id", ("user_id",)),
     CalendarEventComment: ("event_id", ("author_id",)),
     HabitCheck: ("habit_id", ()),
@@ -73,7 +75,7 @@ CHILDREN = {
     VocabularyListShare: ("vocabulary_list_id", ("user_id",)),
     MealPlanEntry: ("recipe_id", ("owner_id",)),
 }
-PERSON_FIELDS = ("user_id", "author_id", "owner_id", "assignee_id", "invited_by_id")
+PERSON_FIELDS = ("user_id", "author_id", "owner_id", "assignee_id", "invited_by_id", "actor_id")
 
 
 class RestoreError(Exception):
@@ -111,6 +113,7 @@ def trash_task(user, task_id):
         *tasks,
         *TaskShare.objects.filter(task__in=tasks),
         *TaskComment.objects.filter(task__in=tasks),
+        *TicketEvent.objects.filter(task__in=tasks),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)
@@ -219,6 +222,8 @@ def _restorable(user, item, deserialized):
             obj.subscription_id = None
         elif isinstance(obj, TaskTimeEntry):
             obj.ended_at = obj.ended_at or item.deleted_at
+        elif isinstance(obj, TicketEvent):
+            obj.actor_id = obj.actor_id if obj.actor_id in people else None
         elif isinstance(obj, CalendarEventAttendee):
             obj.invited_by_id = obj.invited_by_id if obj.invited_by_id in people else None
         kept.append(entry)

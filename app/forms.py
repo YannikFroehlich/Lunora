@@ -1099,6 +1099,9 @@ class TaskForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"rows": 3, "placeholder": "Details, Links, Notizen …"}),
         }
 
+    # Where a new ticket can start (the create dialog, a board column); done needs _apply_task_status.
+    STAGE_CHOICES = [(value, name) for value, name in Task.STATUS_CHOICES if value != Task.STATUS_DONE]
+
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user

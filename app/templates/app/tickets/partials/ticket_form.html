@@ -1,0 +1,47 @@
+{# A TaskForm laid out like the mockup's create dialog. Every field is rendered (the rarer ones under #}
+{# "Weitere Felder"): the tasks view saves the whole form, so a missing field would be cleared. #}
+{% if form.non_field_errors %}<div class="ticket-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+<fieldset class="ticket-type-picker">
+    <legend>Typ</legend>
+    {% for value, name in form.kind.field.choices %}
+    <label class="ticket-type-option">
+        <input type="radio" name="{{ form.kind.html_name }}" value="{{ value }}" {% if form.kind.value == value %}checked{% endif %}>
+        {% include "app/tickets/partials/kind_icon.html" with kind=value label=name %}<span>{{ name }}</span>
+    </label>
+    {% endfor %}
+</fieldset>
+<div class="ticket-form-grid">
+    <label class="is-wide">Projekt {{ form.task_list }}</label>
+    <label class="is-wide">Titel {{ form.title }}{% for error in form.title.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
+    <label class="is-wide">Beschreibung {{ form.description }}</label>
+    {% if stage_choices %}
+    <label>Status
+        <select name="stage">
+            {% for value, name in stage_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+        </select>
+    </label>
+    {% endif %}
+    <label>Priorität {{ form.priority }}</label>
+    <label>Bearbeiter {{ form.assignee }}{% for error in form.assignee.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
+    <label>Epic {{ form.epic }}{% for error in form.epic.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
+    <label>Start {{ form.start_date }}{% for error in form.start_date.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
+    <label>Fällig {{ form.due_at }}</label>
+</div>
+<details class="ticket-form-more disclosure">
+    <summary>Weitere Felder</summary>
+    <div class="ticket-form-grid">
+        {% if form.labels.field.queryset.exists %}
+        <fieldset class="is-wide ticket-form-checks"><legend>Labels</legend>{% for box in form.labels %}<label>{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}</fieldset>
+        {% endif %}
+        <label>Wiederholung {{ form.recurrence_rule }}</label>
+        <label>Alle … {{ form.recurrence_interval }}</label>
+        <fieldset class="is-wide ticket-form-checks"><legend>An Wochentagen (bei wöchentlich)</legend>{% for box in form.recurrence_weekdays %}<label>{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}</fieldset>
+        <label>Endet am {{ form.recurrence_until }}</label>
+        <label>Noch … Mal {{ form.recurrence_count }}</label>
+        {% if form.shared_with.field.queryset.exists %}
+        <fieldset class="is-wide ticket-form-checks"><legend>Teilen mit</legend>{% for box in form.shared_with %}<label>{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}</fieldset>
+        {% endif %}
+        <label class="is-wide">Verknüpfte Notiz {{ form.note }}</label>
+    </div>
+</details>
+{{ form.parent }}
