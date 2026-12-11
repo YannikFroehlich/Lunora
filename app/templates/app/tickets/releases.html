@@ -3,7 +3,7 @@
 {% block title %}Releases · {{ project.name }} • Lunora{% endblock %}
 
 {% block tickets_content %}
-{% include "app/tickets/page_head.html" with title="Releases" %}
+{% include "app/tickets/page_head.html" with title="Releases" crumbs=True %}
 
 {% for item in releases %}
 <section class="tickets-panel release-card" aria-labelledby="release-{{ item.release.pk }}">

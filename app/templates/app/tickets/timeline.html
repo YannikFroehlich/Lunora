@@ -1,22 +1,23 @@
 {% extends 'app/tickets/layout.html' %}
 {% load l10n %}
 
-{% block title %}Zeitachse · {{ project.name }} • Lunora{% endblock %}
+{% block title %}Zeitachse{% if scope.single %} · {{ scope.single.name }}{% endif %} • Lunora{% endblock %}
 
 {% block tickets_content %}
 {% include "app/tickets/page_head.html" with title="Zeitachse" %}
+{% include "app/tickets/partials/scope_chips.html" %}
 {% localize off %}
     <div class="timeline-toolbar">
         <strong>{{ timeline.window_label }}</strong>
         <nav class="ticket-segmented" aria-label="Maßstab">
             {% for value, name in timeline.scales.items %}
-            <a href="?scale={{ value }}" {% if timeline.scale == value %}aria-current="page"{% endif %}>{{ name }}</a>
+            <a href="?scale={{ value }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}" {% if timeline.scale == value %}aria-current="page"{% endif %}>{{ name }}</a>
             {% endfor %}
         </nav>
         <nav class="project-timeline-nav" aria-label="Zeitraum">
-            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.previous }}" aria-label="Früher"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
-            <a class="ghost-button" href="?scale={{ timeline.scale }}" {% if timeline.is_current %}aria-current="true"{% endif %}>Heute</a>
-            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.next }}" aria-label="Später"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.previous }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}" aria-label="Früher"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>
+            <a class="ghost-button" href="?scale={{ timeline.scale }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}" {% if timeline.is_current %}aria-current="true"{% endif %}>Heute</a>
+            <a class="ghost-button" href="?scale={{ timeline.scale }}&amp;start={{ timeline.next }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}" aria-label="Später"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
         </nav>
     </div>
     <section class="tickets-panel project-timeline" aria-label="Zeitachse {{ timeline.window_label }}" id="ticket-timeline" data-soft-region>
@@ -47,6 +48,7 @@
                     <tr class="depth-{{ row.depth }}{% if row.is_done %} is-done{% endif %}">
                         <th scope="row">
                             <div class="timeline-ticket">
+                                {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=row.task.task_list small=True %}{% endif %}
                                 {% include "app/tickets/partials/kind_icon.html" with kind=row.task.kind label=row.task.get_kind_display %}
                                 <a class="backlog-key" href="{% url 'ticket_detail' row.key %}">{{ row.key }}</a>
                                 <span class="timeline-ticket-title" title="{{ row.title }}{% if row.start_label %} · {{ row.start_label }} – {{ row.end_label }}{% endif %}">{{ row.title }}</span>

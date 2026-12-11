@@ -5,6 +5,7 @@ the area is called "Tickets" in the UI, the models kept their old names.
 """
 
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -20,9 +21,65 @@ def visible_projects(user):
     return TaskList.objects.filter(Q(owner=user) | Q(pk__in=visible_tasks(user).values("task_list_id")))
 
 
+def scope_tickets(user, projects):
+    """The tickets (numbered tasks, subtasks included) of these projects the user may see."""
+    return visible_tasks(user).filter(
+        task_list__in=[project.pk for project in projects], number__isnull=False
+    )
+
+
 def project_tickets(user, project):
     """The project's tickets (numbered tasks, subtasks included) the user may see."""
-    return visible_tasks(user).filter(task_list=project, number__isnull=False)
+    return scope_tickets(user, [project])
+
+
+def ticket_scope(user, params):
+    """Which projects the board, backlog and timeline show: ?project=KEY (repeatable) picks some,
+    none picked means all. ``single`` is the one picked project, if exactly one is."""
+    projects = list(visible_projects(user))
+    keys = {key.strip().upper() for key in params.getlist("project")}
+    picked = [project for project in projects if project.key in keys]
+    return {
+        "projects": projects,
+        "picked": picked,
+        "shown": picked or projects,
+        "single": picked[0] if len(picked) == 1 else None,
+    }
+
+
+# Query parameters a project chip keeps when it changes the picked projects.
+SCOPE_KEEPS = ("group", "view", "sort", "scale", "start")
+
+
+def scope_chips(scope, params):
+    """The project chips above the board, backlog and timeline: each links to the same page with that
+    project added to or taken out of the picked ones."""
+    picked = [project.key for project in scope["picked"]]
+    kept = [(name, params.get(name)) for name in SCOPE_KEEPS if params.get(name)]
+
+    def query(keys):
+        return "?" + urlencode([*[("project", key) for key in keys], *kept])
+
+    return {
+        "all_url": query([]),
+        "all_on": not picked,
+        "chips": [
+            {
+                "project": project,
+                "on": project.key in picked,
+                "url": query(
+                    [key for key in picked if key != project.key]
+                    if project.key in picked
+                    else [*picked, project.key]
+                ),
+            }
+            for project in scope["projects"]
+        ],
+        "hidden": [("project", key) for key in picked]
+        + [(name, value) for name, value in kept if name == "group"],
+        "reset_url": query(picked),
+        "query": urlencode([("project", key) for key in picked]),
+    }
 
 
 def mine_filter(user):
@@ -30,25 +87,39 @@ def mine_filter(user):
     return Q(assignee=user) | Q(user=user, assignee__isnull=True)
 
 
-def ticket_sidebar(user, project, active):
-    """The sidebar on every ticket page: views of ``project`` (or none) with counts, and all projects."""
-    counts = {}
-    if project is not None:
-        counts = project_tickets(user, project).aggregate(
-            mine=Count("pk", filter=mine_filter(user) & Q(is_done=False)),
-            overdue=Count("pk", filter=Q(is_done=False, due_at__lt=timezone.now())),
-            done=Count("pk", filter=Q(is_done=True)),
-        )
+def ticket_sidebar(user, project, active, base_url=""):
+    """The sidebar on every ticket page: the views with counts over all projects, every project with its
+    open tickets (a link filters ``base_url``, the board by default), and the Eingang.
+
+    ``project`` is the one in focus (picked alone or the page's own); it shows its overview and releases."""
+    tickets = (
+        visible_tasks(user).filter(number__isnull=False, parent__isnull=True).exclude(kind=Task.KIND_EPIC)
+    )
+    counts = tickets.aggregate(
+        mine=Count("pk", filter=mine_filter(user) & Q(is_done=False)),
+        overdue=Count("pk", filter=Q(is_done=False, due_at__lt=timezone.now())),
+        done=Count("pk", filter=Q(is_done=True)),
+    )
+    counts["inbox"] = (
+        visible_tasks(user).filter(task_list__isnull=True, parent__isnull=True, is_done=False).count()
+    )
+    open_counts = dict(
+        tickets.filter(is_done=False).order_by().values_list("task_list_id").annotate(Count("pk"))
+    )
+    projects = list(visible_projects(user))
+    for item in projects:
+        item.open_count = open_counts.get(item.pk, 0)
     return {
         "project": project,
         "active": active,
         "counts": counts,
-        "projects": list(visible_projects(user)),
+        "projects": projects,
+        "base_url": base_url,
     }
 
 
-def tickets_home_context(user):
-    """The start page: one card per project with its open tickets and progress."""
+def ticket_projects_context(user):
+    """The projects page: one card per project with its open tickets and progress, and my open work."""
     tickets = visible_tasks(user).filter(number__isnull=False)
     stats = {
         row["task_list_id"]: row
@@ -129,9 +200,9 @@ def ticket_card(ticket, user, now):
     }
 
 
-def board_filters(user, project, params):
+def board_filters(user, projects, params):
     """The board's and backlog's filters from the query string, with the choices they offer."""
-    tickets = project_tickets(user, project).select_related("user__profile", "assignee__profile")
+    tickets = scope_tickets(user, projects).select_related("user__profile", "assignee__profile")
     people = {}
     for ticket in tickets:
         worker = ticket.assignee or ticket.user
@@ -179,12 +250,13 @@ def _board_order(card):
     return (PRIORITY_RANK.get(ticket.priority, 3), ticket.due_at is None, ticket.due_at, ticket.number)
 
 
-def project_board(user, project, params):
-    """The board: one column per open stage (epics and subtasks stay off it), done ones only counted."""
+def ticket_board(user, projects, params, *, grouped=False):
+    """The board over ``projects``: one column per open stage (epics and subtasks stay off it), done
+    ones only counted. ``grouped`` also splits the columns into one lane per project."""
     now = timezone.now()
-    filters = board_filters(user, project, params)
+    filters = board_filters(user, projects, params)
     tickets = (
-        filter_tickets(project_tickets(user, project), filters)
+        filter_tickets(scope_tickets(user, projects), filters)
         .filter(parent__isnull=True)
         .exclude(kind=Task.KIND_EPIC)
         .select_related("task_list", "epic", "user__profile", "assignee__profile")
@@ -199,14 +271,28 @@ def project_board(user, project, params):
         else:
             columns[ticket.status].append({**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked})
     week_start = localtime_for_user(now, user).date() - timedelta(days=6)
+    for cards in columns.values():
+        cards.sort(key=_board_order)
+    lanes = []
+    if grouped:
+        for project in projects:
+            cells = [
+                {
+                    "status": value,
+                    "name": name,
+                    "cards": [card for card in columns[value] if card["task"].task_list_id == project.pk],
+                }
+                for value, name in BOARD_STAGES
+            ]
+            lanes.append(
+                {"project": project, "cells": cells, "count": sum(len(cell["cards"]) for cell in cells)}
+            )
     return {
         "filters": filters,
+        "lanes": lanes,
         "status_choices": Task.STATUS_CHOICES,
         "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
-        "columns": [
-            {"status": value, "name": name, "cards": sorted(columns[value], key=_board_order)}
-            for value, name in BOARD_STAGES
-        ],
+        "columns": [{"status": value, "name": name, "cards": columns[value]} for value, name in BOARD_STAGES],
         "open_count": sum(len(cards) for cards in columns.values()),
         "overdue_count": sum(card["is_overdue"] for cards in columns.values() for card in cards),
         "done_count": done,
@@ -322,13 +408,13 @@ def _backlog_order(sort):
     return _board_order
 
 
-def project_backlog(user, project, params):
-    """The backlog: the project's tickets (no epics or subtasks) of one view, grouped by epic."""
+def ticket_backlog(user, projects, params):
+    """The backlog over ``projects``: their tickets (no epics or subtasks) of one view, grouped by epic."""
     now = timezone.now()
     view = params.get("view") if params.get("view") in BACKLOG_VIEWS else "open"
     sort = params.get("sort") if params.get("sort") in BACKLOG_SORTS else "priority"
-    filters = board_filters(user, project, params)
-    base = project_tickets(user, project).filter(parent__isnull=True).exclude(kind=Task.KIND_EPIC)
+    filters = board_filters(user, projects, params)
+    base = scope_tickets(user, projects).filter(parent__isnull=True).exclude(kind=Task.KIND_EPIC)
     view_filters = {
         "open": Q(is_done=False),
         "mine": mine_filter(user) & Q(is_done=False),
@@ -345,10 +431,15 @@ def project_backlog(user, project, params):
     )
     cards = sorted((ticket_card(ticket, user, now) for ticket in tickets), key=_backlog_order(sort))
 
-    epics = list(project_tickets(user, project).filter(kind=Task.KIND_EPIC).order_by("number"))
+    epics = list(
+        scope_tickets(user, projects)
+        .filter(kind=Task.KIND_EPIC)
+        .select_related("task_list")
+        .order_by("number")
+    )
     progress = {
         row["epic_id"]: row
-        for row in project_tickets(user, project)
+        for row in scope_tickets(user, projects)
         .filter(epic__isnull=False)
         .order_by()
         .values("epic_id")
@@ -381,7 +472,12 @@ def project_backlog(user, project, params):
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
-        "releases": list(project.releases.filter(released_at=None)) if project.owner_id == user.pk else [],
+        "releases": list(
+            Release.objects.filter(
+                task_list__in=[project.pk for project in projects if project.owner_id == user.pk],
+                released_at=None,
+            ).select_related("task_list")
+        ),
     }
 
 

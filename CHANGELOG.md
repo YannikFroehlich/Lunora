@@ -6,6 +6,14 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ein Board für alle Projekte: „Tickets“ öffnet jetzt direkt das Board mit den Tickets aller Projekte, jede
+  Karte zeigt ihr Projekt. Projekt-Chips über dem Board, Backlog und Zeitachse blenden Projekte ein und aus,
+  ein Klick auf ein Projekt in der Seitenleiste zeigt nur dieses. „Nach Projekt gruppieren“ teilt das Board
+  in eine Zeile pro Projekt. Die Projektliste liegt unter „Projekte · Verwalten“, Übersicht und Releases
+  eines Projekts bleiben eigene Seiten.
+- Das Tickets-Widget im Dashboard lässt sich einstellen: Der Pfeil öffnet das Board (Standard) oder den
+  Eingang.
+
 - Projekte können ein eigenes Bild oder Logo bekommen (JPG, PNG oder WebP); es ersetzt das farbige Kürzel in
   der Seitenleiste und auf den Projektkarten. Festlegen beim Anlegen oder unter „Projekt bearbeiten“, wo sich
   jetzt auch die Farbe ändern lässt.

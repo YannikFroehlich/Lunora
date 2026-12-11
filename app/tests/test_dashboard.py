@@ -227,7 +227,9 @@ class DashboardCustomizationTests(TestCase):
 
         normalized = normalize_dashboard_layout(layout)
 
-        self.assertEqual(normalized["widgets"]["tasks"], {"size": "small", "tone": "blue", "limit": 5})
+        self.assertEqual(
+            normalized["widgets"]["tasks"], {"size": "small", "tone": "blue", "limit": 5, "open": "board"}
+        )
         self.assertEqual(normalized["widgets"]["weather"], default_dashboard_layout()["widgets"]["weather"])
         self.assertNotIn("unknown", normalized["widgets"])
 
