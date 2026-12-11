@@ -4,7 +4,7 @@
     {% if project %}
     <details class="tickets-switcher details-menu">
         <summary>
-            <span class="tickets-project-badge tone-{{ project.color }}" aria-hidden="true">{{ project.key|slice:":2" }}</span>
+            {% include "app/tickets/partials/project_badge.html" %}
             <span class="tickets-switcher-copy"><strong>{{ project.name }}</strong><small>Projekt · {{ project.key }}</small></span>
             <i class="fa-solid fa-sort" aria-hidden="true"></i>
             <span class="visually-hidden">Projekt wechseln</span>
@@ -12,7 +12,7 @@
         <div class="tickets-switcher-menu">
             {% for item in sidebar.projects %}
             <a href="{% url 'ticket_project' item.key %}" {% if item.pk == project.pk %}aria-current="true"{% endif %}>
-                <span class="tickets-project-badge is-small tone-{{ item.color }}" aria-hidden="true">{{ item.key|slice:":2" }}</span>{{ item.name }}<small>{{ item.key }}</small>
+                {% include "app/tickets/partials/project_badge.html" with project=item small=True %}{{ item.name }}<small>{{ item.key }}</small>
             </a>
             {% endfor %}
             <a href="{% url 'tickets_home' %}"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>Alle Projekte</a>
@@ -40,7 +40,7 @@
         <span class="tickets-nav-title">Projekte <a href="{% url 'tickets_home' %}" {% if active == "projects" %}aria-current="page"{% endif %}>Alle</a></span>
         {% for item in sidebar.projects %}
         <a href="{% url 'ticket_project' item.key %}" {% if project and item.pk == project.pk %}class="is-current"{% endif %}>
-            <span class="tickets-project-dot tone-{{ item.color }}" aria-hidden="true"></span><span>{{ item.name }}</span><small>{{ item.key }}</small>
+            {% if item.image %}<img class="tickets-project-dot is-image" src="{{ item.image.url }}" alt="" width="18" height="18" loading="lazy">{% else %}<span class="tickets-project-dot tone-{{ item.color }}" aria-hidden="true"></span>{% endif %}<span>{{ item.name }}</span><small>{{ item.key }}</small>
         </a>
         {% endfor %}
         <a href="{% url 'tickets_home' %}#project-add"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Projekt anlegen</span></a>

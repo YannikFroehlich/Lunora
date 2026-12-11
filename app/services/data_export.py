@@ -128,7 +128,7 @@ def write_user_export(user, fileobj):
         archive.writestr("LIESMICH.txt", README.format(created=timezone.now().isoformat(timespec="seconds")))
         _add_json(archive, "konto.json", _account(user, archive))
         _add_json(archive, "notizen.json", _notes(user, archive))
-        _add_json(archive, "aufgaben.json", _tasks(user))
+        _add_json(archive, "aufgaben.json", _tasks(user, archive))
         _add_json(archive, "kalender.json", _calendar(user))
         _add_json(archive, "papierkorb.json", _trash(user))
         _add_json(archive, "nachrichten.json", _messages(user, archive))
@@ -412,6 +412,17 @@ def _add_file(archive, name, field_file):
     return name
 
 
+def _project_rows(user, archive):
+    rows = []
+    for project in TaskList.objects.filter(owner=user):
+        row = {"id": project.pk, "name": project.name, "key": project.key, "color": project.color}
+        if project.image and archive is not None:
+            extension = posixpath.splitext(project.image.name)[1]
+            row["image"] = _add_file(archive, f"tickets/projekt-{project.key}{extension}", project.image)
+        rows.append(row)
+    return rows
+
+
 def _safe_name(file_id, original_name):
     # basename() drops any directory part a crafted upload name might carry.
     return f"{file_id}-{posixpath.basename(original_name.replace(chr(92), '/')) or 'datei'}"
@@ -486,7 +497,7 @@ def _notes(user, archive):
     }
 
 
-def _tasks(user):
+def _tasks(user, archive=None):
     tasks = (
         Task.objects.filter(user=user)
         .select_related("release")
@@ -501,7 +512,7 @@ def _tasks(user):
         .order_by("id")
     )
     return {
-        "lists": list(TaskList.objects.filter(owner=user).values("id", "name", "key", "color")),
+        "lists": _project_rows(user, archive),
         "releases": list(
             Release.objects.filter(task_list__owner=user).values(
                 "id", "task_list_id", "name", "release_date", "released_at"

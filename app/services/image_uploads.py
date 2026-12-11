@@ -24,6 +24,14 @@ PROFILE_IMAGE_MAX_HEIGHT = 4096
 
 
 def validate_profile_image_file(image):
+    _validate_image_file(image, "Profilbilder", "Das Profilbild")
+
+
+def validate_project_image_file(image):
+    _validate_image_file(image, "Projektbilder", "Das Projektbild")
+
+
+def _validate_image_file(image, plural, singular):
     if not image:
         return
 
@@ -33,9 +41,9 @@ def validate_profile_image_file(image):
     size = getattr(image, "size", None)
 
     if size and size > max_bytes:
-        raise ValidationError(f"Profilbilder dürfen maximal {max_bytes // (1024 * 1024)} MB groß sein.")
+        raise ValidationError(f"{plural} dürfen maximal {max_bytes // (1024 * 1024)} MB groß sein.")
 
-    data = _read_image_bytes(image, max_bytes)
+    data = _read_image_bytes(image, max_bytes, plural, singular)
     image_type, width, height = _detect_image_type_and_size(data)
     allowed = PROFILE_IMAGE_ALLOWED_TYPES.get(image_type)
     if not allowed:
@@ -50,12 +58,12 @@ def validate_profile_image_file(image):
         raise ValidationError("Der Dateityp passt nicht zum erkannten Bildformat.")
 
     if width < 1 or height < 1:
-        raise ValidationError("Das Profilbild hat ungültige Abmessungen.")
+        raise ValidationError(f"{singular} hat ungültige Abmessungen.")
     if width > max_width or height > max_height:
-        raise ValidationError(f"Profilbilder dürfen maximal {max_width}x{max_height} Pixel groß sein.")
+        raise ValidationError(f"{plural} dürfen maximal {max_width}x{max_height} Pixel groß sein.")
 
 
-def _read_image_bytes(image, max_bytes):
+def _read_image_bytes(image, max_bytes, plural, singular):
     try:
         original_position = image.tell()
     except (AttributeError, OSError):
@@ -69,9 +77,9 @@ def _read_image_bytes(image, max_bytes):
     try:
         data = image.read(max_bytes + 1)
     except OSError as error:
-        raise ValidationError("Das Profilbild konnte nicht gelesen werden.") from error
+        raise ValidationError(f"{singular} konnte nicht gelesen werden.") from error
     if len(data) > max_bytes:
-        raise ValidationError(f"Profilbilder dürfen maximal {max_bytes // (1024 * 1024)} MB groß sein.")
+        raise ValidationError(f"{plural} dürfen maximal {max_bytes // (1024 * 1024)} MB groß sein.")
 
     try:
         image.seek(original_position or 0)
