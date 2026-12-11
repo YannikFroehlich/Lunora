@@ -25,7 +25,6 @@ from app.models import (
     DayPlanException,
     ExpenseGroup,
     Habit,
-    KanbanBoard,
     MealPlanEntry,
     Note,
     NoteFolder,
@@ -73,7 +72,6 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - whiteboards/*.json: Whiteboards (lassen sich im Editor wieder importieren)
 - whiteboards/*-bilder/: die Bilder darauf, benannt nach der file-Angabe im JSON
 - whiteboard-kommentare.json: deine Kommentare auf Whiteboards
-- kanban.json: deine Kanban-Boards mit Spalten, Swimlanes und Karten
 - retros.json: deine Retrospektiven mit Karten, Stimmen und Actions (ohne Einladungslink)
 - urlaub.json: Urlaubsjahre, Urlaube und eigene Feiertage
 - gewohnheiten.json: Gewohnheiten mit allen abgehakten Tagen
@@ -305,7 +303,6 @@ def write_user_export(user, fileobj):
             for image in board.images.all():
                 extension = Path(image.file.name).suffix
                 _add_file(archive, f"whiteboards/{board.pk}-bilder/{image.file_id}{extension}", image.file)
-        _add_json(archive, "kanban.json", _kanban_boards(user))
         _add_json(archive, "retros.json", _retros(user))
         _add_json(
             archive,
@@ -355,37 +352,6 @@ def _retros(user):
             }
         )
     return retros
-
-
-def _kanban_boards(user):
-    """Own boards; assignees by display name, so other people's e-mails stay out."""
-    boards = []
-    for board in KanbanBoard.objects.filter(owner=user).prefetch_related(
-        "columns", "lanes", "cards__assignee__profile"
-    ):
-        columns = {column.pk: column.title for column in board.columns.all()}
-        lanes = {lane.pk: lane.title for lane in board.lanes.all()}
-        boards.append(
-            {
-                "title": board.title,
-                "columns": list(columns.values()),
-                "lanes": list(lanes.values()),
-                "cards": [
-                    {
-                        "title": card.title,
-                        "description": card.description,
-                        "column": columns[card.column_id],
-                        "lane": lanes[card.lane_id],
-                        "color": card.color,
-                        "due_date": card.due_date,
-                        "assignee": display_name(card.assignee) if card.assignee else "",
-                        "created_at": card.created_at,
-                    }
-                    for card in board.cards.all()
-                ],
-            }
-        )
-    return boards
 
 
 def _expense_groups(user):

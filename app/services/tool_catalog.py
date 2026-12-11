@@ -89,13 +89,6 @@ TOOLS = (
         "url_name": "whiteboards",
     },
     {
-        "id": "kanban",
-        "title": "Kanban-Board",
-        "description": "Eigene Spalten und Swimlanes, Karten per Drag & Drop verschieben, gemeinsam planen.",
-        "icon": "fa-table-columns",
-        "url_name": "kanban_boards",
-    },
-    {
         "id": "retro",
         "title": "Retrospektive",
         "description": "Sammeln, gruppieren, abstimmen, besprechen – mit dem Team, Gäste ohne Konto per Link.",

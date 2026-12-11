@@ -17,7 +17,6 @@ from app.models import (
     ExpenseShare,
     Habit,
     HabitCheck,
-    KanbanBoard,
     MealPlanEntry,
     Note,
     Task,
@@ -232,7 +231,6 @@ def _boards(user, start, end):
     in_year = {"owner": user, "created_at__gte": start, "created_at__lt": end}
     counts = [
         (Whiteboard.objects.filter(**in_year).count(), "Whiteboards"),
-        (KanbanBoard.objects.filter(**in_year).count(), "Kanban-Boards"),
         (UmlDiagram.objects.filter(**in_year).count(), "UML-Diagramme"),
     ]
     total = sum(count for count, _label in counts)

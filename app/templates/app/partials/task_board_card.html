@@ -14,7 +14,7 @@
     data-task-title="{{ item.title|lower }}">
     <strong>
         {% if item.priority != "none" %}<i class="fa-solid fa-flag task-priority-flag is-{{ item.priority }}" aria-hidden="true"></i><span class="visually-hidden">Priorität {{ item.task.get_priority_display }}:</span>{% endif %}
-        {{ item.title }}
+        {% include "app/partials/task_key_chip.html" with task=item.task %}{{ item.title }}
     </strong>
     <small><i class="fa-regular fa-calendar" aria-hidden="true"></i> {{ item.due_label }}</small>
     {% if item.task_list_name or item.labels or item.owner_name or item.assignee_name or item.shared_names or item.subtask_count %}
@@ -32,7 +32,7 @@
         <input type="hidden" name="task_id" value="{{ item.task.id }}">
         {% for key, label in task_status_choices %}
         <button type="submit" name="status" value="{{ key }}"{% if key == item.status %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %} title="{{ label }}">
-            <i class="fa-solid {% if key == 'open' %}fa-circle{% elif key == 'in_progress' %}fa-person-digging{% else %}fa-check{% endif %}" aria-hidden="true"></i>
+            <i class="fa-solid {% if key == 'open' %}fa-circle{% elif key == 'in_progress' %}fa-person-digging{% elif key == 'in_review' %}fa-magnifying-glass{% elif key == 'in_test' %}fa-vial{% else %}fa-check{% endif %}" aria-hidden="true"></i>
             <span class="visually-hidden">Status: {{ label }}</span>
         </button>
         {% endfor %}

@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Das Board in den Aufgaben hat jetzt eine Spalte je Status (Offen, In Arbeit, In Review, In Test,
+  Erledigt) und zeigt die Ticketnummer auf jeder Karte. Erledigte Tickets verschwinden aus dem Board;
+  „Erledigte ansehen“ zeigt sie gesammelt in der Liste. Das eigenständige Kanban-Werkzeug entfällt,
+  alte Kanban-Links führen zu den Aufgaben.
 - Aufgaben werden zu Tickets wie in Jira: Listen heißen jetzt Projekte und haben einen Schlüssel
   (z. B. `LUNORA`), jede Aufgabe in einem Projekt bekommt eine feste Nummer wie `LUNORA-12`.
   Tickets haben einen Typ (Epic, Story, Aufgabe, Bug; Unteraufgaben gehören zum Projekt ihres

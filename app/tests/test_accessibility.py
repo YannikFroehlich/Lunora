@@ -24,7 +24,6 @@ from app.models import (
     ConversationMember,
     ExpenseGroupMember,
     Habit,
-    KanbanBoardShare,
     Loan,
     MealPlanEntry,
     Note,
@@ -43,7 +42,6 @@ from app.models import (
 )
 from app.services.chat import create_poll
 from app.services.expenses import add_expense, create_group
-from app.services.kanban import add_card, add_lane, create_board
 from app.services.note_folder_shares import share_folder
 from app.services.notes import create_note_folder
 from app.services.retro import add_card as add_retro_card
@@ -202,11 +200,6 @@ class PageAccessibilityMarkupTests(TestCase):
             owner=self.mira, title="Klassen", document=empty_uml_document()
         )
         self.whiteboard = Whiteboard.objects.create(owner=self.mira, title="Skizze")
-        # Two lanes and a shared board, so lane menus and the assignee field render too.
-        self.kanban = create_board(self.mira, "Projekt")
-        add_lane(self.kanban, "Team B")
-        KanbanBoardShare.objects.create(board=self.kanban, user=self.lukas)
-        add_card(self.kanban, self.mira, self.kanban.columns.first(), self.kanban.lanes.first(), "Karte")
         # One retro per phase layout: collecting, grouping, and discussing with a presented card.
         self.retros = []
         for phase in ["collect", "group", "discuss", "done"]:
@@ -274,8 +267,6 @@ class PageAccessibilityMarkupTests(TestCase):
             f"/tools/uml/{self.diagram.pk}/",
             "/tools/whiteboard/",
             f"/tools/whiteboard/{self.whiteboard.pk}/",
-            "/tools/kanban/",
-            f"/tools/kanban/{self.kanban.pk}/",
             "/tools/retro/",
             *[f"/tools/retro/{retro.pk}/" for retro in self.retros],
             "/tools/wishlist/",

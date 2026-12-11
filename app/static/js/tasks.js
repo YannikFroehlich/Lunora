@@ -72,7 +72,8 @@
     const state = row.dataset.taskState;
     if (activeFilter === "all") return true;
     if (activeFilter === "open") return state === "open" || state === "overdue";
-    if (activeFilter === "in_progress") return row.dataset.taskStatus === "in_progress";
+    // "In Arbeit" covers every working stage (in progress, in review, in test).
+    if (activeFilter === "in_progress") return row.dataset.taskStatus.startsWith("in_");
     return state === activeFilter;
   }
 
@@ -145,15 +146,17 @@
       const list = column.querySelector("[data-task-board-drop]");
       const cards = Array.from(column.querySelectorAll("[data-task-board-card]"));
       cards.sort(compareRows).forEach((card) => list.appendChild(card));
+      // Done tickets leave the board: that column only counts them and links to the list.
+      const isDoneColumn = column.dataset.taskBoardColumn === "done";
       let columnCount = 0;
       cards.forEach((card) => {
         const isVisible = taskMatchesFilter(card) && taskMatchesView(card);
-        card.hidden = !isVisible;
+        card.hidden = !isVisible || isDoneColumn;
         if (isVisible) columnCount += 1;
       });
       const counter = column.querySelector("[data-task-board-count]");
       if (counter) counter.textContent = String(columnCount);
-      visibleCount += columnCount;
+      if (!isDoneColumn) visibleCount += columnCount;
     });
     return visibleCount;
   }
@@ -242,6 +245,12 @@
       activeFilter = filterButton.dataset.taskFilter || "all";
       syncFilterButtons();
       applyTaskView();
+      return;
+    }
+    if (event.target.closest("[data-task-show-done]")) {
+      activeFilter = "done";
+      syncFilterButtons();
+      setLayout("list");
       return;
     }
     const viewLink = event.target.closest("[data-task-view-link]");

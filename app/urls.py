@@ -102,8 +102,9 @@ urlpatterns = [
         view.whiteboard_comments_api,
         name="whiteboard_comments_api",
     ),
-    path("tools/kanban/", view.kanban_boards, name="kanban_boards"),
-    path("tools/kanban/<int:board_id>/", view.kanban_board, name="kanban_board"),
+    # The kanban tool merged into the tasks board; keep old links landing somewhere useful.
+    path("tools/kanban/", RedirectView.as_view(url="/tasks/", permanent=True)),
+    path("tools/kanban/<int:board_id>/", RedirectView.as_view(url="/tasks/", permanent=True)),
     path("tools/retro/", view.retro_boards, name="retro_boards"),
     path("tools/retro/<int:board_id>/", view.retro_board, name="retro_board"),
     path("retro/join/<str:token>/", view.retro_join, name="retro_join"),
