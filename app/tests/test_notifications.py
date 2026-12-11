@@ -551,6 +551,104 @@ class NotificationCenterTests(TestCase):
         muted_notification.refresh_from_db()
         self.assertIsNone(muted_notification.email_notified_at)
 
+    def test_notification_popup_requires_login(self):
+        response = self.client.get("/notifications/popup/")
+
+        self.assertRedirects(response, "/login/?next=/notifications/popup/")
+
+    def test_header_renders_notification_popup_and_loads_lazily(self):
+        Task.objects.create(
+            user=self.user,
+            title="Bericht abgeben",
+            due_at=timezone.now() - timedelta(minutes=2),
+        )
+        self.client.force_login(self.user)
+
+        home_response = self.client.get("/home/")
+        self.assertEqual(home_response.status_code, 200)
+        self.assertContains(home_response, 'data-notification-menu data-popup-url="/notifications/popup/"')
+        # Normal page loads must not materialize inbox rows until the popup or inbox is opened.
+        self.assertFalse(UserNotification.objects.filter(recipient=self.user).exists())
+
+        popup_response = self.client.get("/notifications/popup/")
+        self.assertEqual(popup_response.status_code, 200)
+        self.assertEqual(popup_response["Cache-Control"], "private, no-store")
+        self.assertContains(
+            popup_response, 'data-notification-popup data-status="unread" data-unread-count="1"'
+        )
+        self.assertContains(popup_response, "Aufgabe fällig: Bericht abgeben")
+        self.assertEqual(UserNotification.objects.filter(recipient=self.user).count(), 1)
+
+    def test_notification_popup_filters_and_in_place_actions(self):
+        unread = UserNotification.objects.create(
+            recipient=self.user,
+            kind=UserNotification.KIND_NOTE_COMMENT,
+            title="Neuer Kommentar",
+            url="/notes/",
+            source_key="note-comment:popup-1",
+        )
+        UserNotification.objects.create(
+            recipient=self.user,
+            kind=UserNotification.KIND_EVENT_INVITATION,
+            title="Gelesene Einladung",
+            url="/calendar/",
+            source_key="event-invitation:popup-2",
+            read_at=timezone.now(),
+        )
+        other_notification = UserNotification.objects.create(
+            recipient=self.other,
+            kind=UserNotification.KIND_TASK_DUE,
+            title="Fremde Aufgabe",
+            url="/tasks/",
+            source_key="task:popup-other",
+        )
+        self.client.force_login(self.user)
+
+        unread_popup = self.client.get("/notifications/popup/")
+        self.assertContains(unread_popup, "Neuer Kommentar")
+        self.assertNotContains(unread_popup, "Gelesene Einladung")
+
+        all_popup = self.client.get("/notifications/popup/?status=all")
+        self.assertContains(all_popup, 'data-status="all"')
+        self.assertContains(all_popup, "Neuer Kommentar")
+        self.assertContains(all_popup, "Gelesene Einladung")
+
+        toggled_read = self.client.post(
+            f"/notifications/{unread.id}/toggle-read/",
+            {"popup": "1", "status": "unread"},
+        )
+        self.assertEqual(toggled_read.status_code, 200)
+        self.assertEqual(toggled_read["Cache-Control"], "private, no-store")
+        self.assertContains(toggled_read, 'data-unread-count="0"')
+        self.assertContains(toggled_read, "Alles erledigt")
+        unread.refresh_from_db()
+        self.assertIsNotNone(unread.read_at)
+
+        toggled_unread = self.client.post(
+            f"/notifications/{unread.id}/toggle-read/",
+            {"popup": "1", "status": "all"},
+        )
+        self.assertEqual(toggled_unread.status_code, 200)
+        self.assertContains(toggled_unread, 'data-unread-count="1"')
+        unread.refresh_from_db()
+        self.assertIsNone(unread.read_at)
+
+        marked_all = self.client.post(
+            "/notifications/mark-all-read/",
+            {"popup": "1", "status": "unread"},
+        )
+        self.assertEqual(marked_all.status_code, 200)
+        self.assertEqual(marked_all["Cache-Control"], "private, no-store")
+        self.assertContains(marked_all, 'data-unread-count="0"')
+        unread.refresh_from_db()
+        self.assertIsNotNone(unread.read_at)
+
+        forbidden = self.client.post(
+            f"/notifications/{other_notification.id}/toggle-read/",
+            {"popup": "1", "status": "unread"},
+        )
+        self.assertEqual(forbidden.status_code, 404)
+
 
 @override_settings(
     WEB_PUSH_ENABLED=True,

@@ -164,6 +164,7 @@ urlpatterns = [
     ),
     path("notifications/push-test/", view.web_push_test, name="web_push_test"),
     path("notifications/", view.notification_center, name="notification_center"),
+    path("notifications/popup/", view.notification_popup, name="notification_popup"),
     path(
         "notifications/mark-all-read/",
         view.notification_mark_all_read,

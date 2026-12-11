@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from app.models import UserNotification
 from app.services.notification_preferences import CHANNEL_INBOX, enabled_notification_kinds
@@ -31,23 +31,21 @@ from app.services.web_push import (
 from app.views.navigation import local_return_to
 
 
-@login_required
-def notification_center(request):
+def _notification_inbox_data(user, selected_filter, *, page_number=None, per_page=25):
     flags = feature_flags()
     materialize_user_notification_sources(
-        request.user,
+        user,
         include_reminders=flags.get("calendar_reminders", False),
         include_tasks=flags.get("tasks", False),
         include_habits=flags.get("tool_habits", False),
     )
 
-    selected_filter = request.GET.get("status", "unread")
     if selected_filter not in {"unread", "all"}:
         selected_filter = "unread"
 
-    visible_kinds = enabled_notification_kinds(request.user, CHANNEL_INBOX)
+    visible_kinds = enabled_notification_kinds(user, CHANNEL_INBOX)
     notifications = UserNotification.objects.filter(
-        recipient=request.user,
+        recipient=user,
         kind__in=visible_kinds,
     ).select_related("actor")
     total_count = notifications.count()
@@ -55,20 +53,46 @@ def notification_center(request):
     if selected_filter == "unread":
         notifications = notifications.filter(read_at__isnull=True)
 
-    paginator = Paginator(notifications, 25)
-    page = paginator.get_page(request.GET.get("page"))
-    page.object_list = notification_display_items(page.object_list, request.user)
+    paginator = Paginator(notifications, per_page)
+    page = paginator.get_page(page_number)
+    page.object_list = notification_display_items(page.object_list, user)
+    return {
+        "notification_page": page,
+        "selected_filter": selected_filter,
+        "total_notification_count": total_count,
+        "unread_notification_count": unread_count,
+    }
+
+
+def _render_notification_popup(request, selected_filter):
+    context = _notification_inbox_data(request.user, selected_filter, per_page=20)
+    response = render(request, "app/partials/notification_popup.html", context)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+def notification_center(request):
+    context = _notification_inbox_data(
+        request.user,
+        request.GET.get("status", "unread"),
+        page_number=request.GET.get("page"),
+        per_page=25,
+    )
     return render(
         request,
         "app/notifications.html",
         {
             "active_page": "notifications",
-            "notification_page": page,
-            "selected_filter": selected_filter,
-            "total_notification_count": total_count,
-            "unread_notification_count": unread_count,
+            **context,
         },
     )
+
+
+@login_required
+@require_GET
+def notification_popup(request):
+    return _render_notification_popup(request, request.GET.get("status", "unread"))
 
 
 @login_required
@@ -104,6 +128,9 @@ def notification_toggle_read(request, notification_id):
     notification.read_at = None if notification.read_at else timezone.now()
     notification.save(update_fields=["read_at"])
 
+    if request.POST.get("popup") == "1":
+        return _render_notification_popup(request, request.POST.get("status", "unread"))
+
     return_to = local_return_to(request)
     if return_to:
         return redirect(return_to)
@@ -122,6 +149,8 @@ def notification_mark_all_read(request):
         kind__in=enabled_notification_kinds(request.user, CHANNEL_INBOX),
         read_at__isnull=True,
     ).update(read_at=timezone.now())
+    if request.POST.get("popup") == "1":
+        return _render_notification_popup(request, request.POST.get("status", "unread"))
     return redirect(f"{reverse('notification_center')}?status=all")
 
 
