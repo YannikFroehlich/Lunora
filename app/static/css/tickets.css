@@ -2880,3 +2880,126 @@ a.tickets-project-card-head {
   font-size: var(--text-sm);
   color: var(--color-muted);
 }
+
+/* Custom right-click context menu on the backlog page (matches .notes-context-menu) */
+.backlog-table tbody tr.has-context-menu > * {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--surface-control));
+}
+
+.tickets-context-menu {
+  position: fixed;
+  z-index: 10050;
+  min-width: 230px;
+  max-width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--surface-panel) 95%, transparent);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--yf-shadow);
+  backdrop-filter: blur(18px);
+}
+
+.tickets-context-menu[hidden],
+.tickets-context-menu button[hidden] {
+  display: none;
+}
+
+.tickets-context-head {
+  padding: 6px 10px 7px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--yf-line);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.tickets-context-section {
+  padding: 6px 10px 2px;
+  font-size: var(--text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.tickets-context-menu button,
+.tickets-context-sub > summary {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tickets-context-sub > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tickets-context-menu button i,
+.tickets-context-sub > summary > i:first-child {
+  width: 16px;
+  flex: 0 0 auto;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.tickets-context-menu button:hover,
+.tickets-context-menu button:focus-visible,
+.tickets-context-sub > summary:hover,
+.tickets-context-sub > summary:focus-visible {
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  outline: 0;
+}
+
+.tickets-context-menu button:hover i,
+.tickets-context-menu button:focus-visible i,
+.tickets-context-sub > summary:hover > i:first-child,
+.tickets-context-sub > summary:focus-visible > i:first-child {
+  color: var(--color-accent-strong);
+}
+
+.tickets-context-chevron {
+  margin-left: auto;
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+  transition: transform 0.16s ease;
+}
+
+.tickets-context-sub[open] > summary .tickets-context-chevron {
+  transform: rotate(90deg);
+}
+
+.tickets-context-sub-list {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 4px 12px;
+  margin-left: 10px;
+  border-left: 1px solid var(--yf-line);
+}
+
+.tickets-context-menu button.context-menu-separator {
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--yf-line);
+  border-radius: 0 0 var(--radius-xs) var(--radius-xs);
+}
+
+.tickets-context-menu button.is-danger,
+.tickets-context-menu button.is-danger i {
+  color: var(--color-danger);
+}

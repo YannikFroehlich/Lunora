@@ -830,6 +830,19 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
         for task in own.filter(archived_at__isnull=False):
             changed += _set_archived(task, False, user)
         return changed
+    if action == "priority":
+        if value not in dict(Task.PRIORITY_CHOICES):
+            return 0
+        changed = 0
+        for task in own:
+            if task.priority == value:
+                continue
+            before = ticket_snapshot(task)
+            task.priority = value
+            task.save(update_fields=["priority", "updated_at"])
+            record_ticket_changes(task, before, user, fields=("priority",))
+            changed += 1
+        return changed
     if action == "epic":
         epic = None
         if value:
