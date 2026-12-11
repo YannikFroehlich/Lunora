@@ -6,7 +6,7 @@
 {% block tickets_content %}
 {% localize off %}
 <header class="tickets-head">
-    <nav class="tickets-crumbs" aria-label="Pfad"><a href="{% url 'tickets_home' %}">Projekte</a></nav>
+    <nav class="tickets-crumbs" aria-label="Pfad"><a href="{% url 'tickets_projects' %}">Projekte</a></nav>
     <div class="tickets-head-row">
         {% include "app/tickets/partials/project_badge.html" %}
         <h1>{{ project.name }}</h1>
@@ -72,7 +72,7 @@
     <div class="ticket-panel-head">
         <h2 id="epics-title">Epics</h2>
         <span class="ticket-muted">{{ overview.epics|length }}</span>
-        <a class="tickets-filter-reset" href="{% url 'ticket_project_tab' project.key 'timeline' %}">In der Zeitachse ansehen</a>
+        <a class="tickets-filter-reset" href="{% url 'tickets_timeline' %}?project={{ project.key }}">In der Zeitachse ansehen</a>
     </div>
     {% if overview.epics %}
     <div class="backlog-scroll is-flat">
@@ -175,7 +175,7 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="task_list_delete">
             <input type="hidden" name="task_list_id" value="{{ project.pk }}">
-            <input type="hidden" name="return_to" value="{% url 'tickets_home' %}">
+            <input type="hidden" name="return_to" value="{% url 'tickets_projects' %}">
             <button class="ghost-button is-danger" type="submit"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Projekt löschen</button>
         </form>
     </div>

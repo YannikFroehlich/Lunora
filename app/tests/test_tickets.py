@@ -15,7 +15,7 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
-from app.services.tickets import project_backlog, project_board, project_releases
+from app.services.tickets import project_releases, ticket_backlog, ticket_board
 from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
 from app.tests.helpers import PNG_1X1_BYTES
@@ -190,11 +190,13 @@ class TicketBoardTests(TestCase):
         project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         Task.objects.create(user=self.user, title="Prüfen", task_list=project, stage=Task.STATUS_IN_TEST)
         self.assertRedirects(
-            self.client.get(f"/tasks/?project={project.pk}&layout=board"), "/tickets/LUNORA/board/"
+            self.client.get(f"/tasks/?project={project.pk}&layout=board"), "/tickets/?project=LUNORA"
         )
-        self.assertRedirects(self.client.get(f"/tasks/?project={project.pk}"), "/tickets/LUNORA/backlog/")
+        self.assertRedirects(
+            self.client.get(f"/tasks/?project={project.pk}"), "/tickets/backlog/?project=LUNORA"
+        )
         response = self.client.get("/tasks/")
-        self.assertContains(response, 'href="/tickets/LUNORA/"')
+        self.assertContains(response, 'href="/tickets/?project=LUNORA"')
         self.assertContains(response, 'href="/browse/LUNORA-1/"')
 
     def test_old_kanban_links_land_on_the_tasks(self):
@@ -253,19 +255,23 @@ class ProjectPageTests(TestCase):
         self.assertRedirects(response, "/tickets/LUNORA/")
         response = self.client.get("/tickets/LUNORA/")
         self.assertContains(response, "25 % erledigt")
-        self.assertContains(response, 'href="/tickets/LUNORA/board/"')
+        self.assertContains(response, 'href="/tickets/LUNORA/releases/"')
         self.assertContains(response, "<h1>Lunora</h1>", html=True)
 
     def test_ticket_home_and_old_project_links(self):
         self._ticket("Fertig", is_done=True)
-        response = self.client.get("/tickets/")
+        response = self.client.get("/tickets/projects/")
         self.assertContains(response, 'href="/tickets/LUNORA/"')
         self.assertContains(response, "50 % erledigt")
         self.assertRedirects(
             self.client.get("/projects/LUNORA/timeline/"),
             "/tickets/LUNORA/timeline/",
             status_code=301,
-            target_status_code=200,
+            target_status_code=302,
+        )
+        self.assertRedirects(
+            self.client.get("/tickets/LUNORA/backlog/?view=done"),
+            "/tickets/backlog/?view=done&project=LUNORA",
         )
         self.assertEqual(self.client.get("/tickets/LUNORA/nope/").status_code, 404)
 
@@ -278,7 +284,7 @@ class ProjectPageTests(TestCase):
         )
         self._ticket("Später", start_date=date(2027, 6, 1))
         self._ticket("Ohne Daten")
-        timeline = project_timeline(self.user, self.project, "2026-11")
+        timeline = project_timeline(self.user, [self.project], "2026-11")
         rows = {row["key"]: row for row in timeline["rows"]}
         self.assertEqual([row["key"] for row in timeline["rows"]][:2], ["LUNORA-1", story.key])
         self.assertEqual(rows[story.key]["depth"], 1)
@@ -290,25 +296,29 @@ class ProjectPageTests(TestCase):
         self.assertIsNone(rows["LUNORA-4"]["bar"])
         self.assertEqual(timeline["previous"], "2026-10-01")
         self.assertEqual([column["label"] for column in timeline["columns"]][0], "November 2026")
-        response = self.client.get("/tickets/LUNORA/timeline/?start=2026-11")
+        response = self.client.get("/tickets/timeline/?project=LUNORA&start=2026-11")
         self.assertContains(response, "01.11.2026 – 31.01.2027")
         self.assertContains(response, 'class="timeline-bar is-open kind-task"')
 
     def test_timeline_scales(self):
-        weeks = project_timeline(self.user, self.project, "2026-12-09", "weeks")
+        weeks = project_timeline(self.user, [self.project], "2026-12-09", "weeks")
         self.assertEqual(
             [column["label"] for column in weeks["columns"]],
             ["KW 50", "KW 51", "KW 52", "KW 53", "KW 1", "KW 2"],
         )
         self.assertEqual((weeks["previous"], weeks["next"]), ("2026-11-30", "2026-12-14"))
-        quarters = project_timeline(self.user, self.project, "2026-11", "quarters")
+        quarters = project_timeline(self.user, [self.project], "2026-11", "quarters")
         self.assertEqual(
             [column["label"] for column in quarters["columns"]], ["Q4 2026", "Q1 2027", "Q2 2027", "Q3 2027"]
         )
         self.assertEqual(quarters["next"], "2027-01-01")
-        self.assertEqual(project_timeline(self.user, self.project, "2026-11", "decades")["scale"], "months")
-        response = self.client.get("/tickets/LUNORA/timeline/?scale=quarters")
-        self.assertContains(response, '<a href="?scale=quarters" aria-current="page">Quartale</a>', html=True)
+        self.assertEqual(project_timeline(self.user, [self.project], "2026-11", "decades")["scale"], "months")
+        response = self.client.get("/tickets/timeline/?project=LUNORA&scale=quarters")
+        self.assertContains(
+            response,
+            '<a href="?scale=quarters&amp;project=LUNORA" aria-current="page">Quartale</a>',
+            html=True,
+        )
 
     def test_strangers_do_not_see_the_project(self):
         other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
@@ -316,7 +326,8 @@ class ProjectPageTests(TestCase):
         self.assertEqual(self.client.get("/tickets/LUNORA/").status_code, 404)
         self.epic.assignee = other
         self.epic.save()
-        self.assertEqual(self.client.get("/tickets/LUNORA/timeline/").status_code, 200)
+        self.assertEqual(self.client.get("/tickets/LUNORA/").status_code, 200)
+        self.assertContains(self.client.get("/tickets/timeline/?project=LUNORA"), "LUNORA-1")
 
     def test_start_must_not_be_after_the_due_date(self):
         response = self.client.post(
@@ -351,7 +362,7 @@ class ProjectBoardTests(TestCase):
         review = self._ticket("Prüfen", stage=Task.STATUS_IN_REVIEW, assignee=self.bob)
         self._ticket("Unteraufgabe", parent=high)
         self._ticket("Fertig", is_done=True, completed_at=timezone.now())
-        board = project_board(self.user, self.project, {})
+        board = ticket_board(self.user, [self.project], {})
         columns = {
             column["status"]: [card["task"] for card in column["cards"]] for column in board["columns"]
         }
@@ -360,7 +371,7 @@ class ProjectBoardTests(TestCase):
         self.assertEqual((board["open_count"], board["done_count"], board["done_this_week"]), (3, 1, 1))
         self.assertEqual({person["id"] for person in board["filters"]["people"]}, {self.user.pk, self.bob.pk})
 
-        response = self.client.get("/tickets/LUNORA/board/")
+        response = self.client.get("/tickets/?project=LUNORA")
         self.assertContains(response, "<h1>Board</h1>", html=True)
         self.assertContains(response, f'data-ticket-card="{high.pk}"')
         self.assertNotContains(response, f'data-ticket-card="{self.epic.pk}"')
@@ -370,7 +381,7 @@ class ProjectBoardTests(TestCase):
         bobs = self._ticket("Bobs Bug", kind=Task.KIND_BUG, assignee=self.bob)
 
         def keys(**params):
-            board = project_board(self.user, self.project, params)
+            board = ticket_board(self.user, [self.project], params)
             return [card["task"] for column in board["columns"] for card in column["cards"]]
 
         self.assertEqual(keys(person=str(self.bob.pk)), [bobs])
@@ -388,10 +399,10 @@ class ProjectBoardTests(TestCase):
                 "title": "Neu im Review",
                 "task_list": self.project.pk,
                 "stage": Task.STATUS_IN_REVIEW,
-                "return_to": "/tickets/LUNORA/board/",
+                "return_to": "/tickets/?project=LUNORA",
             },
         )
-        self.assertRedirects(response, "/tickets/LUNORA/board/")
+        self.assertRedirects(response, "/tickets/?project=LUNORA")
         task = Task.objects.get(title="Neu im Review")
         self.assertEqual((task.stage, task.is_in_progress, task.key), ("in_review", True, "LUNORA-2"))
         # Done can't be picked that way: it would skip completed_at and recurrence.
@@ -476,7 +487,7 @@ class TicketHistoryTests(TestCase):
         )
 
     def test_create_dialog_offers_the_next_key(self):
-        response = self.client.get("/tickets/LUNORA/board/")
+        response = self.client.get("/tickets/?project=LUNORA")
         self.assertContains(response, 'id="ticket-create"')
         self.assertEqual(response.context["ticket_form_data"]["next_keys"], {self.project.pk: "LUNORA-1"})
 
@@ -496,7 +507,7 @@ class BacklogTests(TestCase):
         late = self._ticket("Spät", epic=self.epic, due_at=timezone.now() - timedelta(days=1))
         bobs = self._ticket("Bobs", assignee=self.bob)
         self._ticket("Fertig", epic=self.epic, is_done=True)
-        backlog = project_backlog(self.user, self.project, {})
+        backlog = ticket_backlog(self.user, [self.project], {})
         self.assertEqual(
             {item["value"]: item["count"] for item in backlog["views"]},
             {"open": 2, "mine": 1, "overdue": 1, "done": 1},
@@ -506,10 +517,10 @@ class BacklogTests(TestCase):
             [(self.epic, [late]), (None, [bobs])],
         )
         self.assertEqual((backlog["groups"][0]["done"], backlog["groups"][0]["total"]), (1, 2))
-        mine = project_backlog(self.user, self.project, {"view": "mine"})
+        mine = ticket_backlog(self.user, [self.project], {"view": "mine"})
         self.assertEqual([card["task"] for group in mine["groups"] for card in group["cards"]], [late])
 
-        response = self.client.get("/tickets/LUNORA/backlog/?view=overdue")
+        response = self.client.get("/tickets/backlog/?view=overdue&project=LUNORA")
         self.assertContains(response, "<h1>Backlog</h1>", html=True)
         self.assertContains(response, late.title)
         self.assertNotContains(response, "Bobs")
@@ -530,11 +541,11 @@ class BacklogTests(TestCase):
                     "task_ids": ids,
                     "bulk_action": action,
                     **extra,
-                    "return_to": "/tickets/LUNORA/backlog/",
+                    "return_to": "/tickets/backlog/?project=LUNORA",
                 },
             )
 
-        self.assertRedirects(post("status", bulk_status="in_test"), "/tickets/LUNORA/backlog/")
+        self.assertRedirects(post("status", bulk_status="in_test"), "/tickets/backlog/?project=LUNORA")
         self.assertEqual(set(Task.objects.filter(pk__in=ids).values_list("stage", flat=True)), {"in_test"})
         post("epic", bulk_epic=self.epic.pk)
         self.assertEqual(
@@ -544,6 +555,79 @@ class BacklogTests(TestCase):
         self.assertTrue(first.events.filter(field="epic").exists())
         post("delete")
         self.assertEqual(list(Task.objects.filter(pk__in=ids).values_list("title", flat=True)), ["Fremd"])
+
+
+class OneBoardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.lunora = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.haus = TaskList.objects.create(owner=self.user, name="Haus", key="HAUS")
+        self.secret = TaskList.objects.create(owner=self.bob, name="Geheim", key="GEHEIM")
+        self.app = Task.objects.create(user=self.user, title="App bauen", task_list=self.lunora)
+        self.roof = Task.objects.create(
+            user=self.user, title="Dach prüfen", task_list=self.haus, stage=Task.STATUS_IN_PROGRESS
+        )
+        Task.objects.create(user=self.bob, title="Bobs Sache", task_list=self.secret)
+
+    def cards(self, response):
+        return {card["task"] for column in response.context["board"]["columns"] for card in column["cards"]}
+
+    def test_the_board_shows_every_project_and_chips_narrow_it(self):
+        response = self.client.get("/tickets/")
+        self.assertEqual(self.cards(response), {self.app, self.roof})
+        self.assertContains(response, "Alle Projekte · 2 offene Tickets")
+        self.assertContains(response, 'class="ticket-card-project"')
+        self.assertContains(response, 'href="?project=LUNORA"')
+        self.assertContains(response, '<select name="task_list" required')
+
+        response = self.client.get("/tickets/?project=haus&project=GEHEIM")
+        self.assertEqual(self.cards(response), {self.roof})
+        self.assertEqual(response.context["sidebar"]["project"], self.haus)
+        self.assertNotContains(response, 'class="ticket-card-project"')
+        self.assertContains(response, 'href="?project=HAUS&amp;project=LUNORA"')
+        self.assertContains(response, f'<input type="hidden" name="task_list" value="{self.haus.pk}">')
+        self.assertContains(response, 'href="/tickets/HAUS/releases/"')
+
+        response = self.client.get("/tickets/?project=LUNORA&project=HAUS&q=dach")
+        self.assertEqual(self.cards(response), {self.roof})
+        self.assertContains(response, '<input type="hidden" name="project" value="LUNORA">')
+
+    def test_grouping_splits_the_board_into_project_lanes(self):
+        response = self.client.get("/tickets/?group=project")
+        lanes = response.context["board"]["lanes"]
+        self.assertEqual([lane["project"] for lane in lanes], [self.lunora, self.haus])
+        self.assertEqual([[len(cell["cards"]) for cell in lane["cells"]] for lane in lanes][1], [0, 1, 0, 0])
+        self.assertContains(response, "Gruppierung aufheben")
+        # One project shown: nothing to group.
+        self.assertFalse(self.client.get("/tickets/?group=project&project=HAUS").context["grouped"])
+
+    def test_backlog_and_timeline_span_projects_and_the_sidebar_counts_all(self):
+        response = self.client.get("/tickets/backlog/")
+        self.assertEqual(
+            {card["task"] for group in response.context["backlog"]["groups"] for card in group["cards"]},
+            {self.app, self.roof},
+        )
+        self.assertEqual(response.context["sidebar"]["active"], "backlog")
+        self.assertEqual(
+            {item.key: item.open_count for item in response.context["sidebar"]["projects"]},
+            {"LUNORA": 1, "HAUS": 1},
+        )
+        timeline = self.client.get("/tickets/timeline/?project=HAUS").context["timeline"]
+        self.assertEqual([row["task"] for row in timeline["rows"]], [self.roof])
+
+    def test_the_dashboard_widget_opens_the_board_or_the_inbox(self):
+        from app.services.dashboard import normalize_dashboard_layout
+
+        def stored(value):
+            return normalize_dashboard_layout(
+                {"order": [], "hidden": [], "widgets": {"tasks": {"open": value}}}
+            )
+
+        self.assertEqual(stored("inbox")["widgets"]["tasks"]["open"], "inbox")
+        self.assertEqual(stored("kanban")["widgets"]["tasks"]["open"], "board")
+        self.assertContains(self.client.get("/home/"), 'aria-label="Board öffnen"')
 
 
 class OverviewAndHomeTests(TestCase):
@@ -569,7 +653,7 @@ class OverviewAndHomeTests(TestCase):
         self.assertEqual(overview["epics"][0]["person"]["id"], self.bob.pk)
         [item] = overview["activity_items"]
         self.assertEqual((item["field"], item["status"]), ("status", "in_review"))
-        self.assertContains(response, 'href="/tickets/LUNORA/backlog/?view=overdue"')
+        self.assertContains(response, 'href="/tickets/backlog/?view=overdue"')
         self.assertContains(response, 'id="project-edit"')
         self.assertEqual(epic.key, "LUNORA-1")
 
@@ -579,7 +663,7 @@ class OverviewAndHomeTests(TestCase):
         mine = self._ticket("Meins", due_at=timezone.now() - timedelta(days=1))
         self._ticket("Bobs", assignee=self.bob)
         self._ticket("Fertig", is_done=True)
-        response = self.client.get("/tickets/")
+        response = self.client.get("/tickets/projects/")
         self.assertEqual([card["task"] for card in response.context["my_work"]], [mine, assigned])
         self.assertEqual(response.context["my_work"][0]["relative"], "seit 1 Tag")
         self.assertContains(response, 'href="/tickets/HAUS/"')
@@ -630,7 +714,7 @@ class TicketLinkTests(TestCase):
             [("wird blockiert von", True)],
         )
         self.assertContains(self.client.get("/browse/LUNORA-1/"), "blockiert")
-        board = project_board(self.user, self.project, {})
+        board = ticket_board(self.user, [self.project], {})
         cards = {card["task"]: card for column in board["columns"] for card in column["cards"]}
         self.assertTrue(cards[self.second]["blocked"])
         self.assertFalse(cards[self.first]["blocked"])
@@ -732,7 +816,7 @@ class AssistantAndTimelineDragTests(TestCase):
         ticket.refresh_from_db()
         self.assertTrue(ticket.assistant_assigned)
         self.assertEqual(ticket.events.get(field="assistant").new_value, "Claude")
-        board = project_board(self.user, self.project, {})
+        board = ticket_board(self.user, [self.project], {})
         self.assertEqual(board["columns"][0]["cards"][0]["person"]["name"], "Claude")
         self.assertContains(self.client.get("/browse/LUNORA-1/"), "Claude zurücknehmen")
         self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk})
@@ -752,11 +836,11 @@ class AssistantAndTimelineDragTests(TestCase):
                     "form_name": "ticket_dates",
                     "task_id": ticket.pk,
                     **days,
-                    "return_to": "/tickets/LUNORA/timeline/",
+                    "return_to": "/tickets/timeline/?project=LUNORA",
                 },
             )
 
-        self.assertRedirects(drag(move_days=7), "/tickets/LUNORA/timeline/")
+        self.assertRedirects(drag(move_days=7), "/tickets/timeline/?project=LUNORA")
         ticket.refresh_from_db()
         self.assertEqual(ticket.start_date, date(2026, 12, 8))
         self.assertEqual(
@@ -770,7 +854,7 @@ class AssistantAndTimelineDragTests(TestCase):
         self.assertEqual(localtime_for_user(ticket.due_at, self.user).date(), date(2026, 12, 14))
         self.assertEqual(set(ticket.events.values_list("field", flat=True)), {"start_date", "due_at"})
 
-        timeline = project_timeline(self.user, self.project, "2026-12")
+        timeline = project_timeline(self.user, [self.project], "2026-12")
         self.assertTrue(timeline["rows"][0]["movable"])
         other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.client.force_login(other)
@@ -802,7 +886,7 @@ class ProjectImageTests(TestCase):
         project = TaskList.objects.get(key="WEB")
         self.assertTrue(project.image.name.startswith("projects/"))
         self.assertNotIn("logo", project.image.name)  # random name, not guessable
-        page = self.client.get("/tickets/").content.decode()
+        page = self.client.get("/tickets/projects/").content.decode()
         self.assertIn(f'src="{project.image.url}"', page)
         self.assertIn("tickets-project-badge is-image", page)
 

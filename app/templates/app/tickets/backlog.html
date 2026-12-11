@@ -1,13 +1,14 @@
 {% extends 'app/tickets/layout.html' %}
 
-{% block title %}Backlog · {{ project.name }} • Lunora{% endblock %}
+{% block title %}Backlog{% if scope.single %} · {{ scope.single.name }}{% endif %} • Lunora{% endblock %}
 
 {% block tickets_content %}
 {% include "app/tickets/page_head.html" with title="Backlog" %}
+{% include "app/tickets/partials/scope_chips.html" %}
 
 <nav class="ticket-tabs is-views" aria-label="Ansicht">
     {% for item in backlog.views %}
-    <a href="?view={{ item.value }}" {% if backlog.view == item.value %}aria-current="page"{% endif %}>{{ item.name }} <small{% if item.value == "overdue" and item.count %} class="is-alert"{% endif %}>{{ item.count }}</small></a>
+    <a href="?view={{ item.value }}{% if scope_chips.query %}&amp;{{ scope_chips.query }}{% endif %}" {% if backlog.view == item.value %}aria-current="page"{% endif %}>{{ item.name }} <small{% if item.value == "overdue" and item.count %} class="is-alert"{% endif %}>{{ item.count }}</small></a>
     {% endfor %}
 </nav>
 
@@ -35,7 +36,7 @@
     <label class="visually-hidden" for="bulk-release">Release setzen</label>
     <select id="bulk-release" name="bulk_release">
         <option value="">Kein Release</option>
-        {% for release in backlog.releases %}<option value="{{ release.pk }}">{{ release.name }}</option>{% endfor %}
+        {% for release in backlog.releases %}<option value="{{ release.pk }}">{% if show_project %}{{ release.task_list.key }} · {% endif %}{{ release.name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="release">Release setzen</button>
     {% endif %}
@@ -72,7 +73,7 @@
                 {% for card in group.cards %}
                 <tr>
                     <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
-                    <td><span class="backlog-key">{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
+                    <td><span class="backlog-key">{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
                     <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
                     <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
                     <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>

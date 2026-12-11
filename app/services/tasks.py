@@ -1122,8 +1122,8 @@ def _timeline_window(scale, start, today):
     return first, columns[-1]["end"], columns, _add_months(first, -1), _add_months(first, 1)
 
 
-def project_timeline(user, project, start=None, scale="months"):
-    """Jira's timeline: epics with their tickets as rows, each with a bar over the window.
+def project_timeline(user, projects, start=None, scale="months"):
+    """Jira's timeline over ``projects``: epics with their tickets as rows, each with a bar over the window.
 
     Epics without dates of their own span their tickets (shown as rolled up). scale is one of
     TIMELINE_SCALES; start ("2026-11" or "2026-11-30") picks where the window opens."""
@@ -1146,7 +1146,13 @@ def project_timeline(user, project, start=None, scale="months"):
     for column in columns:
         column["width"] = round((column["end"] - column["start"]).days * 100 / window_days, 3)
 
-    tickets = sorted(_project_tickets(user, project).filter(parent__isnull=True), key=lambda t: t.number)
+    order = {project.pk: index for index, project in enumerate(projects)}
+    tickets = sorted(
+        visible_tasks(user)
+        .filter(task_list__in=list(order), number__isnull=False, parent__isnull=True)
+        .select_related("task_list"),
+        key=lambda t: (order[t.task_list_id], t.number),
+    )
     spans = {ticket.pk: _ticket_span(ticket, user) for ticket in tickets}
     children = {}
     for ticket in tickets:

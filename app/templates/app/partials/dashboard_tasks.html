@@ -1,6 +1,10 @@
-{% url 'tasks' as tasks_url %}
-<div class="soft-contents" id="dashboard-body-tasks" data-soft-region>
-{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Tickets" link_url=tasks_url link_label="Tickets öffnen" %}
+{% url 'tickets_home' as board_url %}{% url 'tasks' as inbox_url %}
+<div class="soft-contents" id="dashboard-body-tasks" data-soft-region data-open-board="{{ board_url }}" data-open-inbox="{{ inbox_url }}">
+{% if widget.options.open == "inbox" %}
+{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Tickets" link_url=inbox_url link_label="Eingang öffnen" %}
+{% else %}
+{% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-list-check" title="Tickets" link_url=board_url link_label="Board öffnen" %}
+{% endif %}
 <ul class="widget-list">
     {% for task in dashboard_tasks %}
     <li data-dashboard-item{% if forloop.counter > widget.options.limit %} hidden{% endif %}>

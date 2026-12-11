@@ -4,7 +4,7 @@
 
 {% block tickets_content %}
 <nav class="tickets-crumbs" aria-label="Pfad">
-    <a href="{% url 'tickets_home' %}">Projekte</a><span aria-hidden="true">/</span>
+    <a href="{% url 'tickets_projects' %}">Projekte</a><span aria-hidden="true">/</span>
     <a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a><span aria-hidden="true">/</span>
     {% with up=ticket.epic|default:ticket.parent %}{% if up %}<a href="{% url 'ticket_detail' up.key %}">{{ up.key }} {{ up.title|truncatechars:40 }}</a><span aria-hidden="true">/</span>{% endif %}{% endwith %}
     <span aria-current="page">{{ ticket.key }}</span>
@@ -23,7 +23,7 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="task_delete">
             <input type="hidden" name="task_id" value="{{ ticket.pk }}">
-            <input type="hidden" name="return_to" value="{% url 'ticket_project_tab' project.key 'board' %}">
+            <input type="hidden" name="return_to" value="{% url 'tickets_home' %}?project={{ project.key }}">
             <button class="ghost-button" type="submit" aria-label="Ticket löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
         </form>
         {% endif %}

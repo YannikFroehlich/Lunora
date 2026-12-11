@@ -515,6 +515,16 @@
       if ("period" in settings) {
         activateStatsPeriod(widget, settings.period);
       }
+      if ("open" in settings) {
+        const body = widget.querySelector("[data-open-board]");
+        const link = body?.querySelector(".widget-head-link[href]");
+        if (link) {
+          const inbox = settings.open === "inbox";
+          link.href = inbox ? body.dataset.openInbox : body.dataset.openBoard;
+          link.title = inbox ? "Eingang öffnen" : "Board öffnen";
+          link.setAttribute("aria-label", link.title);
+        }
+      }
       if ("hidden_tiles" in settings) {
         const hiddenTiles = new Set(settings.hidden_tiles);
         widget.querySelectorAll("[data-quick-tile]").forEach((tile) => {
@@ -526,7 +536,7 @@
         const key = input.dataset.dashboardSetting;
         if (key === "size" || key === "tone") {
           input.checked = settings[key] === input.value;
-        } else if (key === "limit" || key === "period") {
+        } else if (key === "limit" || key === "period" || key === "open") {
           input.value = String(settings[key]);
         } else if (key === "show_tomorrow") {
           input.checked = Boolean(settings.show_tomorrow);
@@ -543,7 +553,7 @@
       if (!settings) {
         return;
       }
-      if (key === "size" || key === "tone" || key === "period") {
+      if (key === "size" || key === "tone" || key === "period" || key === "open") {
         settings[key] = input.value;
       } else if (key === "limit") {
         settings.limit = Number(input.value);
