@@ -262,13 +262,15 @@ def year_in_review(user, year):
     slides += _calendar(user, start, end)
     if feature_enabled("messages"):
         slides += _messages(user, start, end)
-    if feature_enabled("tools"):
-        slides += (
-            _habits(user, year)
-            + _meals(user, year)
-            + _expenses(user, year)
-            + _vocabulary(user, start, end)
-            + _boards(user, start, end)
-            + _gifts(user, start, end)
-        )
+    tool_slides = (
+        ("tool_habits", lambda: _habits(user, year)),
+        ("tool_recipes", lambda: _meals(user, year)),
+        ("tool_expenses", lambda: _expenses(user, year)),
+        ("tool_vocabulary", lambda: _vocabulary(user, start, end)),
+        ("tools", lambda: _boards(user, start, end)),
+        ("tool_wishlist", lambda: _gifts(user, start, end)),
+    )
+    for flag, slide in tool_slides:
+        if feature_enabled(flag):
+            slides += slide()
     return slides

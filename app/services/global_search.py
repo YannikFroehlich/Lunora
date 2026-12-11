@@ -34,6 +34,7 @@ from app.services.note_search import (
 from app.services.notes import accessible_notes, filter_by_tags, split_tag_filters
 from app.services.notifications import materialize_saved_search_alert
 from app.services.saved_searches import enabled_search_areas, search_url
+from app.services.system_settings import feature_flags
 from app.services.tasks import visible_tasks
 from app.services.user_preferences import (
     format_user_date,
@@ -321,6 +322,7 @@ class GlobalSearch:
         return rows
 
     def tools(self, limit):
+        flags = feature_flags()
         vocabulary_lists = self.text_matches(
             VocabularyList.objects.filter(Q(owner=self.user) | Q(shares__user=self.user)),
             ["title", "cards__term", "cards__translation"],
@@ -336,6 +338,7 @@ class GlobalSearch:
                 subtitle="Vokabelliste" if item.owner_id == self.user.pk else "Geteilte Vokabelliste",
             )
             for item in vocabulary_lists
+            if flags["tool_vocabulary"]
         ]
         diagrams = self.text_matches(UmlDiagram.objects.filter(owner=self.user), ["title"]).order_by(
             "-updated_at", "-id"
@@ -348,6 +351,7 @@ class GlobalSearch:
                 subtitle="UML-Klassendiagramm",
             )
             for diagram in diagrams
+            if flags["tool_uml"]
         ]
         # Texts on a board count too; the snippet shows where the hit is when it isn't in the title.
         boards = self.text_matches(accessible_whiteboards(self.user), ["title", "plain_text"]).order_by(
@@ -362,6 +366,7 @@ class GlobalSearch:
                 text=board.plain_text,
             )
             for board in boards
+            if flags["tool_whiteboard"]
         ]
         return rows[:limit]
 

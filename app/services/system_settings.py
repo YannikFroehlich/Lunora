@@ -8,6 +8,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from app.models import SystemSettings
+from app.services.tool_catalog import TOOLS
 
 FEATURE_FIELDS = {
     "calendar_event_creation": "calendar_event_creation_enabled",
@@ -59,6 +60,7 @@ class DefaultSystemSettings:
     tools_enabled: bool = True
     note_public_links_enabled: bool = True
     assistant_access_enabled: bool = False
+    disabled_tools: tuple = ()
     user_storage_limit_mb: int = 1024
     updated_by: object = None
     updated_at: object = None
@@ -70,6 +72,21 @@ class DefaultSystemSettings:
 _request_scope = ContextVar("lunora_system_settings_scope", default=None)
 
 
+TOOL_FLAG_PREFIX = "tool_"
+TOOL_IDS = tuple(tool["id"] for tool in TOOLS)
+TOOL_TITLES = {tool["id"]: tool["title"] for tool in TOOLS}
+
+
+def _tool_for_path(path):
+    """The tool a URL belongs to: /tools/<id>/... (ids are the URL segments), plus the retro guest link."""
+    if path.startswith("/retro/join/"):
+        return "retro"
+    parts = path.split("/")
+    if len(parts) > 3 and parts[1] == "tools" and parts[2] in TOOL_IDS:
+        return parts[2]
+    return None
+
+
 def system_settings_scope(get_response):
     """Middleware: memoize the settings row for the duration of one request."""
 
@@ -79,6 +96,29 @@ def system_settings_scope(get_response):
             return get_response(request)
         finally:
             _request_scope.reset(token)
+
+    return middleware
+
+
+def tool_switch_gate(get_response):
+    """Middleware (after auth, so the 503 page renders like any other): turns away requests to a tool
+    switched off on /administration/, one gate instead of a check in every tool view. With the whole
+    "tools" switch off the views answer themselves, as before."""
+
+    def middleware(request):
+        tool_id = _tool_for_path(request.path_info)
+        if (
+            tool_id
+            and get_system_settings().tools_enabled
+            and not feature_enabled(f"{TOOL_FLAG_PREFIX}{tool_id}")
+        ):
+            wants_json = "/api/" in request.path_info or "application/json" in request.headers.get(
+                "Accept", ""
+            )
+            return disabled_feature_response(
+                request, f"{TOOL_FLAG_PREFIX}{tool_id}", json_response=wants_json
+            )
+        return get_response(request)
 
     return middleware
 
@@ -112,20 +152,39 @@ def user_can_login(user):
     return normal_user_login_enabled()
 
 
+def _tool_flags(settings_obj):
+    disabled = set(settings_obj.disabled_tools or ())
+    return {
+        f"{TOOL_FLAG_PREFIX}{tool_id}": settings_obj.tools_enabled and tool_id not in disabled
+        for tool_id in TOOL_IDS
+    }
+
+
 def feature_enabled(feature_key):
-    field_name = FEATURE_FIELDS[feature_key]
-    return getattr(get_system_settings(), field_name)
+    """A FEATURE_FIELDS key, or "tool_<id>" for one tool (off whenever "tools" is off)."""
+    settings_obj = get_system_settings()
+    if feature_key.startswith(TOOL_FLAG_PREFIX):
+        return _tool_flags(settings_obj)[feature_key]
+    return getattr(settings_obj, FEATURE_FIELDS[feature_key])
 
 
 def feature_flags():
     settings_obj = get_system_settings()
     return {
-        feature_key: getattr(settings_obj, field_name) for feature_key, field_name in FEATURE_FIELDS.items()
+        **{
+            feature_key: getattr(settings_obj, field_name)
+            for feature_key, field_name in FEATURE_FIELDS.items()
+        },
+        **_tool_flags(settings_obj),
     }
 
 
 def disabled_feature_response(request, feature_key, *, json_response=False):
-    label = FEATURE_LABELS.get(feature_key, "Diese Funktion")
+    if feature_key.startswith(TOOL_FLAG_PREFIX):
+        label = TOOL_TITLES[feature_key.removeprefix(TOOL_FLAG_PREFIX)]
+        feature_key = "tools"  # keeps the navigation on "Tools"
+    else:
+        label = FEATURE_LABELS.get(feature_key, "Diese Funktion")
     message = f"{label} ist vorübergehend deaktiviert."
     if json_response:
         return JsonResponse({"ok": False, "error": message}, status=503)

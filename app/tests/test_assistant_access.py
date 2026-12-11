@@ -190,6 +190,10 @@ class AssistantAccessTests(TestCase):
         self.assertEqual(self.rpc("resources/list").json()["error"]["code"], -32601)
         self.assertEqual(self.client.get("/mcp/", headers={"Authorization": "Bearer x"}).status_code, 405)
 
+    def test_a_switched_off_tool_disappears_for_assistants(self):
+        SystemSettings.objects.update_or_create(pk=1, defaults={"disabled_tools": ["shopping"]})
+        self.assertEqual(self.rpc("tools/list").json()["result"]["tools"], [])
+
     def test_unknown_protocol_version_gets_the_newest(self):
         result = self.rpc("initialize", {"protocolVersion": "1999-01-01"}).json()["result"]
         self.assertEqual(result["protocolVersion"], "2025-11-25")

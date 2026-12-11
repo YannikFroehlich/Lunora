@@ -1597,12 +1597,13 @@ def _last_week_lines(user, current_time):
         ).count()
         if written:
             facts.append(f"- {written} Notiz{'en' if written != 1 else ''} geschrieben")
-    if feature_enabled("tools"):
+    if feature_enabled("tool_habits"):
         checks = HabitCheck.objects.filter(
             habit__owner=user, date__gte=start.date(), date__lt=end.date()
         ).count()
         if checks:
             facts.append(f"- {checks} Gewohnheit{'en' if checks != 1 else ''} abgehakt")
+    if feature_enabled("tool_expenses"):
         spent = ExpenseShare.objects.filter(
             user=user,
             expense__is_settlement=False,

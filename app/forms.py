@@ -79,6 +79,7 @@ from app.services.storage_quota import ensure_storage_available
 from app.services.tasks import DEFAULT_DUE_TIME, update_task_shares
 from app.services.throttle import count_hit
 from app.services.time_tracking import MANUAL_ENTRY_MAX_MINUTES, trackable_tasks
+from app.services.tool_catalog import TOOLS
 from app.services.user_preferences import get_user_zoneinfo, localtime_for_user
 
 LOGIN_ATTEMPT_LIMIT = 5
@@ -228,9 +229,24 @@ class SystemSettingsForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # One switch per tool, stored as the list of switched-off ids (SystemSettings.disabled_tools).
+        disabled = set(self.instance.disabled_tools or ())
+        for tool in TOOLS:
+            self.fields[f"tool_{tool['id']}"] = forms.BooleanField(
+                label=f"Werkzeug: {tool['title']}",
+                required=False,
+                widget=forms.CheckboxInput(),
+            )
+            self.initial.setdefault(f"tool_{tool['id']}", tool["id"] not in disabled)
         # With OIDC_ONLY registration lives in Keycloak; the switch then only gates the sign-in.
         if oidc.oidc_only():
             self.fields["normal_login_enabled"].label = "Login für Nutzer (Admins kommen immer rein)"
+
+    def save(self, commit=True):
+        self.instance.disabled_tools = [
+            tool["id"] for tool in TOOLS if not self.cleaned_data.get(f"tool_{tool['id']}")
+        ]
+        return super().save(commit=commit)
 
 
 def _clean_half_step_days(value, *, field_label):

@@ -87,7 +87,7 @@ DASHBOARD_WIDGETS = (
         template="app/partials/dashboard_habits.html",
         class_name="list-panel",
         options={"limit": 5},
-        feature_flag="tools",
+        feature_flag="tool_habits",
     ),
     DashboardWidget(
         id="weather",
@@ -114,7 +114,7 @@ DASHBOARD_WIDGETS = (
         class_name="list-panel",
         default_size="large",
         options={"limit": 8},
-        feature_flag="tools",
+        feature_flag="tool_shopping",
     ),
     DashboardWidget(
         id="quick_actions",
@@ -143,7 +143,7 @@ DASHBOARD_WIDGETS = (
         template="app/partials/dashboard_meal_plan.html",
         class_name="list-panel",
         default_size="medium",
-        feature_flag="tools",
+        feature_flag="tool_recipes",
     ),
     DashboardWidget(
         id="expenses",
@@ -152,7 +152,7 @@ DASHBOARD_WIDGETS = (
         class_name="list-panel",
         default_size="medium",
         options={"limit": 5},
-        feature_flag="tools",
+        feature_flag="tool_expenses",
     ),
     # A whole-width list like the activity strip, so the default layout keeps whole rows.
     DashboardWidget(
@@ -162,7 +162,7 @@ DASHBOARD_WIDGETS = (
         class_name="list-panel",
         default_size="full",
         options={"limit": 5},
-        feature_flag="tools",
+        feature_flag="tool_contacts",
     ),
     # A whole-width strip of countdown cards at the end of the default layout.
     DashboardWidget(

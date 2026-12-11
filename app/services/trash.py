@@ -48,9 +48,9 @@ KIND_ICONS = {
 KIND_FLAGS = {
     TrashedItem.KIND_TASK: "tasks",
     TrashedItem.KIND_EVENT: "calendar_event_creation",
-    TrashedItem.KIND_HABIT: "tools",
-    TrashedItem.KIND_VOCABULARY: "tools",
-    TrashedItem.KIND_RECIPE: "tools",
+    TrashedItem.KIND_HABIT: "tool_habits",
+    TrashedItem.KIND_VOCABULARY: "tool_vocabulary",
+    TrashedItem.KIND_RECIPE: "tool_recipes",
 }
 
 # The deleted things themselves and the field holding their owner.
