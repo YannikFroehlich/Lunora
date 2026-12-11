@@ -22,7 +22,6 @@ from app.models import (
 )
 from app.services.bookmarks import host_of, search_bookmarks
 from app.services.expenses import user_groups
-from app.services.kanban import accessible_boards
 from app.services.note_search import (
     build_snippet,
     filter_by_query,
@@ -217,27 +216,6 @@ class GlobalSearch:
             )
             for recipe in recipes
         ]
-
-    def kanban(self, limit):
-        boards = self.text_matches(
-            accessible_boards(self.user), ["title", "cards__title", "cards__description"]
-        ).order_by("-updated_at", "-id")[:limit]
-        rows = []
-        for board in boards:
-            # Name the matching cards, so a hit inside a big board can be found there.
-            cards = self.text_matches(board.cards.all(), ["title", "description"]).values_list(
-                "title", flat=True
-            )[:3]
-            rows.append(
-                self.row(
-                    board.title,
-                    reverse("kanban_board", args=[board.pk]),
-                    icon="fa-solid fa-table-columns",
-                    subtitle="Kanban-Board" if board.owner_id == self.user.pk else "Geteiltes Kanban-Board",
-                    text=" · ".join(cards),
-                )
-            )
-        return rows
 
     def wishlists(self, limit):
         lists = self.text_matches(accessible_wish_lists(self.user), ["title", "items__title"]).order_by(

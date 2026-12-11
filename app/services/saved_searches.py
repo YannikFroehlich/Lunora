@@ -16,7 +16,6 @@ SEARCH_AREAS = (
     ("tasks", "Aufgaben", "fa-regular fa-square-check", "tasks"),
     ("bookmarks", "Lesezeichen", "fa-solid fa-bookmark", "tool_bookmarks"),
     ("recipes", "Rezepte", "fa-solid fa-utensils", "tool_recipes"),
-    ("kanban", "Kanban", "fa-solid fa-table-columns", "tool_kanban"),
     ("wishlists", "Wunschlisten", "fa-solid fa-gift", "tool_wishlist"),
     ("contacts", "Kontakte", "fa-solid fa-address-book", "tool_contacts"),
     ("loans", "Verliehen & geliehen", "fa-solid fa-handshake", "tool_loans"),

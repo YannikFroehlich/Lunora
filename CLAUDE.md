@@ -158,7 +158,7 @@ Details per tool in [docs/architecture/tools.md](docs/architecture/tools.md). `/
 
 - **Never trust client JSON** for UML diagrams and whiteboards: `uml_content.py`/`whiteboard_content.py` rebuild documents against exact allowlists, and the JS `LIMITS` mirror them (change both sides together).
 - Fetching any user-supplied URL goes through `app/services/safe_fetch.py` (the SSRF boundary), throttled per user with `count_hit`: recipe import, wish lists, bookmark previews, calendar subscriptions.
-- Sharing (whiteboards, kanban, wish lists, vocabulary, shopping, expenses) goes through `accessible_*`/`list_owner_for` helpers built on subqueries; owner-only actions keep filtering on `owner=request.user`. A share creates an inbox row that is deleted again when the share ends.
+- Sharing (whiteboards, wish lists, vocabulary, shopping, expenses) goes through `accessible_*`/`list_owner_for` helpers built on subqueries; owner-only actions keep filtering on `owner=request.user`. A share creates an inbox row that is deleted again when the share ends.
 
 ### Dashboard customization
 

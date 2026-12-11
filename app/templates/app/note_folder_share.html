@@ -31,7 +31,7 @@
         <form method="post" data-no-soft data-confirm="Den Ordner „{{ folder.name }}“ wirklich verlassen? Die Notizen von {{ incoming_owner }} verschwinden dann aus deiner Liste.">
             {% csrf_token %}
             <input type="hidden" name="form_name" value="folder_leave">
-            <button class="ghost-button kanban-danger" type="submit"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Ordner verlassen</button>
+            <button class="ghost-button is-danger-text" type="submit"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Ordner verlassen</button>
         </form>
     </section>
     {% else %}

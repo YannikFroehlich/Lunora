@@ -163,3 +163,22 @@ class TicketPageTests(TestCase):
         self.assertEqual(
             (self.epic.title, self.epic.kind, self.epic.key), ("Tickets wie Jira", "epic", "LUNORA-1")
         )
+
+
+class TicketBoardTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        Profile.objects.create(user=self.user, display_name="Ada")
+        self.client.force_login(self.user)
+
+    def test_board_has_a_column_per_status_and_done_only_links_to_the_list(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        Task.objects.create(user=self.user, title="Prüfen", task_list=project, stage=Task.STATUS_IN_TEST)
+        response = self.client.get("/tasks/")
+        columns = [column["key"] for column in response.context["task_board_columns"]]
+        self.assertEqual(columns, ["open", "in_progress", "in_review", "in_test", "done"])
+        self.assertContains(response, "data-task-show-done")
+        self.assertContains(response, 'href="/browse/LUNORA-1/"')
+
+    def test_old_kanban_links_land_on_the_tasks(self):
+        self.assertRedirects(self.client.get("/tools/kanban/7/"), "/tasks/", status_code=301)

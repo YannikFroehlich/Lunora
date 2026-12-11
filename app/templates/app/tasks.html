@@ -660,6 +660,12 @@
                 {% for column in task_board_columns %}
                 <section class="task-board-column is-{{ column.key }}" data-task-board-column="{{ column.key }}" aria-labelledby="task-board-{{ column.key }}">
                     <h3 id="task-board-{{ column.key }}">{{ column.label }} <span data-task-board-count>{{ column.items|length }}</span></h3>
+                    {% if column.key == "done" %}
+                    <p class="task-board-done-hint">Hierher ziehen schließt ab. Erledigte stehen nicht im Board.</p>
+                    <button type="button" class="ghost-button task-board-done-show" data-task-show-done>
+                        <i class="fa-solid fa-box-archive" aria-hidden="true"></i> Erledigte ansehen
+                    </button>
+                    {% endif %}
                     <ul class="task-board-cards" data-task-board-drop="{{ column.key }}">
                         {% for item in column.items %}
                         {% include 'app/partials/task_board_card.html' %}

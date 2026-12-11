@@ -1245,101 +1245,6 @@ class WhiteboardImage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
-class KanbanBoard(models.Model):
-    """A free kanban board with its own columns and swimlanes (app/services/kanban.py).
-
-    ``updated_at`` is bumped by every change on the board, cards included, so shared boards can
-    poll it to see whether someone else changed something."""
-
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="kanban_boards"
-    )
-    title = models.CharField(max_length=120)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["-updated_at", "-id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanBoardShare(models.Model):
-    """Someone the owner shares a board with; members edit columns, lanes and cards like the owner."""
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="shares")
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shared_kanban_boards"
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["created_at", "id"]
-        constraints = [models.UniqueConstraint(fields=["board", "user"], name="unique_kanban_board_share")]
-
-    def __str__(self):
-        return f"{self.board} -> {self.user}"
-
-
-class KanbanColumn(models.Model):
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="columns")
-    title = models.CharField(max_length=60)
-    position = models.PositiveIntegerField(default=0)
-    # Cards a column should hold at most; more are allowed but shown as over the limit.
-    wip_limit = models.PositiveSmallIntegerField(blank=True, null=True)
-
-    class Meta:
-        ordering = ["position", "id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanLane(models.Model):
-    """A swimlane: a row across all columns. A board always keeps at least one."""
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="lanes")
-    title = models.CharField(max_length=60)
-    position = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["position", "id"]
-
-    def __str__(self):
-        return self.title
-
-
-class KanbanCard(models.Model):
-    COLOR_CHOICES = [("", "Keine"), *TASK_COLOR_CHOICES]
-
-    board = models.ForeignKey(KanbanBoard, on_delete=models.CASCADE, related_name="cards")
-    column = models.ForeignKey(KanbanColumn, on_delete=models.CASCADE, related_name="cards")
-    lane = models.ForeignKey(KanbanLane, on_delete=models.CASCADE, related_name="cards")
-    title = models.CharField(max_length=200)
-    description = models.TextField(max_length=4000, blank=True)
-    color = models.CharField(max_length=12, choices=COLOR_CHOICES, default="", blank=True)
-    due_date = models.DateField(blank=True, null=True)
-    # Always the owner or a member of the board; cleared when they leave it.
-    assignee = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
-    )
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
-    )
-    # Order inside its column/lane cell.
-    position = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["position", "id"]
-        indexes = [models.Index(fields=["board", "column", "lane", "position"], name="kanbancard_cell_idx")]
-
-    def __str__(self):
-        return self.title
-
-
 class RetroBoard(models.Model):
     """A retrospective (app/services/retro.py). Lunora users and guests join through the invite link
     as ``RetroParticipant`` rows; only the owner moves the phases and changes the settings.
@@ -2188,8 +2093,6 @@ class UserNotification(models.Model):
     KIND_EXPENSE_GROUP = "expense_group"
     KIND_WHITEBOARD_SHARE = "whiteboard_share"
     KIND_WHITEBOARD_COMMENT = "whiteboard_comment"
-    KIND_KANBAN_SHARE = "kanban_share"
-    KIND_KANBAN_ASSIGNMENT = "kanban_assignment"
     KIND_NOTE_FOLDER_SHARE = "note_folder_share"
     KIND_WISH_LIST_SHARE = "wish_list_share"
     KIND_NOTE_REMINDER = "note_reminder"
@@ -2219,8 +2122,6 @@ class UserNotification(models.Model):
         (KIND_EXPENSE_GROUP, "Geteilte Ausgaben"),
         (KIND_WHITEBOARD_SHARE, "Geteiltes Whiteboard"),
         (KIND_WHITEBOARD_COMMENT, "Whiteboard-Kommentar"),
-        (KIND_KANBAN_SHARE, "Geteiltes Kanban-Board"),
-        (KIND_KANBAN_ASSIGNMENT, "Kanban-Karte zugewiesen"),
         (KIND_NOTE_FOLDER_SHARE, "Geteilter Notizordner"),
         (KIND_WISH_LIST_SHARE, "Geteilte Wunschliste"),
         (KIND_NOTE_REMINDER, "Notizerinnerung"),

@@ -1452,12 +1452,13 @@
   background: var(--surface-selected);
 }
 
-/* Board (kanban): three status columns of top-level tasks. */
+/* Board: one column per status of top-level tasks; done ones are only counted ("Erledigte ansehen"). */
 .task-board {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(180px, 1fr));
   gap: 14px;
   align-items: start;
+  overflow-x: auto;
 }
 
 .task-board-column {
@@ -2633,4 +2634,15 @@ a.task-key-chip:hover {
   .ticket-layout {
     grid-template-columns: 1fr;
   }
+}
+
+.task-board-done-hint {
+  margin: 0 0 10px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.task-board-done-show {
+  width: 100%;
+  justify-content: center;
 }
