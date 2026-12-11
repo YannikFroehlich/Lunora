@@ -6,6 +6,13 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Profilmenü oben rechts zeigt jetzt das hinterlegte Profilbild (mit der Initiale als Fallback, wenn kein
+  Profilbild gesetzt ist).
+- Ticketliste im Eingang und Dashboard-Tickets-Widget: Zeilenhöhe, Zeilenabstand und Innenabstand vergrößert,
+  damit Ticket-Schlüssel und Projekt-Badge sich nicht mehr berühren.
+- Benachrichtigungen öffnen sich beim Klick auf die Glocke oben rechts jetzt direkt als Popup/Dropdown auf der
+  aktuellen Seite – inklusive Filter („Ungelesen“ / „Alle“), Gelesen-Schalter und „Alle gelesen“ ohne
+  Seitenwechsel; die volle Übersicht bleibt über „Alle Benachrichtigungen öffnen“ erreichbar.
 - MCP-Server deckt das Ticketsystem vollständig ab: KI-Assistenten sehen das Board mit dem aktiven Sprint
   (`ticket_board_get`), alle Sprints (`sprints_get`), die Projektübersicht (`projects_get`) sowie Archiv,
   Verlauf und weitere Filter in `tickets_list`/`ticket_get`, und können Sprints anlegen, bearbeiten,

@@ -114,24 +114,40 @@
             <a class="yf-icon-btn{% if active_page == 'search' %} is-on{% endif %}" href="{% url 'global_search' %}" aria-label="Suche" aria-keyshortcuts="Control+K Meta+K" title="Suche (Strg+K)">
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
             </a>
-            <a class="yf-icon-btn nav-notification-orb{% if active_page == 'notifications' %} is-on{% endif %}" href="{% url 'notification_center' %}" title="Benachrichtigungen">
-                <i class="fa-solid fa-bell" aria-hidden="true"></i>
-                <span class="visually-hidden">Benachrichtigungen</span>
-                {% comment %}A soft region of its own, so in-place actions anywhere update the count; it sits
-                inside the link because a region drops its own focus ring.{% endcomment %}
-                <span class="soft-contents" id="nav-notification-count" data-soft-region data-unread-count="{{ unread_notification_count }}">
-                    {% if unread_notification_count %}
-                    <span class="visually-hidden">{{ unread_notification_count }} ungelesen</span>
-                    <span class="nav-notification-badge" aria-hidden="true">{% if unread_notification_count > 99 %}99+{% else %}{{ unread_notification_count }}{% endif %}</span>
-                    {% endif %}
-                </span>
-            </a>
+            <details class="notification-menu details-menu" data-notification-menu data-popup-url="{% url 'notification_popup' %}">
+                <summary class="yf-icon-btn nav-notification-orb{% if active_page == 'notifications' %} is-on{% endif %}" title="Benachrichtigungen">
+                    <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                    <span class="visually-hidden">Benachrichtigungen</span>
+                    {% comment %}A soft region of its own, so in-place actions anywhere update the count; it sits
+                    inside the trigger because a region drops its own focus ring.{% endcomment %}
+                    <span class="soft-contents" id="nav-notification-count" data-soft-region data-unread-count="{{ unread_notification_count }}">
+                        {% if unread_notification_count %}
+                        <span class="visually-hidden">{{ unread_notification_count }} ungelesen</span>
+                        <span class="nav-notification-badge" aria-hidden="true">{% if unread_notification_count > 99 %}99+{% else %}{{ unread_notification_count }}{% endif %}</span>
+                        {% endif %}
+                    </span>
+                </summary>
+                <div class="notification-menu__panel" data-notification-panel>
+                    <div class="notification-popup__loading">
+                        <div class="notification-popup__head">
+                            <p class="notification-popup__title">Benachrichtigungen</p>
+                        </div>
+                        <p class="notification-popup__hint">Werden geladen …</p>
+                        <div class="notification-popup__footer">
+                            <a class="notification-popup__all-link" href="{% url 'notification_center' %}">
+                                <span>Alle Benachrichtigungen öffnen</span>
+                                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </details>
 
             <button type="button" class="yf-icon-btn" data-yf-theme></button>
 
             {% url 'settings' as settings_url %}
             <details class="account-menu details-menu">
-                <summary class="yf-avatar" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{{ appearance.display_name|default:request.user.get_username|first|upper }}</summary>
+                <summary class="yf-avatar{% if appearance.avatar_url %} is-image{% endif %}" aria-label="Konto" title="Angemeldet als {{ appearance.display_name|default:request.user.get_username }}">{% if appearance.avatar_url %}<img src="{{ appearance.avatar_url }}" alt="" width="30" height="30">{% else %}{{ appearance.display_name|default:request.user.get_username|first|upper }}{% endif %}</summary>
                 <div class="account-menu__panel">
                     <p class="account-menu__user">Angemeldet als <strong>{{ appearance.display_name|default:request.user.get_username }}</strong></p>
                     <a class="account-menu__item{% if active_page == 'settings' %} is-active{% endif %}" href="{% if active_page == 'settings' %}{{ settings_url }}{% else %}{{ settings_url }}?next={{ request.get_full_path|urlencode }}{% endif %}">Einstellungen</a>

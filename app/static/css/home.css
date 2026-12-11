@@ -642,12 +642,13 @@
   overflow: hidden;
   color: var(--color-heading);
   font-weight: 650;
+  line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .widget-list-content small {
-  margin-top: 3px;
+  margin-top: 4px;
   color: var(--color-muted);
   font-size: var(--text-sm);
 }

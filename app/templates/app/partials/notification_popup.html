@@ -1,0 +1,95 @@
+<div class="notification-popup" data-notification-popup data-status="{{ selected_filter }}" data-unread-count="{{ unread_notification_count }}">
+    <div class="notification-popup__head">
+        <p class="notification-popup__title">Benachrichtigungen</p>
+        <form class="notification-popup__mark-all-form" method="post" action="{% url 'notification_mark_all_read' %}" data-no-soft data-notification-popup-form>
+            {% csrf_token %}
+            <input type="hidden" name="status" value="{{ selected_filter }}">
+            <input type="hidden" name="popup" value="1">
+            <button class="notification-popup__mark-all" type="submit" {% if not unread_notification_count %}disabled{% endif %} title="Alle als gelesen markieren">
+                <i class="fa-solid fa-check-double" aria-hidden="true"></i>
+                <span>Alle gelesen</span>
+            </button>
+        </form>
+    </div>
+
+    <div class="notification-popup__filters" role="tablist" aria-label="Benachrichtigungen filtern">
+        <button
+            class="notification-popup__filter{% if selected_filter == 'unread' %} is-active{% endif %}"
+            type="button"
+            role="tab"
+            aria-selected="{% if selected_filter == 'unread' %}true{% else %}false{% endif %}"
+            data-notification-filter="unread"
+        >
+            Ungelesen <span>{{ unread_notification_count }}</span>
+        </button>
+        <button
+            class="notification-popup__filter{% if selected_filter == 'all' %} is-active{% endif %}"
+            type="button"
+            role="tab"
+            aria-selected="{% if selected_filter == 'all' %}true{% else %}false{% endif %}"
+            data-notification-filter="all"
+        >
+            Alle <span>{{ total_notification_count }}</span>
+        </button>
+    </div>
+
+    <div class="notification-popup__body soft-scrollbar">
+        {% if notification_page.object_list %}
+        <div class="notification-popup__list">
+            {% for item in notification_page.object_list %}
+            <article class="notification-popup__item is-{{ item.tone }}{% if not item.notification.is_read %} is-unread{% endif %}">
+                <form class="notification-popup__open-form" method="post" action="{% url 'notification_open' item.notification.id %}" data-no-soft>
+                    {% csrf_token %}
+                    <button class="notification-popup__open" type="submit" aria-label="{{ item.notification.title }} öffnen">
+                        <span class="notification-popup__icon" aria-hidden="true">
+                            <i class="fa-solid {{ item.icon }}"></i>
+                        </span>
+                        <span class="notification-popup__copy">
+                            <span class="notification-popup__meta">
+                                <span class="notification-popup__kind">{{ item.label }}</span>
+                                <time datetime="{{ item.notification.created_at|date:'c' }}">{{ item.created_label }}</time>
+                            </span>
+                            <strong>{{ item.notification.title }}</strong>
+                            {% if item.notification.body %}<span class="notification-popup__text">{{ item.notification.body }}</span>{% endif %}
+                        </span>
+                        {% if not item.notification.is_read %}<span class="notification-popup__dot" aria-hidden="true"></span>{% endif %}
+                    </button>
+                </form>
+
+                <form class="notification-popup__state-form" method="post" action="{% url 'notification_toggle_read' item.notification.id %}" data-no-soft data-notification-popup-form>
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="{{ selected_filter }}">
+                    <input type="hidden" name="popup" value="1">
+                    <button
+                        class="notification-popup__state-btn"
+                        type="submit"
+                        aria-label="Als {% if item.notification.is_read %}ungelesen{% else %}gelesen{% endif %} markieren"
+                        title="Als {% if item.notification.is_read %}ungelesen{% else %}gelesen{% endif %} markieren"
+                    >
+                        <i class="fa-{% if item.notification.is_read %}regular fa-envelope{% else %}solid fa-envelope-open{% endif %}" aria-hidden="true"></i>
+                    </button>
+                </form>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="notification-popup__empty">
+            <span aria-hidden="true"><i class="fa-regular fa-circle-check"></i></span>
+            {% if selected_filter == 'unread' %}
+            <strong>Alles erledigt</strong>
+            <p>Du hast aktuell keine ungelesenen Benachrichtigungen.</p>
+            {% else %}
+            <strong>Noch keine Benachrichtigungen</strong>
+            <p>Einladungen, fällige Tickets und Aktivitäten erscheinen künftig hier.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="notification-popup__footer">
+        <a class="notification-popup__all-link" href="{% url 'notification_center' %}?status={{ selected_filter }}">
+            <span>Alle Benachrichtigungen öffnen</span>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </a>
+    </div>
+</div>
