@@ -6,6 +6,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 0.38fr);
   gap: 22px;
+  /* Each column only as tall as its panels; no panel stretches into empty space. */
+  align-items: start;
   margin-top: 20px;
 }
 
@@ -61,8 +63,10 @@
   border-radius: var(--radius-sm);
 }
 
+.admin-main-stack,
 .admin-side-stack {
   display: grid;
+  align-content: start;
   gap: 22px;
 }
 
