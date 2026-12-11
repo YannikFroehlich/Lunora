@@ -182,3 +182,11 @@ class TicketBoardTests(TestCase):
 
     def test_old_kanban_links_land_on_the_tasks(self):
         self.assertRedirects(self.client.get("/tools/kanban/7/"), "/tasks/", status_code=301)
+
+    def test_search_finds_a_ticket_by_its_key(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        Task.objects.create(user=self.user, title="Suche", task_list=project)
+        Task.objects.create(user=self.user, title="Andere", task_list=project)
+        response = self.client.get("/search/", {"q": "lunora-2"})
+        [row] = response.context["task_results"]
+        self.assertEqual((row["title"], row["url"]), ("LUNORA-2 Andere", "/browse/LUNORA-2/"))
