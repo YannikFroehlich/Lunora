@@ -1214,6 +1214,7 @@ async function softSubmit(form, submitter) {
   }
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    shownLocation = `${url.pathname}${url.search}`;
   }
 }
 
@@ -1224,6 +1225,56 @@ document.addEventListener("submit", (event) => {
   // A second click while the first is still on its way would do the same thing twice.
   if (form.getAttribute("aria-busy") === "true") return;
   softSubmit(form, event.submitter);
+});
+
+// Soft links: a link carrying data-soft-link that stays on this page and only changes its query
+// (tabs such as a ticket's Kommentare/Verlauf/Zeit) is fetched in the background and the page's
+// soft regions are swapped from the answer, like soft submits. The address bar follows, and
+// Back/Forward swap the same way. Anything else (another page, an error, no network) navigates
+// normally.
+let shownLocation = `${window.location.pathname}${window.location.search}`;
+let softLinkSequence = 0;
+
+async function softNavigate(url, push) {
+  const sequence = ++softLinkSequence;
+  const focusedHref = document.activeElement?.matches?.("a[data-soft-link]") ? document.activeElement.href : null;
+  let response;
+  let html;
+  try {
+    response = await fetch(url, { credentials: "same-origin" });
+    html = await response.text();
+  } catch {
+    window.location.assign(url);
+    return;
+  }
+  if (sequence !== softLinkSequence) return;
+  if (!response.ok || new URL(response.url).pathname !== window.location.pathname) {
+    window.location.assign(url);
+    return;
+  }
+  if (push) window.history.pushState({ softLink: true }, "", url);
+  const target = new URL(url);
+  shownLocation = `${target.pathname}${target.search}`;
+  swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
+  // The clicked tab was re-rendered; keyboard users stay on it.
+  if (focusedHref)
+    document.querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)?.focus();
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[data-soft-link]");
+  if (!link || event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+  const url = new URL(link.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  event.preventDefault();
+  softNavigate(url.href, true);
+});
+
+window.addEventListener("popstate", () => {
+  const current = `${window.location.pathname}${window.location.search}`;
+  // A step that only moved the #hash leaves the page as it is.
+  if (current !== shownLocation) softNavigate(window.location.href, false);
 });
 
 // Filters and checkboxes that submit their form as soon as they change. Delegated, because the

@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Detailseite: Die Reiter Kommentare, Verlauf und Zeit wechseln ohne Neuladen der ganzen Seite; die
+  Adresse und Zurück/Vor im Browser folgen, und neue Kommentare erscheinen ebenfalls ohne Neuladen.
 - Suche im Header öffnet keine eigene Seite mehr: Ein Klick auf die Lupe klappt ein Suchfeld mit Animation
   aus, und beim Tippen erscheinen darunter wie bei einer Suchmaschine Vorschläge aus allen Bereichen (Notizen,
   Tickets, Termine, …). Enter öffnet den gewählten Vorschlag oder die volle Suche; Strg+K bleibt die
