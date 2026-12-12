@@ -548,7 +548,8 @@ class CommandPaletteTests(TestCase):
         response = self.client.get("/home/")
 
         self.assertContains(response, "data-command-palette")
-        self.assertContains(response, 'aria-keyshortcuts="Control+K Meta+K"')
+        self.assertContains(response, "data-header-search")
+        self.assertContains(response, 'data-quick-search-url="/search/quick/"')
         self.assertContains(response, 'href="/settings/#settings-security"')
         self.assertNotContains(response, 'id="command-administration"')
 

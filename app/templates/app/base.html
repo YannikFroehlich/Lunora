@@ -111,9 +111,16 @@
         </nav>
 
         <div class="site-header__controls">
-            <a class="yf-icon-btn{% if active_page == 'search' %} is-on{% endif %}" href="{% url 'global_search' %}" aria-label="Suche" aria-keyshortcuts="Control+K Meta+K" title="Suche (Strg+K)">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-            </a>
+            {% comment %}The search unfolds in the header; suggestions come from /search/quick/ (base.js).{% endcomment %}
+            <div class="header-search" data-header-search data-quick-search-url="{% url 'quick_search' %}">
+                <form class="header-search__form" id="header-search-form" method="get" action="{% url 'global_search' %}" role="search" data-header-search-form>
+                    <input type="search" name="q" class="header-search__input" placeholder="Suchen …" aria-label="Suchbegriff" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="header-search-list" aria-autocomplete="list" data-header-search-input>
+                    <div class="header-search__list" id="header-search-list" role="listbox" aria-label="Vorschläge" hidden data-header-search-list></div>
+                </form>
+                <button type="button" class="yf-icon-btn header-search__toggle{% if active_page == 'search' %} is-on{% endif %}" aria-label="Suche" aria-expanded="false" aria-controls="header-search-form" title="Suche" data-header-search-toggle>
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                </button>
+            </div>
             <details class="notification-menu details-menu" data-notification-menu data-popup-url="{% url 'notification_popup' %}">
                 <summary class="yf-icon-btn nav-notification-orb{% if active_page == 'notifications' %} is-on{% endif %}" title="Benachrichtigungen">
                     <i class="fa-solid fa-bell" aria-hidden="true"></i>
