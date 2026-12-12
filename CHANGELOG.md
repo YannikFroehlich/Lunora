@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticketseiten auf Handy und Tablet: Die Ansichten-Leiste bleibt eine einzeilige, seitlich scrollbare Leiste;
+  Backlog und Archiv zeigen Tickets bei wenig Platz als gestapelte Zeilen statt als gequetschte Tabelle; das
+  Board zeigt eine Spalte pro Bildschirmbreite mit Einrasten; auf der Ticket-Detailseite passen alle fünf
+  Status in eine Zeile, Kopf-Buttons, Verknüpfen- und Kommentarformular brechen sauber um.
 - Ticket-Detailseite: Die Reiter Kommentare, Verlauf und Zeit wechseln ohne Neuladen der ganzen Seite; die
   Adresse und Zurück/Vor im Browser folgen, und neue Kommentare erscheinen ebenfalls ohne Neuladen.
 - Suche im Header öffnet keine eigene Seite mehr: Ein Klick auf die Lupe klappt ein Suchfeld mit Animation
