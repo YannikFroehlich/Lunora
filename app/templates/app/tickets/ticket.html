@@ -173,11 +173,11 @@
         </section>
         {% endif %}
 
-        <section class="tickets-panel ticket-activity" id="ticket-activity" aria-label="Aktivität">
+        <section class="tickets-panel ticket-activity" id="ticket-activity" aria-label="Aktivität" data-soft-region>
             <nav class="ticket-tabs" aria-label="Aktivität">
-                <a href="?activity=comments#ticket-activity" {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>
-                <a href="?activity=history#ticket-activity" {% if activity == "history" %}aria-current="page"{% endif %}>Verlauf <small>{{ event_count }}</small></a>
-                <a href="?activity=time#ticket-activity" {% if activity == "time" %}aria-current="page"{% endif %}>Zeit {% if time_total %}<small>{{ time_total }}</small>{% endif %}</a>
+                <a href="?activity=comments#ticket-activity" data-soft-link {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>
+                <a href="?activity=history#ticket-activity" data-soft-link {% if activity == "history" %}aria-current="page"{% endif %}>Verlauf <small>{{ event_count }}</small></a>
+                <a href="?activity=time#ticket-activity" data-soft-link {% if activity == "time" %}aria-current="page"{% endif %}>Zeit {% if time_total %}<small>{{ time_total }}</small>{% endif %}</a>
             </nav>
 
             {% if activity == "history" %}
@@ -201,7 +201,7 @@
             <div class="ticket-time-head">
                 <p>Deine Zeit: <strong>{{ time_total|default:"noch keine" }}</strong></p>
                 {% if not ticket.is_done %}
-                <form method="post" action="{% url 'tasks' %}">
+                <form method="post" action="{% url 'tasks' %}" data-no-soft>
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="task_timer">
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
