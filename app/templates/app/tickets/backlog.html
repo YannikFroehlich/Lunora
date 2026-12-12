@@ -149,7 +149,7 @@
                         <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
                         <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                         <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
-                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                         <td class="backlog-row-actions">
                             {% if card.task.user_id == request.user.pk %}
                             <form method="post" action="{% url 'tasks' %}">
@@ -219,7 +219,7 @@
                             <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
                             <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                             <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
-                            <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                            <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                             <td class="backlog-row-actions">
                                 {% if card.task.user_id == request.user.pk and backlog.assignable_sprints %}
                                 <details class="backlog-move-menu details-menu">
@@ -311,7 +311,7 @@
                         <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
                         <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                         <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
-                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{{ card.due_label|default:"–" }}</td>
+                        <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

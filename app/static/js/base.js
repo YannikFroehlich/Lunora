@@ -840,6 +840,187 @@ function initCommandPalette() {
 
 initCommandPalette();
 
+// The magnifier in the header unfolds a search field in place; while typing, the best hits of
+// every area (the command palette's /search/quick/) appear underneath like search suggestions.
+// Enter opens the highlighted hit or, with none picked, the full search for the typed text.
+function initHeaderSearch() {
+  const root = document.querySelector("[data-header-search]");
+  if (!root) return;
+  const form = root.querySelector("[data-header-search-form]");
+  const input = root.querySelector("[data-header-search-input]");
+  const list = root.querySelector("[data-header-search-list]");
+  const toggle = root.querySelector("[data-header-search-toggle]");
+  let options = [];
+  let activeIndex = -1;
+  let timer = null;
+  let sequence = 0;
+
+  function setActive(index) {
+    activeIndex = index;
+    options.forEach((option, position) => option.classList.toggle("is-active", position === index));
+    if (options[index]) {
+      input.setAttribute("aria-activedescendant", options[index].id);
+      options[index].scrollIntoView({ block: "nearest" });
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function showList(show) {
+    list.hidden = !show;
+    input.setAttribute("aria-expanded", String(show));
+  }
+
+  // The typed words are set in bold inside the suggestion, built as text nodes, never as HTML.
+  function highlighted(text, words) {
+    const fragment = document.createDocumentFragment();
+    const pattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    if (!pattern) {
+      fragment.append(text);
+      return fragment;
+    }
+    text.split(new RegExp(`(${pattern})`, "gi")).forEach((part, index) => {
+      if (!part) return;
+      if (index % 2) fragment.append(Object.assign(document.createElement("strong"), { textContent: part }));
+      else fragment.append(part);
+    });
+    return fragment;
+  }
+
+  function option(id, href, iconClass, content, area) {
+    const link = document.createElement("a");
+    link.className = "command-palette-item header-search__option";
+    link.id = id;
+    link.href = href;
+    link.setAttribute("role", "option");
+    const icon = document.createElement("i");
+    icon.className = iconClass;
+    icon.setAttribute("aria-hidden", "true");
+    const title = document.createElement("span");
+    title.append(content);
+    const label = document.createElement("small");
+    label.textContent = area;
+    link.append(icon, title, label);
+    return link;
+  }
+
+  function render(query, results) {
+    const words = query.split(/\s+/).filter(Boolean);
+    const searchUrl = `${form.action}?${new URLSearchParams({ q: query })}`;
+    const everywhere = document.createDocumentFragment();
+    everywhere.append(
+      "Überall suchen nach „",
+      Object.assign(document.createElement("strong"), { textContent: query }),
+      "“",
+    );
+    options = [
+      option("header-search-all", searchUrl, "fa-solid fa-magnifying-glass", everywhere, "Suche"),
+      ...results.map((result, index) => {
+        const link = option(
+          `header-search-hit-${index}`,
+          result.url,
+          result.icon,
+          highlighted(result.title, words),
+          result.area,
+        );
+        if (result.external) {
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+        }
+        return link;
+      }),
+    ];
+    list.replaceChildren(...options);
+    setActive(-1);
+    showList(true);
+  }
+
+  // A slower answer to an older text never replaces a newer one.
+  function suggest() {
+    window.clearTimeout(timer);
+    const query = input.value.trim();
+    const current = ++sequence;
+    if (!query) {
+      options = [];
+      list.replaceChildren();
+      showList(false);
+      return;
+    }
+    render(query, []);
+    if (query.length < 2) return;
+    timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`${root.dataset.quickSearchUrl}?${new URLSearchParams({ q: query })}`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok || current !== sequence) return;
+        const payload = await response.json();
+        if (current === sequence) render(query, payload.results || []);
+      } catch {
+        // Offline or blocked: the full search entry still works.
+      }
+    }, 200);
+  }
+
+  function open() {
+    root.classList.add("is-open");
+    toggle.setAttribute("aria-expanded", "true");
+    input.focus();
+    if (input.value.trim()) suggest();
+  }
+
+  function close() {
+    showList(false);
+    root.classList.remove("is-open");
+    toggle.setAttribute("aria-expanded", "false");
+  }
+
+  toggle.addEventListener("click", () => {
+    if (!root.classList.contains("is-open")) open();
+    else if (input.value.trim()) form.requestSubmit();
+    else close();
+  });
+  input.addEventListener("input", suggest);
+  input.addEventListener("focus", () => {
+    if (input.value.trim() && list.hidden) suggest();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!options.length) return;
+      if (list.hidden) showList(true);
+      // -1 is the typed text itself, so the arrows can always get back to it.
+      const count = options.length + 1;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive(((activeIndex + 1 + step + count) % count) - 1);
+    } else if (event.key === "Enter" && options[activeIndex] && !list.hidden) {
+      event.preventDefault();
+      const active = options[activeIndex];
+      if (active.target === "_blank") window.open(active.href, "_blank", "noopener");
+      else window.location.href = active.href;
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      if (!list.hidden) showList(false);
+      else {
+        input.value = "";
+        close();
+        toggle.focus();
+      }
+    }
+  });
+  form.addEventListener("submit", (event) => {
+    if (!input.value.trim()) event.preventDefault();
+  });
+  // A click elsewhere folds the suggestions away, and the field too while it is empty.
+  document.addEventListener("pointerdown", (event) => {
+    if (root.contains(event.target)) return;
+    showList(false);
+    if (!input.value.trim()) close();
+  });
+}
+
+initHeaderSearch();
+
 function registerLunoraServiceWorker() {
   const serviceWorkerUrl = document.documentElement.dataset.serviceWorkerUrl;
   if (!serviceWorkerUrl || !("serviceWorker" in navigator) || !window.isSecureContext) return;
@@ -1033,6 +1214,7 @@ async function softSubmit(form, submitter) {
   }
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    shownLocation = `${url.pathname}${url.search}`;
   }
 }
 
@@ -1043,6 +1225,56 @@ document.addEventListener("submit", (event) => {
   // A second click while the first is still on its way would do the same thing twice.
   if (form.getAttribute("aria-busy") === "true") return;
   softSubmit(form, event.submitter);
+});
+
+// Soft links: a link carrying data-soft-link that stays on this page and only changes its query
+// (tabs such as a ticket's Kommentare/Verlauf/Zeit) is fetched in the background and the page's
+// soft regions are swapped from the answer, like soft submits. The address bar follows, and
+// Back/Forward swap the same way. Anything else (another page, an error, no network) navigates
+// normally.
+let shownLocation = `${window.location.pathname}${window.location.search}`;
+let softLinkSequence = 0;
+
+async function softNavigate(url, push) {
+  const sequence = ++softLinkSequence;
+  const focusedHref = document.activeElement?.matches?.("a[data-soft-link]") ? document.activeElement.href : null;
+  let response;
+  let html;
+  try {
+    response = await fetch(url, { credentials: "same-origin" });
+    html = await response.text();
+  } catch {
+    window.location.assign(url);
+    return;
+  }
+  if (sequence !== softLinkSequence) return;
+  if (!response.ok || new URL(response.url).pathname !== window.location.pathname) {
+    window.location.assign(url);
+    return;
+  }
+  if (push) window.history.pushState({ softLink: true }, "", url);
+  const target = new URL(url);
+  shownLocation = `${target.pathname}${target.search}`;
+  swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
+  // The clicked tab was re-rendered; keyboard users stay on it.
+  if (focusedHref)
+    document.querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)?.focus();
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[data-soft-link]");
+  if (!link || event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+  const url = new URL(link.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  event.preventDefault();
+  softNavigate(url.href, true);
+});
+
+window.addEventListener("popstate", () => {
+  const current = `${window.location.pathname}${window.location.search}`;
+  // A step that only moved the #hash leaves the page as it is.
+  if (current !== shownLocation) softNavigate(window.location.href, false);
 });
 
 // Filters and checkboxes that submit their form as soon as they change. Delegated, because the
