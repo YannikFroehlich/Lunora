@@ -16,24 +16,18 @@ LEVELS = [
 ]
 _RANK = {NONE: 0, READ: 1, WRITE: 2}
 
-# area: label, feature flag the area hangs on (None: always on), default level and, for areas
-# with nothing to change, the highest level that can be chosen ("max").
+# area: label, feature flag the area hangs on (None: always on) and default level.
 AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tool_shopping", "default": WRITE},
     "wishlist": {"label": "Wunschlisten", "feature": "tool_wishlist", "default": NONE},
     "tasks": {"label": "Tickets", "feature": "tasks", "default": NONE},
-    # The calendar has no switch of its own; creating and changing events hangs on
-    # calendar_event_creation (assistant_access.TOOL_FEATURES).
-    "calendar": {"label": "Kalender", "feature": None, "default": NONE},
-    "notes": {"label": "Notizen", "feature": "notes", "default": NONE},
-    "weather": {"label": "Wetter", "feature": "weather", "default": NONE, "max": READ},
+    # Calendar, notes and weather are deliberately not offered to assistants (LUNORA-27).
 }
 
 
 def area_choices(area):
-    """The levels that can be chosen for an area: all, or up to its "max"."""
-    highest = _RANK[AREAS[area].get("max", WRITE)]
-    return [(level, label) for level, label in LEVELS if _RANK[level] <= highest]
+    """The levels that can be chosen for an area."""
+    return list(LEVELS)
 
 
 def area_levels(profile):
@@ -41,9 +35,7 @@ def area_levels(profile):
     stored = profile.assistant_permissions if isinstance(profile.assistant_permissions, dict) else {}
     levels = {}
     for area, spec in AREAS.items():
-        level = stored.get(area) if stored.get(area) in _RANK else spec["default"]
-        highest = spec.get("max", WRITE)
-        levels[area] = highest if _RANK[level] > _RANK[highest] else level
+        levels[area] = stored.get(area) if stored.get(area) in _RANK else spec["default"]
     return levels
 
 
