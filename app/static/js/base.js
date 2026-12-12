@@ -840,6 +840,187 @@ function initCommandPalette() {
 
 initCommandPalette();
 
+// The magnifier in the header unfolds a search field in place; while typing, the best hits of
+// every area (the command palette's /search/quick/) appear underneath like search suggestions.
+// Enter opens the highlighted hit or, with none picked, the full search for the typed text.
+function initHeaderSearch() {
+  const root = document.querySelector("[data-header-search]");
+  if (!root) return;
+  const form = root.querySelector("[data-header-search-form]");
+  const input = root.querySelector("[data-header-search-input]");
+  const list = root.querySelector("[data-header-search-list]");
+  const toggle = root.querySelector("[data-header-search-toggle]");
+  let options = [];
+  let activeIndex = -1;
+  let timer = null;
+  let sequence = 0;
+
+  function setActive(index) {
+    activeIndex = index;
+    options.forEach((option, position) => option.classList.toggle("is-active", position === index));
+    if (options[index]) {
+      input.setAttribute("aria-activedescendant", options[index].id);
+      options[index].scrollIntoView({ block: "nearest" });
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function showList(show) {
+    list.hidden = !show;
+    input.setAttribute("aria-expanded", String(show));
+  }
+
+  // The typed words are set in bold inside the suggestion, built as text nodes, never as HTML.
+  function highlighted(text, words) {
+    const fragment = document.createDocumentFragment();
+    const pattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    if (!pattern) {
+      fragment.append(text);
+      return fragment;
+    }
+    text.split(new RegExp(`(${pattern})`, "gi")).forEach((part, index) => {
+      if (!part) return;
+      if (index % 2) fragment.append(Object.assign(document.createElement("strong"), { textContent: part }));
+      else fragment.append(part);
+    });
+    return fragment;
+  }
+
+  function option(id, href, iconClass, content, area) {
+    const link = document.createElement("a");
+    link.className = "command-palette-item header-search__option";
+    link.id = id;
+    link.href = href;
+    link.setAttribute("role", "option");
+    const icon = document.createElement("i");
+    icon.className = iconClass;
+    icon.setAttribute("aria-hidden", "true");
+    const title = document.createElement("span");
+    title.append(content);
+    const label = document.createElement("small");
+    label.textContent = area;
+    link.append(icon, title, label);
+    return link;
+  }
+
+  function render(query, results) {
+    const words = query.split(/\s+/).filter(Boolean);
+    const searchUrl = `${form.action}?${new URLSearchParams({ q: query })}`;
+    const everywhere = document.createDocumentFragment();
+    everywhere.append(
+      "Überall suchen nach „",
+      Object.assign(document.createElement("strong"), { textContent: query }),
+      "“",
+    );
+    options = [
+      option("header-search-all", searchUrl, "fa-solid fa-magnifying-glass", everywhere, "Suche"),
+      ...results.map((result, index) => {
+        const link = option(
+          `header-search-hit-${index}`,
+          result.url,
+          result.icon,
+          highlighted(result.title, words),
+          result.area,
+        );
+        if (result.external) {
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+        }
+        return link;
+      }),
+    ];
+    list.replaceChildren(...options);
+    setActive(-1);
+    showList(true);
+  }
+
+  // A slower answer to an older text never replaces a newer one.
+  function suggest() {
+    window.clearTimeout(timer);
+    const query = input.value.trim();
+    const current = ++sequence;
+    if (!query) {
+      options = [];
+      list.replaceChildren();
+      showList(false);
+      return;
+    }
+    render(query, []);
+    if (query.length < 2) return;
+    timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`${root.dataset.quickSearchUrl}?${new URLSearchParams({ q: query })}`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok || current !== sequence) return;
+        const payload = await response.json();
+        if (current === sequence) render(query, payload.results || []);
+      } catch {
+        // Offline or blocked: the full search entry still works.
+      }
+    }, 200);
+  }
+
+  function open() {
+    root.classList.add("is-open");
+    toggle.setAttribute("aria-expanded", "true");
+    input.focus();
+    if (input.value.trim()) suggest();
+  }
+
+  function close() {
+    showList(false);
+    root.classList.remove("is-open");
+    toggle.setAttribute("aria-expanded", "false");
+  }
+
+  toggle.addEventListener("click", () => {
+    if (!root.classList.contains("is-open")) open();
+    else if (input.value.trim()) form.requestSubmit();
+    else close();
+  });
+  input.addEventListener("input", suggest);
+  input.addEventListener("focus", () => {
+    if (input.value.trim() && list.hidden) suggest();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!options.length) return;
+      if (list.hidden) showList(true);
+      // -1 is the typed text itself, so the arrows can always get back to it.
+      const count = options.length + 1;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive(((activeIndex + 1 + step + count) % count) - 1);
+    } else if (event.key === "Enter" && options[activeIndex] && !list.hidden) {
+      event.preventDefault();
+      const active = options[activeIndex];
+      if (active.target === "_blank") window.open(active.href, "_blank", "noopener");
+      else window.location.href = active.href;
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      if (!list.hidden) showList(false);
+      else {
+        input.value = "";
+        close();
+        toggle.focus();
+      }
+    }
+  });
+  form.addEventListener("submit", (event) => {
+    if (!input.value.trim()) event.preventDefault();
+  });
+  // A click elsewhere folds the suggestions away, and the field too while it is empty.
+  document.addEventListener("pointerdown", (event) => {
+    if (root.contains(event.target)) return;
+    showList(false);
+    if (!input.value.trim()) close();
+  });
+}
+
+initHeaderSearch();
+
 function registerLunoraServiceWorker() {
   const serviceWorkerUrl = document.documentElement.dataset.serviceWorkerUrl;
   if (!serviceWorkerUrl || !("serviceWorker" in navigator) || !window.isSecureContext) return;

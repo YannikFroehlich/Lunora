@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Suche im Header öffnet keine eigene Seite mehr: Ein Klick auf die Lupe klappt ein Suchfeld mit Animation
+  aus, und beim Tippen erscheinen darunter wie bei einer Suchmaschine Vorschläge aus allen Bereichen (Notizen,
+  Tickets, Termine, …). Enter öffnet den gewählten Vorschlag oder die volle Suche; Strg+K bleibt die
+  Befehlspalette.
 - Ticketseiten (Board, Backlog, Archiv, Zeitachse, Ticket) aktualisieren sich alle 10 Sekunden im Hintergrund:
   Tickets, die woanders angelegt oder geändert wurden (z. B. über den MCP-Server), erscheinen ohne Neuladen;
   Scrollposition, Auswahl und angefangene Eingaben bleiben erhalten.
