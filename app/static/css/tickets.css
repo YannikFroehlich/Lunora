@@ -3004,3 +3004,224 @@ a.tickets-project-card-head {
 .tickets-context-menu button.is-danger i {
   color: var(--color-danger);
 }
+
+/* Phones and tablets */
+
+/* Backlog and archive tables turn into stacked rows as soon as their own box gets narrow (a phone,
+   a tablet, or a tablet with the sidebar beside it), instead of squeezing the title column. */
+.backlog-scroll:not(.is-flat) {
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .backlog-table:not(.is-epics) {
+    display: block;
+    min-width: 0;
+  }
+
+  .backlog-table:not(.is-epics) thead {
+    display: none;
+  }
+
+  .backlog-table:not(.is-epics) tbody {
+    display: block;
+  }
+
+  .backlog-table:not(.is-epics) tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 12px 12px 8px;
+    border-bottom: 1px solid var(--yf-line);
+  }
+
+  .backlog-table:not(.is-epics) tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .backlog-table:not(.is-epics) tbody tr > * {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .backlog-table:not(.is-epics) tbody tr:hover > * {
+    background: none;
+  }
+
+  .backlog-table:not(.is-epics) tbody tr:hover {
+    background: var(--surface-control);
+  }
+
+  /* Checkbox, key and the row's menu on top, the title on a line of its own, the rest below. */
+  .backlog-table:not(.is-epics) .is-check {
+    order: 0;
+    width: auto;
+  }
+
+  .backlog-table:not(.is-epics) tbody td:nth-child(2) {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .backlog-table:not(.is-epics) .backlog-row-actions {
+    order: 2;
+    width: auto;
+  }
+
+  .backlog-table:not(.is-epics) tbody th {
+    order: 3;
+    flex: 1 1 100%;
+    padding-left: 30px;
+    font-size: var(--text-md);
+  }
+
+  .backlog-table:not(.is-epics) tbody td {
+    order: 4;
+  }
+
+  .backlog-table:not(.is-epics) tbody td:nth-child(n + 3):not(.backlog-row-actions) {
+    padding-left: 0;
+    color: var(--color-muted);
+  }
+
+  .backlog-table:not(.is-epics) tbody td:nth-child(4) {
+    margin-left: 30px;
+  }
+
+  /* An empty "–" cell says nothing once the column heads are gone. */
+  .backlog-table:not(.is-epics) tbody td:has(> .ticket-muted:only-child) {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* The views strip stays one line that scrolls sideways instead of taking half the screen. */
+  .tickets-sidebar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .tickets-nav-group {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .tickets-nav-group + .tickets-nav-group {
+    padding-left: 4px;
+    border-left: 1px solid var(--yf-line);
+  }
+
+  .tickets-nav-group > a {
+    flex: none;
+    gap: 8px;
+  }
+
+  .tickets-nav-group > a > span {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 720px) {
+  /* One column per screen width that snaps into place, so the next column peeks in at the edge. */
+  .ticket-board-scroll {
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 2px;
+  }
+
+  .ticket-board {
+    min-width: 0;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(82vw, 300px);
+  }
+
+  .ticket-board > .ticket-column {
+    min-height: 320px;
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 560px) {
+  .tickets-head-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .tickets-head-actions > :is(a, button) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .ticket-page-title h1 {
+    font-size: var(--text-xl);
+  }
+
+  /* "Link kopieren" keeps its name for screen readers but shows only the icon. */
+  .ticket-page-head [data-copy-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* All five statuses stay on one row: the dot above a small label. */
+  .ticket-stepper {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .ticket-stepper button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 50px;
+    padding: 6px 2px;
+    font-size: var(--text-2xs);
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .ticket-subtask-add {
+    flex-wrap: wrap;
+  }
+
+  .ticket-subtask-add select {
+    flex: 1 1 100%;
+    max-width: none;
+    min-height: 38px;
+  }
+
+  .ticket-subtask-add input {
+    flex: 1 1 60%;
+  }
+
+  .ticket-comment-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ticket-comment-form button {
+    align-self: flex-end;
+  }
+
+  .ticket-tabs a {
+    padding-inline: 10px;
+  }
+
+  .ticket-tabs.is-views {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ticket-tabs.is-views a {
+    flex: none;
+    white-space: nowrap;
+  }
+}
