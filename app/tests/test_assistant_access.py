@@ -14,13 +14,6 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import (
-    CalendarEvent,
-    CalendarEventAttendee,
-    CalendarReminder,
-    CalendarSubscription,
-    Note,
-    NoteShare,
-    NoteTag,
     Profile,
     ShoppingItem,
     ShoppingListShare,
@@ -30,9 +23,6 @@ from app.models import (
     TaskList,
     TaskShare,
     TrashedItem,
-    VacationPeriod,
-    VacationYear,
-    WeatherLocation,
     WishList,
     WishListItem,
     WishListReservation,
@@ -342,9 +332,6 @@ class AssistantPermissionTests(TestCase):
             "shopping": "write",
             "wishlist": "none",
             "tasks": "none",
-            "calendar": "none",
-            "notes": "none",
-            "weather": "none",
         }
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
@@ -363,9 +350,6 @@ class AssistantPermissionTests(TestCase):
                 "shopping": "read",
                 "wishlist": "write",
                 "tasks": "read",
-                "calendar": "write",
-                "notes": "read",
-                "weather": "read",
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -374,9 +358,6 @@ class AssistantPermissionTests(TestCase):
             "shopping": "read",
             "wishlist": "write",
             "tasks": "read",
-            "calendar": "write",
-            "notes": "read",
-            "weather": "read",
         }
         self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
@@ -391,16 +372,33 @@ class AssistantPermissionTests(TestCase):
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.assistant_permissions, saved)
 
-    def test_read_only_area_offers_no_write_level(self):
-        from app.services.assistant_permissions import area_levels
+    def test_calendar_notes_and_weather_are_not_offered_to_assistants(self):
+        from app.services.assistant_access import TOOL_ACCESS
+        from app.services.assistant_permissions import AREAS, area_levels
 
-        self.profile.assistant_permissions = {"weather": "write"}
-        self.assertEqual(area_levels(self.profile)["weather"], "read")
+        gone = {"calendar", "notes", "weather"}
+        self.assertFalse(gone & set(AREAS))
+        self.assertFalse(gone & {area for area, _level in TOOL_ACCESS.values()})
+        self.profile.assistant_permissions = {"shopping": "write", "calendar": "write", "notes": "write"}
+        self.assertEqual(set(area_levels(self.profile)), {"shopping", "wishlist", "tasks"})
         self.client.force_login(self.user)
-        response = self.client.get("/settings/")
-        self.assertContains(response, 'id="assistant_weather"')
-        form = response.context["assistant_form"]
-        self.assertEqual([value for value, _label in form.fields["weather"].choices], ["none", "read"])
+        form = self.client.get("/settings/").context["assistant_form"]
+        self.assertEqual(set(form.fields), {"shopping", "wishlist", "tasks"})
+        self.assertNotIn("calendar_events_get", self.tool_names())
+        response = self.client.post(
+            "/mcp",
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "weather_get", "arguments": {}},
+                }
+            ),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token()}"},
+        )
+        self.assertIn("error", response.json())
 
     def test_settings_section_only_while_assistants_can_connect(self):
         self.client.force_login(self.user)
@@ -820,567 +818,6 @@ class AssistantTaskTests(TestCase):
 
 def berlin(*args):
     return datetime(*args, tzinfo=ZoneInfo("Europe/Berlin"))
-
-
-@override_settings(**MCP_SETTINGS)
-class AssistantCalendarTests(TestCase):
-    def setUp(self):
-        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
-        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
-        self.addCleanup(cache.clear)
-        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
-        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
-        self.profile = Profile.objects.create(
-            user=self.user,
-            display_name="Ada",
-            oidc_subject="kc-user-1",
-            timezone_name="Europe/Berlin",
-            assistant_permissions={"calendar": "write"},
-        )
-        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
-        Profile.objects.create(user=self.friend, display_name="Bob")
-
-    def rpc(self, method, params=None):
-        return self.client.post(
-            "/mcp",
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
-            content_type="application/json",
-            headers={"Authorization": f"Bearer {access_token()}"},
-        ).json()["result"]
-
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
-        return result["content"][0]["text"], result["isError"]
-
-    def calendar_tools(self):
-        return [
-            tool["name"] for tool in self.rpc("tools/list")["tools"] if tool["name"].startswith("calendar")
-        ]
-
-    def event(self, user=None, **fields):
-        fields.setdefault("title", "Termin")
-        fields.setdefault("start_at", berlin(2026, 12, 14, 10, 0))
-        fields.setdefault("end_at", fields["start_at"] + timedelta(hours=1))
-        return CalendarEvent.objects.create(user=user or self.user, **fields)
-
-    def test_calendar_stays_closed_until_the_user_opens_it(self):
-        self.profile.assistant_permissions = {}
-        self.profile.save()
-        self.assertEqual(self.calendar_tools(), [])
-        _text, is_error = self.call("calendar_events_get")
-        self.assertTrue(is_error)
-
-    def test_read_only_and_creation_switch(self):
-        self.profile.assistant_permissions = {"calendar": "read"}
-        self.profile.save()
-        self.assertEqual(self.calendar_tools(), ["calendar_events_get"])
-        self.profile.assistant_permissions = {"calendar": "write"}
-        self.profile.save()
-        SystemSettings.objects.update_or_create(pk=1, defaults={"calendar_event_creation_enabled": False})
-        self.assertEqual(self.calendar_tools(), ["calendar_events_get"])
-        text, is_error = self.call("calendar_event_add", title="Zahnarzt", date="2026-12-14")
-        self.assertTrue(is_error)
-        self.assertIn("deaktiviert", text)
-        self.assertFalse(CalendarEvent.objects.exists())
-
-    def test_get_lists_own_invited_and_subscribed_events_per_day(self):
-        own = self.event(title="Zahnarzt", location="Praxis Weber", category="personal")
-        invited = self.event(
-            user=self.friend,
-            title="Teamessen",
-            start_at=berlin(2026, 12, 15, 19, 0),
-            category="meeting",
-        )
-        CalendarEventAttendee.objects.create(event=invited, user=self.user, status="accepted")
-        subscription = CalendarSubscription.objects.create(
-            user=self.user, name="Schule", url="https://x.test/a.ics"
-        )
-        subscribed = self.event(
-            title="Elternabend", subscription=subscription, start_at=berlin(2026, 12, 15, 20, 0)
-        )
-        self.event(user=self.friend, title="Geheim")
-        holiday = self.event(
-            title="Urlaub",
-            is_all_day=True,
-            start_at=berlin(2026, 12, 16, 0, 0),
-            end_at=berlin(2026, 12, 18, 0, 0),
-        )
-        self.event(title="Später", start_at=berlin(2026, 12, 30, 9, 0))
-        text, is_error = self.call("calendar_events_get", **{"from": "2026-12-14", "days": 4})
-        self.assertFalse(is_error, text)
-        self.assertTrue(text.startswith("Heute ist "))
-        self.assertIn("Montag, 14.12.2026:", text)
-        self.assertIn(f"event_id {own.pk}: Zahnarzt (10:00–11:00, Privat, Ort: Praxis Weber)", text)
-        self.assertIn(
-            f"event_id {invited.pk}: Teamessen (19:00–20:00, Meeting, Einladung von Bob, zugesagt)", text
-        )
-        self.assertIn(f"event_id {subscribed.pk}: Elternabend (", text)
-        self.assertIn("„Schule“, nur lesbar", text)
-        # An all-day event over two days shows on both.
-        self.assertEqual(text.count(f"event_id {holiday.pk}: Urlaub (ganztägig"), 2)
-        self.assertNotIn("Geheim", text)
-        self.assertNotIn("Später", text)
-        SystemSettings.objects.update_or_create(pk=1, defaults={"calendar_subscriptions_enabled": False})
-        text, _ = self.call("calendar_events_get", **{"from": "2026-12-14", "days": 4})
-        self.assertNotIn("Elternabend", text)
-
-    def test_get_refuses_bad_ranges(self):
-        _text, is_error = self.call("calendar_events_get", days=400)
-        self.assertTrue(is_error)
-        _text, is_error = self.call("calendar_events_get", **{"from": "Montag"})
-        self.assertTrue(is_error)
-
-    def test_add_timed_event_in_the_users_zone_with_reminder(self):
-        text, is_error = self.call(
-            "calendar_event_add",
-            title=" Zahnarzt ",
-            date="2026-12-14",
-            start="10:30",
-            end="11:15",
-            location="Praxis",
-            category="personal",
-            reminder_minutes=60,
-        )
-        self.assertFalse(is_error, text)
-        event = CalendarEvent.objects.get()
-        self.assertEqual(
-            (event.title, event.start_at, event.end_at, event.location, event.category, event.is_all_day),
-            (
-                "Zahnarzt",
-                berlin(2026, 12, 14, 10, 30),
-                berlin(2026, 12, 14, 11, 15),
-                "Praxis",
-                "personal",
-                False,
-            ),
-        )
-        self.assertEqual(event.reminder_minutes, 60)
-        self.assertTrue(CalendarReminder.objects.filter(event=event, user=self.user).exists())
-        self.assertFalse(CalendarEventAttendee.objects.exists())
-        self.assertIn(f"event_id {event.pk}", text)
-
-    def test_add_all_day_series_and_defaults(self):
-        self.call("calendar_event_add", title="Urlaub", date="2026-12-20", end_date="2026-12-22")
-        event = CalendarEvent.objects.get()
-        self.assertTrue(event.is_all_day)
-        self.assertEqual(event.end_at, berlin(2026, 12, 23, 0, 0))
-        text, is_error = self.call(
-            "calendar_event_add",
-            title="Sport",
-            date="2026-12-14",
-            start="18:00",
-            repeat="WEEKLY",
-            repeat_until="2027-01-04",
-        )
-        self.assertFalse(is_error, text)
-        self.assertEqual(CalendarEvent.objects.filter(title="Sport").count(), 4)
-        self.assertIn("Serie hat 4 Termine", text)
-        sport = CalendarEvent.objects.filter(title="Sport").first()
-        self.assertEqual(sport.end_at - sport.start_at, timedelta(hours=1))
-
-    def test_add_refuses_bad_input(self):
-        for arguments in (
-            {"title": "A", "date": "morgen"},
-            {"title": "A", "date": "2026-12-14", "start": "10 Uhr"},
-            {"title": "A", "date": "2026-12-14", "end": "11:00"},
-            {"title": "A", "date": "2026-12-14", "start": "11:00", "end": "10:00"},
-            {"title": "A", "date": "2026-12-14", "reminder_minutes": 7},
-            {"title": "A", "date": "2026-12-14", "repeat": "WEEKLY"},
-        ):
-            with self.subTest(arguments=arguments):
-                _text, is_error = self.call("calendar_event_add", **arguments)
-                self.assertTrue(is_error)
-        self.assertFalse(CalendarEvent.objects.exists())
-
-    def test_move_keeps_the_length_and_only_touches_own_events(self):
-        own = self.event(title="Zahnarzt", end_at=berlin(2026, 12, 14, 11, 30))
-        text, is_error = self.call("calendar_event_move", event_id=own.pk, date="2026-12-17")
-        self.assertFalse(is_error, text)
-        own.refresh_from_db()
-        self.assertEqual(
-            (own.start_at, own.end_at), (berlin(2026, 12, 17, 10, 0), berlin(2026, 12, 17, 11, 30))
-        )
-        self.call("calendar_event_move", event_id=own.pk, date="2026-12-18", start="08:15")
-        own.refresh_from_db()
-        self.assertEqual(
-            (own.start_at, own.end_at), (berlin(2026, 12, 18, 8, 15), berlin(2026, 12, 18, 9, 45))
-        )
-        invited = self.event(user=self.friend, title="Teamessen")
-        CalendarEventAttendee.objects.create(event=invited, user=self.user)
-        subscription = CalendarSubscription.objects.create(
-            user=self.user, name="Schule", url="https://x.test/a.ics"
-        )
-        subscribed = self.event(title="Elternabend", subscription=subscription)
-        for event in (invited, subscribed):
-            _text, is_error = self.call("calendar_event_move", event_id=event.pk, date="2026-12-20")
-            self.assertTrue(is_error)
-            event.refresh_from_db()
-            self.assertEqual(event.start_at, berlin(2026, 12, 14, 10, 0))
-
-    def test_delete_goes_to_the_trash_one_occurrence_at_a_time(self):
-        self.call(
-            "calendar_event_add",
-            title="Sport",
-            date="2026-12-14",
-            start="18:00",
-            repeat="WEEKLY",
-            repeat_until="2026-12-28",
-        )
-        first = CalendarEvent.objects.filter(title="Sport").first()
-        text, is_error = self.call("calendar_event_delete", event_id=first.pk)
-        self.assertFalse(is_error, text)
-        self.assertIn("Papierkorb", text)
-        self.assertEqual(CalendarEvent.objects.filter(title="Sport").count(), 2)
-        self.assertEqual(TrashedItem.objects.filter(user=self.user).count(), 1)
-        foreign = self.event(user=self.friend, title="Geheim")
-        _text, is_error = self.call("calendar_event_delete", event_id=foreign.pk)
-        self.assertTrue(is_error)
-        self.assertTrue(CalendarEvent.objects.filter(pk=foreign.pk).exists())
-
-    def test_events_list_shows_vacations_and_holidays(self):
-        VacationYear.objects.create(user=self.user, year=2026, allowance_days=30, subdivision="NW")
-        VacationPeriod.objects.create(
-            user=self.user, name="tarifurlaub", start_date=date(2026, 12, 28), end_date=date(2026, 12, 30)
-        )
-        VacationPeriod.objects.create(
-            user=self.friend, name="sonderurlaub", start_date=date(2026, 12, 28), end_date=date(2026, 12, 28)
-        )
-        text, is_error = self.call("calendar_events_get", **{"from": "2026-12-24", "days": 7})
-        self.assertFalse(is_error)
-        self.assertIn("Urlaub: Tarifurlaub", text)
-        self.assertNotIn("Sonderurlaub", text)
-        self.assertIn("Feiertag:", text)
-        self.assertNotIn("Keine Termine.", text)
-
-        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": False})
-        text, _ = self.call("calendar_events_get", **{"from": "2026-12-28", "days": 1})
-        self.assertNotIn("Urlaub", text)
-        self.assertIn("Keine Termine.", text)
-
-    def test_vacation_get_returns_the_year_overview(self):
-        VacationYear.objects.create(user=self.user, year=2027, allowance_days=30, subdivision="NW")
-        VacationPeriod.objects.create(
-            user=self.user,
-            name="tarifurlaub",
-            start_date=date(2027, 7, 5),
-            end_date=date(2027, 7, 9),
-            notes="Ostsee",
-        )
-        VacationPeriod.objects.create(
-            user=self.friend, name="sonderurlaub", start_date=date(2027, 7, 5), end_date=date(2027, 7, 9)
-        )
-        text, is_error = self.call("vacation_get", year=2027)
-        self.assertFalse(is_error)
-        self.assertIn("Anspruch 30 Tage, verplant 5, übrig 25.", text)
-        self.assertIn("Tarifurlaub:", text)
-        self.assertIn("(5 Urlaubstage, geplant) – Ostsee", text)
-        self.assertNotIn("Sonderurlaub", text)
-
-        text, _ = self.call("vacation_get", year=2030)
-        self.assertIn("noch kein Urlaubsanspruch", text)
-        self.assertIn("Keine Urlaube eingetragen.", text)
-        _, is_error = self.call("vacation_get", year="nächstes")
-        self.assertTrue(is_error)
-
-    def test_vacation_get_needs_the_calendar_permission_and_the_planner(self):
-        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": False})
-        text, is_error = self.call("vacation_get")
-        self.assertTrue(is_error)
-        self.assertIn("Urlaubsplaner", text)
-        SystemSettings.objects.update_or_create(pk=1, defaults={"vacation_planner_enabled": True})
-        self.profile.assistant_permissions = {"calendar": "none"}
-        self.profile.save()
-        _, is_error = self.call("vacation_get")
-        self.assertTrue(is_error)
-
-
-@override_settings(**MCP_SETTINGS)
-class AssistantNoteTests(TestCase):
-    def setUp(self):
-        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
-        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
-        self.addCleanup(cache.clear)
-        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
-        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
-        self.profile = Profile.objects.create(
-            user=self.user,
-            display_name="Ada",
-            oidc_subject="kc-user-1",
-            assistant_permissions={"notes": "write"},
-        )
-        self.friend = get_user_model().objects.create_user(username="bob", password="pw-12345!")
-        Profile.objects.create(user=self.friend, display_name="Bob")
-
-    def rpc(self, method, params=None):
-        return self.client.post(
-            "/mcp",
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
-            content_type="application/json",
-            headers={"Authorization": f"Bearer {access_token()}"},
-        ).json()["result"]
-
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
-        return result["content"][0]["text"], result["isError"]
-
-    def note(self, owner, title, text):
-        from app.services.data_import import create_markdown_note
-
-        return create_markdown_note(owner, text, title, title=title)
-
-    def test_notes_stay_closed_until_the_user_opens_them(self):
-        self.profile.assistant_permissions = {}
-        self.profile.save()
-        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
-        self.assertFalse([name for name in names if "note" in name])
-        _text, is_error = self.call("notes_search", query="x")
-        self.assertTrue(is_error)
-        self.profile.assistant_permissions = {"notes": "write"}
-        self.profile.save()
-        SystemSettings.objects.update_or_create(pk=1, defaults={"notes_enabled": False})
-        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
-        self.assertFalse([name for name in names if "note" in name])
-
-    def test_create_from_markdown_with_tags_and_read_it_back(self):
-        text, is_error = self.call(
-            "note_create",
-            title="Urlaub Italien",
-            content="## Packliste\n\n- [ ] Pass\n- [x] Sonnencreme\n\nIdeen: **Rom** und *Florenz*",
-            tags=["#Urlaub", "reise"],
-        )
-        self.assertFalse(is_error, text)
-        note = Note.objects.get()
-        self.assertEqual((note.title, note.owner), ("Urlaub Italien", self.user))
-        self.assertEqual(
-            [block["type"] for block in note.document["content"]], ["heading", "taskList", "paragraph"]
-        )
-        self.assertIn("Sonnencreme", note.plain_text)
-        self.assertEqual(
-            set(NoteTag.objects.filter(note=note, user=self.user).values_list("name", flat=True)),
-            {"urlaub", "reise"},
-        )
-        self.assertIn(f"note_id {note.pk}", text)
-        text, is_error = self.call("note_read", note_id=note.pk)
-        self.assertFalse(is_error, text)
-        self.assertIn("## Packliste", text)
-        self.assertIn("- [x] Sonnencreme", text)
-        self.assertIn("**Rom**", text)
-        self.assertIn("#reise #urlaub", text)
-
-    def test_create_refuses_bad_input_without_leaving_a_note(self):
-        for arguments in (
-            {"title": "", "content": "x"},
-            {"title": "A", "content": "  "},
-            {"title": "A", "content": "x", "tags": ["nicht erlaubt!"]},
-        ):
-            with self.subTest(arguments=arguments):
-                _text, is_error = self.call("note_create", **arguments)
-                self.assertTrue(is_error)
-        self.assertFalse(Note.objects.exists())
-
-    def test_search_finds_own_and_shared_notes_but_not_foreign_or_trashed_ones(self):
-        own = self.note(self.user, "Rezept Lasagne", "Nudelplatten, Hackfleisch und Tomaten")
-        shared = self.note(self.friend, "Lasagne von Oma", "Mit Bechamel")
-        NoteShare.objects.create(note=shared, user=self.user, role=NoteShare.ROLE_READER)
-        self.note(self.friend, "Bobs Lasagne", "geheim")
-        trashed = self.note(self.user, "Alte Lasagne", "weg")
-        trashed.deleted_at = timezone.now()
-        trashed.save(update_fields=["deleted_at"])
-        NoteTag.objects.create(note=own, user=self.user, name="kochen")
-        text, is_error = self.call("notes_search", query="lasagne")
-        self.assertFalse(is_error, text)
-        self.assertIn(f"note_id {own.pk}: Rezept Lasagne (geändert", text)
-        self.assertIn("#kochen) – Nudelplatten, Hackfleisch und Tomaten", text)
-        self.assertIn(f"note_id {shared.pk}: Lasagne von Oma (geändert", text)
-        self.assertIn("von Bob", text)
-        self.assertNotIn("Bobs Lasagne", text)
-        self.assertNotIn("Alte Lasagne", text)
-        text, _ = self.call("notes_search", query="#kochen")
-        self.assertIn("Rezept Lasagne", text)
-        self.assertNotIn("Oma", text)
-        text, _ = self.call("notes_search")
-        self.assertTrue(text.startswith("Zuletzt geänderte Notizen:"))
-        text, _ = self.call("notes_search", query="lasagne -bechamel")
-        self.assertNotIn("Oma", text)
-
-    def test_read_refuses_foreign_notes(self):
-        foreign = self.note(self.friend, "Geheim", "streng geheim")
-        text, is_error = self.call("note_read", note_id=foreign.pk)
-        self.assertTrue(is_error)
-        self.assertNotIn("streng", text)
-
-    def test_append_keeps_the_existing_content(self):
-        note = self.note(self.user, "Einkauf", "Erster Absatz")
-        revision = note.revision
-        text, is_error = self.call("note_append", note_id=note.pk, content="## Nachtrag\n\n- Milch")
-        self.assertFalse(is_error, text)
-        note.refresh_from_db()
-        self.assertEqual(
-            [block["type"] for block in note.document["content"]], ["paragraph", "heading", "bulletList"]
-        )
-        self.assertIn("Erster Absatz", note.plain_text)
-        self.assertIn("Milch", note.plain_text)
-        self.assertEqual(note.revision, revision + 1)
-
-    def test_append_needs_edit_rights(self):
-        shared = self.note(self.friend, "Bobs Liste", "Start")
-        share = NoteShare.objects.create(note=shared, user=self.user, role=NoteShare.ROLE_READER)
-        text, is_error = self.call("note_append", note_id=shared.pk, content="Hallo")
-        self.assertTrue(is_error)
-        self.assertIn("nur zum Lesen", text)
-        share.role = NoteShare.ROLE_EDITOR
-        share.save()
-        _text, is_error = self.call("note_append", note_id=shared.pk, content="Hallo")
-        self.assertFalse(is_error)
-        shared.refresh_from_db()
-        self.assertIn("Hallo", shared.plain_text)
-
-
-def weather_context(**overrides):
-    context = {
-        "current": {
-            "city": "Bünde",
-            "detail": "Nordrhein-Westfalen, DE",
-            "temperature": 4,
-            "feels_like": 1,
-            "description": "Leichter Regen",
-            "high": 6,
-            "low": 2,
-            "updated": "heute, 15:40 Uhr",
-        },
-        "summary": [
-            {"label": "Niederschlag", "value": "70 %", "hint": "Geringe Chance"},
-            {"label": "Wind", "value": "18 km/h", "hint": "W - Mäßig"},
-            {"label": "UV-Index", "value": "4", "hint": "Mäßig"},
-        ],
-        "hourly_forecast": [
-            {"time": "Jetzt", "temperature": 4, "rain": 70},
-            {"time": "18:00", "temperature": 3, "rain": 40},
-        ],
-        "daily_forecast": [
-            {
-                "day": "Freitag",
-                "date": date(2026, 12, 11),
-                "description": "Bewölkt",
-                "high": 7,
-                "low": 1,
-                "rain": 20,
-            }
-        ],
-        "weather_tip": {"text": "Nimm einen Schirm mit."},
-        "weather_alert": None,
-        "api_notice": "",
-    }
-    context.update(overrides)
-    return context
-
-
-@override_settings(**MCP_SETTINGS)
-class AssistantWeatherTests(TestCase):
-    def setUp(self):
-        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
-        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
-        self.addCleanup(cache.clear)
-        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
-        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
-        self.profile = Profile.objects.create(
-            user=self.user,
-            display_name="Ada",
-            oidc_subject="kc-user-1",
-            timezone_name="Europe/Berlin",
-            assistant_permissions={"weather": "read"},
-        )
-
-    def rpc(self, method, params=None):
-        return self.client.post(
-            "/mcp",
-            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}),
-            content_type="application/json",
-            headers={"Authorization": f"Bearer {access_token()}"},
-        ).json()["result"]
-
-    def call(self, name, **arguments):
-        result = self.rpc("tools/call", {"name": name, "arguments": arguments})
-        return result["content"][0]["text"], result["isError"]
-
-    def test_weather_stays_closed_until_the_user_opens_it(self):
-        self.profile.assistant_permissions = {}
-        self.profile.save()
-        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
-        self.assertNotIn("weather_get", names)
-        with patch("app.services.assistant_access.get_weather_context") as lookup:
-            _text, is_error = self.call("weather_get")
-        self.assertTrue(is_error)
-        lookup.assert_not_called()
-
-    def test_weather_follows_the_feature_flag(self):
-        SystemSettings.objects.update_or_create(pk=1, defaults={"weather_enabled": False})
-        names = [tool["name"] for tool in self.rpc("tools/list")["tools"]]
-        self.assertNotIn("weather_get", names)
-
-    def test_default_place_weather(self):
-        with patch(
-            "app.services.assistant_access.get_weather_context", return_value=weather_context()
-        ) as lookup:
-            text, is_error = self.call("weather_get")
-        self.assertFalse(is_error, text)
-        lookup.assert_called_once_with({}, user=self.user)
-        self.assertIn("Wetter in Bünde (Nordrhein-Westfalen, DE), Stand heute, 15:40 Uhr:", text)
-        self.assertIn("Jetzt 4°, gefühlt 1°, Leichter Regen; heute 2° bis 6°.", text)
-        self.assertIn("Niederschlag 70 %, Wind 18 km/h.", text)
-        self.assertNotIn("UV-Index", text)
-        self.assertIn("Nächste Stunden: Jetzt 4° (Regen 70 %), 18:00 3° (Regen 40 %).", text)
-        self.assertIn("- Freitag, 11.12.2026: Bewölkt, 1° bis 7°, Regen 20 %", text)
-        self.assertIn("Tipp aus Lunora: Nimm einen Schirm mit.", text)
-
-    def test_alert_is_marked_as_lunoras_own_assessment(self):
-        alert = {"title": "Sturmwarnung", "text": "Wind um 70 km/h."}
-        with patch(
-            "app.services.assistant_access.get_weather_context",
-            return_value=weather_context(weather_alert=alert),
-        ):
-            text, _ = self.call("weather_get")
-        self.assertIn(
-            "Sturmwarnung (Lunoras eigene Einschätzung, keine amtliche Warnung): Wind um 70 km/h.", text
-        )
-
-    def test_saved_place_by_name_and_free_place(self):
-        WeatherLocation.objects.create(
-            user=self.user, name="Büro", label="Bielefeld, NRW, DE", details="NRW, DE", lat=52.02, lon=8.53
-        )
-        with patch(
-            "app.services.assistant_access.get_weather_context", return_value=weather_context()
-        ) as lookup:
-            text, _ = self.call("weather_get", place="büro")
-            self.assertEqual(
-                lookup.call_args.args[0],
-                {
-                    "lat": "52.02",
-                    "lon": "8.53",
-                    "name": "Büro",
-                    "details": "NRW, DE",
-                    "label": "Bielefeld, NRW, DE",
-                },
-            )
-            self.assertIn("Gespeicherte Orte: Büro.", text)
-            self.call("weather_get", place="  Hamburg ")
-            self.assertEqual(lookup.call_args.args[0], {"q": "Hamburg"})
-
-    def test_demo_data_and_unknown_places_are_errors(self):
-        with patch(
-            "app.services.assistant_access.get_weather_context",
-            return_value=weather_context(api_notice="Ort nicht gefunden. Demo-Daten werden angezeigt."),
-        ):
-            text, is_error = self.call("weather_get", place="Atlantis")
-        self.assertTrue(is_error)
-        self.assertIn("nicht gefunden", text)
-        # Without a key the real service answers with demo values, which must not reach the assistant.
-        with self.settings(WEATHER_API_KEY=""):
-            text, is_error = self.call("weather_get")
-        self.assertTrue(is_error)
-        self.assertIn("keine echten Wetterdaten", text)
-        _text, is_error = self.call("weather_get", place="x" * 200)
-        self.assertTrue(is_error)
 
 
 @override_settings(**MCP_SETTINGS)
