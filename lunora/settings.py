@@ -458,6 +458,11 @@ LUNORA_MCP_CLIENT_IDS = env_list("LUNORA_MCP_CLIENT_IDS")
 LUNORA_EBAY_CLIENT_ID = os.getenv("LUNORA_EBAY_CLIENT_ID", "").strip()
 LUNORA_EBAY_CLIENT_SECRET = os.getenv("LUNORA_EBAY_CLIENT_SECRET", "").strip()
 
+# Google Calendar OAuth2 (app/services/google_calendar.py): lets users connect their Google
+# account to create events directly in writable Google calendars from Lunora.
+GOOGLE_CALENDAR_CLIENT_ID = os.getenv("GOOGLE_CALENDAR_CLIENT_ID", "").strip()
+GOOGLE_CALENDAR_CLIENT_SECRET = os.getenv("GOOGLE_CALENDAR_CLIENT_SECRET", "").strip()
+
 # Weather API settings are kept server-side so browser code never exposes keys.
 WEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY") or os.getenv("WEATHER_API_KEY", "")
 WEATHER_API_BASE_URL = os.getenv(

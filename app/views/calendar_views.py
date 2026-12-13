@@ -1,3 +1,5 @@
+import secrets
+
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -33,6 +35,19 @@ from app.services.calendar_service import (
     sync_event_reminders,
 )
 from app.services.calendar_subscriptions import can_refresh, sync_subscription
+from app.services.google_calendar import (
+    GOOGLE_TARGET_PREFIX,
+    LUNORA_TARGET,
+    GoogleCalendarError,
+    authorization_url,
+    connect_google_calendar,
+    create_google_event,
+    new_oauth_session,
+    target_calendar_label,
+)
+from app.services.google_calendar import (
+    is_configured as google_calendar_configured,
+)
 from app.services.habits import WEEKDAY_SHORT
 from app.services.linked_notes import link_event_note, linkable_notes
 from app.services.meeting_notes import create_meeting_note
@@ -72,9 +87,31 @@ def calendar(request):
             return disabled_feature_response(request, "calendar_event_creation")
         event_form = CalendarEventForm(request.POST, user=request.user)
         if event_form.is_valid():
-            event_form.save(user=request.user)
-            django_messages.success(request, "Termin erstellt.")
-            return redirect(request.get_full_path())
+            target = event_form.cleaned_data.get("target_calendar") or LUNORA_TARGET
+            if target.startswith(GOOGLE_TARGET_PREFIX):
+                try:
+                    create_google_event(
+                        request.user,
+                        target[len(GOOGLE_TARGET_PREFIX) :],
+                        title=event_form.cleaned_data["title"],
+                        start_at=event_form.cleaned_data["start_at"],
+                        end_at=event_form.cleaned_data["end_at"],
+                        is_all_day=event_form.cleaned_data["is_all_day"],
+                        location=event_form.cleaned_data["location"],
+                        reminder_minutes=event_form.cleaned_data.get("reminder_minutes"),
+                        repeat=event_form.cleaned_data.get("repeat") or "none",
+                        repeat_until=event_form.cleaned_data.get("repeat_until"),
+                    )
+                except GoogleCalendarError as error:
+                    event_form.add_error(None, str(error))
+                else:
+                    label = target_calendar_label(request.user, target)
+                    django_messages.success(request, f"Termin in „{label}“ erstellt.")
+                    return redirect(request.get_full_path())
+            else:
+                event_form.save(user=request.user)
+                django_messages.success(request, "Termin erstellt.")
+                return redirect(request.get_full_path())
 
     quick_add_form = CalendarQuickAddForm(user=request.user) if calendar_event_creation_enabled else None
     if request.method == "POST" and request.POST.get("form_name") == "calendar_quick_add":
@@ -461,3 +498,52 @@ def _sync_with_message(request, subscription):
         django_messages.error(
             request, f"„{subscription.name}“ konnte nicht geladen werden: {subscription.last_error}"
         )
+
+
+GOOGLE_CALENDAR_OAUTH_SESSION_KEY = "google_calendar_oauth"
+
+
+@login_required
+@require_GET
+def google_calendar_connect(request):
+    if not feature_enabled("calendar_event_creation"):
+        return disabled_feature_response(request, "calendar_event_creation")
+    if not google_calendar_configured():
+        django_messages.error(request, "Google Kalender ist auf diesem Server noch nicht eingerichtet.")
+        return redirect("/settings/#settings-calendar")
+    oauth_session = new_oauth_session()
+    request.session[GOOGLE_CALENDAR_OAUTH_SESSION_KEY] = oauth_session
+    return redirect(authorization_url(request, oauth_session))
+
+
+@login_required
+@require_GET
+def google_calendar_callback(request):
+    if not feature_enabled("calendar_event_creation"):
+        return disabled_feature_response(request, "calendar_event_creation")
+    oauth_session = request.session.pop(GOOGLE_CALENDAR_OAUTH_SESSION_KEY, None)
+    if request.GET.get("error"):
+        django_messages.info(request, "Verbindung mit Google Kalender wurde abgebrochen.")
+        return redirect("/settings/#settings-calendar")
+    state = request.GET.get("state", "")
+    code = request.GET.get("code", "")
+    if (
+        not isinstance(oauth_session, dict)
+        or not code
+        or not state
+        or not secrets.compare_digest(state, oauth_session.get("state", ""))
+    ):
+        django_messages.error(
+            request, "Die Google-Kalender-Anmeldung ist abgelaufen oder ungültig. Bitte versuche es erneut."
+        )
+        return redirect("/settings/#settings-calendar")
+    try:
+        connection = connect_google_calendar(request, request.user, code, oauth_session)
+    except GoogleCalendarError as error:
+        django_messages.error(request, str(error))
+    else:
+        count = len(connection.calendars or [])
+        django_messages.success(
+            request, f"Google Kalender verbunden ({count} beschreibbare(r) Kalender gefunden)."
+        )
+    return redirect("/settings/#settings-calendar")

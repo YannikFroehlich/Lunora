@@ -6,6 +6,16 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kalender: Google Kalender lässt sich jetzt per OAuth2 in den Kalender-Einstellungen mit Schreibzugriff verbinden;
+  beim Anlegen eines Termins kann dann zwischen Lunora und den verbundenen Google Kalendern als Ziel gewählt werden
+  (LUNORA-15).
+- Einstellungen → Sicherheit: Änderungen im Bereich „KI-Assistenten“ aktualisieren sich direkt ohne Sprung nach
+  oben, und andere Einstellungs-Aktionen mit Seiten-Reload behalten die Scrollposition bei (LUNORA-19).
+- Dashboard-Widget-Einstellungen: Auswahlfelder („Einträge“, „Pfeil öffnet“, „Zeitraum beim Öffnen“) sind im
+  gleichen Control-Stil wie der Rest der Oberfläche gestaltet (LUNORA-21).
+- Installierte App (PWA): Statusleiste übernimmt jetzt die Hintergrundfarbe der Webseite in Hell- und Dunkelmodus
+  statt veralteter Manifest-Farben (`theme_color`/`background_color` im Manifest, frühes `<meta name="theme-color">`
+  in Hex, `apple-mobile-web-app-status-bar-style` und `viewport-fit=cover`, LUNORA-28).
 - MCP-Server: Die Werkzeuge für Kalender, Urlaubsplaner, Notizen und Wetter (`calendar_events_get`,
   `vacation_get`, `calendar_event_*`, `notes_search`, `note_*`, `weather_get`) sind entfernt, damit der Server
   weniger Werkzeuge anbietet (LUNORA-27). Die Bereiche verschwinden aus den KI-Assistenten-Einstellungen; Tickets

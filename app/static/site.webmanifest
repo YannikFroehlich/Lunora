@@ -9,8 +9,8 @@
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "lang": "de",
-  "background_color": "#f4efe3",
-  "theme_color": "#c2a276",
+  "background_color": "#fafaf9",
+  "theme_color": "#fafaf9",
   "categories": ["productivity", "utilities"],
   "share_target": {
     "action": "/share/",

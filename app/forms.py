@@ -66,6 +66,7 @@ from app.services.chat import SCHEDULE_MAX_AHEAD, SCHEDULE_MIN_LEAD
 from app.services.chat_files import CHAT_VOICE_MAX_SECONDS, validate_chat_upload
 from app.services.contacts import clean_birthday
 from app.services.expenses import euro
+from app.services.google_calendar import LUNORA_TARGET, target_calendar_choices
 from app.services.habits import WEEKDAY_SHORT
 from app.services.image_uploads import PROFILE_IMAGE_ACCEPT, validate_profile_image_file
 from app.services.linked_notes import linkable_notes
@@ -1863,6 +1864,12 @@ class _CalendarEventDateTimeForm(forms.Form):
 
 
 class CalendarEventForm(_CalendarEventDateTimeForm):
+    target_calendar = forms.ChoiceField(
+        label="Kalender",
+        choices=[(LUNORA_TARGET, "Lunora")],
+        required=False,
+        initial=LUNORA_TARGET,
+    )
     repeat = forms.ChoiceField(
         label="Wiederholung",
         choices=[
@@ -1884,6 +1891,7 @@ class CalendarEventForm(_CalendarEventDateTimeForm):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, user=user, **kwargs)
+        self.fields["target_calendar"].choices = target_calendar_choices(user)
         if not self.is_bound:
             now = localtime_for_user(profile_or_user=user)
             start_at = (now + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)

@@ -24,6 +24,8 @@ from .calendar_views import (
     calendar_event_ics,
     calendar_feed,
     calendar_free_slots,
+    google_calendar_callback,
+    google_calendar_connect,
 )
 from .contact_views import contacts, contacts_export
 from .core_views import (
@@ -153,6 +155,8 @@ __all__ = [
     "calendar_event_detail",
     "calendar_event_ics",
     "calendar_feed",
+    "google_calendar_connect",
+    "google_calendar_callback",
     "administration",
     "healthz",
     "home",
