@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- MCP-Server: Die Werkzeuge für Kalender, Urlaubsplaner, Notizen und Wetter (`calendar_events_get`,
+  `vacation_get`, `calendar_event_*`, `notes_search`, `note_*`, `weather_get`) sind entfernt, damit der Server
+  weniger Werkzeuge anbietet (LUNORA-27). Die Bereiche verschwinden aus den KI-Assistenten-Einstellungen; Tickets
+  lassen sich über MCP nicht mehr mit einer Notiz verknüpfen. Die Seiten in Lunora selbst bleiben unverändert.
 - Ticketseiten auf Handy und Tablet: Die Ansichten-Leiste bleibt eine einzeilige, seitlich scrollbare Leiste;
   Backlog und Archiv zeigen Tickets bei wenig Platz als gestapelte Zeilen statt als gequetschte Tabelle; das
   Board zeigt eine Spalte pro Bildschirmbreite mit Einrasten; auf der Ticket-Detailseite passen alle fünf

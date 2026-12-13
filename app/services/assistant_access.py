@@ -13,23 +13,20 @@ needs (TOOL_ACCESS); a user only sees and may call the tools their own choices o
 page allow (assistant_permissions.py), and only while the area's feature flag is on.
 """
 
-import copy
 import time
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.http import QueryDict
 from django.utils import timezone
 
-from app.forms import CalendarEventForm, ShoppingItemForm, TaskForm, WishListForm
+from app.forms import ShoppingItemForm, TaskForm, WishListForm
 from app.models import (
     TASK_COLOR_CHOICES,
-    CalendarEvent,
-    CalendarEventAttendee,
     Profile,
     ShoppingItem,
     Sprint,
@@ -37,27 +34,12 @@ from app.models import (
     TaskLabel,
     TaskList,
     TicketLink,
-    VacationYear,
-    WeatherLocation,
     WishList,
     WishListItem,
 )
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
-from app.services.calendar_service import EVENT_REMINDER_MINUTES, move_calendar_event
-from app.services.data_import import create_markdown_note, markdown_blocks
-from app.services.note_markdown import render_note_markdown
-from app.services.note_search import search_notes
 from app.services.notes import (
-    NoteConflictError,
-    accessible_notes,
-    can_edit_note,
-    clean_note_tags,
     display_name,
-    filter_by_tags,
-    note_tags_by_note,
-    save_note,
-    set_note_tags,
-    split_tag_filters,
 )
 from app.services.notifications import (
     materialize_task_assignment_notifications,
@@ -130,7 +112,7 @@ from app.services.time_tracking import (
     stop_timer,
     task_totals,
 )
-from app.services.trash import trash_events, trash_task
+from app.services.trash import trash_task
 from app.services.user_preferences import (
     format_user_date,
     format_user_datetime,
@@ -138,8 +120,6 @@ from app.services.user_preferences import (
     get_user_zoneinfo,
     localtime_for_user,
 )
-from app.services.vacation_planner import annual_summary, calendar_day_markers, period_items
-from app.services.weather_service import get_weather_context
 from app.services.wishlist import MAX_LISTS, accessible_wish_lists, add_item, money, sorted_items
 
 # Newest first; an unknown version asked for by a client gets the newest one.
@@ -167,16 +147,8 @@ INSTRUCTIONS = (
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
-    "Termine (mit event_id) nennt calendar_events_get; Datum als „2026-12-24“, Uhrzeit als „14:30“, "
-    "beides in der Ortszeit des Nutzers. "
-    "Notizen findet notes_search (mit note_id); Inhalte werden als Markdown gelesen und geschrieben. "
-    "Das Wetter für den Standardort oder einen genannten Ort liefert weather_get."
+    "Datum als „2026-12-24“, Uhrzeit als „14:30“, beides in der Ortszeit des Nutzers."
 )
-MAX_NOTES_SHOWN = 25
-MAX_NOTE_CHARS = 60_000
-MAX_NOTE_WRITE_CHARS = 100_000
-MAX_CALENDAR_DAYS = 62
-MAX_EVENTS_SHOWN = 200
 MAX_TASKS_SHOWN = 100
 MAX_DONE_SHOWN = 20
 
@@ -241,21 +213,6 @@ def _list_id_schema():
 
 
 TOOLS = [
-    {
-        "name": "weather_get",
-        "title": "Wetter anzeigen",
-        "description": (
-            "Zeigt das Wetter aus Lunora: aktuelle Werte, die nächsten Stunden, die Vorhersage für die "
-            "nächsten Tage und, falls es eine gibt, Lunoras Unwetter-Einschätzung. Ohne `place` gilt der "
-            "Standardort des Nutzers; `place` kann einer seiner gespeicherten Orte oder ein beliebiger "
-            "Ortsname sein („Berlin“, „Bünde,de“)."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"place": {"type": "string", "description": "Ort (Standard: der Standardort)"}},
-        },
-        "annotations": {"readOnlyHint": True, "openWorldHint": True},
-    },
     {
         "name": "shopping_list_get",
         "title": "Einkaufszettel anzeigen",
@@ -479,10 +436,6 @@ _TASK_EXTRA_PROPERTIES = {
             'eines eigenen aktiven/geplanten Sprints (sprints_get nennt sie), oder "" bzw. "backlog" '
             "fürs Backlog"
         ),
-    },
-    "note_id": {
-        "type": "integer",
-        "description": "note_id einer zugänglichen Notiz zum Verknüpfen (notes_search nennt sie); 0 löst sie",
     },
     "claude": {
         "type": "boolean",
@@ -1252,217 +1205,6 @@ TOOLS += [
 ]
 
 
-EVENT_REPEATS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
-
-TOOLS += [
-    {
-        "name": "calendar_events_get",
-        "title": "Termine anzeigen",
-        "description": (
-            "Zeigt die Termine des Nutzers in einem Zeitraum, Tag für Tag mit event_id, Uhrzeit, Ort "
-            "und Kategorie: eigene, Einladungen anderer (mit seiner Antwort) und abonnierte Kalender "
-            "(nur lesbar), dazu Feiertage und Urlaube aus dem Urlaubsplaner und das heutige Datum."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "from": {"type": "string", "description": "Erster Tag, „JJJJ-MM-TT“; Standard heute"},
-                "days": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_CALENDAR_DAYS,
-                    "description": "Wie viele Tage ab from (Standard 7)",
-                },
-            },
-        },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "vacation_get",
-        "title": "Urlaub anzeigen",
-        "description": (
-            "Zeigt den Urlaub des Nutzers aus Lunoras Urlaubsplaner für ein Jahr: Anspruch, verplante "
-            "und übrige Tage sowie jeden eingetragenen Urlaub (Tarifurlaub, Sonderurlaub, "
-            "Überstundenabbau) mit Zeitraum, benötigten Urlaubstagen und ob er genommen, aktuell oder "
-            "geplant ist."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"year": {"type": "integer", "description": "Jahr (Standard: das aktuelle)"}},
-        },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "calendar_event_add",
-        "title": "Termin eintragen",
-        "description": (
-            "Trägt einen Termin in den Kalender des Nutzers ein. Ohne start ist er ganztägig; ohne "
-            "end dauert er eine Stunde. Mit end_date geht er über mehrere Tage, mit repeat und "
-            "repeat_until wiederholt er sich. Andere Personen lädt das Werkzeug nicht ein."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string", "description": "z. B. „Zahnarzt“"},
-                "date": {"type": "string", "description": "Tag, „JJJJ-MM-TT“"},
-                "start": {"type": "string", "description": "Beginn, „HH:MM“; weglassen für ganztägig"},
-                "end": {"type": "string", "description": "Ende, „HH:MM“ (optional)"},
-                "end_date": {"type": "string", "description": "Letzter Tag bei mehrtägigen Terminen"},
-                "location": {"type": "string", "description": "Ort oder Link zur Videokonferenz"},
-                "category": {
-                    "type": "string",
-                    "enum": [choice for choice, _label in CalendarEvent.CATEGORY_CHOICES],
-                    "description": "appointment = Termin (Standard), meeting, deadline, personal, other",
-                },
-                "reminder_minutes": {
-                    "type": "integer",
-                    "enum": sorted(EVENT_REMINDER_MINUTES),
-                    "description": "Erinnerung so viele Minuten vor Beginn (optional)",
-                },
-                "repeat": {"type": "string", "enum": list(EVENT_REPEATS), "description": "Wiederholung"},
-                "repeat_until": {
-                    "type": "string",
-                    "description": "Letzter Tag der Wiederholung, „JJJJ-MM-TT“",
-                },
-            },
-            "required": ["title", "date"],
-        },
-        "annotations": {
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": False,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "calendar_event_move",
-        "title": "Termin verschieben",
-        "description": (
-            "Verschiebt einen eigenen Termin auf einen anderen Tag, auf Wunsch mit neuer "
-            "Anfangszeit; die Dauer bleibt. Bei einer Serie nur diesen einen Termin."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "event_id": {"type": "integer", "description": "event_id aus calendar_events_get"},
-                "date": {"type": "string", "description": "Neuer Tag, „JJJJ-MM-TT“"},
-                "start": {
-                    "type": "string",
-                    "description": "Neuer Beginn, „HH:MM“; weglassen für die alte Uhrzeit",
-                },
-            },
-            "required": ["event_id", "date"],
-        },
-        "annotations": {
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "calendar_event_delete",
-        "title": "Termin löschen",
-        "description": (
-            "Legt einen eigenen Termin in Lunoras Papierkorb, wo der Nutzer ihn wiederherstellen "
-            "kann. Bei einer Serie nur diesen einen Termin."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "event_id": {"type": "integer", "description": "event_id aus calendar_events_get"}
-            },
-            "required": ["event_id"],
-        },
-        "annotations": {
-            "readOnlyHint": False,
-            "destructiveHint": True,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-]
-
-
-TOOLS += [
-    {
-        "name": "notes_search",
-        "title": "Notizen suchen",
-        "description": (
-            "Sucht in den Notizen des Nutzers (eigene und mit ihm geteilte) nach Titel und Text: alle "
-            "Wörter müssen vorkommen, „Phrase“ in Anführungszeichen, -wort schließt aus, #tag filtert "
-            "nach seinen Tags. Ohne query die zuletzt geänderten. Liefert note_id, Titel, Datum, Tags "
-            "und einen Textanfang."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"query": {"type": "string", "description": "Suchbegriffe (optional)"}},
-        },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "note_read",
-        "title": "Notiz lesen",
-        "description": "Liest eine Notiz (note_id aus notes_search) vollständig als Markdown.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"note_id": {"type": "integer", "description": "note_id aus notes_search"}},
-            "required": ["note_id"],
-        },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "note_create",
-        "title": "Notiz anlegen",
-        "description": (
-            "Legt eine neue Notiz an. content ist Markdown: Überschriften (##), Listen, Checklisten "
-            "(- [ ] …), Tabellen, Zitate, Code, **fett**, *kursiv* und Links werden übernommen."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string", "description": "Titel der Notiz"},
-                "content": {"type": "string", "description": "Inhalt als Markdown"},
-                "tags": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": 'Tags, z. B. ["rezepte", "urlaub"] (optional)',
-                },
-            },
-            "required": ["title", "content"],
-        },
-        "annotations": {
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": False,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "note_append",
-        "title": "An Notiz anhängen",
-        "description": (
-            "Hängt Markdown-Text unten an eine Notiz an, die der Nutzer bearbeiten darf; der "
-            "bisherige Inhalt bleibt unverändert."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "note_id": {"type": "integer", "description": "note_id aus notes_search"},
-                "content": {"type": "string", "description": "Anzuhängender Text als Markdown"},
-            },
-            "required": ["note_id", "content"],
-        },
-        "annotations": {
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": False,
-            "openWorldHint": False,
-        },
-    },
-]
-
-
 class ToolError(Exception):
     """A tool call that can't be done; the assistant sees the message and can try otherwise."""
 
@@ -1854,7 +1596,6 @@ def _task_form_data(user, task):
         "recurrence_until": task.recurrence_until.isoformat() if task.recurrence_until else "",
         "recurrence_count": task.recurrence_count or "",
         "assignee": task.assignee_id or "",
-        "note": task.note_id or "",
         "shared_with": [str(pk) for pk in task.shares.values_list("user_id", flat=True)],
     }
 
@@ -1953,13 +1694,6 @@ def _apply_task_arguments(user, arguments, data):
     if "repeat_until" in arguments:
         until = _date_argument(arguments, "repeat_until")
         data["recurrence_until"] = until.isoformat() if until else ""
-    if "note_id" in arguments:
-        raw_note = arguments["note_id"]
-        if raw_note in (None, 0, ""):
-            data["note"] = ""
-        else:
-            note_id = _id_argument(arguments, "note_id", "notes_search", required=True)
-            data["note"] = note_id
     return data
 
 
@@ -1986,8 +1720,6 @@ def _save_task_form(user, data, instance=None, *, initial_stage=None):
                     ]
                 elif field == "parent":
                     messages.append("parent_id muss eine eigene Hauptaufgabe sein.")
-                elif field == "note":
-                    messages.append("note_id muss eine zugängliche Notiz aus notes_search sein.")
                 else:
                     messages += errors
             raise ToolError("; ".join(messages))
@@ -2278,13 +2010,6 @@ def _ticket_get(user, arguments):
     shares = [_owner_name(share.user) for share in task.shares.select_related("user__profile").order_by("pk")]
     if shares:
         lines.append("Geteilt mit: " + ", ".join(shares))
-    if (
-        task.note_id
-        and feature_enabled("notes")
-        and allows(area_levels(user.profile), "notes", READ)
-        and accessible_notes(user).filter(pk=task.note_id).exists()
-    ):
-        lines.append(f"Notiz: note_id {task.note_id} ({task.note.title})")
     total_seconds = task_totals(user, [task.pk]).get(task.pk, 0)
     running = running_entry(user)
     is_running = running is not None and running.task_id == task.pk
@@ -2489,420 +2214,6 @@ def _time_argument(arguments, key):
     except (AttributeError, ValueError) as error:
         raise ToolError(f"{key} muss eine Uhrzeit wie „14:30“ sein.") from error
     return parsed.time()
-
-
-def _visible_events(user):
-    """Own events and invitations; subscribed calendars only while that feature is on (as the page)."""
-    events = CalendarEvent.objects.filter(Q(user=user) | Q(attendees__user=user))
-    if not feature_enabled("calendar_subscriptions"):
-        events = events.filter(subscription=None)
-    return events.distinct()
-
-
-def _event_when(user, event, day):
-    if event.is_all_day:
-        return "ganztägig"
-    start = localtime_for_user(event.start_at, user)
-    end = localtime_for_user(event.end_at, user)
-    if start.date() == end.date():
-        return f"{start:%H:%M}–{end:%H:%M}"
-    if start.date() == day:
-        return f"ab {start:%H:%M} bis {format_user_datetime(event.end_at, user)}"
-    if end.date() == day:
-        return f"bis {end:%H:%M}"
-    return "den ganzen Tag (mehrtägig)"
-
-
-def _event_line(user, event, day, invitations):
-    details = [_event_when(user, event, day), event.get_category_display()]
-    if event.location:
-        details.append(f"Ort: {event.location}")
-    if event.recurrence_id:
-        details.append("Serie")
-    if event.subscription_id:
-        details.append(f"aus dem abonnierten Kalender „{event.subscription.name}“, nur lesbar")
-    elif event.user_id != user.pk:
-        status = invitations.get(event.pk)
-        answer = dict(CalendarEventAttendee.STATUS_CHOICES).get(status, "eingeladen").lower()
-        details.append(f"Einladung von {_owner_name(event.user)}, {answer}")
-    return f"event_id {event.pk}: {event.title} ({', '.join(details)})"
-
-
-def _calendar_events_get(user, arguments):
-    today = localtime_for_user(profile_or_user=user).date()
-    first_day = _date_argument(arguments, "from") or today
-    days = arguments.get("days", 7)
-    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= MAX_CALENDAR_DAYS:
-        raise ToolError(f"days muss eine Zahl von 1 bis {MAX_CALENDAR_DAYS} sein.")
-    zone = get_user_zoneinfo(user)
-    range_start = datetime.combine(first_day, datetime.min.time(), tzinfo=zone)
-    range_end = datetime.combine(first_day + timedelta(days=days), datetime.min.time(), tzinfo=zone)
-    events = list(
-        _visible_events(user)
-        .filter(start_at__lt=range_end, end_at__gt=range_start)
-        .select_related("subscription", "user__profile")
-        .order_by("start_at", "title")[:MAX_EVENTS_SHOWN]
-    )
-    invitations = dict(
-        CalendarEventAttendee.objects.filter(user=user, event__in=events).values_list("event_id", "status")
-    )
-    last_day = first_day + timedelta(days=days - 1)
-    span = format_user_date(first_day, user)
-    if days > 1:
-        span += f" bis {format_user_date(last_day, user)}"
-    # Holidays and vacations from the planner, as the calendar page shows them on each day.
-    markers = calendar_day_markers(user, first_day, last_day) if feature_enabled("vacation_planner") else {}
-    marker_labels = {"holiday": "Feiertag", "vacation": "Urlaub"}
-    lines = [_today_line(user), f"Termine {span}:"]
-    shown = False
-    for offset in range(days):
-        day = first_day + timedelta(days=offset)
-        day_start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
-        day_end = day_start + timedelta(days=1)
-        todays = [event for event in events if event.start_at < day_end and event.end_at > day_start]
-        day_markers = markers.get(day, [])
-        if not todays and not day_markers:
-            continue
-        shown = True
-        lines.append(f"{get_user_weekday_name(day, user)}, {format_user_date(day, user)}:")
-        lines += [f"- {marker_labels[marker['kind']]}: {marker['label']}" for marker in day_markers]
-        lines += [f"- {_event_line(user, event, day, invitations)}" for event in todays]
-    if not shown:
-        lines.append("Keine Termine.")
-    return "\n".join(lines)
-
-
-MAX_WEATHER_PLACE_CHARS = 120
-# Values of the weather page's summary tiles that come from the provider (the UV index and the
-# tiles' hints are fixed texts there, so they are left out).
-WEATHER_SUMMARY_LABELS = (
-    "Niederschlag",
-    "Luftfeuchtigkeit",
-    "Wind",
-    "Luftdruck",
-    "Sonnenaufgang / Sonnenuntergang",
-)
-
-
-def _weather_params(user, place):
-    """The weather page's request parameters for a saved place of the user or a free place name."""
-    if not place:
-        return {}
-    wanted = place.casefold()
-    for location in WeatherLocation.objects.filter(user=user).order_by("order", "id"):
-        names = {
-            (value or "").strip().casefold() for value in (location.name, location.label, location.query)
-        }
-        if wanted not in names:
-            continue
-        if location.lat is not None and location.lon is not None:
-            return {
-                "lat": str(location.lat),
-                "lon": str(location.lon),
-                "name": location.name,
-                "details": location.details,
-                "label": location.label or location.name,
-            }
-        return {"q": location.query or location.name}
-    return {"q": place}
-
-
-def _weather_get(user, arguments):
-    place = arguments.get("place") or ""
-    if not isinstance(place, str):
-        raise ToolError("place muss ein Ortsname sein.")
-    place = " ".join(place.split())
-    if len(place) > MAX_WEATHER_PLACE_CHARS:
-        raise ToolError("Der Ortsname ist zu lang.")
-    weather = get_weather_context(_weather_params(user, place), user=user)
-    notice = weather.get("api_notice") or ""
-    if notice.startswith("Ort nicht gefunden"):
-        raise ToolError(f"Lunora hat den Ort „{place}“ nicht gefunden.")
-    if notice:
-        # Without a key or with the provider down the page shows demo values; never pass those on.
-        raise ToolError("Lunora hat gerade keine echten Wetterdaten, nur Demo-Werte.")
-
-    current = weather["current"]
-    where = current["city"] + (f" ({current['detail']})" if current.get("detail") else "")
-    lines = [
-        _today_line(user),
-        f"Wetter in {where}, Stand {current['updated']}:",
-        f"Jetzt {current['temperature']}°, gefühlt {current['feels_like']}°, {current['description']}; "
-        f"heute {current['low']}° bis {current['high']}°.",
-    ]
-    values = [
-        f"{item['label']} {item['value']}"
-        for item in weather.get("summary", [])
-        if item.get("label") in WEATHER_SUMMARY_LABELS
-    ]
-    if values:
-        lines.append(", ".join(values) + ".")
-    alert = weather.get("weather_alert")
-    if alert:
-        lines.append(
-            f"{alert['title']} (Lunoras eigene Einschätzung, keine amtliche Warnung): {alert['text']}"
-        )
-    hours = [
-        f"{hour['time']} {hour['temperature']}° (Regen {hour['rain']} %)"
-        for hour in weather.get("hourly_forecast", [])
-    ]
-    if hours:
-        lines.append("Nächste Stunden: " + ", ".join(hours) + ".")
-    days = weather.get("daily_forecast", [])
-    if days:
-        lines.append("Nächste Tage:")
-    for day in days:
-        label = day["day"]
-        if day.get("date"):
-            label += f", {format_user_date(day['date'], user)}"
-        lines.append(
-            f"- {label}: {day['description']}, {day['low']}° bis {day['high']}°, Regen {day['rain']} %"
-        )
-    tip = (weather.get("weather_tip") or {}).get("text")
-    if tip:
-        lines.append(f"Tipp aus Lunora: {tip}")
-    saved = [location.name or location.label for location in WeatherLocation.objects.filter(user=user)]
-    saved = [name for name in saved if name]
-    if saved:
-        lines.append("Gespeicherte Orte: " + ", ".join(saved) + ".")
-    return "\n".join(lines)
-
-
-def _vacation_get(user, arguments):
-    today = localtime_for_user(profile_or_user=user).date()
-    year = arguments.get("year", today.year)
-    if not isinstance(year, int) or isinstance(year, bool) or not 2000 <= year <= 2100:
-        raise ToolError("year muss eine Jahreszahl sein, z. B. 2027.")
-    summary = annual_summary(user, year)
-    lines = [_today_line(user), f"Urlaub {year}:"]
-    if VacationYear.objects.filter(user=user, year=year).exists():
-        lines.append(
-            f"Anspruch {summary['allowance_label']} Tage, verplant {summary['planned_label']}, "
-            f"übrig {summary['remaining_label']}" + (" (überbucht)" if summary["is_overbooked"] else "") + "."
-        )
-    else:
-        lines.append("Für dieses Jahr ist im Urlaubsplaner noch kein Urlaubsanspruch eingerichtet.")
-    items = period_items(user, year)
-    if not items:
-        lines.append("Keine Urlaube eingetragen.")
-    for item in items:
-        period = item["period"]
-        span = format_user_date(period.start_date, user)
-        if period.end_date != period.start_date:
-            span += f" bis {format_user_date(period.end_date, user)}"
-        line = (
-            f"- {period.get_name_display()}: {span} ({item['calculation']['required_days_label']} Urlaubstage, "
-            f"{item['status']['label'].lower()})"
-        )
-        if period.notes:
-            line += f" – {' '.join(period.notes.split())[:200]}"
-        lines.append(line)
-    return "\n".join(lines)
-
-
-def _calendar_event_add(user, arguments):
-    title = arguments.get("title")
-    if not isinstance(title, str) or not title.strip():
-        raise ToolError("title muss sagen, was für ein Termin es ist.")
-    event_date = _date_argument(arguments, "date", required=True)
-    end_date = _date_argument(arguments, "end_date")
-    start, end = _time_argument(arguments, "start"), _time_argument(arguments, "end")
-    if end is not None and start is None:
-        raise ToolError("end geht nur zusammen mit start; ohne start ist der Termin ganztägig.")
-    location = arguments.get("location") or ""
-    if not isinstance(location, str):
-        raise ToolError("location muss Text sein.")
-    category = arguments.get("category", CalendarEvent.CATEGORY_APPOINTMENT)
-    if category not in dict(CalendarEvent.CATEGORY_CHOICES):
-        raise ToolError("category muss appointment, meeting, deadline, personal oder other sein.")
-    reminder = arguments.get("reminder_minutes")
-    if reminder is not None and (isinstance(reminder, bool) or reminder not in EVENT_REMINDER_MINUTES):
-        raise ToolError(
-            "reminder_minutes muss einer dieser Werte sein: "
-            + ", ".join(map(str, sorted(EVENT_REMINDER_MINUTES)))
-        )
-    repeat = arguments.get("repeat")
-    if repeat is not None and repeat not in EVENT_REPEATS:
-        raise ToolError("repeat muss DAILY, WEEKLY, MONTHLY oder YEARLY sein.")
-    repeat_until = _date_argument(arguments, "repeat_until")
-    data = {
-        "title": title,
-        "event_date": event_date.isoformat(),
-        "end_date": end_date.isoformat() if end_date else "",
-        "start_time": start.strftime("%H:%M") if start else "",
-        "end_time": end.strftime("%H:%M") if end else "",
-        "is_all_day": "on" if start is None else "",
-        "category": category,
-        "location": location,
-        "reminder_minutes": "" if reminder is None else str(reminder),
-        "repeat": repeat or "none",
-        "repeat_until": repeat_until.isoformat() if repeat_until else "",
-    }
-    # The page's own form: same limits and checks, times in the user's zone, series expanded the
-    # same way and reminders synced. No attendees: inviting people stays the user's own step.
-    form = CalendarEventForm(data=data, user=user)
-    if not form.is_valid():
-        raise ToolError("; ".join(error for errors in form.errors.values() for error in errors))
-    event = form.save(user=user)
-    count = (
-        CalendarEvent.objects.filter(recurrence_id=event.recurrence_id).count() if event.recurrence_id else 1
-    )
-    text = (
-        f"Termin „{event.title}“ eingetragen (event_id {event.pk}): {format_user_date(event.start_at, user)}"
-    )
-    text += (
-        ", ganztägig"
-        if event.is_all_day
-        else f", {_event_when(user, event, localtime_for_user(event.start_at, user).date())}"
-    )
-    if count > 1:
-        text += f"; die Serie hat {count} Termine"
-    return text + "."
-
-
-def _own_event(user, arguments):
-    event_id = _id_argument(arguments, "event_id", "calendar_events_get", required=True)
-    event = CalendarEvent.objects.filter(pk=event_id, user=user).first()
-    if event is None or event.subscription_id:
-        raise ToolError(
-            "Das geht nur bei eigenen Terminen; Einladungen ändert ihr Organisator, abonnierte "
-            "Kalender ihre Quelle."
-        )
-    return event
-
-
-def _calendar_event_move(user, arguments):
-    event = _own_event(user, arguments)
-    target = _date_argument(arguments, "date", required=True)
-    start = _time_argument(arguments, "start")
-    start_minute = None if start is None else start.hour * 60 + start.minute
-    moved = move_calendar_event(user, event.pk, target_date=target, start_minute=start_minute)
-    if moved is None:
-        raise ToolError("Der Termin ließ sich nicht verschieben.")
-    when = format_user_date(moved.start_at, user)
-    if not moved.is_all_day:
-        when += f", {_event_when(user, moved, localtime_for_user(moved.start_at, user).date())}"
-    return f"„{moved.title}“ ist jetzt am {when}."
-
-
-def _calendar_event_delete(user, arguments):
-    event = _own_event(user, arguments)
-    with transaction.atomic():
-        item = trash_events(user, CalendarEvent.objects.filter(pk=event.pk))
-    if item is None:
-        raise ToolError("Der Termin ließ sich nicht löschen.")
-    return (
-        f"„{event.title}“ am {format_user_date(event.start_at, user)} liegt jetzt im Papierkorb von Lunora."
-    )
-
-
-def _note_snippet(note, length=160):
-    text = " ".join((note.plain_text or "").split())
-    return text if len(text) <= length else text[: length - 1].rstrip() + "…"
-
-
-def _notes_search(user, arguments):
-    query = arguments.get("query") or ""
-    if not isinstance(query, str):
-        raise ToolError("query muss Text sein.")
-    tags, rest = split_tag_filters(query[:500])
-    notes = filter_by_tags(accessible_notes(user), user, tags)
-    if rest:
-        notes = search_notes(notes, rest).order_by("-search_rank", "-updated_at")
-    else:
-        notes = notes.order_by("-updated_at")
-    notes = list(notes[:MAX_NOTES_SHOWN])
-    tags_by_note = note_tags_by_note(user, [note.pk for note in notes])
-    lines = [f"Notizen zu „{query.strip()}“:" if query.strip() else "Zuletzt geänderte Notizen:"]
-    if not notes:
-        lines.append("Keine gefunden.")
-    for note in notes:
-        details = [f"geändert {format_user_date(note.updated_at, user)}"]
-        if note.owner_id != user.pk:
-            details.append(f"von {_owner_name(note.owner)}")
-        details += [f"#{tag}" for tag in tags_by_note.get(note.pk, [])]
-        line = f"- note_id {note.pk}: {note.title} ({', '.join(details)})"
-        if snippet := _note_snippet(note):
-            line += f" – {snippet}"
-        lines.append(line)
-    return "\n".join(lines)
-
-
-def _readable_note(user, arguments):
-    note_id = _id_argument(arguments, "note_id", "notes_search", required=True)
-    note = accessible_notes(user).filter(pk=note_id).first()
-    if note is None:
-        raise ToolError("Diese Notiz gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
-    return note
-
-
-def _note_read(user, arguments):
-    note = _readable_note(user, arguments)
-    text = render_note_markdown(note)
-    if len(text) > MAX_NOTE_CHARS:
-        text = text[:MAX_NOTE_CHARS] + "\n\n[… gekürzt, die Notiz ist länger]"
-    tags = note_tags_by_note(user, [note.pk]).get(note.pk, [])
-    header = f"note_id {note.pk}"
-    if note.owner_id != user.pk:
-        header += f", von {_owner_name(note.owner)}, " + (
-            "bearbeitbar" if can_edit_note(note, user) else "nur lesbar"
-        )
-    if tags:
-        header += ", Tags: " + " ".join(f"#{tag}" for tag in tags)
-    return f"{header}\n\n{text}"
-
-
-def _note_content(arguments):
-    content = arguments.get("content")
-    if not isinstance(content, str) or not content.strip():
-        raise ToolError("content muss der Text der Notiz sein.")
-    if len(content) > MAX_NOTE_WRITE_CHARS:
-        raise ToolError(f"content darf höchstens {MAX_NOTE_WRITE_CHARS} Zeichen lang sein.")
-    return content
-
-
-def _note_create(user, arguments):
-    title = arguments.get("title")
-    if not isinstance(title, str) or not title.strip():
-        raise ToolError("title muss der Titel der Notiz sein.")
-    if len(title.strip()) > 200:
-        raise ToolError("Der Titel darf höchstens 200 Zeichen lang sein.")
-    content = _note_content(arguments)
-    tags = arguments.get("tags")
-    try:
-        clean_tags = clean_note_tags(tags) if tags is not None else []
-        with transaction.atomic():
-            note = create_markdown_note(user, content, "Notiz", title=title.strip())
-            if clean_tags:
-                set_note_tags(user, note.pk, clean_tags)
-    except ValidationError as error:
-        raise ToolError(" ".join(error.messages)) from error
-    text = f"Notiz „{note.title}“ angelegt (note_id {note.pk})"
-    if clean_tags:
-        text += ", Tags: " + " ".join(f"#{tag}" for tag in clean_tags)
-    return text + "."
-
-
-def _note_append(user, arguments):
-    note = _readable_note(user, arguments)
-    if not can_edit_note(note, user):
-        raise ToolError("Diese Notiz ist nur zum Lesen mit dir geteilt.")
-    content = _note_content(arguments)
-    try:
-        blocks = markdown_blocks(content)
-        document = copy.deepcopy(note.document) if isinstance(note.document, dict) else {"type": "doc"}
-        existing = document.get("content") or []
-        if existing == [{"type": "paragraph"}]:
-            # An empty note holds one empty paragraph; the new text takes its place.
-            existing = []
-        document["content"] = existing + blocks or [{"type": "paragraph"}]
-        with transaction.atomic():
-            save_note(user, note.pk, title=note.title, document=document, base_revision=note.revision)
-    except NoteConflictError as error:
-        raise ToolError("Die Notiz wurde gerade geändert; bitte noch einmal versuchen.") from error
-    except (ValidationError, PermissionDenied) as error:
-        raise ToolError(" ".join(getattr(error, "messages", [str(error)]))) from error
-    return f"Text an „{note.title}“ angehängt."
 
 
 def _own_project(user, arguments):
@@ -3595,7 +2906,6 @@ def _ticket_time(user, arguments):
 
 
 TOOL_HANDLERS = {
-    "weather_get": _weather_get,
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
@@ -3632,19 +2942,9 @@ TOOL_HANDLERS = {
     "release_delete": _release_delete,
     "label_create": _label_create,
     "label_delete": _label_delete,
-    "calendar_events_get": _calendar_events_get,
-    "vacation_get": _vacation_get,
-    "calendar_event_add": _calendar_event_add,
-    "calendar_event_move": _calendar_event_move,
-    "calendar_event_delete": _calendar_event_delete,
-    "notes_search": _notes_search,
-    "note_read": _note_read,
-    "note_create": _note_create,
-    "note_append": _note_append,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
-    "weather_get": ("weather", READ),
     "shopping_list_get": ("shopping", READ),
     "shopping_list_add": ("shopping", WRITE),
     "shopping_list_check": ("shopping", WRITE),
@@ -3681,22 +2981,6 @@ TOOL_ACCESS = {
     "release_delete": ("tasks", WRITE),
     "label_create": ("tasks", WRITE),
     "label_delete": ("tasks", WRITE),
-    "calendar_events_get": ("calendar", READ),
-    "vacation_get": ("calendar", READ),
-    "calendar_event_add": ("calendar", WRITE),
-    "calendar_event_move": ("calendar", WRITE),
-    "calendar_event_delete": ("calendar", WRITE),
-    "notes_search": ("notes", READ),
-    "note_read": ("notes", READ),
-    "note_create": ("notes", WRITE),
-    "note_append": ("notes", WRITE),
-}
-# Tools that also need a feature flag beyond their area's (the area itself may have none).
-TOOL_FEATURES = {
-    "vacation_get": "vacation_planner",
-    "calendar_event_add": "calendar_event_creation",
-    "calendar_event_move": "calendar_event_creation",
-    "calendar_event_delete": "calendar_event_creation",
 }
 
 
@@ -3707,10 +2991,6 @@ def _refusal_reason(user, name):
     feature = AREAS[area]["feature"]
     if feature and not feature_enabled(feature):
         return f"{label} ist in Lunora gerade deaktiviert."
-    if name in TOOL_FEATURES and not feature_enabled(TOOL_FEATURES[name]):
-        if TOOL_FEATURES[name] == "vacation_planner":
-            return "Der Urlaubsplaner ist in Lunora gerade deaktiviert."
-        return "Termine anlegen und ändern ist in Lunora gerade deaktiviert."
     if not allows(area_levels(user.profile), area, needed):
         what = "ändern" if needed == WRITE else "lesen"
         return (
