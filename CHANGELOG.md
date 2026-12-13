@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Dashboard-Widget-Einstellungen: Auswahlfelder („Einträge“, „Pfeil öffnet“, „Zeitraum beim Öffnen“) sind im
+  gleichen Control-Stil wie der Rest der Oberfläche gestaltet (LUNORA-21).
+- Installierte App (PWA): Statusleiste übernimmt jetzt die Hintergrundfarbe der Webseite in Hell- und Dunkelmodus
+  statt veralteter Manifest-Farben (`theme_color`/`background_color` im Manifest, frühes `<meta name="theme-color">`
+  in Hex, `apple-mobile-web-app-status-bar-style` und `viewport-fit=cover`, LUNORA-28).
 - MCP-Server: Die Werkzeuge für Kalender, Urlaubsplaner, Notizen und Wetter (`calendar_events_get`,
   `vacation_get`, `calendar_event_*`, `notes_search`, `note_*`, `weather_get`) sind entfernt, damit der Server
   weniger Werkzeuge anbietet (LUNORA-27). Die Bereiche verschwinden aus den KI-Assistenten-Einstellungen; Tickets

@@ -354,6 +354,8 @@ class PwaTests(TestCase):
         self.assertEqual(manifest["start_url"], "/home/")
         self.assertEqual(manifest["scope"], "/")
         self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["background_color"], "#fafaf9")
+        self.assertEqual(manifest["theme_color"], "#fafaf9")
         self.assertTrue(any("maskable" in icon.get("purpose", "") for icon in manifest["icons"]))
         self.assertEqual(
             [shortcut["short_name"] for shortcut in manifest["shortcuts"]],
@@ -429,6 +431,8 @@ class PwaTests(TestCase):
 
         self.assertContains(public_response, 'data-service-worker-url="/service-worker.js"')
         self.assertContains(public_response, "site.webmanifest")
+        self.assertContains(public_response, "viewport-fit=cover")
+        self.assertContains(public_response, 'name="apple-mobile-web-app-status-bar-style"')
 
         self.client.login(username="pwa@example.com", password="secret-12345")
         settings_response = self.client.get("/settings/")

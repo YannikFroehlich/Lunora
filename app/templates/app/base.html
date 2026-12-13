@@ -4,7 +4,7 @@
 <html lang="de" data-theme="{% if appearance.theme == 'dark' %}dark{% else %}light{% endif %}" data-theme-preference="{{ appearance.theme }}" data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}" data-notification-claim-url="{% if request.user.is_authenticated %}{% url 'notification_claim' %}{% endif %}" data-web-push-public-key="{{ web_push_public_key }}" data-web-push-subscription-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_subscription' %}{% endif %}" data-web-push-test-url="{% if request.user.is_authenticated and web_push_enabled %}{% url 'web_push_test' %}{% endif %}" data-service-worker-url="{% url 'service_worker' %}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token }}">
 
     <title>{% block title %}Lunora{% endblock %}{{ title_suffix }}</title>
@@ -19,10 +19,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32.png' %}?v=brand-4">
     <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16.png' %}?v=brand-4">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}?v=brand-4">
-    <link rel="manifest" href="{% static 'site.webmanifest' %}?v=pwa-2">
+    <link rel="manifest" href="{% static 'site.webmanifest' %}?v=pwa-3">
     <meta name="theme-color" content="#fafaf9">
     <meta name="apple-mobile-web-app-title" content="Lunora">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="mobile-web-app-capable" content="yes">
 
     <link rel="stylesheet" href="{% versioned_static 'vendor/fontawesome/css/all.min.css' %}" media="print" data-late-stylesheet>
@@ -59,6 +60,10 @@
             const resolved = mode === "auto" ? (prefersDark ? "dark" : "light") : mode;
             document.documentElement.dataset.theme = resolved;
             document.documentElement.style.colorScheme = resolved;
+            const themeMeta = document.querySelector("meta[name='theme-color']");
+            if (themeMeta) {
+                themeMeta.setAttribute("content", resolved === "dark" ? "#0a0a0b" : "#fafaf9");
+            }
         })();
     </script>
 </head>

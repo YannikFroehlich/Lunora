@@ -195,7 +195,8 @@ function syncThemeColorMeta() {
 
   context.fillRect(0, 0, 1, 1);
   const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-  meta.setAttribute("content", `rgb(${red}, ${green}, ${blue})`);
+  const hex = `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  meta.setAttribute("content", hex);
 }
 
 function applyTheme(theme, { persist = false } = {}) {
