@@ -343,6 +343,27 @@
 .dashboard-setting-row select {
   width: auto;
   min-width: 96px;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.dashboard-setting-row select:hover {
+  background: var(--surface-control-hover);
+  border-color: var(--yf-line-2);
+}
+
+.dashboard-setting-row select:focus-visible {
+  border-color: var(--focus-border);
 }
 
 .dashboard-tile-choices .dashboard-chip,
