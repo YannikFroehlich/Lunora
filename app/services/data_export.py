@@ -24,6 +24,7 @@ from app.models import (
     Countdown,
     DayPlanException,
     ExpenseGroup,
+    GoogleCalendarConnection,
     Habit,
     MealPlanEntry,
     Note,
@@ -638,6 +639,12 @@ def _calendar(user):
         # The address stays out: it is a credential that reads the external calendar.
         "subscriptions": list(
             CalendarSubscription.objects.filter(user=user).values("name", "color", "icon", "created_at")
+        ),
+        # OAuth tokens stay out; only metadata of the linked Google Calendar connection is exported.
+        "google_calendar": list(
+            GoogleCalendarConnection.objects.filter(user=user).values(
+                "account_email", "calendars", "created_at"
+            )
         ),
         "comments": [
             {"event": comment.event.title, "body": comment.body, "created_at": comment.created_at}

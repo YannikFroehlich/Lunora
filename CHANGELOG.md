@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kalender: Google Kalender lässt sich jetzt per OAuth2 in den Kalender-Einstellungen mit Schreibzugriff verbinden;
+  beim Anlegen eines Termins kann dann zwischen Lunora und den verbundenen Google Kalendern als Ziel gewählt werden
+  (LUNORA-15).
 - Einstellungen → Sicherheit: Änderungen im Bereich „KI-Assistenten“ aktualisieren sich direkt ohne Sprung nach
   oben, und andere Einstellungs-Aktionen mit Seiten-Reload behalten die Scrollposition bei (LUNORA-19).
 - Dashboard-Widget-Einstellungen: Auswahlfelder („Einträge“, „Pfeil öffnet“, „Zeitraum beim Öffnen“) sind im

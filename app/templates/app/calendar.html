@@ -443,6 +443,14 @@
                 {{ event_form.title.errors }}
             </label>
 
+            {% if event_form.fields.target_calendar.choices|length > 1 %}
+            <label class="event-form-field is-wide" for="{{ event_form.target_calendar.id_for_label }}">
+                <span>{{ event_form.target_calendar.label }}</span>
+                {{ event_form.target_calendar }}
+                {{ event_form.target_calendar.errors }}
+            </label>
+            {% endif %}
+
             <label class="event-form-field" for="{{ event_form.event_date.id_for_label }}">
                 <span>{{ event_form.event_date.label }}</span>
                 {{ event_form.event_date }}

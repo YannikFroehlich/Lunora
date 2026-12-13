@@ -31,7 +31,7 @@ from app.forms import (
     WeatherPreferencesForm,
     WeekPlanForm,
 )
-from app.models import AuditLogEntry, Bookmark, Countdown, Profile
+from app.models import AuditLogEntry, Bookmark, Countdown, GoogleCalendarConnection, Profile
 from app.services import assistant_access, audit_log, passkeys, two_factor
 from app.services.accounts import account_deletion_blocked_reason, delete_account
 from app.services.bookmarks import add_bookmark
@@ -39,6 +39,14 @@ from app.services.calendar_service import disable_calendar_feed, reset_calendar_
 from app.services.dashboard import normalize_dashboard_layout, validate_dashboard_layout
 from app.services.data_export import export_filename, export_temp_file, write_user_export
 from app.services.data_import import import_files
+from app.services.google_calendar import (
+    GoogleCalendarError,
+    disconnect_google_calendar,
+    sync_connection_calendars,
+)
+from app.services.google_calendar import (
+    is_configured as google_calendar_configured,
+)
 from app.services.health import health_report
 from app.services.notes import display_name
 from app.services.notifications import send_weekly_summary_preview
@@ -296,6 +304,23 @@ def settings(request):
             return disabled_feature_response(request, "calendar_subscriptions")
         handle_subscription_form(request, form_name)
         return redirect(_settings_section_url("calendar", return_to))
+    elif form_name == "google_calendar_refresh":
+        connection = GoogleCalendarConnection.objects.filter(user=request.user).first()
+        if connection is not None:
+            try:
+                sync_connection_calendars(connection)
+            except GoogleCalendarError as error:
+                django_messages.error(request, str(error))
+            else:
+                django_messages.success(
+                    request,
+                    f"Google-Kalenderliste aktualisiert ({len(connection.calendars or [])} Kalender).",
+                )
+        return redirect(_settings_section_url("calendar", return_to))
+    elif form_name == "google_calendar_disconnect":
+        if disconnect_google_calendar(request.user):
+            django_messages.success(request, "Verbindung mit Google Kalender getrennt.")
+        return redirect(_settings_section_url("calendar", return_to))
     elif form_name == "notifications":
         notification_form = NotificationPreferencesForm(request.POST, instance=profile)
         notification_preferences_form = NotificationCategoryPreferencesForm(
@@ -442,6 +467,8 @@ def settings(request):
             "calendar_subscriptions": calendar_subscription_items(request.user)
             if subscriptions_enabled
             else [],
+            "google_calendar_configured": google_calendar_configured(),
+            "google_calendar_connection": GoogleCalendarConnection.objects.filter(user=request.user).first(),
             "two_factor_enabled": bool(profile.totp_enabled_at),
             "two_factor_recovery_remaining": len(profile.totp_recovery_codes),
             "two_factor_setup_secret": setup_secret,

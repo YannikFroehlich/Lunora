@@ -786,6 +786,25 @@ class CalendarSubscription(models.Model):
         return self.name
 
 
+class GoogleCalendarConnection(models.Model):
+    """Per-user Google Calendar OAuth2 connection for writing events directly into Google calendars
+    (app.services.google_calendar). Tokens are stored Fernet-encrypted and never exported or logged."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="google_calendar_connection"
+    )
+    account_email = models.EmailField(blank=True, default="")
+    refresh_token_encrypted = models.TextField()
+    access_token_encrypted = models.TextField(blank=True, default="")
+    access_token_expires_at = models.DateTimeField(blank=True, null=True)
+    calendars = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Google Calendar ({self.account_email or self.user})"
+
+
 PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 _KEY_UMLAUTS = str.maketrans({"Ä": "AE", "Ö": "OE", "Ü": "UE", "ß": "SS"})
 

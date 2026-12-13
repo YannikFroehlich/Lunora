@@ -233,6 +233,43 @@
                 </form>
                 {% endif %}
 
+                {% if google_calendar_configured or google_calendar_connection %}
+                <div class="panel-title calendar-subscriptions-title">
+                    <i class="fa-brands fa-google" aria-hidden="true"></i>
+                    <h2>Google Kalender (Schreibzugriff)</h2>
+                </div>
+                <p class="panel-description">Verbinde dein Google-Konto, damit du beim Anlegen eines Termins direkt einen deiner Google Kalender als Ziel auswählen kannst.</p>
+                {% if google_calendar_connection %}
+                <ul class="calendar-subscription-list">
+                    <li class="calendar-subscription-row">
+                        <span class="calendar-subscription-copy">
+                            <strong>Google Kalender{% if google_calendar_connection.account_email %} ({{ google_calendar_connection.account_email }}){% endif %}</strong>
+                            <small>{{ google_calendar_connection.calendars|length }} beschreibbare(r) Kalender verfügbar</small>
+                        </span>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="google_calendar_refresh">
+                            <input type="hidden" name="return_to" value="{{ return_to }}">
+                            <button class="icon-button" type="submit" aria-label="Google-Kalenderliste aktualisieren" title="Kalenderliste aktualisieren"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+                        </form>
+                        <form method="post" data-confirm="Verbindung mit Google Kalender trennen?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="google_calendar_disconnect">
+                            <input type="hidden" name="return_to" value="{{ return_to }}">
+                            <button class="icon-button danger-button" type="submit" aria-label="Google Kalender trennen" title="Trennen"><i class="fa-solid fa-unlink" aria-hidden="true"></i></button>
+                        </form>
+                    </li>
+                </ul>
+                {% else %}
+                <div class="calendar-form-actions">
+                    <a class="primary-button" href="{% url 'google_calendar_connect' %}">
+                        <i class="fa-brands fa-google" aria-hidden="true"></i>
+                        Mit Google Kalender verbinden
+                    </a>
+                </div>
+                {% endif %}
+                {% endif %}
+
                 <div class="panel-title calendar-subscriptions-title">
                     <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
                     <h2>Arbeits- und Schultage</h2>
