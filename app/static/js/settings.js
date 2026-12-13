@@ -40,6 +40,32 @@ function activateSettingsSection(section, { updateHash = false, focusTab = false
   }
 }
 
+const SETTINGS_SCROLL_KEY = "lunora-settings-scroll";
+
+function saveSettingsScrollPosition() {
+  try {
+    sessionStorage.setItem(SETTINGS_SCROLL_KEY, String(window.scrollY));
+  } catch (_error) {
+    // Scroll restoration is best-effort when storage is unavailable.
+  }
+}
+
+function restoreSettingsScrollPosition() {
+  let saved;
+  try {
+    saved = sessionStorage.getItem(SETTINGS_SCROLL_KEY);
+    if (saved !== null) sessionStorage.removeItem(SETTINGS_SCROLL_KEY);
+  } catch (_error) {
+    return;
+  }
+  const scrollY = Number(saved);
+  if (saved !== null && Number.isFinite(scrollY) && scrollY > 0) {
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: scrollY, behavior: "instant" });
+    });
+  }
+}
+
 if (settingsShell && settingsTabsContainer && settingsTabList && settingsTabs.length && settingsPanels.length) {
   const errorPanel = settingsPanels.find((panel) => panel.querySelector(".errorlist, .form-errors"));
   const initialSection = errorPanel?.dataset.settingsPanel || settingsSectionFromHash() || "appearance";
@@ -47,6 +73,23 @@ if (settingsShell && settingsTabsContainer && settingsTabList && settingsTabs.le
   settingsShell.classList.add("settings-tabs-ready");
   settingsTabsContainer.hidden = false;
   activateSettingsSection(initialSection);
+  restoreSettingsScrollPosition();
+
+  // Preserve scroll position when a settings form reloads the page (e.g. non-soft submits or fallbacks).
+  settingsShell.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.closest("[data-soft-region]") || form.hasAttribute("data-soft")) {
+      return;
+    }
+    saveSettingsScrollPosition();
+  });
+  settingsShell.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.matches("[data-auto-submit]")) return;
+    const form = target.closest("form");
+    if (!form || form.closest("[data-soft-region]") || form.hasAttribute("data-soft")) return;
+    saveSettingsScrollPosition();
+  });
 
   settingsTabs.forEach((tab) => {
     tab.addEventListener("click", () => {

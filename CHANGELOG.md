@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Einstellungen → Sicherheit: Änderungen im Bereich „KI-Assistenten“ aktualisieren sich direkt ohne Sprung nach
+  oben, und andere Einstellungs-Aktionen mit Seiten-Reload behalten die Scrollposition bei (LUNORA-19).
 - Dashboard-Widget-Einstellungen: Auswahlfelder („Einträge“, „Pfeil öffnet“, „Zeitraum beim Öffnen“) sind im
   gleichen Control-Stil wie der Rest der Oberfläche gestaltet (LUNORA-21).
 - Installierte App (PWA): Statusleiste übernimmt jetzt die Hintergrundfarbe der Webseite in Hell- und Dunkelmodus

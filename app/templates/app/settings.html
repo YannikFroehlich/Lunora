@@ -769,6 +769,7 @@
                 <div class="panel-title"><i class="fa-solid fa-robot" aria-hidden="true"></i><h2>KI-Assistenten</h2></div>
                 <p class="panel-description">Assistenten wie Claude oder Gemini können über diese Adresse auf Lunora zugreifen, nachdem du dich dort mit deinem yfserver-Konto angemeldet hast. Hier legst du fest, was sie dürfen.</p>
                 <p class="assistant-mcp-url"><span>Connector-Adresse</span> <code>{{ assistant_mcp_url }}</code></p>
+                <div id="assistant-permissions-region" class="soft-contents" data-soft-region>
                 <form class="assistant-permissions-form" method="post">
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="assistant_permissions">
@@ -786,6 +787,7 @@
                     {% endfor %}
                     <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
                 </form>
+                </div>
             </section>
             {% endif %}
 
