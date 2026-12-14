@@ -649,6 +649,9 @@ class CalendarEvent(models.Model):
     )
     # UID of the .ics VEVENT this was imported from, so importing the same file twice skips it.
     import_uid = models.CharField(max_length=255, blank=True, default="", db_index=True)
+    # Google's version of a mirrored Google event (import_uid holds its id), sent as If-Match on edits
+    # so a change made in Google meanwhile isn't overwritten.
+    google_etag = models.CharField(max_length=255, blank=True, default="")
     # Minutes before the start at which the owner and everyone who accepted get reminded (None = off).
     # Kept in sync as CalendarReminder rows by calendar_service.sync_event_reminders.
     reminder_minutes = models.PositiveIntegerField(blank=True, null=True)
@@ -796,6 +799,13 @@ class CalendarSubscription(models.Model):
     # A secret address (Google, iCloud, Outlook) reads the whole calendar, so this is a credential
     # like Profile.calendar_feed_token: never log, export or render it, not even to its owner.
     url = models.CharField(max_length=2000)
+    # Set for the mirror of a calendar in the user's connected Google account (LUNORA-31): synced
+    # through the Google Calendar API instead of `url` (left empty), and its events can be edited
+    # and deleted from Lunora (app.services.google_calendar). Removed with the connection.
+    google_connection = models.ForeignKey(
+        "GoogleCalendarConnection", on_delete=models.CASCADE, blank=True, null=True, related_name="mirrors"
+    )
+    google_calendar_id = models.CharField(max_length=255, blank=True)
     color = models.CharField(max_length=12, choices=TASK_COLOR_CHOICES, default="blue")
     icon = models.CharField(max_length=32, choices=ICON_CHOICES, default="fa-rss")
     last_attempt_at = models.DateTimeField(blank=True, null=True)

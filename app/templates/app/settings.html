@@ -185,6 +185,7 @@
                             <input type="hidden" name="return_to" value="{{ return_to }}">
                             <button class="icon-button" type="submit" aria-label="„{{ subscription.name }}“ jetzt aktualisieren" title="Jetzt aktualisieren"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
                         </form>
+                        {% if not subscription.is_google %}
                         <form method="post" data-confirm="„{{ subscription.name }}“ nicht mehr abonnieren? Seine Termine verschwinden aus Lunora.">
                             {% csrf_token %}
                             <input type="hidden" name="form_name" value="calendar_subscription_delete">
@@ -192,6 +193,7 @@
                             <input type="hidden" name="return_to" value="{{ return_to }}">
                             <button class="icon-button danger-button" type="submit" aria-label="„{{ subscription.name }}“ entfernen" title="Entfernen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
                         </form>
+                        {% endif %}
                     </li>
                     {% endfor %}
                 </ul>

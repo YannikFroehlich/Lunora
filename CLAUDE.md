@@ -106,7 +106,7 @@ Details in [docs/architecture/messages.md](docs/architecture/messages.md). Chat 
 Details in [docs/architecture/calendar.md](docs/architecture/calendar.md). Invariants:
 
 - The `.ics` feed (`/calendar/feed/<token>.ics`, no login) is hand-written RFC 5545; `calendar_feed_token` is a credential, never logged or rendered outside the owner's settings.
-- Subscribed external calendars are read-only: every write path filters on `subscription=None`. Their URL is a credential, fetched only through `safe_fetch`.
+- Subscribed external calendars are read-only: every write path filters on `subscription=None`. Their URL is a credential, fetched only through `safe_fetch`. The exception are mirrors of a connected Google account (`CalendarSubscription.google_connection`): their events are edited and deleted through the Google API with `If-Match` on `google_etag`, never in the database alone.
 - Invitee queries need `.distinct()`; availability endpoints return only free/busy/away or slot times, never other people's event details.
 - Call `sync_event_reminders` after anything that changes an event's start, title, reminder or attendees' answers.
 

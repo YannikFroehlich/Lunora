@@ -1336,7 +1336,9 @@ def _calendar_event_category(event):
 
 def _calendar_event_manage_fields(event, user):
     # Events of a subscribed calendar are read-only mirrors; the next sync would undo any change.
-    can_manage = event.user_id == user.id and not event.subscription_id
+    # Those of a connected Google calendar are the exception: edits and deletes go to Google first.
+    is_google = bool(event.subscription_id and event.subscription.google_connection_id)
+    can_manage = event.user_id == user.id and (not event.subscription_id or is_google)
     fields = {
         "event_id": event.id,
         "detail_url": reverse("calendar_event_detail", args=[event.id]),
@@ -1344,6 +1346,7 @@ def _calendar_event_manage_fields(event, user):
         "subscription_icon": event.subscription.icon if event.subscription_id else "",
         "recurrence_id": event.recurrence_id,
         "can_delete": can_manage,
+        "is_google": is_google,
         "location": event.location,
         "location_link": location_link(event.location),
         "has_reminder": event.reminder_minutes is not None,
@@ -1401,6 +1404,7 @@ def get_calendar_event_detail_context(event, user):
         "title": event.title,
         "category": _calendar_event_category(event),
         "is_subscribed": bool(event.subscription_id),
+        "is_google": bool(event.subscription_id and event.subscription.google_connection_id),
         "tone": _calendar_event_tone(event),
         "when": f"{get_user_weekday_name(start, user)}, {when}",
         "location": event.location,
@@ -1565,6 +1569,8 @@ def calendar_subscription_items(user):
             if subscription.last_synced_at
             else "",
             "last_error": subscription.last_error,
+            # Mirrors of the connected Google account come and go with the connection.
+            "is_google": bool(subscription.google_connection_id),
         }
         for subscription in user.calendar_subscriptions.all()
     ]

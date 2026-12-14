@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Google Kalender: Die Termine der verbundenen Google-Kalender erscheinen jetzt in Lunora und lassen sich dort
+  bearbeiten (Titel, Zeit, Ort), verschieben und löschen; die Änderung geht direkt an Google. Wurde ein Termin
+  inzwischen in Google geändert, überschreibt Lunora ihn nicht, sondern lädt den aktuellen Stand und meldet das.
+  Beim Anlegen und Bearbeiten von Terminen zeigt Lunora außerdem, mit welchen eigenen Terminen sich die gewählte
+  Zeit überschneidet (LUNORA-31).
 - Dashboard aktualisiert sich jetzt im Hintergrund (alle 15 Sekunden): Neue Aufgaben, Termine, Einkaufsartikel,
   Benachrichtigungen usw. erscheinen in den Widgets ohne Neuladen, auch wenn sie über einen KI-Assistenten (MCP)
   oder ein anderes Gerät entstanden sind. Eine Aktion in einem Widget (z. B. Aufgabe erledigen) aktualisiert
