@@ -1026,22 +1026,18 @@
   font-size: var(--text-sm);
 }
 
-/* Seven labelled tabs need about 900 px; below that they scroll sideways instead of overflowing. */
+/* Seven labelled tabs need about 900 px; below that they wrap into rows so every area stays visible. */
 @media (max-width: 920px) {
   .settings-section-tabs {
-    overflow-x: auto;
-    justify-content: flex-start;
+    flex-wrap: wrap;
     padding: 6px;
-    scrollbar-width: thin;
-    scroll-snap-type: x proximity;
+    border-radius: var(--radius-lg);
   }
 
   .settings-section-tab {
-    min-width: max-content;
     min-height: 43px;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     padding-inline: 14px;
-    scroll-snap-align: start;
   }
 }
 

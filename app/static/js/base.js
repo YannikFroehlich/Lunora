@@ -1613,3 +1613,65 @@ function trackPageOverflow() {
 }
 
 trackPageOverflow();
+
+// Popover menus anchored to their button's right edge (`data-menu-keep-in-view` on the
+// <details>) flip to the left edge when that would push them past the left side of the screen,
+// e.g. when a wrapping toolbar puts the button at the start of a row.
+function initKeepMenusInView() {
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const menu = event.target;
+      if (!(menu instanceof HTMLDetailsElement) || !menu.matches("[data-menu-keep-in-view]")) {
+        return;
+      }
+      menu.classList.remove("is-menu-start");
+      if (!menu.open) {
+        return;
+      }
+      const list = menu.querySelector("summary + *");
+      if (list && list.getBoundingClientRect().left < 8) {
+        menu.classList.add("is-menu-start");
+      }
+    },
+    true,
+  );
+}
+
+initKeepMenusInView();
+
+// Sideways-scrolling rows (`data-scroll-hint`) get `can-scroll-start`/`can-scroll-end` while
+// content lies past that edge, so their CSS can fade the edge as a hint that there is more.
+function initScrollHints() {
+  const update = (row) => {
+    const max = row.scrollWidth - row.clientWidth;
+    row.classList.toggle("can-scroll-start", max > 1 && row.scrollLeft > 1);
+    row.classList.toggle("can-scroll-end", max > 1 && row.scrollLeft < max - 1);
+  };
+  const updateAll = () => document.querySelectorAll("[data-scroll-hint]").forEach(update);
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (event.target instanceof Element && event.target.matches("[data-scroll-hint]")) {
+        update(event.target);
+      }
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener("resize", updateAll);
+  document.addEventListener("lunora:soft-update", updateAll);
+  if ("ResizeObserver" in window) {
+    const observer = new ResizeObserver((entries) => entries.forEach((entry) => update(entry.target)));
+    document.querySelectorAll("[data-scroll-hint]").forEach((row) => observer.observe(row));
+  }
+  // Switching a toolbar tab or showing a group changes the content width, not the row's.
+  const contentChanged = new MutationObserver((records) => {
+    new Set(records.map((record) => record.target.closest("[data-scroll-hint]"))).forEach((row) => row && update(row));
+  });
+  document
+    .querySelectorAll("[data-scroll-hint]")
+    .forEach((row) => contentChanged.observe(row, { attributes: true, attributeFilter: ["hidden"], subtree: true }));
+  updateAll();
+}
+
+initScrollHints();

@@ -434,6 +434,43 @@ if (weekView && weekBody) {
   }, 60000);
 }
 
+// On phones only the time grid scrolls sideways (snapping to whole days, see calendar.css): the day
+// heads and the all-day row follow it. Delegated, so it survives in-place updates; after one, the
+// grid keeps its scroll position by id and the new rows are brought back in line.
+{
+  const followWeekBody = (body) => {
+    const frame = body.closest(".week-frame");
+    frame?.querySelectorAll(".week-head, .week-all-day").forEach((row) => {
+      row.scrollLeft = body.scrollLeft;
+    });
+  };
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (event.target instanceof Element && event.target.matches("[data-week-body]")) {
+        followWeekBody(event.target);
+      }
+    },
+    true,
+  );
+  const openAtToday = () => {
+    const body = document.querySelector("[data-week-body]");
+    if (!body) return;
+    const today = body.querySelector("[data-week-column].is-today");
+    const gutter = body.querySelector(".week-gutter");
+    if (today && gutter && body.scrollWidth > body.clientWidth) {
+      const offset = today.getBoundingClientRect().left - body.getBoundingClientRect().left;
+      body.scrollLeft += offset - gutter.offsetWidth;
+    }
+    followWeekBody(body);
+  };
+  openAtToday();
+  document.addEventListener("lunora:soft-update", () => {
+    const body = document.querySelector("[data-week-body]");
+    if (body) followWeekBody(body);
+  });
+}
+
 // Drag a task chip onto another day to move its due date (keeping the time), or onto the week's time
 // grid to give it that time too. The drop posts a normal task_reschedule form that returns here.
 {

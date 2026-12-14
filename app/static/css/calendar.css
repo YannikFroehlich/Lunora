@@ -1604,6 +1604,71 @@ button.week-event:hover {
   }
 }
 
+/* Phones: at most three days fit side by side. The time grid itself scrolls sideways and snaps to
+   whole days, the hour column stays put, and calendar.js keeps the day heads and the all-day row
+   in step with it. Titles get two lines instead of one. */
+@media (max-width: 620px) {
+  .week-view {
+    overflow-x: visible;
+  }
+
+  .week-frame {
+    min-width: 0;
+  }
+
+  .week-row {
+    grid-template-columns:
+      var(--week-gutter)
+      repeat(var(--week-days, 7), calc((100% - var(--week-gutter)) / min(var(--week-days, 7), 3)));
+  }
+
+  .week-body {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+  }
+
+  .week-column {
+    scroll-snap-align: start;
+    scroll-margin-left: var(--week-gutter);
+  }
+
+  .week-row > .week-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background: var(--surface-panel-solid);
+  }
+
+  .week-event strong,
+  .week-all-day-cell .event-chip {
+    display: -webkit-box;
+    flex-shrink: 0;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .week-event.is-short strong {
+    -webkit-line-clamp: 1;
+  }
+
+  /* An event of about an hour has room for two lines: the title gets them, its position in the
+     grid already tells the time. */
+  .week-event:not(.is-short) {
+    container-type: size;
+  }
+
+  @container (max-height: 60px) {
+    .week-event small {
+      display: none;
+    }
+  }
+}
+
 /* One-line "Zahnarzt morgen 14 Uhr" event entry under the toolbar. The rounded wrapper carries the
    focus ring, the borderless input inside it does not (see "Focus rings on wrapped inputs"). */
 .calendar-quick-add {

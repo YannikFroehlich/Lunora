@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Notiz-Editor auf Handy und Tablet: Lange Titel brechen um, auf dem Handy stehen nur Anpinnen, Kommentare, Teilen und Erinnerung in der Kopfzeile und „⋯“ klappt die übrigen Aktionen auf, die Formatierungsleiste zeigt am Rand, dass sie weiterscrollt, und auf dem Tablet hochkant bekommt die geöffnete Notiz die volle Breite statt neben der Liste zu stehen. „x²“ und „x₂“ in der Leiste stehen wieder in einer Zeile (LUNORA-42).
+- Einstellungen: Die Bereichs-Reiter brechen auf Handy und Tablet in mehrere Zeilen um, statt abgeschnitten zu werden (LUNORA-43).
+- Aufgaben: Die Status-Filter brechen auf dem Handy in eine zweite Zeile um, „Erledigt“ und „Überfällig“ sind wieder zu sehen (LUNORA-44).
+- Kalender auf dem Handy: Woche und 3 Tage zeigen drei Tage nebeneinander und blättern beim Wischen tageweise, die Uhrzeiten bleiben dabei stehen, die Woche öffnet beim heutigen Tag, und Termintitel bekommen zwei Zeilen statt „Termin …“ (LUNORA-41).
+- Nachrichten auf Handy und Tablet: Auf dem Handy steht entweder die Unterhaltungsliste oder der offene Chat mit Zurück-Pfeil da, auf dem Tablet stehen Liste und Chat nebeneinander, und das Eingabefeld hat auf dem Handy eine eigene Zeile über den Knöpfen (LUNORA-38).
+- UML-Editor und Whiteboard: Das Export-Menü bleibt auf Handy und Tablet ganz im Bild (LUNORA-36, LUNORA-37).
 - Abgeschlossene Sprints haben einen Report: erledigte und verschobene Tickets, Abschlussquote, finaler Burndown und eine Velocity-Übersicht der letzten Sprints (aus dem Backlog verlinkt). Umbenannte Sprints behalten ihren Verlauf, Burndown und Report zählen ihre Tickets weiter richtig (LUNORA-52).
 - Auf der Ticketseite lassen sich Bearbeiter, Priorität, Typ, Epic, Fälligkeit und Labels direkt in den Details ändern, ohne den Bearbeiten-Dialog; beim Verknüpfen schlägt das Feld passende Tickets nach Schlüssel und Titel vor (LUNORA-51).
 - Im nach Projekt gruppierten Board gibt es pro Bahn wieder „+ Ticket erstellen“ und „Alle archivieren“; der Backlog-Bereich auf dem Board folgt den Board-Filtern und lässt sich durchsuchen (LUNORA-50).

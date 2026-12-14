@@ -151,6 +151,10 @@ class NotesTests(TestCase):
         self.assertContains(response, f'data-note-card="{note.id}"')
         self.assertContains(response, "data-note-card-title")
         self.assertContains(response, "data-note-title", count=1)
+        # The title wraps on narrow screens; phones fold rare header actions behind "⋯" (LUNORA-42).
+        self.assertContains(response, '<textarea class="note-title-input" rows="1"')
+        self.assertContains(response, "data-note-actions-more")
+        self.assertContains(response, 'class="is-primary-action" type="button" data-command="pin"')
         self.assertContains(response, "data-note-card-name")
         self.assertContains(response, 'class="note-list-card-link"')
         self.assertNotContains(response, "data-note-card-preview")
@@ -262,7 +266,7 @@ class NotesTests(TestCase):
         self.assertEqual(note.title, "Neuer dauerhafter Titel")
         reopened = self.client.get(f"/notes/{note.id}/")
         self.assertEqual(reopened.context["selected_note_data"]["title"], "Neuer dauerhafter Titel")
-        self.assertContains(reopened, 'value="Neuer dauerhafter Titel"')
+        self.assertContains(reopened, ">Neuer dauerhafter Titel</textarea>")
 
     def test_note_templates_pass_document_validation(self):
         for factory in NOTE_TEMPLATES.values():
