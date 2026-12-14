@@ -601,6 +601,47 @@
   margin-left: -6px;
 }
 
+/* Quick filter chips: checkboxes that look like toggle pills. */
+.tickets-quick-filters {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tickets-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.tickets-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tickets-chip:has(input:checked) {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.tickets-chip:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
 .tickets-filter-reset {
   font-size: var(--text-sm);
   color: var(--color-text);
@@ -738,6 +779,29 @@
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ticket-card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ticket-card-labels .ticket-label {
+  padding: 1px 7px;
+  font-size: var(--text-2xs);
+}
+
+/* Subtask progress and comment count in a card's meta row */
+.ticket-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ticket-card-count.is-complete {
+  color: var(--color-success);
 }
 
 /* Project chips above the board, backlog and timeline */
@@ -2201,6 +2265,73 @@ a.tickets-project-card-head {
   grid-template-columns: 1fr;
 }
 
+.ticket-inline-select {
+  min-width: 0;
+}
+
+.ticket-inline-due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ticket-inline-due input {
+  max-width: 180px;
+  padding: 4px 6px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel-solid);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+/* Labels in the details: a small popover of checkboxes, sent with "Übernehmen". */
+.ticket-inline-labels {
+  position: relative;
+}
+
+.ticket-inline-labels > summary {
+  list-style: none;
+}
+
+.ticket-inline-labels > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ticket-inline-labels-form {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  min-width: 220px;
+  padding: 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--yf-shadow);
+}
+
+.ticket-inline-labels-form fieldset {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+}
+
+.ticket-inline-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
 .ticket-inline-select select {
   width: 100%;
   max-width: 180px;
@@ -2796,6 +2927,11 @@ a.tickets-project-card-head {
 
 .board-backlog > summary .ticket-column-count {
   margin-left: 0;
+}
+
+.board-backlog-search {
+  width: min(320px, calc(100% - 24px));
+  margin: 4px 12px 8px;
 }
 
 .board-backlog-list {
@@ -3582,4 +3718,109 @@ a.tickets-project-card-head {
   .project-timeline .timeline-table tr.depth-1 .timeline-ticket {
     padding-left: 12px;
   }
+}
+
+/* Sprint report (LUNORA-52) */
+.sprint-report-tiles {
+  margin-bottom: 16px;
+}
+
+.sprint-report-panel {
+  margin-bottom: 16px;
+}
+
+.sprint-report-panel .sprint-burndown {
+  border: 0;
+}
+
+.sprint-report-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sprint-report-link:hover {
+  text-decoration: underline;
+}
+
+.sprint-report-list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprint-report-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-sm);
+}
+
+.sprint-report-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sprint-report-title:hover {
+  text-decoration: underline;
+}
+
+/* Velocity: one bar per completed sprint, height by its done tickets. */
+.sprint-velocity {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 180px;
+  margin: 16px 0 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.sprint-velocity li {
+  display: flex;
+  flex: 1 0 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  max-width: 120px;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.sprint-velocity-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  height: max(var(--velocity), 22px);
+  padding-top: 4px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: color-mix(in srgb, var(--status-done, var(--color-success)) 45%, transparent);
+  color: var(--color-text);
+}
+
+.sprint-velocity li[aria-current] .sprint-velocity-bar {
+  background: var(--status-done, var(--color-success));
+  color: var(--color-on-solid);
+}
+
+.sprint-velocity a {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -820,3 +820,42 @@ document.addEventListener("change", (event) => {
   // Today a third into the visible chart, so bars that started a little earlier show too.
   scroller.scrollLeft = Math.max(0, offset - sticky - (scroller.clientWidth - sticky) / 3);
 })();
+
+// Search inside the board's backlog drawer (LUNORA-50): hides items whose key and title don't hold
+// every typed word. The drawer is a soft region, so the typed text is kept and applied again after a
+// swap (the field carries data-refresh-ignore, so the background refresh goes on while it is set).
+(() => {
+  let query = "";
+  const apply = () => {
+    const field = document.querySelector("[data-backlog-search]");
+    if (!field) return;
+    if (field.value !== query) field.value = query;
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    document.querySelectorAll(".board-backlog-item[data-search-text]").forEach((item) => {
+      const text = item.dataset.searchText || "";
+      const match = words.every((word) => text.includes(word));
+      item.hidden = !match;
+      if (match) shown += 1;
+    });
+    const empty = document.querySelector("[data-backlog-search-empty]");
+    if (empty) empty.hidden = shown > 0;
+  };
+  document.addEventListener("input", (event) => {
+    if (!event.target.matches?.("[data-backlog-search]")) return;
+    query = event.target.value;
+    apply();
+  });
+  document.addEventListener("keydown", (event) => {
+    // Enter would submit nothing useful; Esc clears the search first.
+    if (!event.target.matches?.("[data-backlog-search]")) return;
+    if (event.key === "Enter") event.preventDefault();
+    if (event.key === "Escape" && event.target.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      query = "";
+      apply();
+    }
+  });
+  document.addEventListener("lunora:soft-update", apply);
+})();

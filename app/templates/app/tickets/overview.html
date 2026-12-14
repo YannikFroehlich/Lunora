@@ -20,9 +20,9 @@
 
 {% with counts=overview.stage_counts base=request.path|add:"backlog/" %}
 <div class="overview-tiles">
-    <a class="overview-tile" href="{{ base }}?view=open"><span class="ticket-status-dot is-open" aria-hidden="true"></span><strong>{{ counts.open|default:0 }}</strong><span>Offen</span></a>
-    <a class="overview-tile" href="{{ base }}?view=open&amp;sort=updated"><span class="ticket-status-dot is-in_progress" aria-hidden="true"></span><strong>{{ counts.in_progress|default:0 }}</strong><span>In Arbeit</span></a>
-    <a class="overview-tile" href="{{ base }}?view=open&amp;sort=updated"><span class="ticket-status-dot is-in_review" aria-hidden="true"></span><strong>{{ overview.review_test }}</strong><span>Review &amp; Test</span></a>
+    <a class="overview-tile" href="{{ base }}?status=open"><span class="ticket-status-dot is-open" aria-hidden="true"></span><strong>{{ counts.open|default:0 }}</strong><span>Offen</span></a>
+    <a class="overview-tile" href="{{ base }}?status=in_progress&amp;sort=updated"><span class="ticket-status-dot is-in_progress" aria-hidden="true"></span><strong>{{ counts.in_progress|default:0 }}</strong><span>In Arbeit</span></a>
+    <a class="overview-tile" href="{{ base }}?status=in_review%2Cin_test&amp;sort=updated"><span class="ticket-status-dot is-in_review" aria-hidden="true"></span><strong>{{ overview.review_test }}</strong><span>Review &amp; Test</span></a>
     <a class="overview-tile" href="{{ base }}?view=done"><span class="ticket-status-dot is-done" aria-hidden="true"></span><strong>{{ overview.done }}</strong><span>Erledigt</span></a>
     <a class="overview-tile{% if overview.overdue %} is-alert{% endif %}" href="{{ base }}?view=overdue"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong>{{ overview.overdue }}</strong><span>Überfällig</span></a>
     <a class="overview-tile" href="{{ base }}?view=open&amp;sort=due"><i class="fa-regular fa-calendar" aria-hidden="true"></i><strong>{{ overview.due_soon }}</strong><span>Fällig in 7 Tagen</span></a>

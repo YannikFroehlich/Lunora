@@ -96,7 +96,7 @@ from .pwa_views import offline, service_worker, share_note, share_target, web_ma
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
 from .tasks_views import task_time_report, tasks
-from .tickets_views import ticket_detail, ticket_project, ticket_projects, tickets_home
+from .tickets_views import ticket_detail, ticket_project, ticket_projects, ticket_sprint_report, tickets_home
 from .tools_views import (
     contracts,
     focus_timer,
@@ -228,6 +228,7 @@ __all__ = [
     "tickets_home",
     "task_time_report",
     "ticket_detail",
+    "ticket_sprint_report",
     "trash",
     "tools",
     "habits",

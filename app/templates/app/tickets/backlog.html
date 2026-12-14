@@ -21,9 +21,9 @@
 </nav>
 
 {% if backlog.view == "open" %}
-{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort hint="Tickets per Drag-and-Drop zwischen Backlog und Sprints ziehen" %}
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort show_status=True hint="Tickets per Drag-and-Drop zwischen Backlog und Sprints ziehen" %}
 {% else %}
-{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort %}
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort show_status=True %}
 {% endif %}
 
 <form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk data-soft>
@@ -273,9 +273,10 @@
             {% for item in backlog.completed_sprints %}
             <li>
                 <div>
-                    <strong>{{ item.sprint.name }}</strong>
+                    <a class="sprint-report-link" href="{% url 'ticket_sprint_report' item.sprint.pk %}"><strong>{{ item.sprint.name }}</strong></a>
                     {% if item.meta.is_infinite %}<span class="sprint-pill is-infinite">Unendlich</span>{% elif item.meta.date_label %}<span class="sprint-pill">{{ item.meta.date_label }}</span>{% endif %}
                     <span class="ticket-muted">{{ item.total }} Ticket{{ item.total|pluralize:"s" }}{% if item.completed_label %} · abgeschlossen am {{ item.completed_label }}{% endif %}</span>
+                    <a class="ghost-button is-compact" href="{% url 'ticket_sprint_report' item.sprint.pk %}" aria-label="Report von {{ item.sprint.name }}"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Report</a>
                     {% if item.sprint.goal %}<p class="sprint-goal">{{ item.sprint.goal }}</p>{% endif %}
                 </div>
                 <form method="post" action="{% url 'tasks' %}" data-confirm="Abgeschlossenen Sprint „{{ item.sprint.name }}“ löschen?">

@@ -3,14 +3,16 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from app.forms import TaskForm, TaskListForm
+from app.forms import TaskForm, TaskListForm, inline_ticket_form
 from app.models import TASK_COLOR_CHOICES, Task
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
 from app.services.tickets import (
+    find_sprint,
     project_overview_extras,
     project_releases,
     scope_chips,
+    sprint_report,
     ticket_archive,
     ticket_backlog,
     ticket_board,
@@ -150,4 +152,28 @@ def ticket_detail(request, key):
     context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
     if context["can_edit"]:
         context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")
+        context["inline_form"] = inline_ticket_form(task, request.user)
     return render(request, "app/tickets/ticket.html", context)
+
+
+@login_required
+def ticket_sprint_report(request, sprint_id):
+    """/tickets/sprints/<id>/: a sprint looked back on (done, carried over, burndown, velocity)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    sprint = find_sprint(request.user, sprint_id)
+    if sprint is None:
+        raise Http404("Diesen Sprint gibt es nicht oder du siehst ihn nicht.")
+    report = sprint_report(request.user, sprint)
+    context = {
+        **ticket_shell_context(request, None, "backlog"),
+        "report": report,
+        # The burndown partial reads the board's names.
+        "report_board": {"burndown": report["burndown"], "active_sprint": sprint},
+        "report_sections": [
+            {"id": "done", "title": "Erledigt", "cards": report["done"]},
+            {"id": "moved", "title": "Verschoben", "cards": report["moved"]},
+            {"id": "open", "title": "Noch offen", "cards": report["still_open"]},
+        ],
+    }
+    return render(request, "app/tickets/sprint_report.html", context)

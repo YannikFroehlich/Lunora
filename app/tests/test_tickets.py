@@ -15,6 +15,7 @@ from app.models import (
     TaskComment,
     TaskLabel,
     TaskList,
+    TaskShare,
     TicketEvent,
     TicketLink,
     suggest_project_key,
@@ -28,8 +29,11 @@ from app.services.tasks import (
     set_task_status,
 )
 from app.services.tickets import (
+    complete_sprint,
     project_releases,
+    save_sprint,
     sprint_burndown,
+    sprint_report,
     ticket_archive,
     ticket_backlog,
     ticket_board,
@@ -258,6 +262,118 @@ class TicketPageTests(TestCase):
         )
         self.assertNotContains(page, 'role="img">A</span>')
 
+    def test_details_change_one_field_at_a_time_and_keep_the_rest(self):
+        self.user.profile.timezone_name = "Europe/Berlin"
+        self.user.profile.save()
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        other_project = TaskList.objects.create(owner=self.user, name="Haus", key="HAUS")
+        other_epic = Task.objects.create(
+            user=self.user, title="Fremd", task_list=other_project, kind=Task.KIND_EPIC
+        )
+        label = TaskLabel.objects.create(owner=self.user, name="Backend", color="green")
+        due = timezone.make_aware(datetime(2026, 12, 24, 14, 30), timezone.get_fixed_timezone(60))
+        ticket = Task.objects.create(
+            user=self.user,
+            title="Inline",
+            description="Bleibt",
+            task_list=self.project,
+            kind=Task.KIND_STORY,
+            due_at=due,
+            recurrence_rule="WEEKLY",
+            recurrence_weekdays="0,3",
+        )
+        TaskShare.objects.create(task=ticket, user=bob)
+
+        def change(field, *values):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "ticket_field",
+                    "task_id": ticket.pk,
+                    "field": field,
+                    field: list(values),
+                    "return_to": f"/browse/{ticket.key}/",
+                },
+            )
+
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'id="ticket-priority-form"')
+        self.assertContains(page, 'name="priority" aria-label="Priorität" data-submit-on-change')
+        self.assertContains(page, 'value="2026-12-24T14:30"')
+        inline_epics = page.content.decode().split('id="id_inline_epic"')[1].split("</select>")[0]
+        self.assertIn(self.epic.title, inline_epics)
+        self.assertNotIn(other_epic.title, inline_epics)
+
+        self.assertRedirects(change("priority", "high"), f"/browse/{ticket.key}/")
+        change("kind", "bug")
+        change("epic", str(self.epic.pk))
+        change("assignee", str(bob.pk))
+        change("labels", str(label.pk))
+        ticket.refresh_from_db()
+        self.assertEqual(
+            (ticket.priority, ticket.kind, ticket.epic, ticket.assignee, list(ticket.labels.all())),
+            (Task.PRIORITY_HIGH, Task.KIND_BUG, self.epic, bob, [label]),
+        )
+        # Everything else is untouched.
+        self.assertEqual((ticket.title, ticket.description, ticket.due_at), ("Inline", "Bleibt", due))
+        self.assertEqual((ticket.recurrence_rule, ticket.recurrence_weekdays), ("WEEKLY", "0,3"))
+        self.assertTrue(TaskShare.objects.filter(task=ticket, user=bob).exists())
+        self.assertEqual(
+            set(ticket.events.exclude(field="created").values_list("field", "new_value")),
+            {
+                ("priority", "Hoch"),
+                ("kind", "Bug"),
+                ("epic", f"{self.epic.key} Tickets"),
+                ("assignee", "bob@example.com"),
+                ("labels", "Backend"),
+            },
+        )
+
+        change("due_at", "2026-12-31T09:00")
+        ticket.refresh_from_db()
+        self.assertEqual(timezone.localtime(ticket.due_at, timezone.get_fixed_timezone(60)).hour, 9)
+        change("due_at", "")
+        change("labels")
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.due_at, list(ticket.labels.all())), (None, []))
+
+        # Invalid values are refused with the form's message; unknown fields not at all.
+        response = change("epic", str(other_epic.pk))
+        self.assertIn("anderen Projekt", str(list(response.wsgi_request._messages)))
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.epic, self.epic)
+        change("title", "Gekapert")
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Inline")
+
+    def test_only_the_owner_changes_details_inline(self):
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        ticket = Task.objects.create(user=self.user, title="Meins", task_list=self.project, assignee=bob)
+        self.client.force_login(bob)
+        self.assertNotContains(self.client.get(f"/browse/{ticket.key}/"), 'id="ticket-priority-form"')
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "task_id": ticket.pk, "field": "priority", "priority": "high"},
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.priority, Task.PRIORITY_NONE)
+
+    def test_the_link_field_suggests_visible_tickets(self):
+        ticket = Task.objects.create(user=self.user, title="Hier", task_list=self.project)
+        linked = Task.objects.create(user=self.user, title="Schon da", task_list=self.project)
+        other = Task.objects.create(user=self.user, title="Vorschlag", task_list=self.project)
+        TicketLink.objects.create(from_task=ticket, to_task=linked, kind=TicketLink.KIND_RELATES)
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        hidden = TaskList.objects.create(owner=bob, name="Geheim", key="GEHEIM")
+        Task.objects.create(user=bob, title="Geheimes", task_list=hidden)
+
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'list="ticket-link-candidates"')
+        self.assertContains(page, f'<option value="{other.key}">{other.key} Vorschlag</option>', html=True)
+        self.assertNotContains(page, f'<option value="{ticket.key}">')
+        self.assertNotContains(page, f'<option value="{linked.key}">')
+        self.assertNotContains(page, "Geheimes")
+
     def test_ticket_page_regions_update_in_place(self):
         page = self.client.get("/browse/LUNORA-1/")
         for region in ("ticket-head-region", "ticket-description", "ticket-details", "ticket-edit-fields"):
@@ -480,6 +596,73 @@ class ProjectBoardTests(TestCase):
         self.assertEqual(keys(kind="bug"), [bobs])
         self.assertEqual(keys(q="bobs"), [bobs])
         self.assertEqual(keys(q=mine.key.lower()), [mine])
+
+    def test_more_filters_narrow_the_board(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        urgent = self._ticket("Dringend", priority=Task.PRIORITY_HIGH, release=release, epic=self.epic)
+        claude = self._ticket("Für Claude", assistant_assigned=True, stage=Task.STATUS_IN_TEST)
+        blocker = self._ticket("Blocker", stage=Task.STATUS_IN_REVIEW, epic=self.epic)
+        TicketLink.objects.create(from_task=blocker, to_task=claude, kind=TicketLink.KIND_BLOCKS)
+
+        def keys(**params):
+            board = ticket_board(self.user, [self.project], params)
+            self.assertTrue(board["is_filtered"])
+            return {card["task"] for column in board["columns"] for card in column["cards"]}
+
+        self.assertEqual(keys(priority="high"), {urgent})
+        self.assertEqual(keys(release=str(release.pk)), {urgent})
+        self.assertEqual(keys(release="none"), {claude, blocker})
+        self.assertEqual(keys(blocked="1"), {claude})
+        self.assertEqual(keys(epic="none"), {claude})
+        self.assertEqual(keys(status="in_review,in_test"), {claude, blocker})
+        self.assertEqual(keys(status="open"), {urgent})
+        # Unknown values are ignored rather than emptying the board.
+        board = ticket_board(self.user, [self.project], {"priority": "x", "status": "x", "blocked": "x"})
+        self.assertFalse(board["is_filtered"])
+
+        blocker.is_done = True
+        blocker.save()
+        self.assertEqual(keys(blocked="1"), set())
+
+        page = self.client.get("/tickets/?project=LUNORA&blocked=1")
+        self.assertContains(page, 'name="blocked" value="1" checked')
+        self.assertContains(page, f'<option value="{release.pk}" >1.0</option>', html=False)
+        backlog = self.client.get("/tickets/backlog/?project=LUNORA&status=in_review%2Cin_test")
+        self.assertContains(backlog, '<option value="in_review,in_test" selected>Review &amp; Test</option>')
+        self.assertContains(backlog, claude.title)
+        self.assertNotContains(backlog, urgent.title)
+
+    def test_overview_tiles_link_to_their_status_filter(self):
+        page = self.client.get("/tickets/LUNORA/")
+        self.assertContains(page, 'href="/tickets/LUNORA/backlog/?status=open"')
+        self.assertContains(
+            page, 'href="/tickets/LUNORA/backlog/?status=in_review%2Cin_test&amp;sort=updated"'
+        )
+
+    def test_cards_show_labels_subtask_progress_and_comment_count(self):
+        ticket = self._ticket("Mit allem")
+        plain = self._ticket("Ohne alles")
+        label = TaskLabel.objects.create(owner=self.user, name="Frontend", color="blue")
+        ticket.labels.add(label)
+        self._ticket("Eins", parent=ticket, sprint=None, is_done=True)
+        self._ticket("Zwei", parent=ticket, sprint=None)
+        for body in ("Erster", "Zweiter", "Dritter"):
+            TaskComment.objects.create(task=ticket, author=self.user, body=body)
+
+        with self.assertNumQueries(13):
+            board = ticket_board(self.user, [self.project], {"label": str(label.pk)})
+        card = board["columns"][0]["cards"][0]
+        self.assertEqual(
+            (card["subtask_done"], card["subtask_total"], card["comment_count"], card["labels"]),
+            (1, 2, 3, [label]),
+        )
+
+        page = self.client.get("/tickets/?project=LUNORA")
+        self.assertContains(page, '<span class="ticket-label tone-blue">Frontend</span>')
+        self.assertContains(page, 'title="1 von 2 Unteraufgaben erledigt"')
+        self.assertContains(page, 'title="3 Kommentare"')
+        plain_card = page.content.decode().split(f'data-ticket-card="{plain.pk}"')[1].split("</li>")[0]
+        self.assertNotIn("ticket-card-count", plain_card)
 
     def test_a_column_creates_its_ticket_in_that_stage(self):
         response = self.client.post(
@@ -760,6 +943,50 @@ class OneBoardTests(TestCase):
         # One project shown: nothing to group.
         self.assertFalse(self.client.get("/tickets/?group=project&project=HAUS").context["grouped"])
 
+    def test_grouped_lanes_offer_creating_and_archiving_per_project(self):
+        Task.objects.create(
+            user=self.user, title="Fertig", task_list=self.haus, sprint=self.sprint, is_done=True
+        )
+        response = self.client.get("/tickets/?group=project")
+        lanes = response.context["board"]["lanes"]
+        self.assertEqual([lane["own_done"] for lane in lanes], [0, 1])
+        page = response.content.decode()
+        # One add form per open stage and lane, each for the lane's own project.
+        self.assertEqual(page.count('aria-label="Titel des neuen Tickets in Haus: Offen"'), 1)
+        self.assertEqual(page.count(f'<input type="hidden" name="task_list" value="{self.haus.pk}">'), 4)
+        self.assertEqual(page.count(f'<input type="hidden" name="task_list" value="{self.lunora.pk}">'), 4)
+        self.assertContains(response, 'aria-label="Alle erledigten Tickets von Haus archivieren"')
+        self.assertNotContains(response, 'aria-label="Alle erledigten Tickets von Lunora archivieren"')
+
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "tickets_archive_done",
+                "sprint_id": self.sprint.pk,
+                "project": "HAUS",
+                "return_to": "/tickets/?group=project",
+            },
+        )
+        self.assertRedirects(response, "/tickets/?group=project")
+        self.assertIsNotNone(Task.objects.get(title="Fertig").archived_at)
+
+    def test_the_backlog_drawer_follows_the_filters_and_can_be_searched(self):
+        for number in range(6):
+            Task.objects.create(user=self.user, title=f"Idee {number}", task_list=self.lunora)
+        bug = Task.objects.create(
+            user=self.user, title="Backlog-Bug", task_list=self.haus, kind=Task.KIND_BUG
+        )
+        response = self.client.get("/tickets/")
+        self.assertEqual(len(response.context["board"]["backlog_cards"]), 7)
+        self.assertContains(response, 'id="board-backlog-search"')
+        self.assertContains(response, f'data-search-text="{bug.key.lower()} backlog-bug"')
+
+        response = self.client.get("/tickets/?kind=bug")
+        self.assertEqual([card["task"] for card in response.context["board"]["backlog_cards"]], [bug])
+        self.assertNotContains(response, 'id="board-backlog-search"')
+        response = self.client.get("/tickets/?kind=epic&q=nichts")
+        self.assertContains(response, "Kein Backlog-Ticket passt zu den Filtern.")
+
     def test_backlog_and_timeline_span_projects_and_the_sidebar_counts_all(self):
         response = self.client.get("/tickets/backlog/")
         sprint_cards = {
@@ -851,6 +1078,59 @@ class SprintBurndownTests(TestCase):
         Sprint.objects.filter(pk=self.sprint.pk).update(start_date=self.today + timedelta(days=1))
         self.sprint.refresh_from_db()
         self.assertIsNone(sprint_burndown(self.user, self.sprint, [self.project], now=self.now))
+
+    def test_renaming_a_sprint_keeps_its_history(self):
+        sprint, error = save_sprint(
+            self.user,
+            "Umbenannt",
+            start_date=self.sprint.start_date,
+            end_date=self.sprint.end_date,
+            sprint_id=self.sprint.pk,
+        )
+        self.assertEqual((sprint.name, error), ("Umbenannt", ""))
+        chart = sprint_burndown(self.user, sprint, [self.project], now=self.now)
+        self.assertEqual([row["actual"] for row in chart["rows"]], [3, 1, 2, 2, None, None, None])
+        self.assertEqual(
+            list(self.added.events.values_list("old_value", "new_value")), [("Backlog", "Umbenannt")]
+        )
+
+    def test_a_completed_sprint_has_a_report(self):
+        moved, done, error = complete_sprint(self.user, self.sprint.pk)
+        self.assertEqual((moved, done, error), (2, 1, ""))
+        self.sprint.refresh_from_db()
+        earlier = Sprint.objects.create(
+            owner=self.user,
+            name="Sprint 0",
+            state=Sprint.STATE_COMPLETED,
+            completed_at=self.sprint.completed_at - timedelta(days=14),
+        )
+        self._ticket("Alt erledigt", sprint=earlier, is_done=True, created_at=self.now - timedelta(days=20))
+
+        report = sprint_report(self.user, self.sprint)
+        self.assertEqual([card["task"] for card in report["done"]], [self.done])
+        self.assertEqual(
+            {(card["task"], card["moved_to"]) for card in report["moved"]},
+            {(self.open, "Backlog"), (self.added, "Backlog")},
+        )
+        self.assertEqual((report["committed"], report["not_done"], report["percent"]), (3, 2, 33))
+        self.assertIsNotNone(report["burndown"])
+        self.assertEqual(
+            [(row["sprint"], row["done"], row["is_current"]) for row in report["velocity"]],
+            [(earlier, 1, False), (self.sprint, 1, True)],
+        )
+
+        response = self.client.get(f"/tickets/sprints/{self.sprint.pk}/")
+        self.assertContains(response, "<h1>Sprint 1</h1>", html=True)
+        self.assertContains(response, "33 %")
+        self.assertContains(response, "→ Backlog")
+        self.assertContains(response, "Velocity")
+        self.assertContains(response, f'id="sprint-burndown-{self.sprint.pk}" open')
+        backlog = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog, f'href="/tickets/sprints/{self.sprint.pk}/"')
+
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(bob)
+        self.assertEqual(self.client.get(f"/tickets/sprints/{self.sprint.pk}/").status_code, 404)
 
     def test_the_board_shows_the_burndown_with_a_table_view(self):
         response = self.client.get("/tickets/")

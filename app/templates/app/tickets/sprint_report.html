@@ -1,0 +1,70 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}{{ report.sprint.name }} · Sprint-Report • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% with sprint=report.sprint %}
+<header class="tickets-head">
+    <nav class="tickets-crumbs" aria-label="Pfad"><a href="{% url 'tickets_backlog' %}">Backlog</a><span aria-hidden="true">/</span><span>Sprints</span></nav>
+    <div class="tickets-head-row">
+        <h1>{{ sprint.name }}</h1>
+        <span class="tickets-head-meta">Sprint-Report · {{ report.meta.state_label }}{% if report.meta.date_label %} · {{ report.meta.date_label }}{% endif %}{% if report.completed_label %} · abgeschlossen am {{ report.completed_label }}{% endif %}</span>
+        <div class="tickets-head-actions">{% include "app/tickets/partials/create_button.html" %}</div>
+    </div>
+    {% if sprint.goal %}<p class="sprint-goal">{{ sprint.goal }}</p>{% endif %}
+</header>
+
+<div class="overview-tiles sprint-report-tiles">
+    <div class="overview-tile"><strong>{{ report.committed }}</strong><span>Tickets im Sprint</span></div>
+    <div class="overview-tile"><span class="ticket-status-dot is-done" aria-hidden="true"></span><strong>{{ report.done|length }}</strong><span>Erledigt</span></div>
+    <div class="overview-tile"><i class="fa-solid fa-share" aria-hidden="true"></i><strong>{{ report.not_done }}</strong><span>{% if sprint.state == "completed" %}Nicht geschafft{% else %}Noch offen{% endif %}</span></div>
+    <div class="overview-tile"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i><strong>{{ report.percent }} %</strong><span>Abschlussquote</span></div>
+</div>
+
+{% if report.burndown %}
+<section class="tickets-panel sprint-report-panel" aria-label="Burndown">
+    {% with board=report_board %}{% include "app/tickets/partials/burndown.html" with chart_open=True %}{% endwith %}
+</section>
+{% endif %}
+
+{% if report.velocity|length > 1 %}
+<section class="tickets-panel sprint-report-panel" aria-labelledby="sprint-velocity-title">
+    <div class="ticket-panel-head">
+        <h2 id="sprint-velocity-title">Velocity</h2>
+        <span class="ticket-muted">Erledigte Tickets der letzten {{ report.velocity|length }} abgeschlossenen Sprints · Schnitt {{ report.velocity_average|floatformat:"-1" }}</span>
+    </div>
+    <ol class="sprint-velocity">
+        {% for row in report.velocity %}
+        <li{% if row.is_current %} aria-current="true"{% endif %}>
+            <span class="sprint-velocity-bar" style="--velocity: {{ row.percent }}%"><strong>{{ row.done }}</strong></span>
+            <a href="{% url 'ticket_sprint_report' row.sprint.pk %}">{{ row.sprint.name }}</a>
+        </li>
+        {% endfor %}
+    </ol>
+</section>
+{% endif %}
+
+{% for section in report_sections %}
+{% if section.cards %}
+<section class="tickets-panel sprint-report-panel" aria-labelledby="sprint-report-{{ section.id }}">
+    <div class="ticket-panel-head">
+        <h2 id="sprint-report-{{ section.id }}">{{ section.title }}</h2>
+        <span class="ticket-column-count">{{ section.cards|length }}</span>
+    </div>
+    <ul class="sprint-report-list">
+        {% for card in section.cards %}
+        <li>
+            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+            <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
+            <a class="sprint-report-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
+            {% if card.moved_to %}<span class="sprint-pill" title="Beim Abschluss verschoben nach">→ {{ card.moved_to }}</span>{% else %}<span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span>{% endif %}
+            {% include "app/tickets/partials/avatar.html" with person=card.person %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% endfor %}
+{% if not report.committed %}<p class="ticket-muted">In diesem Sprint waren keine Tickets.</p>{% endif %}
+{% endwith %}
+{% endblock %}

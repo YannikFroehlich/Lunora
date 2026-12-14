@@ -1204,6 +1204,43 @@ class TaskForm(forms.ModelForm):
         self.quick_add_result = result
 
 
+# Fields the ticket page changes one at a time in its details (LUNORA-51).
+INLINE_TICKET_FIELDS = ("priority", "kind", "epic", "assignee", "due_at", "labels")
+
+
+def task_form_data(task, user):
+    """The task's current values as TaskForm POST data, so one field can be changed and the whole
+    form validated and saved as the edit dialog does (a field left out would be cleared)."""
+    from django.http import QueryDict
+
+    form = TaskForm(instance=task, user=user)
+    data = QueryDict(mutable=True)
+    for bound in form:
+        value = bound.value()
+        if value is None:
+            continue
+        if isinstance(value, (list, tuple)):
+            data.setlist(bound.name, [str(item) for item in value if item not in (None, "")])
+        elif hasattr(value, "strftime"):
+            data[bound.name] = bound.field.widget.format_value(value)
+        else:
+            data[bound.name] = str(value)
+    return data
+
+
+def inline_ticket_form(task, user):
+    """The TaskForm whose fields the ticket page's details render one by one (own ids, own labels,
+    epics of the ticket's project only, sent as soon as they change)."""
+    form = TaskForm(instance=task, user=user, auto_id="id_inline_%s")
+    form.fields["epic"].queryset = form.fields["epic"].queryset.filter(task_list_id=task.task_list_id)
+    form.fields["kind"].choices = [choice for choice in Task.KIND_CHOICES if choice[0] != Task.KIND_EPIC]
+    names = {"priority": "Priorität", "kind": "Typ", "epic": "Epic", "assignee": "Bearbeiter"}
+    for name, label in names.items():
+        form.fields[name].widget.attrs.update({"aria-label": label, "data-submit-on-change": ""})
+    form.fields["due_at"].widget.attrs.update({"aria-label": "Fällig am"})
+    return form
+
+
 class TaskRescheduleForm(forms.Form):
     """A task dropped onto a calendar day; due_time only comes with a drop onto the week's time grid."""
 

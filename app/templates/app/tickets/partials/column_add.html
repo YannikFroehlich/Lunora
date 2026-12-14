@@ -1,0 +1,20 @@
+{# "+ Ticket erstellen" under a board column: a new ticket in that stage of the active sprint. Pass projects (the user's own ones to pick from) and place (column or lane name for the labels). #}
+<details class="ticket-column-add">
+    <summary>+ Ticket erstellen</summary>
+    <form method="post" action="{% url 'tasks' %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_add">
+        <input type="hidden" name="stage" value="{{ status }}">
+        <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        {% if projects|length == 1 %}
+        <input type="hidden" name="task_list" value="{{ projects.0.pk }}">
+        {% else %}
+        <select name="task_list" required aria-label="Projekt des neuen Tickets in {{ place }}">
+            {% for item in projects %}<option value="{{ item.pk }}">{{ item.name }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <input type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ place }}" autocomplete="off">
+        <button class="primary-button" type="submit">Erstellen</button>
+    </form>
+</details>
