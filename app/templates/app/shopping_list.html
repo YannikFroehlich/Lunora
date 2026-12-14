@@ -47,7 +47,7 @@
         </form>
     </section>
 
-    <div class="shopping-live" id="shopping-live" data-soft-region data-shopping-live data-version="{{ list_version }}"{% if is_shared or not is_own_list %} data-poll-url="{{ poll_url }}"{% endif %}>
+    <div class="shopping-live" id="shopping-live" data-soft-region data-shopping-live data-version="{{ list_version }}" data-poll-url="{{ poll_url }}" data-poll-interval="{% if is_shared or not is_own_list %}5000{% else %}10000{% endif %}">
     {% if item_count %}
     <div class="shopping-toolbar">
         <span data-shopping-count>{{ done_items|length }} von {{ item_count }} im Wagen</span>

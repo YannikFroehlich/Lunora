@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Einkaufszettel aktualisiert sich jetzt auch ohne Teilen im Hintergrund (alle 10 Sekunden, geteilte Zettel
+  weiterhin alle 5): Was du auf einem anderen Gerät oder über einen KI-Assistenten (MCP) einträgst oder
+  abhakst, erscheint ohne Neuladen. Der Eingang mit den Aufgaben tut das wie die Ticketseiten bereits (LUNORA-29).
 - Einstellungen → Sicherheit → KI-Assistenten: Lunora zeigt jetzt, welche Assistenten (z. B. Claude) zugegriffen
   haben und wann zuletzt, und listet die letzten Änderungen, die sie vorgenommen haben – mit Werkzeug,
   Ticket-Schlüssel und Ergebnis, auch abgelehnte Versuche. Jede ändernde Aktion über den MCP-Server steht
