@@ -362,6 +362,29 @@ class PwaTests(TestCase):
             ["Dashboard", "Notizen", "Kalender"],
         )
 
+    def test_manifest_is_served_with_the_instance_name(self):
+        response = self.client.get("/site.webmanifest")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/manifest+json")
+        manifest = response.json()
+        self.assertEqual((manifest["name"], manifest["short_name"]), ("Lunora", "Lunora"))
+        self.assertEqual(manifest["start_url"], "/home/")
+
+        with self.settings(LUNORA_APP_NAME="Lunora-Dev"):
+            manifest = self.client.get("/site.webmanifest").json()
+            self.assertEqual((manifest["name"], manifest["short_name"]), ("Lunora-Dev", "Lunora-Dev"))
+            page = self.client.get("/register/")
+            self.assertContains(page, '<meta name="apple-mobile-web-app-title" content="Lunora-Dev">')
+
+    def test_pages_load_the_manifest_with_credentials(self):
+        # Cloudflare Access in front of the dev instance lets the manifest through only with its cookie.
+        for path in ("/login/", "/register/"):
+            self.assertContains(
+                self.client.get(path),
+                '<link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials">',
+            )
+
     def test_manifest_share_target_posts_to_the_share_page(self):
         manifest = json.loads((BASE_DIR / "app" / "static" / "site.webmanifest").read_text(encoding="utf-8"))
 

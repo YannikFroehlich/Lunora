@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Die Dev-Instanz lässt sich unter Einstellungen → App als eigene App „Lunora-Dev“ neben „Lunora“ installieren
+  (LUNORA-61).
 - Handy: Das Profilmenü im aufgeklappten Menü ragt nicht mehr links aus dem Bildschirm, sondern nutzt wie die
   Benachrichtigungen die volle Menübreite (LUNORA-60).
 - Ticket-Detailseite: Eigene Kommentare lassen sich dort bearbeiten und löschen, eine verknüpfte Notiz steht verlinkt

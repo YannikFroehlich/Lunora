@@ -19,9 +19,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32.png' %}?v=brand-4">
     <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16.png' %}?v=brand-4">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}?v=brand-4">
-    <link rel="manifest" href="{% static 'site.webmanifest' %}?v=pwa-3">
+    <link rel="manifest" href="{% url 'web_manifest' %}" crossorigin="use-credentials">
     <meta name="theme-color" content="#fafaf9">
-    <meta name="apple-mobile-web-app-title" content="Lunora">
+    <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="mobile-web-app-capable" content="yes">

@@ -8,6 +8,7 @@ login_view = view.LunoraLoginView.as_view()
 urlpatterns = [
     path("", RedirectView.as_view(url="/home/", permanent=False)),
     path("service-worker.js", view.service_worker, name="service_worker"),
+    path("site.webmanifest", view.web_manifest, name="web_manifest"),
     path("offline/", view.offline, name="offline"),
     path("share/", view.share_target, name="share_target"),
     path("share/note/", view.share_note, name="share_note"),

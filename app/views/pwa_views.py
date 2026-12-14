@@ -1,7 +1,10 @@
+import json
+
+from django.conf import settings
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
@@ -20,6 +23,22 @@ def service_worker(request):
     response["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response["Service-Worker-Allowed"] = "/"
     response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@require_GET
+def web_manifest(request):
+    """The web manifest, named after this instance (LUNORA_APP_NAME), so the dev instance installs as
+    its own "Lunora-Dev" app next to "Lunora". Served by Django rather than as a static file: pages
+    load it with credentials, which the dev instance's Cloudflare Access needs to let it through."""
+    manifest = json.loads(
+        (settings.BASE_DIR / "app" / "static" / "site.webmanifest").read_text(encoding="utf-8")
+    )
+    manifest["name"] = manifest["short_name"] = settings.LUNORA_APP_NAME
+    response = JsonResponse(
+        manifest, content_type="application/manifest+json", json_dumps_params={"ensure_ascii": False}
+    )
+    response["Cache-Control"] = "no-cache"
     return response
 
 
