@@ -1,7 +1,8 @@
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.text import slugify
 
 from app.forms import TaskForm, TaskListForm, inline_ticket_form
 from app.models import TASK_COLOR_CHOICES, Task
@@ -112,6 +113,17 @@ def ticket_projects(request):
     return render(request, "app/tickets/home.html", context)
 
 
+def release_notes_download(releases, release_id):
+    """?notes=<release id> on the releases page: that release's notes as a Markdown file."""
+    item = next((item for item in releases if str(item["release"].pk) == release_id), None)
+    if item is None:
+        raise Http404("Dieses Release gibt es nicht.")
+    filename = f"release-notes-{slugify(item['release'].name) or item['release'].pk}.md"
+    response = HttpResponse(item["notes"], content_type="text/markdown; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
 @login_required
 def ticket_project(request, key, tab="overview"):
     """A project's own pages: summary (/tickets/LUNORA/) and releases."""
@@ -131,6 +143,8 @@ def ticket_project(request, key, tab="overview"):
     context = {**ticket_shell_context(request, project, tab), "tab": tab}
     if tab == "releases":
         context["releases"] = project_releases(request.user, project)
+        if "notes" in request.GET:
+            return release_notes_download(context["releases"], request.GET["notes"])
         return render(request, "app/tickets/releases.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)

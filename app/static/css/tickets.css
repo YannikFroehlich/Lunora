@@ -2232,6 +2232,18 @@ a.tickets-project-card-head {
   margin-left: auto;
 }
 
+/* Copy/download the release notes (LUNORA-58); pushed right, the owner's actions follow. */
+.release-notes-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.release-notes-actions + .release-actions {
+  margin-left: 0;
+}
+
 .release-menu {
   position: relative;
 }

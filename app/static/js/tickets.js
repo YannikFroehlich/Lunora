@@ -255,6 +255,24 @@ document.addEventListener("click", async (event) => {
   }, 2000);
 });
 
+// "Release-Notes kopieren": copies the text of the (hidden) field the button names.
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest?.("[data-copy-from]");
+  if (!button) return;
+  const source = document.getElementById(button.dataset.copyFrom);
+  const label = button.querySelector("[data-copy-label]");
+  const original = label?.textContent;
+  try {
+    await navigator.clipboard.writeText(source?.value ?? "");
+    if (label) label.textContent = "Kopiert";
+  } catch {
+    if (label) label.textContent = "Kopieren nicht möglich";
+  }
+  window.setTimeout(() => {
+    if (label) label.textContent = original;
+  }, 2000);
+});
+
 // Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
 // The edit dialog's fields sit in a soft region, so elements are looked up afresh on every sync.
 (() => {

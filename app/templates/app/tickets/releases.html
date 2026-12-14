@@ -14,6 +14,13 @@
         <span class="release-state is-{{ item.state }}">{{ item.state_name }}</span>
         <span class="ticket-muted">{% if item.date_label %}{{ item.date_label }} · {% endif %}{{ item.done }} von {{ item.total }} erledigt</span>
         <progress class="ticket-progress" value="{{ item.done }}" max="{{ item.total|default:1 }}" aria-label="Fortschritt von {{ item.release.name }}"></progress>
+        <div class="release-notes-actions">
+            <textarea id="release-notes-{{ item.release.pk }}" hidden readonly aria-label="Release-Notes von {{ item.release.name }}">{{ item.notes }}</textarea>
+            <button class="ghost-button" type="button" data-copy-from="release-notes-{{ item.release.pk }}" title="Release-Notes als Markdown kopieren, gruppiert nach Typ">
+                <i class="fa-regular fa-copy" aria-hidden="true"></i> <span data-copy-label>Release-Notes kopieren</span>
+            </button>
+            <a class="icon-button" href="?notes={{ item.release.pk }}" download aria-label="Release-Notes von {{ item.release.name }} als Markdown herunterladen" title="Als Markdown herunterladen"><i class="fa-solid fa-download" aria-hidden="true"></i></a>
+        </div>
         {% if project.owner_id == request.user.pk %}
         <div class="release-actions">
             <form method="post" action="{% url 'tasks' %}">
