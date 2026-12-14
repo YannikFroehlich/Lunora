@@ -29,8 +29,11 @@ from app.services.tasks import (
     set_task_status,
 )
 from app.services.tickets import (
+    complete_sprint,
     project_releases,
+    save_sprint,
     sprint_burndown,
+    sprint_report,
     ticket_archive,
     ticket_backlog,
     ticket_board,
@@ -1076,6 +1079,59 @@ class SprintBurndownTests(TestCase):
         Sprint.objects.filter(pk=self.sprint.pk).update(start_date=self.today + timedelta(days=1))
         self.sprint.refresh_from_db()
         self.assertIsNone(sprint_burndown(self.user, self.sprint, [self.project], now=self.now))
+
+    def test_renaming_a_sprint_keeps_its_history(self):
+        sprint, error = save_sprint(
+            self.user,
+            "Umbenannt",
+            start_date=self.sprint.start_date,
+            end_date=self.sprint.end_date,
+            sprint_id=self.sprint.pk,
+        )
+        self.assertEqual((sprint.name, error), ("Umbenannt", ""))
+        chart = sprint_burndown(self.user, sprint, [self.project], now=self.now)
+        self.assertEqual([row["actual"] for row in chart["rows"]], [3, 1, 2, 2, None, None, None])
+        self.assertEqual(
+            list(self.added.events.values_list("old_value", "new_value")), [("Backlog", "Umbenannt")]
+        )
+
+    def test_a_completed_sprint_has_a_report(self):
+        moved, done, error = complete_sprint(self.user, self.sprint.pk)
+        self.assertEqual((moved, done, error), (2, 1, ""))
+        self.sprint.refresh_from_db()
+        earlier = Sprint.objects.create(
+            owner=self.user,
+            name="Sprint 0",
+            state=Sprint.STATE_COMPLETED,
+            completed_at=self.sprint.completed_at - timedelta(days=14),
+        )
+        self._ticket("Alt erledigt", sprint=earlier, is_done=True, created_at=self.now - timedelta(days=20))
+
+        report = sprint_report(self.user, self.sprint)
+        self.assertEqual([card["task"] for card in report["done"]], [self.done])
+        self.assertEqual(
+            {(card["task"], card["moved_to"]) for card in report["moved"]},
+            {(self.open, "Backlog"), (self.added, "Backlog")},
+        )
+        self.assertEqual((report["committed"], report["not_done"], report["percent"]), (3, 2, 33))
+        self.assertIsNotNone(report["burndown"])
+        self.assertEqual(
+            [(row["sprint"], row["done"], row["is_current"]) for row in report["velocity"]],
+            [(earlier, 1, False), (self.sprint, 1, True)],
+        )
+
+        response = self.client.get(f"/tickets/sprints/{self.sprint.pk}/")
+        self.assertContains(response, "<h1>Sprint 1</h1>", html=True)
+        self.assertContains(response, "33 %")
+        self.assertContains(response, "→ Backlog")
+        self.assertContains(response, "Velocity")
+        self.assertContains(response, f'id="sprint-burndown-{self.sprint.pk}" open')
+        backlog = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog, f'href="/tickets/sprints/{self.sprint.pk}/"')
+
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.client.force_login(bob)
+        self.assertEqual(self.client.get(f"/tickets/sprints/{self.sprint.pk}/").status_code, 404)
 
     def test_the_board_shows_the_burndown_with_a_table_view(self):
         response = self.client.get("/tickets/")

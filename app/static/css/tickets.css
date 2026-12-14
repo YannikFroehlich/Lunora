@@ -3719,3 +3719,108 @@ a.tickets-project-card-head {
     padding-left: 12px;
   }
 }
+
+/* Sprint report (LUNORA-52) */
+.sprint-report-tiles {
+  margin-bottom: 16px;
+}
+
+.sprint-report-panel {
+  margin-bottom: 16px;
+}
+
+.sprint-report-panel .sprint-burndown {
+  border: 0;
+}
+
+.sprint-report-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sprint-report-link:hover {
+  text-decoration: underline;
+}
+
+.sprint-report-list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprint-report-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-sm);
+}
+
+.sprint-report-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sprint-report-title:hover {
+  text-decoration: underline;
+}
+
+/* Velocity: one bar per completed sprint, height by its done tickets. */
+.sprint-velocity {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 180px;
+  margin: 16px 0 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.sprint-velocity li {
+  display: flex;
+  flex: 1 0 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  max-width: 120px;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.sprint-velocity-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  height: max(var(--velocity), 22px);
+  padding-top: 4px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: color-mix(in srgb, var(--status-done, var(--color-success)) 45%, transparent);
+  color: var(--color-text);
+}
+
+.sprint-velocity li[aria-current] .sprint-velocity-bar {
+  background: var(--status-done, var(--color-success));
+  color: var(--color-on-solid);
+}
+
+.sprint-velocity a {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

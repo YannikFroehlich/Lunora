@@ -1,5 +1,5 @@
 {% load l10n %}{% with chart=board.burndown %}
-<details class="sprint-burndown disclosure disclosure--compact" id="sprint-burndown-{{ board.active_sprint.pk }}">
+<details class="sprint-burndown disclosure disclosure--compact" id="sprint-burndown-{{ board.active_sprint.pk }}"{% if chart_open %} open{% endif %}>
     <summary>Burndown <span class="ticket-muted">· {{ chart.current.actual }} offen{% if chart.current.ideal is not None %}, Ideal {{ chart.current.ideal_label }}{% endif %}</span></summary>
     <div class="sprint-burndown-body">
         <ul class="burndown-legend" aria-hidden="true">

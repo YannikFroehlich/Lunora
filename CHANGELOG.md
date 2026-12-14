@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Abgeschlossene Sprints haben einen Report: erledigte und verschobene Tickets, Abschlussquote, finaler Burndown und eine Velocity-Übersicht der letzten Sprints (aus dem Backlog verlinkt). Umbenannte Sprints behalten ihren Verlauf, Burndown und Report zählen ihre Tickets weiter richtig (LUNORA-52).
 - Auf der Ticketseite lassen sich Bearbeiter, Priorität, Typ, Epic, Fälligkeit und Labels direkt in den Details ändern, ohne den Bearbeiten-Dialog; beim Verknüpfen schlägt das Feld passende Tickets nach Schlüssel und Titel vor (LUNORA-51).
 - Im nach Projekt gruppierten Board gibt es pro Bahn wieder „+ Ticket erstellen“ und „Alle archivieren“; der Backlog-Bereich auf dem Board folgt den Board-Filtern und lässt sich durchsuchen (LUNORA-50).
 - Board-Karten zeigen die Labels des Tickets, den Fortschritt der Unteraufgaben (z. B. „1/2“) und die Zahl der Kommentare (LUNORA-49).
