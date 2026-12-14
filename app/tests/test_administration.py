@@ -502,6 +502,8 @@ class AuditLogTests(TestCase):
         self.assertContains(response, "Audit-Log")
         self.assertContains(response, "Fehlgeschlagene Anmeldung")
         self.assertContains(response, 'class="is-warning"')
+        # Entries without details mark their empty cell, which the phone cards leave out (LUNORA-45).
+        self.assertContains(response, '<td class="is-empty">–</td>')
 
         warnings = self.client.get("/administration/", {"audit": "warnings"}).context["audit_log"]
         self.assertEqual([item["action"] for item in warnings["items"]], [AuditLogEntry.ACTION_LOGIN_FAILED])

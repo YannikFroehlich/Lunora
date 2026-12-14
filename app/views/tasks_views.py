@@ -55,6 +55,7 @@ from app.services.tasks import (
     toggle_task,
     visible_tasks,
 )
+from app.services.ticket_files import add_ticket_attachments, delete_ticket_attachment
 from app.services.tickets import (
     add_ticket_link,
     archive_done_tickets,
@@ -307,6 +308,17 @@ def tasks(request):
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_link_delete":
         delete_ticket_link(request.user, request.POST.get("link_id"))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_attachment_add":
+        error = add_ticket_attachments(
+            request.user, request.POST.get("task_id"), request.FILES.getlist("attachments")
+        )
+        if error:
+            django_messages.error(request, error)
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_attachment_delete":
+        if delete_ticket_attachment(request.user, request.POST.get("file_id")):
+            django_messages.success(request, "Anhang gelöscht.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_bulk":
         # The backlog's bulk bar: one action for every ticked ticket.

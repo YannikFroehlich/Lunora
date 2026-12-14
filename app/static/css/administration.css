@@ -350,6 +350,74 @@
   }
 }
 
+/* Phones: every entry becomes a small card (event and time on top, account, details and
+   IP below) instead of a 720 px table that only scrolls sideways. */
+@media (max-width: 600px) {
+  .admin-audit-table-wrap {
+    overflow-x: visible;
+  }
+
+  .admin-audit-table,
+  .admin-audit-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .admin-audit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin-audit-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .admin-audit-table td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-audit-table td:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+
+  .admin-audit-table td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 1;
+    color: var(--color-heading);
+    font-weight: 700;
+  }
+
+  .admin-audit-table td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-audit-table td.is-empty {
+    display: none;
+  }
+
+  .admin-audit-table td:nth-child(5) {
+    color: var(--color-muted);
+  }
+
+  .admin-audit-table td:nth-child(5)::before {
+    content: "IP ";
+    font-size: var(--text-xs);
+  }
+}
+
 .admin-inline-form {
   margin-top: 14px;
 }

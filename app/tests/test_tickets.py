@@ -1307,6 +1307,46 @@ class ReleaseTests(TestCase):
         self.assertContains(response, 'id="releases-content" data-soft-region')
         self.assertContains(self.client.get(f"/browse/{ticket.key}/"), 'name="release_id"')
 
+    def test_release_notes_group_done_tickets_by_type(self):
+        release = Release.objects.create(task_list=self.project, name="1.4", release_date=date(2026, 12, 1))
+        story = Task.objects.create(
+            user=self.user,
+            title="Neue *Suche*",
+            task_list=self.project,
+            kind=Task.KIND_STORY,
+            release=release,
+        )
+        bug = Task.objects.create(
+            user=self.user,
+            title="Absturz\nbeim Start",
+            task_list=self.project,
+            kind=Task.KIND_BUG,
+            release=release,
+        )
+        task = Task.objects.create(user=self.user, title="Aufräumen", task_list=self.project, release=release)
+        Task.objects.filter(pk__in=[story.pk, bug.pk]).update(is_done=True, stage=Task.STATUS_DONE)
+
+        [item] = project_releases(self.user, self.project)
+        self.assertEqual(
+            item["notes"],
+            "## 1.4 (2026-12-01)\n\n"
+            f"### Neue Funktionen\n\n- {story.key}: Neue \\*Suche\\*\n\n"
+            f"### Bugfixes\n\n- {bug.key}: Absturz beim Start\n\n"
+            f"### Noch offen\n\n- {task.key}: Aufräumen (Offen)\n",
+        )
+
+        page = self.client.get("/tickets/LUNORA/releases/")
+        self.assertContains(page, f'data-copy-from="release-notes-{release.pk}"')
+        self.assertContains(page, f'href="?notes={release.pk}" download')
+        download = self.client.get(f"/tickets/LUNORA/releases/?notes={release.pk}")
+        self.assertEqual(download["Content-Type"], "text/markdown; charset=utf-8")
+        self.assertIn('filename="release-notes-14.md"', download["Content-Disposition"])
+        self.assertEqual(download.content.decode(), item["notes"])
+        self.assertEqual(self.client.get("/tickets/LUNORA/releases/?notes=999").status_code, 404)
+        # Someone who sees no ticket of the project gets no notes either.
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(f"/tickets/LUNORA/releases/?notes={release.pk}").status_code, 404)
+
     def test_only_the_owner_manages_releases(self):
         release = Release.objects.create(task_list=self.project, name="1.0")
         self.client.force_login(self.bob)

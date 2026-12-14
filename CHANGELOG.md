@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets haben Anhänge: Screenshots, Logs und Dokumente lassen sich auf der Ticketseite auswählen, hineinziehen oder mit Strg+V einfügen. Bilder erscheinen als Vorschau, alles ist nur für Leute sichtbar, die das Ticket sehen, zählt zum Speicherplatz, kommt mit dem Ticket aus dem Papierkorb zurück und steht im Datenexport (LUNORA-59).
+- Releases: Jedes Release hat „Release-Notes kopieren“ und einen Markdown-Download. Die erledigten Tickets stehen nach Typ gruppiert (Neue Funktionen, Aufgaben, Bugfixes …) mit Schlüssel und Titel darin, offene unter „Noch offen“ (LUNORA-58).
+- Administration: Das Audit-Log zeigt auf dem Handy jeden Eintrag als kleine Karte (Ereignis und Zeit oben, Konto, Details und IP darunter) statt als seitwärts scrollende Tabelle (LUNORA-45).
 - Notiz-Editor auf Handy und Tablet: Lange Titel brechen um, auf dem Handy stehen nur Anpinnen, Kommentare, Teilen und Erinnerung in der Kopfzeile und „⋯“ klappt die übrigen Aktionen auf, die Formatierungsleiste zeigt am Rand, dass sie weiterscrollt, und auf dem Tablet hochkant bekommt die geöffnete Notiz die volle Breite statt neben der Liste zu stehen. „x²“ und „x₂“ in der Leiste stehen wieder in einer Zeile (LUNORA-42).
 - Einstellungen: Die Bereichs-Reiter brechen auf Handy und Tablet in mehrere Zeilen um, statt abgeschnitten zu werden (LUNORA-43).
 - Aufgaben: Die Status-Filter brechen auf dem Handy in eine zweite Zeile um, „Erledigt“ und „Überfällig“ sind wieder zu sehen (LUNORA-44).

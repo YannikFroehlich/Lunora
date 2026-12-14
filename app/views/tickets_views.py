@@ -1,12 +1,21 @@
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.text import slugify
+from django.views.decorators.http import require_GET
 
 from app.forms import TaskForm, TaskListForm, inline_ticket_form
-from app.models import TASK_COLOR_CHOICES, Task
+from app.models import TASK_COLOR_CHOICES, Task, TicketAttachment
+from app.services.file_responses import attachment_response
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
+from app.services.ticket_files import (
+    TICKET_FILE_ACCEPT,
+    attachment_content_type,
+    find_visible_attachment,
+    ticket_attachments,
+)
 from app.services.tickets import (
     find_sprint,
     project_overview_extras,
@@ -112,6 +121,17 @@ def ticket_projects(request):
     return render(request, "app/tickets/home.html", context)
 
 
+def release_notes_download(releases, release_id):
+    """?notes=<release id> on the releases page: that release's notes as a Markdown file."""
+    item = next((item for item in releases if str(item["release"].pk) == release_id), None)
+    if item is None:
+        raise Http404("Dieses Release gibt es nicht.")
+    filename = f"release-notes-{slugify(item['release'].name) or item['release'].pk}.md"
+    response = HttpResponse(item["notes"], content_type="text/markdown; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
 @login_required
 def ticket_project(request, key, tab="overview"):
     """A project's own pages: summary (/tickets/LUNORA/) and releases."""
@@ -131,6 +151,8 @@ def ticket_project(request, key, tab="overview"):
     context = {**ticket_shell_context(request, project, tab), "tab": tab}
     if tab == "releases":
         context["releases"] = project_releases(request.user, project)
+        if "notes" in request.GET:
+            return release_notes_download(context["releases"], request.GET["notes"])
         return render(request, "app/tickets/releases.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
@@ -150,10 +172,28 @@ def ticket_detail(request, key):
         return redirect("ticket_detail", task.key)
     context = ticket_shell_context(request, task.task_list, "ticket")
     context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
+    context["attachments"] = ticket_attachments(request.user, task)
+    context["attachment_accept"] = TICKET_FILE_ACCEPT
     if context["can_edit"]:
         context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")
         context["inline_form"] = inline_ticket_form(task, request.user)
     return render(request, "app/tickets/ticket.html", context)
+
+
+@login_required
+@require_GET
+def ticket_attachment(request, file_id, disposition):
+    """A ticket's attached file, for whoever sees the ticket. Only pictures open inline."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    attachment = find_visible_attachment(request.user, file_id)
+    if attachment is None or disposition not in ("inline", "download"):
+        raise Http404("Diesen Anhang gibt es nicht oder du siehst ihn nicht.")
+    if attachment.kind != TicketAttachment.KIND_IMAGE:
+        disposition = "download"
+    return attachment_response(
+        request, attachment, disposition, content_type=attachment_content_type(attachment)
+    )
 
 
 @login_required

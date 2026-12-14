@@ -30,6 +30,7 @@ from app.models import (
     TaskList,
     TaskShare,
     TaskTimeEntry,
+    TicketAttachment,
     TicketEvent,
     TicketLink,
     TrashedItem,
@@ -40,6 +41,7 @@ from app.models import (
 from app.services.calendar_service import sync_event_reminders
 from app.services.notes import TRASH_RETENTION, readable_note_ids
 from app.services.system_settings import feature_enabled
+from app.services.ticket_files import keep_attachment_files
 from app.services.user_preferences import format_user_date, format_user_datetime
 
 KIND_ICONS = {
@@ -72,6 +74,7 @@ CHILDREN = {
     TaskComment: ("task_id", ("author_id",)),
     TaskTimeEntry: ("task_id", ("user_id",)),
     TicketEvent: ("task_id", ()),
+    TicketAttachment: ("task_id", ()),
     CalendarEventAttendee: ("event_id", ("user_id",)),
     CalendarEventComment: ("event_id", ("author_id",)),
     HabitCheck: ("habit_id", ()),
@@ -79,7 +82,15 @@ CHILDREN = {
     VocabularyListShare: ("vocabulary_list_id", ("user_id",)),
     MealPlanEntry: ("recipe_id", ("owner_id",)),
 }
-PERSON_FIELDS = ("user_id", "author_id", "owner_id", "assignee_id", "invited_by_id", "actor_id")
+PERSON_FIELDS = (
+    "user_id",
+    "author_id",
+    "owner_id",
+    "assignee_id",
+    "invited_by_id",
+    "actor_id",
+    "uploaded_by_id",
+)
 
 
 class RestoreError(Exception):
@@ -119,10 +130,13 @@ def trash_task(user, task_id):
         *TaskComment.objects.filter(task__in=tasks),
         *TicketEvent.objects.filter(task__in=tasks),
         *TicketLink.objects.filter(Q(from_task__in=tasks) | Q(to_task__in=tasks)),
+        *TicketAttachment.objects.filter(task__in=tasks),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)
-    task.delete()
+    # The attachment files stay on disk while the ticket is in the trash (see ticket_files.py).
+    with keep_attachment_files():
+        task.delete()
     return item
 
 
@@ -245,6 +259,8 @@ def _restorable(user, item, deserialized):
             obj.ended_at = obj.ended_at or item.deleted_at
         elif isinstance(obj, TicketEvent):
             obj.actor_id = obj.actor_id if obj.actor_id in people else None
+        elif isinstance(obj, TicketAttachment):
+            obj.uploaded_by_id = obj.uploaded_by_id if obj.uploaded_by_id in people else None
         elif isinstance(obj, CalendarEventAttendee):
             obj.invited_by_id = obj.invited_by_id if obj.invited_by_id in people else None
         kept.append(entry)

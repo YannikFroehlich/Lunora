@@ -1254,6 +1254,41 @@ class TicketLink(models.Model):
         return f"{self.from_task_id} {self.kind} {self.to_task_id}"
 
 
+def ticket_upload_to(instance, filename):
+    return f"tickets/{instance.task_id}/{instance.file_id}{Path(filename).suffix.lower()}"
+
+
+class TicketAttachment(models.Model):
+    """A screenshot, log or document attached to a ticket (LUNORA-59). Stored privately and served
+    only to people who see the ticket (`ticket_attachment`); see app/services/ticket_files.py."""
+
+    KIND_IMAGE = "image"
+    KIND_FILE = "file"
+    KIND_CHOICES = [(KIND_IMAGE, "Bild"), (KIND_FILE, "Datei")]
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="ticket_attachments",
+    )
+    file_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    file = models.FileField(storage=private_note_storage, upload_to=ticket_upload_to, max_length=500)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=160)
+    size = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return self.original_name
+
+
 class TaskTimeEntry(models.Model):
     """Time a user spent on a task: a running timer (``ended_at`` null, one per user) or a span."""
 

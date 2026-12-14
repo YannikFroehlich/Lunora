@@ -4,6 +4,7 @@ Projects are ``TaskList`` rows and tickets are numbered ``Task`` rows (see app/s
 the area is called "Tickets" in the UI, the models kept their old names.
 """
 
+import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
@@ -799,7 +800,7 @@ def find_sprint(user, sprint_id):
     return visible_sprints(user).filter(pk=sprint_id).first()
 
 
-EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels"}
+EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels", "attachment": "Anhänge"}
 
 
 def _event_line(event):
@@ -1511,7 +1512,50 @@ def project_releases(user, project):
                 "date_label": format_user_date(release.release_date, user) if release.release_date else "",
             }
         )
+        releases[-1]["notes"] = release_notes_markdown(releases[-1])
     return releases
+
+
+# Release notes group a release's done tickets by type, in this order; open ones come last.
+RELEASE_NOTE_GROUPS = (
+    ("epic", "Epics"),
+    ("story", "Neue Funktionen"),
+    ("task", "Aufgaben"),
+    ("bug", "Bugfixes"),
+    ("subtask", "Unteraufgaben"),
+)
+
+
+def release_notes_markdown(item):
+    """Markdown release notes for one entry of `project_releases` (LUNORA-58): a heading with the
+    release name and date, the done tickets grouped by type as "- KEY: Titel", then "Noch offen"."""
+    release = item["release"]
+    heading = f"## {release.name}"
+    if release.release_date:
+        heading += f" ({release.release_date.isoformat()})"
+    lines = [heading]
+    done = [card for card in item["cards"] if card["task"].is_done]
+    for kind, label in RELEASE_NOTE_GROUPS:
+        rows = [card for card in done if card["kind"] == kind]
+        if rows:
+            lines += ["", f"### {label}", ""] + [
+                f"- {card['key']}: {_markdown_line(card['title'])}" for card in rows
+            ]
+    still_open = [card for card in item["cards"] if not card["task"].is_done]
+    if still_open:
+        lines += ["", "### Noch offen", ""] + [
+            f"- {card['key']}: {_markdown_line(card['title'])} ({card['status_name']})" for card in still_open
+        ]
+    if not item["cards"]:
+        lines += ["", "Noch keine Tickets."]
+    return "\n".join(lines) + "\n"
+
+
+def _markdown_line(text):
+    """A title as one Markdown list line: no line breaks, and characters that would start
+    formatting or a link escaped."""
+    text = " ".join(str(text).split())
+    return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", text)
 
 
 def save_release(user, project_id, name, release_date=None, release_id=None):
