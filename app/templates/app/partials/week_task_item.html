@@ -1,0 +1,5 @@
+<li class="week-item {% if item.is_ticket %}is-ticket{% else %}is-task{% endif %}{% if item.is_done %} is-done{% endif %}{% if item.is_overdue %} is-overdue{% endif %}">
+    <span class="week-item-time">{% if item.is_done %}<i class="fa-solid fa-check" aria-hidden="true"></i> Erledigt{% elif item.show_date %}{{ item.date }}{% if item.time %}, {{ item.time }}{% endif %}{% elif item.time %}{{ item.time }}{% else %}Fällig{% endif %}</span>
+    <a class="week-item-title" href="{{ item.url }}">{% if item.key %}<span class="week-item-key">{{ item.key }}</span> {% endif %}{{ item.title }}</a>
+    {% if item.status and not item.is_done %}<small class="week-item-meta">{{ item.status }}</small>{% endif %}
+</li>

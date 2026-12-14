@@ -137,6 +137,7 @@ from .vocabulary_views import (
     vocabulary_review_api,
 )
 from .weather_views import dashboard_weather, weather, weather_map_tile, weather_point, weather_suggestions
+from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
@@ -288,4 +289,5 @@ __all__ = [
     "weather_map_tile",
     "weather_point",
     "weather_suggestions",
+    "week_view",
 ]

@@ -8,7 +8,6 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from app.models import (
-    CalendarEvent,
     CalendarEventAttendee,
     CalendarReminder,
     Contact,
@@ -46,6 +45,7 @@ from app.services.throttle import count_hit
 from app.services.time_tracking import time_report
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 from app.services.weather_service import get_weather_alert_for_location, weather_location_to_dict
+from app.services.week_overview import week_summary_lines
 
 logger = logging.getLogger(__name__)
 
@@ -1486,14 +1486,6 @@ def send_pending_user_notification_emails(
 
 
 def _weekly_summary_text(user, current_time):
-    horizon = current_time + timedelta(days=7)
-    events = list(
-        CalendarEvent.objects.filter(
-            user=user,
-            end_at__gte=current_time,
-            start_at__lt=horizon,
-        ).order_by("start_at", "title")[:5]
-    )
     reminders = list(
         CalendarReminder.objects.filter(user=user, is_done=False, event__isnull=True).order_by(
             "due_at", "created_at"
@@ -1507,11 +1499,7 @@ def _weekly_summary_text(user, current_time):
     ).count()
 
     lines = ["Hallo,", "", "hier ist dein Lunora-Überblick für die kommende Woche.", ""]
-    lines.append("Kommende Termine:")
-    if events:
-        lines.extend(f"- {format_user_datetime(event.start_at, user)} – {event.title}" for event in events)
-    else:
-        lines.append("- Keine Termine in den nächsten sieben Tagen")
+    lines.extend(week_summary_lines(user, current_time))
 
     lines.extend(["", "Offene Erinnerungen:"])
     if reminders:

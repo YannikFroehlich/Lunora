@@ -129,6 +129,7 @@ urlpatterns = [
     path("tools/contacts/export/", view.contacts_export, name="contacts_export"),
     path("tools/loans/", view.loans, name="loans"),
     path("wrapped/", view.wrapped, name="wrapped"),
+    path("week/", view.week_view, name="week"),
     path("tools/wishlist/", view.wish_lists, name="wish_lists"),
     path("tools/wishlist/<int:list_id>/", view.wish_list_detail, name="wish_list_detail"),
     path("tools/wishlist/image/<int:item_id>/", view.wish_item_image, name="wish_item_image"),

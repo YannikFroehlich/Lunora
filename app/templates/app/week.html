@@ -1,0 +1,93 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}{{ week.relative }} • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/week.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell week-shell">
+    <header class="page-hero week-hero">
+        <div>
+            <h1>{{ week.relative }}</h1>
+            <p>KW {{ week.week_number }} · {{ week.title }}</p>
+            <ul class="week-totals">
+                <li><i class="fa-regular fa-calendar" aria-hidden="true"></i> {{ week.event_count }} Termin{{ week.event_count|pluralize:"e" }}</li>
+                {% if week.show_tasks %}
+                <li><i class="fa-regular fa-square-check" aria-hidden="true"></i> {{ week.task_count }} Aufgabe{{ week.task_count|pluralize:"n" }} fällig</li>
+                <li><i class="fa-solid fa-ticket" aria-hidden="true"></i> {{ week.ticket_count }} Ticket{{ week.ticket_count|pluralize:"s" }} fällig</li>
+                {% endif %}
+                {% if week.habits %}<li><i class="fa-solid fa-seedling" aria-hidden="true"></i> {{ week.habits_complete }} von {{ week.habits|length }} Gewohnheiten geschafft</li>{% endif %}
+            </ul>
+        </div>
+        <nav class="week-nav" aria-label="Woche wechseln">
+            {% if week.has_previous %}<a class="ghost-button is-compact" href="?week={{ week.previous }}" aria-label="Vorige Woche"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></a>{% endif %}
+            {% if not week.is_current %}<a class="ghost-button is-compact" href="?week={{ week.current }}">Diese Woche</a>{% endif %}
+            {% if week.has_next %}<a class="ghost-button is-compact" href="?week={{ week.next }}" aria-label="Nächste Woche"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+        </nav>
+    </header>
+
+    {% if week.overdue %}
+    <section class="glass-panel week-overdue" aria-labelledby="week-overdue-title">
+        <h2 id="week-overdue-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Überfällig</h2>
+        <ul class="week-items">
+            {% for item in week.overdue %}{% include "app/partials/week_task_item.html" %}{% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    <div class="week-days">
+        {% for day in week.days %}
+        <section class="glass-panel week-day{% if day.is_today %} is-today{% endif %}{% if day.is_past %} is-past{% endif %}" aria-labelledby="week-day-{{ day.iso }}">
+            <h2 class="week-day-head" id="week-day-{{ day.iso }}">
+                <span>{{ day.name }}</span>
+                <small>{{ day.label }}</small>
+                {% if day.is_today %}<span class="week-today-badge">Heute</span>{% endif %}
+            </h2>
+            {% if day.events or day.tickets or day.tasks %}
+            <ul class="week-items">
+                {% for event in day.events %}
+                <li class="week-item is-event tone-{{ event.tone }}">
+                    <span class="week-item-time">{{ event.time }}</span>
+                    <a class="week-item-title" href="{{ event.url }}">{{ event.title }}</a>
+                    {% if event.location %}<small class="week-item-meta"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ event.location }}</small>{% endif %}
+                </li>
+                {% endfor %}
+                {% for item in day.tickets %}{% include "app/partials/week_task_item.html" %}{% endfor %}
+                {% for item in day.tasks %}{% include "app/partials/week_task_item.html" %}{% endfor %}
+            </ul>
+            {% else %}
+            <p class="week-empty">Nichts geplant</p>
+            {% endif %}
+        </section>
+        {% endfor %}
+    </div>
+
+    {% if week.show_habits %}
+    <section class="glass-panel week-habits" aria-labelledby="week-habits-title">
+        <div class="week-section-head">
+            <h2 id="week-habits-title">Gewohnheiten</h2>
+            <a class="ghost-button is-compact" href="{% url 'habits' %}">Abhaken</a>
+        </div>
+        {% if week.habits %}
+        <ul class="week-habit-list">
+            {% for habit in week.habits %}
+            <li class="week-habit tone-{{ habit.color }}{% if habit.complete %} is-complete{% endif %}">
+                <span class="week-habit-title">{{ habit.title }} <small>{{ habit.cadence_label }}</small></span>
+                <span class="week-habit-days">
+                    {% for day in habit.days %}<span class="week-habit-day{% if day.checked %} is-checked{% endif %}{% if day.is_today %} is-today{% endif %}{% if day.is_future %} is-future{% endif %}" title="{{ day.name }}: {% if day.checked %}abgehakt{% else %}offen{% endif %}">{{ day.short }}</span>{% endfor %}
+                </span>
+                <progress class="week-habit-progress" value="{{ habit.done }}" max="{{ habit.target }}" aria-label="{{ habit.title }}: {{ habit.label }}"></progress>
+                <span class="week-habit-label">{{ habit.label }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="week-empty">Noch keine Gewohnheiten. <a href="{% url 'habits' %}">Lege eine an</a>, dann siehst du hier deinen Wochenfortschritt.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+</section>
+{% endblock %}

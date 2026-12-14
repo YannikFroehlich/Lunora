@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Neue Seite „Diese Woche“ (auch in der Befehlspalette): Termine, fällige Aufgaben und Tickets nach Tagen, Überfälliges
+  und der Wochenfortschritt der Gewohnheiten, mit Blättern zur vorigen und nächsten Woche. Die wöchentliche
+  Zusammenfassungs-Mail zeigt jetzt dieselbe Woche Tag für Tag statt nur der nächsten fünf Termine (LUNORA-35).
 - Board: Ein aufklappbares Burndown-Diagramm im Sprint-Kopf zeigt die offenen Tickets pro Tag gegen die Ideallinie bis
   zum Sprint-Ende (ohne Enddatum nur den Verlauf), mit Werten beim Überfahren und als Tabelle (LUNORA-34).
 - Ticket-Board mit Tastatur: j/k bzw. Pfeiltasten wechseln zwischen Tickets, h/l zwischen Spalten, Enter öffnet,

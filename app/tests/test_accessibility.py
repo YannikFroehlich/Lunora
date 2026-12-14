@@ -306,6 +306,8 @@ class PageAccessibilityMarkupTests(TestCase):
             "/tools/bookmarks/",
             "/tools/bookmarks/?tag=reise&q=pack",
             "/wrapped/",
+            "/week/",
+            "/week/?week=2026-W01",
             f"/tools/wishlist/{self.wish_list.pk}/",
             "/tools/vocabulary/",
             f"/tools/vocabulary/{self.vocabulary.pk}/",
