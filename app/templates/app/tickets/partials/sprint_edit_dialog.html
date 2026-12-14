@@ -13,11 +13,11 @@
         <div class="ticket-form-grid">
             <label class="is-wide">
                 Name
-                <input id="{{ prefix }}-{{ sprint.pk }}-name" type="text" name="name" maxlength="80" required value="{{ sprint.name }}" autocomplete="off">
+                <input class="yf-input" id="{{ prefix }}-{{ sprint.pk }}-name" type="text" name="name" maxlength="80" required value="{{ sprint.name }}" autocomplete="off">
             </label>
             <label class="is-wide">
                 Sprint-Ziel
-                <textarea id="{{ prefix }}-{{ sprint.pk }}-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?">{{ sprint.goal }}</textarea>
+                <textarea class="yf-textarea" id="{{ prefix }}-{{ sprint.pk }}-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?">{{ sprint.goal }}</textarea>
             </label>
             <div class="is-wide sprint-presets" role="group" aria-label="Zeitraum-Schnellwahl">
                 <span class="sprint-presets-label">Zeitraum</span>
@@ -30,17 +30,11 @@
             </div>
             <label class="sprint-date-label">
                 Startdatum
-                <span class="sprint-date-field">
-                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                    <input id="{{ prefix }}-{{ sprint.pk }}-start" type="date" name="start_date" value="{% if sprint.start_date %}{{ sprint.start_date|date:'Y-m-d' }}{% endif %}">
-                </span>
+                <input class="yf-input" id="{{ prefix }}-{{ sprint.pk }}-start" type="date" name="start_date" value="{% if sprint.start_date %}{{ sprint.start_date|date:'Y-m-d' }}{% endif %}">
             </label>
             <label class="sprint-date-label" data-sprint-end-wrap{% if sprint.is_infinite %} hidden{% endif %}>
                 Enddatum
-                <span class="sprint-date-field">
-                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
-                    <input id="{{ prefix }}-{{ sprint.pk }}-end" type="date" name="end_date" value="{% if sprint.end_date %}{{ sprint.end_date|date:'Y-m-d' }}{% endif %}" {% if sprint.is_infinite %}disabled{% endif %}>
-                </span>
+                <input class="yf-input" id="{{ prefix }}-{{ sprint.pk }}-end" type="date" name="end_date" value="{% if sprint.end_date %}{{ sprint.end_date|date:'Y-m-d' }}{% endif %}" {% if sprint.is_infinite %}disabled{% endif %}>
             </label>
             <div class="is-wide sprint-toggle-row">
                 <div class="sprint-toggle-text">

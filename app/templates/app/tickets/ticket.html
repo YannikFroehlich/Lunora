@@ -208,7 +208,7 @@
                 <input type="hidden" name="form_name" value="task_add">
                 <input type="hidden" name="parent" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <input type="text" name="title" maxlength="180" required placeholder="+ Unteraufgabe" aria-label="Neue Unteraufgabe" autocomplete="off">
+                <input class="yf-input" type="text" name="title" maxlength="180" required placeholder="+ Unteraufgabe" aria-label="Neue Unteraufgabe" autocomplete="off">
                 <button class="ghost-button" type="submit">Hinzufügen</button>
             </form>
             {% endif %}
@@ -250,11 +250,11 @@
                 <input type="hidden" name="form_name" value="ticket_link_add">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <select name="link_kind" aria-label="Art der Verknüpfung">
+                <select class="yf-select is-sm is-auto" name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
                 <div class="ticket-link-combobox" data-link-combobox>
-                    <input type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ticket-link-listbox" aria-autocomplete="list" data-link-combobox-input>
+                    <input class="yf-input" type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ticket-link-listbox" aria-autocomplete="list" data-link-combobox-input>
                     <ul class="ticket-link-listbox" id="ticket-link-listbox" role="listbox" aria-label="Ticket-Vorschläge" hidden data-link-listbox>
                         {% for other in link_candidates %}
                         <li class="ticket-link-option" id="ticket-link-opt-{{ other.pk }}" role="option" aria-selected="false" data-link-option="{{ other.key }}" data-search-text="{{ other.key }} {{ other.title }}">
@@ -378,7 +378,7 @@
                 <input type="hidden" name="form_name" value="task_comment">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
-                <textarea name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+                <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
             {% endif %}
@@ -398,7 +398,7 @@
                                 <input type="hidden" name="form_name" value="task_comment_edit">
                                 <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
                                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
-                                <textarea name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
+                                <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
                                 <div class="ticket-comment-actions">
                                     <button class="primary-button is-compact" type="submit">Speichern</button>
                                     <button class="ghost-button is-compact" type="submit" name="form_name" value="task_comment_delete" formnovalidate data-confirm="Kommentar löschen?"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
@@ -506,7 +506,7 @@
                     <input type="hidden" name="form_name" value="ticket_sprint">
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    <select name="sprint_id" aria-label="Sprint" data-submit-on-change>
+                    <select class="yf-select is-sm" name="sprint_id" aria-label="Sprint" data-submit-on-change>
                         <option value="">Backlog (kein Sprint)</option>
                         {% for sprint in assignable_sprints %}<option value="{{ sprint.pk }}" {% if sprint.pk == ticket.sprint_id %}selected{% endif %}>{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
                         {% if ticket.sprint and ticket.sprint.state == "completed" %}<option value="{{ ticket.sprint.pk }}" selected disabled>{{ ticket.sprint.name }} (Abgeschlossen)</option>{% endif %}
@@ -526,7 +526,7 @@
                     <input type="hidden" name="form_name" value="ticket_release">
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    <select name="release_id" aria-label="Release" data-submit-on-change>
+                    <select class="yf-select is-sm" name="release_id" aria-label="Release" data-submit-on-change>
                         <option value="">Kein Release</option>
                         {% for release in project_releases %}<option value="{{ release.pk }}" {% if release.pk == ticket.release_id %}selected{% endif %}>{{ release.name }}{% if release.released_at %} (veröffentlicht){% endif %}</option>{% endfor %}
                     </select>

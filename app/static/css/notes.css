@@ -1079,6 +1079,14 @@ body[data-page="notes"] {
 }
 
 .note-toolbar button,
+.toolbar-color.yf-color {
+  height: auto;
+  padding: 0 6px;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+}
+
 .toolbar-color {
   min-width: 34px;
   height: 34px;
@@ -1114,6 +1122,14 @@ body[data-page="notes"] {
 }
 .note-toolbar select[data-format="codeLanguage"] {
   width: 128px;
+}
+
+.toolbar-color.yf-color {
+  height: auto;
+  padding: 0 6px;
+  gap: 4px;
+  border: 0;
+  background: transparent;
 }
 
 .toolbar-color {

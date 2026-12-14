@@ -23,41 +23,41 @@
         {% if show_hide_done %}<label class="tickets-chip"><input type="checkbox" name="hide_done" value="1" {% if filters.hide_done %}checked{% endif %}><i class="fa-regular fa-eye-slash" aria-hidden="true"></i> Erledigte ausblenden</label>{% endif %}
     </fieldset>
     {% if filters.epics %}
-    <select name="epic" aria-label="Epic">
+    <select class="yf-select is-sm is-auto" name="epic" aria-label="Epic">
         <option value="">Alle Epics</option>
         <option value="none" {% if filters.epic == "none" %}selected{% endif %}>Ohne Epic</option>
         {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select name="kind" aria-label="Typ">
+    <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ">
         <option value="">Alle Typen</option>
         {% for value, name in filters.kinds %}<option value="{{ value }}" {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% if show_status %}
-    <select name="status" aria-label="Status">
+    <select class="yf-select is-sm is-auto" name="status" aria-label="Status">
         <option value="">Alle Status</option>
         {% for value, name in filters.statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select name="priority" aria-label="Priorität">
+    <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität">
         <option value="">Alle Prioritäten</option>
         {% for value, name in filters.priorities %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% if filters.releases %}
-    <select name="release" aria-label="Release">
+    <select class="yf-select is-sm is-auto" name="release" aria-label="Release">
         <option value="">Alle Releases</option>
         <option value="none" {% if filters.release == "none" %}selected{% endif %}>Ohne Release</option>
         {% for release in filters.releases %}<option value="{{ release.pk }}" {% if filters.release == release.pk|stringformat:"d" %}selected{% endif %}>{% if filters.several_projects %}{{ release.task_list.key }} {% endif %}{{ release.name }}</option>{% endfor %}
     </select>
     {% endif %}
     {% if filters.labels %}
-    <select name="label" aria-label="Label">
+    <select class="yf-select is-sm is-auto" name="label" aria-label="Label">
         <option value="">Alle Labels</option>
         {% for label in filters.labels %}<option value="{{ label.pk }}" {% if filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
     </select>
     {% endif %}
     {% if sorts %}
-    <select name="sort" aria-label="Sortieren">
+    <select class="yf-select is-sm is-auto" name="sort" aria-label="Sortieren">
         {% for value, name in sorts.items %}<option value="{{ value }}" {% if sort == value %}selected{% endif %}>Sortieren: {{ name }}</option>{% endfor %}
     </select>
     {% endif %}

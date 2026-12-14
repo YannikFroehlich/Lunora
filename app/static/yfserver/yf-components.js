@@ -36,6 +36,8 @@
 
   let activePicker = null;
 
+  const pickerHost = (anchor) => anchor?.closest?.('dialog[open]') || document.body;
+
   const closeActivePicker = () => {
     if (!activePicker) return;
     activePicker.el.remove();
@@ -253,7 +255,7 @@
       }
     };
 
-    document.body.append(el);
+    pickerHost(input).append(el);
     trigger.setAttribute('aria-expanded', 'true');
     activePicker = { input, trigger, el, onOutside, onKeydown, reposition: position };
     render();
@@ -568,7 +570,7 @@
       }
     };
 
-    document.body.append(el);
+    pickerHost(container).append(el);
     trigger.setAttribute('aria-expanded', 'true');
     activePicker = { input: container, trigger, el, onOutside, onKeydown, reposition: position };
     render();
@@ -790,7 +792,7 @@
       }
     };
 
-    document.body.append(el);
+    pickerHost(input).append(el);
     trigger.setAttribute('aria-expanded', 'true');
     activePicker = { input, trigger, el, onOutside, onKeydown, reposition: position };
     syncSelection();
@@ -1580,7 +1582,7 @@
       }
     };
 
-    document.body.append(el);
+    pickerHost(input).append(el);
     trigger.setAttribute('aria-expanded', 'true');
     activePicker = { input, trigger, el, onOutside, onKeydown, reposition: position };
     render();
@@ -2052,7 +2054,7 @@
       }
     };
 
-    document.body.append(el);
+    pickerHost(wrap).append(el);
     wrap.setAttribute('aria-expanded', 'true');
     activePicker = { input, trigger: wrap, el, onOutside, onKeydown, reposition: position };
     applyColor(false);
@@ -2125,10 +2127,22 @@
     });
   });
 
+  const initSelectWraps = (root = document) => {
+    selectSelfAndAll(root, 'select.yf-select:not([multiple]):not([data-yf-native])').forEach((sel) => {
+      if (sel.closest('.yf-select-wrap')) return;
+      const wrap = document.createElement('span');
+      wrap.className = 'yf-select-wrap';
+      if (sel.classList.contains('is-auto')) wrap.classList.add('is-auto');
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.append(sel);
+    });
+  };
+
   const initComponents = (root = document) => {
     if (activePicker && !activePicker.input?.isConnected) closeActivePicker();
     initFloatingLabels(root);
     initAutoResize(root);
+    initSelectWraps(root);
     initDateRangePickers(root);
     initDatePickers(root);
     initDateTimePickers(root);

@@ -523,7 +523,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="form_name" value="task_template_use">
                                     <input type="hidden" name="template_id" value="{{ template.id }}">
-                                    <input type="datetime-local" name="due_at" aria-label="Fällig am">
+                                    <input class="yf-input is-sm" type="datetime-local" name="due_at" aria-label="Fällig am">
                                     <button type="submit" aria-label="Mit Fälligkeit anlegen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
                                 </form>
                                 <form method="post" data-confirm="Vorlage „{{ template.title }}“ löschen?">

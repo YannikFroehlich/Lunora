@@ -2303,3 +2303,64 @@ class RetroSettingsForm(forms.ModelForm):
         if per_card and per_person and per_card > per_person:
             cleaned["votes_per_card"] = per_person
         return cleaned
+
+
+# Automatically attach YFComponents classes (yf-input, yf-textarea, yf-select, yf-file)
+# to every in-app Django form widget so forms across Lunora share the yfserver v2 component
+# look as well as the custom Date, DateTime and Time Pickers (YFSRV-2).
+_YF_SKIP_FORMS = {EmailLoginForm, RegistrationForm}
+_YF_INPUT_WIDGETS = (
+    forms.TextInput,
+    forms.EmailInput,
+    forms.URLInput,
+    forms.NumberInput,
+    forms.PasswordInput,
+    forms.DateInput,
+    forms.TimeInput,
+    forms.DateTimeInput,
+)
+
+
+def _add_css_class(widget, css_class):
+    existing = widget.attrs.get("class", "").split()
+    if css_class not in existing:
+        existing.append(css_class)
+        widget.attrs["class"] = " ".join(existing)
+
+
+def _apply_yf_widget_classes(form):
+    for field in form.fields.values():
+        widget = field.widget
+        if isinstance(widget, forms.HiddenInput):
+            continue
+        if isinstance(widget, forms.Textarea):
+            _add_css_class(widget, "yf-textarea")
+        elif isinstance(widget, forms.Select) and not isinstance(
+            widget, (forms.RadioSelect, forms.CheckboxSelectMultiple, forms.SelectMultiple)
+        ):
+            _add_css_class(widget, "yf-select")
+        elif isinstance(widget, (forms.ClearableFileInput, forms.FileInput)):
+            _add_css_class(widget, "yf-file")
+        elif isinstance(widget, _YF_INPUT_WIDGETS):
+            _add_css_class(widget, "yf-input")
+
+
+def _wrap_form_init(cls):
+    original_init = cls.__init__
+
+    def _yf_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        _apply_yf_widget_classes(self)
+
+    cls.__init__ = _yf_init
+
+
+for _obj in list(globals().values()):
+    if (
+        isinstance(_obj, type)
+        and issubclass(_obj, forms.BaseForm)
+        and _obj.__module__ == __name__
+        and _obj not in _YF_SKIP_FORMS
+        and not _obj.__name__.startswith("_")
+    ):
+        _wrap_form_init(_obj)

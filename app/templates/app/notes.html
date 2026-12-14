@@ -241,8 +241,8 @@
                     <div class="toolbar-group">
                         <button type="button" data-command="superscript" aria-label="Hochgestellt"><span>x<sup>2</sup></span></button>
                         <button type="button" data-command="subscript" aria-label="Tiefgestellt"><span>x<sub>2</sub></span></button>
-                        <label class="toolbar-color"><i class="fa-solid fa-font" aria-hidden="true"></i><input type="color" value="#40372f" data-format="textColor" aria-label="Textfarbe"></label>
-                        <label class="toolbar-color"><i class="fa-solid fa-highlighter" aria-hidden="true"></i><input type="color" value="#f1d99e" data-format="highlight" aria-label="Markierfarbe"></label>
+                        <label class="toolbar-color yf-color"><i class="fa-solid fa-font" aria-hidden="true"></i><input type="color" value="#40372f" data-format="textColor" aria-label="Textfarbe"></label>
+                        <label class="toolbar-color yf-color"><i class="fa-solid fa-highlighter" aria-hidden="true"></i><input type="color" value="#f1d99e" data-format="highlight" aria-label="Markierfarbe"></label>
                     </div>
                     <div class="toolbar-group">
                         <button type="button" data-command="alignLeft" aria-label="Linksbündig"><i class="fa-solid fa-align-left"></i></button>
@@ -442,7 +442,7 @@
         <form method="post" action="{% url 'note_reminder' selected_note_data.id %}" class="note-reminder-form">
             {% csrf_token %}
             <input type="hidden" name="form_name" value="note_reminder_set">
-            <label class="dialog-search"><span>Wann?</span><input type="datetime-local" name="remind_at" min="{{ reminder_min }}" value="{{ note_reminder.value|default:'' }}" required></label>
+            <label class="dialog-search"><span>Wann?</span><input class="yf-input" type="datetime-local" name="remind_at" min="{{ reminder_min }}" value="{{ note_reminder.value|default:'' }}" required></label>
             <footer>
                 <button class="primary-button" type="submit">{% if note_reminder %}Ändern{% else %}Erinnern{% endif %}</button>
             </footer>

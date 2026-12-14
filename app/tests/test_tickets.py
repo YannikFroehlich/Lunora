@@ -301,7 +301,9 @@ class TicketPageTests(TestCase):
 
         page = self.client.get(f"/browse/{ticket.key}/")
         self.assertContains(page, 'id="ticket-priority-form"')
-        self.assertContains(page, 'name="priority" aria-label="Priorität" data-submit-on-change')
+        self.assertContains(
+            page, 'name="priority" class="yf-select" aria-label="Priorität" data-submit-on-change'
+        )
         self.assertContains(page, 'value="2026-12-24T14:30"')
         inline_epics = page.content.decode().split('id="id_inline_epic"')[1].split("</select>")[0]
         self.assertIn(self.epic.title, inline_epics)
