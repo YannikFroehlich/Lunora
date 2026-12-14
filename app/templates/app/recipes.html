@@ -34,7 +34,7 @@
             <input type="hidden" name="form_name" value="recipe_import">
             <label class="vocab-field vocab-field-wide">
                 <span>Oder aus dem Web übernehmen</span>
-                <input type="url" name="url" value="{{ import_url }}" maxlength="500" placeholder="https://… Adresse einer Rezeptseite" autocomplete="off" required>
+                <input class="yf-input" type="url" name="url" value="{{ import_url }}" maxlength="500" placeholder="https://… Adresse einer Rezeptseite" autocomplete="off" required>
             </label>
             <button class="ghost-button" type="submit"><i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> Importieren</button>
             {% if import_error %}<ul class="errorlist"><li>{{ import_error }}</li></ul>{% endif %}
@@ -65,7 +65,7 @@
                             <input type="hidden" name="form_name" value="meal_plan_servings">
                             <input type="hidden" name="week" value="{{ week }}">
                             <input type="hidden" name="entry_id" value="{{ entry.id }}">
-                            <input type="number" name="servings" min="1" max="99" required value="{{ entry.servings|default:entry.recipe.servings }}" data-auto-submit aria-label="Portionen für „{{ entry.recipe.title }}“ am {{ day.name }}" title="Portionen">
+                            <input class="yf-input" type="number" name="servings" min="1" max="99" required value="{{ entry.servings|default:entry.recipe.servings }}" data-auto-submit aria-label="Portionen für „{{ entry.recipe.title }}“ am {{ day.name }}" title="Portionen">
                             <span aria-hidden="true">Port.</span>
                         </form>
                         {% endif %}
@@ -86,7 +86,7 @@
                     <input type="hidden" name="form_name" value="meal_plan_add">
                     <input type="hidden" name="week" value="{{ week }}">
                     <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}">
-                    <select name="recipe_id" aria-label="Rezept für {{ day.name }}" required>
+                    <select class="yf-select" name="recipe_id" aria-label="Rezept für {{ day.name }}" required>
                         <option value="">Rezept …</option>
                         {% for recipe in recipe_choices %}<option value="{{ recipe.id }}">{{ recipe.title }}</option>{% endfor %}
                     </select>
@@ -102,7 +102,7 @@
             <input type="hidden" name="form_name" value="meal_plan_to_shopping">
             <input type="hidden" name="week" value="{{ week }}">
             {% if shopping_lists|length > 1 %}
-            <select name="list" aria-label="Einkaufszettel">
+            <select class="yf-select" name="list" aria-label="Einkaufszettel">
                 {% for option in shopping_lists %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
             </select>
             {% endif %}

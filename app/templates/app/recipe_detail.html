@@ -17,7 +17,7 @@
             {% if recipe.servings %}
             <form class="recipe-servings-form" method="get">
                 <label for="recipe-servings">Für</label>
-                <input id="recipe-servings" type="number" name="servings" min="1" max="99" required value="{{ servings }}">
+                <input class="yf-input" id="recipe-servings" type="number" name="servings" min="1" max="99" required value="{{ servings }}">
                 <span>Portion(en)</span>
                 <button class="ghost-button" type="submit">Umrechnen</button>
                 {% if is_scaled %}<a href="{% url 'recipe_detail' recipe.id %}">Original ({{ recipe.servings }})</a>{% endif %}
@@ -55,7 +55,7 @@
                 {% if shopping_lists|length > 1 %}
                 <label class="vocab-field">
                     <span>Einkaufszettel</span>
-                    <select name="list">
+                    <select class="yf-select" name="list">
                         {% for option in shopping_lists %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
                     </select>
                 </label>

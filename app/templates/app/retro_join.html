@@ -18,7 +18,7 @@
         {% csrf_token %}
         <label class="vocab-field">
             <span>Wie sollen dich die anderen nennen?</span>
-            <input type="text" name="name" value="{{ name }}" maxlength="{{ name_max_length }}" autocomplete="nickname" placeholder="z. B. Kim" required autofocus>
+            <input class="yf-input" type="text" name="name" value="{{ name }}" maxlength="{{ name_max_length }}" autocomplete="nickname" placeholder="z. B. Kim" required autofocus>
         </label>
         {% if error %}<p class="form-errors" role="alert">{{ error }}</p>{% endif %}
         <button class="primary-button" type="submit">Beitreten <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>

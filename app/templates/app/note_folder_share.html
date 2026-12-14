@@ -46,7 +46,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="folder_share_role">
                     <input type="hidden" name="share_id" value="{{ member.share.id }}">
-                    <select name="role" aria-label="Rolle von {{ member.name }}" data-auto-submit>
+                    <select class="yf-select" name="role" aria-label="Rolle von {{ member.name }}" data-auto-submit>
                         {% for value, label in role_choices %}<option value="{{ value }}"{% if value == member.share.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
                     </select>
                 </form>
@@ -65,11 +65,11 @@
             <input type="hidden" name="form_name" value="folder_share">
             <label class="vocab-field">
                 <span>E-Mail oder Benutzername</span>
-                <input type="text" name="identifier" maxlength="254" autocomplete="off" required>
+                <input class="yf-input" type="text" name="identifier" maxlength="254" autocomplete="off" required>
             </label>
             <label class="vocab-field">
                 <span>Rolle</span>
-                <select name="role">
+                <select class="yf-select" name="role">
                     {% for value, label in role_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
                 </select>
             </label>

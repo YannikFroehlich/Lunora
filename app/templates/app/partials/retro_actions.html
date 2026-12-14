@@ -21,9 +21,9 @@
                         {% csrf_token %}
                         <input type="hidden" name="form_name" value="retro_action_edit">
                         <input type="hidden" name="action_id" value="{{ action.id }}">
-                        <input type="text" name="title" value="{{ action.title }}" maxlength="{{ action_max_length }}" aria-label="Titel" required>
-                        <textarea name="description" rows="3" maxlength="{{ action_description_max_length }}" aria-label="Beschreibung" placeholder="Beschreibung (optional)">{{ action.description }}</textarea>
-                        <select name="assignee_id" aria-label="Zugewiesen an">
+                        <input class="yf-input" type="text" name="title" value="{{ action.title }}" maxlength="{{ action_max_length }}" aria-label="Titel" required>
+                        <textarea class="yf-textarea" name="description" rows="3" maxlength="{{ action_description_max_length }}" aria-label="Beschreibung" placeholder="Beschreibung (optional)">{{ action.description }}</textarea>
+                        <select class="yf-select" name="assignee_id" aria-label="Zugewiesen an">
                             <option value="">Niemand</option>
                             {% for person in participants %}<option value="{{ person.id }}"{% if person.id == action.assignee_id %} selected{% endif %}>{{ person.name }}</option>{% endfor %}
                         </select>
@@ -49,9 +49,9 @@
     <form method="post" class="retro-action-form">
         {% csrf_token %}
         <input type="hidden" name="form_name" value="retro_action_add">
-        <input type="text" name="title" maxlength="{{ action_max_length }}" placeholder="Neue Action …" aria-label="Titel der neuen Action" required>
-        <textarea name="description" rows="2" maxlength="{{ action_description_max_length }}" placeholder="Beschreibung (optional)" aria-label="Beschreibung der neuen Action"></textarea>
-        <select name="assignee_id" aria-label="Zugewiesen an">
+        <input class="yf-input" type="text" name="title" maxlength="{{ action_max_length }}" placeholder="Neue Action …" aria-label="Titel der neuen Action" required>
+        <textarea class="yf-textarea" name="description" rows="2" maxlength="{{ action_description_max_length }}" placeholder="Beschreibung (optional)" aria-label="Beschreibung der neuen Action"></textarea>
+        <select class="yf-select" name="assignee_id" aria-label="Zugewiesen an">
             <option value="">Niemand</option>
             {% for person in participants %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}
         </select>

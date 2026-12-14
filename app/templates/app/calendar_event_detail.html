@@ -53,7 +53,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="event_note">
                 <label for="event-note-select">Verknüpfte Notiz</label>
-                <select id="event-note-select" name="note_id">
+                <select class="yf-select" id="event-note-select" name="note_id">
                     <option value="">Keine</option>
                     {% for item in linkable_notes %}
                     <option value="{{ item.id }}"{% if linked_note and linked_note.id == item.id %} selected{% endif %}>{{ item.title|default:"Unbenannte Notiz" }}</option>
@@ -121,7 +121,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="event_comment">
                 <label for="event-comment-body" class="visually-hidden">Kommentar</label>
-                <textarea id="event-comment-body" name="body" rows="3" maxlength="2000" placeholder="Kommentar schreiben …" required>{{ comment_draft }}</textarea>
+                <textarea class="yf-textarea" id="event-comment-body" name="body" rows="3" maxlength="2000" placeholder="Kommentar schreiben …" required>{{ comment_draft }}</textarea>
                 {% if comment_error %}<small class="form-error">{{ comment_error }}</small>{% endif %}
                 <p class="event-detail-muted">Die anderen Teilnehmenden werden benachrichtigt, außer wer abgesagt hat.</p>
                 <button class="primary-button" type="submit"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Kommentieren</button>

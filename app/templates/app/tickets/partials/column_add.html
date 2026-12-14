@@ -10,11 +10,11 @@
         {% if projects|length == 1 %}
         <input type="hidden" name="task_list" value="{{ projects.0.pk }}">
         {% else %}
-        <select name="task_list" required aria-label="Projekt des neuen Tickets in {{ place }}">
+        <select class="yf-select" name="task_list" required aria-label="Projekt des neuen Tickets in {{ place }}">
             {% for item in projects %}<option value="{{ item.pk }}">{{ item.name }}</option>{% endfor %}
         </select>
         {% endif %}
-        <input type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ place }}" autocomplete="off">
+        <input class="yf-input" type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ place }}" autocomplete="off">
         <button class="primary-button" type="submit">Erstellen</button>
     </form>
 </details>

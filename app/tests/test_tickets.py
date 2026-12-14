@@ -972,7 +972,7 @@ class OneBoardTests(TestCase):
         self.assertContains(response, "Alle Projekte · 2 offene · 0 erledigt")
         self.assertContains(response, 'class="ticket-card-project"')
         self.assertContains(response, 'href="?project=LUNORA"')
-        self.assertContains(response, '<select name="task_list" required')
+        self.assertContains(response, '<select class="yf-select" name="task_list" required')
 
         response = self.client.get("/tickets/?project=haus&project=GEHEIM")
         self.assertEqual(self.cards(response), {self.roof})

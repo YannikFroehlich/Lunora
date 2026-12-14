@@ -156,7 +156,7 @@
             <input type="hidden" name="form_name" value="task_list_rename">
             <input type="hidden" name="task_list_id" value="{{ project.pk }}">
             <input type="hidden" name="return_to" value="{{ request.path }}">
-            <label class="is-wide">Name <input type="text" name="name" value="{{ project.name }}" maxlength="80" required></label>
+            <label class="is-wide">Name <input class="yf-input" type="text" name="name" value="{{ project.name }}" maxlength="80" required></label>
             <p class="is-wide ticket-muted">Der Schlüssel {{ project.key }} bleibt, damit alle Ticketnummern gültig bleiben.</p>
             <fieldset class="is-wide project-look">
                 <legend>Aussehen</legend>
@@ -170,7 +170,7 @@
                 <label class="project-image-field">
                     {% include "app/tickets/partials/project_badge.html" %}
                     <span>Bild oder Logo (JPG, PNG oder WebP, höchstens 2 MB); ersetzt die Farbe</span>
-                    <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+                    <input class="yf-file" type="file" name="image" accept="image/jpeg,image/png,image/webp">
                 </label>
                 {% if project.image %}
                 <label class="ticket-form-checks"><input type="checkbox" name="remove_image" value="1"> Bild entfernen</label>

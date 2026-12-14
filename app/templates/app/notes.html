@@ -41,12 +41,12 @@
                 <button class="{% if current_status == 'trash' %}is-active{% endif %}" name="status" value="trash">Papierkorb</button>
             </div>
             <div class="notes-filter-row">
-                <select name="scope" aria-label="Besitzfilter" data-auto-submit>
+                <select class="yf-select" name="scope" aria-label="Besitzfilter" data-auto-submit>
                     <option value="all" {% if current_scope == 'all' %}selected{% endif %}>Alle Notizen</option>
                     <option value="owned" {% if current_scope == 'owned' %}selected{% endif %}>Meine Notizen</option>
                     <option value="shared" {% if current_scope == 'shared' %}selected{% endif %}>Mit mir geteilt</option>
                 </select>
-                <select name="sort" aria-label="Sortierung" data-auto-submit>
+                <select class="yf-select" name="sort" aria-label="Sortierung" data-auto-submit>
                     {% if query %}
                     <option value="relevance" {% if current_sort == 'relevance' %}selected{% endif %}>Relevanz</option>
                     {% else %}
@@ -120,7 +120,7 @@
                 </button>
                 <label class="notes-bulk-chip notes-bulk-move" title="In Ordner verschieben">
                     <i class="fa-solid fa-folder-tree"></i>
-                    <select data-notes-bulk-folder aria-label="Ausgewählte in Ordner verschieben">
+                    <select class="yf-select" data-notes-bulk-folder aria-label="Ausgewählte in Ordner verschieben">
                         <option value="" selected disabled>Verschieben…</option>
                         <option value="none">Nicht abgelegt</option>
                         {% for folder in folder_options %}<option value="{{ folder.id }}">{{ folder.label }}</option>{% endfor %}
@@ -151,7 +151,7 @@
                 <label class="note-tags-line">
                     <i class="fa-solid fa-hashtag" aria-hidden="true"></i>
                     <span class="visually-hidden">Tags, mit Komma getrennt (nur für dich sichtbar)</span>
-                    <input type="text" value="{{ selected_note_data.tags|join:', ' }}" placeholder="Tags hinzufügen, z. B. arbeit, idee" maxlength="400" autocomplete="off" list="note-tag-options" data-note-tags {% if selected_note_data.is_deleted %}readonly{% endif %}>
+                    <input class="yf-input" type="text" value="{{ selected_note_data.tags|join:', ' }}" placeholder="Tags hinzufügen, z. B. arbeit, idee" maxlength="400" autocomplete="off" list="note-tag-options" data-note-tags {% if selected_note_data.is_deleted %}readonly{% endif %}>
                 </label>
                 <datalist id="note-tag-options">{% for tag in tag_options %}<option value="{{ tag }}"></option>{% endfor %}</datalist>
             </div>
@@ -225,16 +225,16 @@
                 </div>
                 <div class="toolbar-panel" role="tabpanel" id="toolbar-panel-text" aria-labelledby="toolbar-tab-text" data-toolbar-panel="text">
                     <div class="toolbar-group toolbar-selects">
-                        <select data-format="block" aria-label="Absatzformat">
+                        <select class="yf-select is-sm is-auto" data-format="block" aria-label="Absatzformat">
                             <option value="paragraph">Absatz</option><option value="heading1">Überschrift 1</option><option value="heading2">Überschrift 2</option><option value="heading3">Überschrift 3</option>
                         </select>
-                        <select data-format="fontFamily" aria-label="Schriftart">
+                        <select class="yf-select is-sm is-auto" data-format="fontFamily" aria-label="Schriftart">
                             <option>Inter</option><option>Arial</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option>
                         </select>
-                        <select data-format="fontSize" aria-label="Schriftgröße">
+                        <select class="yf-select is-sm is-auto" data-format="fontSize" aria-label="Schriftgröße">
                             <option value="10px">10</option><option value="12px">12</option><option value="14px">14</option><option value="16px" selected>16</option><option value="18px">18</option><option value="24px">24</option><option value="32px">32</option><option value="48px">48</option>
                         </select>
-                        <select data-format="lineHeight" aria-label="Zeilenabstand">
+                        <select class="yf-select is-sm is-auto" data-format="lineHeight" aria-label="Zeilenabstand">
                             <option value="1">1,0</option><option value="1.15">1,15</option><option value="1.5" selected>1,5</option><option value="2">2,0</option>
                         </select>
                     </div>
@@ -273,7 +273,7 @@
                     </div>
                 </div>
                 <div class="toolbar-group" data-code-language-group hidden>
-                    <select data-format="codeLanguage" aria-label="Programmiersprache">
+                    <select class="yf-select is-sm is-auto" data-format="codeLanguage" aria-label="Programmiersprache">
                         <option value="">Sprache</option>
                         <option value="plaintext">Text</option>
                         <option value="javascript">JavaScript</option>
@@ -340,8 +340,8 @@
             </footer>
             {% endif %}
         </div>
-        <input type="file" accept="{{ note_image_accept }}" hidden data-image-input aria-label="Bild einfügen">
-        <input type="file" accept="{{ note_file_accept }}" hidden data-file-input aria-label="Datei anhängen">
+        <input class="yf-file" type="file" accept="{{ note_image_accept }}" hidden data-image-input aria-label="Bild einfügen">
+        <input class="yf-file" type="file" accept="{{ note_file_accept }}" hidden data-file-input aria-label="Datei anhängen">
         {% else %}
         <div class="empty-chat-state note-empty-state">
             <i class="fa-regular fa-note-sticky"></i>
@@ -383,12 +383,12 @@
         <p class="dialog-hint">Eigene Vorlagen dürfen Platzhalter enthalten: <code>{% verbatim %}{{datum}} {{wochentag}} {{uhrzeit}} {{kw}} {{jahr}} {{titel}}{% endverbatim %}</code></p>
         <p class="dialog-hint">Artikel aus dem Web</p>
         <div class="note-import-row">
-            <input class="file-input" type="url" name="url" maxlength="500" inputmode="url" placeholder="https://…" form="note-article-form" aria-label="Adresse des Artikels" required>
+            <input class="file-input yf-input" type="url" name="url" maxlength="500" inputmode="url" placeholder="https://…" form="note-article-form" aria-label="Adresse des Artikels" required>
             <button class="primary-button" type="submit" form="note-article-form"><i class="fa-solid fa-newspaper" aria-hidden="true"></i> Übernehmen</button>
         </div>
         <p class="dialog-hint">Word-Dokument importieren</p>
         <div class="note-import-row">
-            <input id="note-import-file" class="file-input" type="file" name="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" form="note-import-form" aria-label="Word-Datei (.docx)" required>
+            <input id="note-import-file" class="file-input yf-file" type="file" name="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" form="note-import-form" aria-label="Word-Datei (.docx)" required>
             <button class="primary-button" type="submit" form="note-import-form"><i class="fa-solid fa-file-word" aria-hidden="true"></i> Importieren</button>
         </div>
     </form>
@@ -404,7 +404,7 @@
             <button value="cancel" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
         </header>
         <p class="dialog-hint">LaTeX-Syntax, z. B. <code>x^2 + y^2 = z^2</code> oder <code>\frac{1}{2}</code>.</p>
-        <textarea class="math-dialog-input" data-math-input rows="3" spellcheck="false" placeholder="LaTeX-Formel eingeben…" aria-label="LaTeX-Formel"></textarea>
+        <textarea class="math-dialog-input yf-textarea" data-math-input rows="3" spellcheck="false" placeholder="LaTeX-Formel eingeben…" aria-label="LaTeX-Formel"></textarea>
         <label class="math-dialog-toggle">
             <input type="checkbox" data-math-block-toggle>
             <span>Als eigener Absatz (Blockformel)</span>
@@ -423,7 +423,7 @@
             <div><span class="eyebrow">Checkliste</span><h2>Fällig am</h2></div>
             <button value="cancel" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
         </header>
-        <label class="dialog-search"><span>Datum</span><input type="date" data-due-date-input></label>
+        <label class="dialog-search"><span>Datum</span><input class="yf-input" type="date" data-due-date-input></label>
         <footer>
             <button class="ghost-button is-danger" type="button" data-due-date-remove>Entfernen</button>
             <button class="primary-button" type="button" data-due-date-confirm>Übernehmen</button>
@@ -474,7 +474,7 @@
                 <label class="switch" aria-label="Öffentlichen Link aktivieren"><input type="checkbox" data-public-link-toggle></label>
             </div>
             <div class="public-link-row" data-public-link-row hidden>
-                <input type="text" readonly aria-label="Öffentlicher Link" data-public-link-url>
+                <input class="yf-input" type="text" readonly aria-label="Öffentlicher Link" data-public-link-url>
                 <button class="ghost-button" type="button" data-public-link-copy><i class="fa-regular fa-copy" aria-hidden="true"></i> Kopieren</button>
                 <button class="ghost-button" type="button" data-public-link-rotate title="Neuen Link erzeugen; der bisherige funktioniert dann nicht mehr"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Neuer Link</button>
             </div>
@@ -534,7 +534,7 @@
         </header>
         <label class="dialog-search">
             <span>Zielordner</span>
-            <select data-note-move-folder>
+            <select class="yf-select" data-note-move-folder>
                 <option value="">Nicht abgelegt</option>
                 {% for folder in folder_options %}<option value="{{ folder.id }}">{{ folder.label }}</option>{% endfor %}
             </select>

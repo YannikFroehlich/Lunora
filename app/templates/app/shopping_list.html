@@ -125,7 +125,7 @@
             <input type="hidden" name="form_name" value="shopping_share">
             <label class="vocab-field">
                 <span>E-Mail oder Benutzername</span>
-                <input type="text" name="identifier" maxlength="254" autocomplete="off" required>
+                <input class="yf-input" type="text" name="identifier" maxlength="254" autocomplete="off" required>
             </label>
             <button class="ghost-button" type="submit"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Teilen</button>
         </form>
@@ -159,14 +159,14 @@
         <input type="hidden" name="barcode">
         <label class="vocab-field">
             <span>Produktname</span>
-            <input type="text" name="name" maxlength="120" autocomplete="off" required>
+            <input class="yf-input" type="text" name="name" maxlength="120" autocomplete="off" required>
         </label>
         <button class="primary-button" type="submit">Speichern</button>
     </form>
     <form class="shopping-scan-form" data-scan-manual>
         <label class="vocab-field">
             <span>Nummer unter dem Strichcode</span>
-            <input type="text" name="barcode" inputmode="numeric" pattern="[0-9 ]{8,16}" maxlength="16" autocomplete="off" required>
+            <input class="yf-input" type="text" name="barcode" inputmode="numeric" pattern="[0-9 ]{8,16}" maxlength="16" autocomplete="off" required>
         </label>
         <button class="ghost-button" type="submit">Suchen</button>
     </form>
