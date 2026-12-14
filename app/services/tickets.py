@@ -751,7 +751,8 @@ def ticket_page_context(user, task, *, activity="comments"):
     context.update(
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
-        links=ticket_links(task),
+        links=(links := ticket_links(task)),
+        link_candidates=link_candidates(user, task, [item["other"].pk for item in links]),
         project_releases=list(task.task_list.releases.all()) if task.task_list_id else [],
         assignable_sprints=list(
             Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).order_by(
@@ -1238,6 +1239,21 @@ LINK_CHOICES = [
 ]
 
 
+LINK_CANDIDATES_MAX = 200
+
+
+def link_candidates(user, task, linked_ids):
+    """Tickets offered while typing a link's key: the visible ones (not this one, not already linked),
+    most recently changed first. The browser filters them by key and title (a <datalist>)."""
+    return list(
+        visible_tasks(user)
+        .filter(number__isnull=False, task_list__isnull=False)
+        .exclude(pk__in=[task.pk, *linked_ids])
+        .select_related("task_list")
+        .order_by("is_done", "-updated_at")[:LINK_CANDIDATES_MAX]
+    )
+
+
 def ticket_links(task):
     """The ticket's links as seen from it: label, the other ticket, and whether that one still blocks it."""
     links = []
@@ -1259,6 +1275,23 @@ def ticket_links(task):
         item["status_name"] = names[item["other"].status]
     order = {name: index for index, (_value, name) in enumerate(LINK_CHOICES)}
     return sorted(links, key=lambda item: (order[item["label"]], item["other"].key))
+
+
+def label_names(task):
+    return sorted((label.name for label in task.labels.all()), key=str.lower)
+
+
+def record_label_change(task, user, before):
+    """A history line for the ticket's labels, when they differ from ``before`` (label_names)."""
+    after = label_names(task)
+    if after != before:
+        TicketEvent.objects.create(
+            task=task,
+            actor=user,
+            field="labels",
+            old_value=", ".join(before)[:200],
+            new_value=", ".join(after)[:200],
+        )
 
 
 def blocked_ticket_ids(tickets):

@@ -15,6 +15,7 @@ from app.models import (
     TaskComment,
     TaskLabel,
     TaskList,
+    TaskShare,
     TicketEvent,
     TicketLink,
     suggest_project_key,
@@ -257,6 +258,118 @@ class TicketPageTests(TestCase):
             f'<img src="{profile.profile_image.url}" alt=""',
         )
         self.assertNotContains(page, 'role="img">A</span>')
+
+    def test_details_change_one_field_at_a_time_and_keep_the_rest(self):
+        self.user.profile.timezone_name = "Europe/Berlin"
+        self.user.profile.save()
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        other_project = TaskList.objects.create(owner=self.user, name="Haus", key="HAUS")
+        other_epic = Task.objects.create(
+            user=self.user, title="Fremd", task_list=other_project, kind=Task.KIND_EPIC
+        )
+        label = TaskLabel.objects.create(owner=self.user, name="Backend", color="green")
+        due = timezone.make_aware(datetime(2026, 12, 24, 14, 30), timezone.get_fixed_timezone(60))
+        ticket = Task.objects.create(
+            user=self.user,
+            title="Inline",
+            description="Bleibt",
+            task_list=self.project,
+            kind=Task.KIND_STORY,
+            due_at=due,
+            recurrence_rule="WEEKLY",
+            recurrence_weekdays="0,3",
+        )
+        TaskShare.objects.create(task=ticket, user=bob)
+
+        def change(field, *values):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "ticket_field",
+                    "task_id": ticket.pk,
+                    "field": field,
+                    field: list(values),
+                    "return_to": f"/browse/{ticket.key}/",
+                },
+            )
+
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'id="ticket-priority-form"')
+        self.assertContains(page, 'name="priority" aria-label="Priorität" data-submit-on-change')
+        self.assertContains(page, 'value="2026-12-24T14:30"')
+        inline_epics = page.content.decode().split('id="id_inline_epic"')[1].split("</select>")[0]
+        self.assertIn(self.epic.title, inline_epics)
+        self.assertNotIn(other_epic.title, inline_epics)
+
+        self.assertRedirects(change("priority", "high"), f"/browse/{ticket.key}/")
+        change("kind", "bug")
+        change("epic", str(self.epic.pk))
+        change("assignee", str(bob.pk))
+        change("labels", str(label.pk))
+        ticket.refresh_from_db()
+        self.assertEqual(
+            (ticket.priority, ticket.kind, ticket.epic, ticket.assignee, list(ticket.labels.all())),
+            (Task.PRIORITY_HIGH, Task.KIND_BUG, self.epic, bob, [label]),
+        )
+        # Everything else is untouched.
+        self.assertEqual((ticket.title, ticket.description, ticket.due_at), ("Inline", "Bleibt", due))
+        self.assertEqual((ticket.recurrence_rule, ticket.recurrence_weekdays), ("WEEKLY", "0,3"))
+        self.assertTrue(TaskShare.objects.filter(task=ticket, user=bob).exists())
+        self.assertEqual(
+            set(ticket.events.exclude(field="created").values_list("field", "new_value")),
+            {
+                ("priority", "Hoch"),
+                ("kind", "Bug"),
+                ("epic", f"{self.epic.key} Tickets"),
+                ("assignee", "bob@example.com"),
+                ("labels", "Backend"),
+            },
+        )
+
+        change("due_at", "2026-12-31T09:00")
+        ticket.refresh_from_db()
+        self.assertEqual(timezone.localtime(ticket.due_at, timezone.get_fixed_timezone(60)).hour, 9)
+        change("due_at", "")
+        change("labels")
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.due_at, list(ticket.labels.all())), (None, []))
+
+        # Invalid values are refused with the form's message; unknown fields not at all.
+        response = change("epic", str(other_epic.pk))
+        self.assertIn("anderen Projekt", str(list(response.wsgi_request._messages)))
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.epic, self.epic)
+        change("title", "Gekapert")
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Inline")
+
+    def test_only_the_owner_changes_details_inline(self):
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        ticket = Task.objects.create(user=self.user, title="Meins", task_list=self.project, assignee=bob)
+        self.client.force_login(bob)
+        self.assertNotContains(self.client.get(f"/browse/{ticket.key}/"), 'id="ticket-priority-form"')
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "task_id": ticket.pk, "field": "priority", "priority": "high"},
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.priority, Task.PRIORITY_NONE)
+
+    def test_the_link_field_suggests_visible_tickets(self):
+        ticket = Task.objects.create(user=self.user, title="Hier", task_list=self.project)
+        linked = Task.objects.create(user=self.user, title="Schon da", task_list=self.project)
+        other = Task.objects.create(user=self.user, title="Vorschlag", task_list=self.project)
+        TicketLink.objects.create(from_task=ticket, to_task=linked, kind=TicketLink.KIND_RELATES)
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        hidden = TaskList.objects.create(owner=bob, name="Geheim", key="GEHEIM")
+        Task.objects.create(user=bob, title="Geheimes", task_list=hidden)
+
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'list="ticket-link-candidates"')
+        self.assertContains(page, f'<option value="{other.key}">{other.key} Vorschlag</option>', html=True)
+        self.assertNotContains(page, f'<option value="{ticket.key}">')
+        self.assertNotContains(page, f'<option value="{linked.key}">')
+        self.assertNotContains(page, "Geheimes")
 
     def test_ticket_page_regions_update_in_place(self):
         page = self.client.get("/browse/LUNORA-1/")

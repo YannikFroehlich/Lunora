@@ -3,7 +3,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from app.forms import TaskForm, TaskListForm
+from app.forms import TaskForm, TaskListForm, inline_ticket_form
 from app.models import TASK_COLOR_CHOICES, Task
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
@@ -150,4 +150,5 @@ def ticket_detail(request, key):
     context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
     if context["can_edit"]:
         context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")
+        context["inline_form"] = inline_ticket_form(task, request.user)
     return render(request, "app/tickets/ticket.html", context)

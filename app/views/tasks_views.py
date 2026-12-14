@@ -10,12 +10,14 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 
 from app.forms import (
+    INLINE_TICKET_FIELDS,
     TaskForm,
     TaskLabelForm,
     TaskListForm,
     TaskRescheduleForm,
     TaskTemplateUseForm,
     TaskTimeEntryForm,
+    task_form_data,
 )
 from app.models import Task, TaskLabel, TaskList
 from app.services.notes import display_name
@@ -61,8 +63,10 @@ from app.services.tickets import (
     complete_sprint,
     delete_sprint,
     delete_ticket_link,
+    label_names,
     own_release,
     own_sprint,
+    record_label_change,
     save_release,
     save_sprint,
     set_ticket_assistant,
@@ -411,22 +415,32 @@ def tasks(request):
         if task is None:
             django_messages.error(request, "Ticket konnte nicht bearbeitet werden.")
             return redirect(request.get_full_path())
-        previous_due_at = task.due_at
-        before = ticket_snapshot(task)
+        before = (task.due_at, ticket_snapshot(task))
         edit_form = TaskForm(request.POST, instance=task, user=request.user, auto_id="id_edit_%s")
         if edit_form.is_valid():
-            edited_task = edit_form.save(commit=False)
-            rearm_task_reminders(edited_task, previous_due_at)
-            edited_task.priority = edited_task.priority or Task.PRIORITY_NONE
-            edited_task.recurrence_rule = edited_task.recurrence_rule or Task.RECURRENCE_NONE
-            edited_task.save()
-            edit_form.save_m2m()
-            record_ticket_changes(edited_task, before, request.user)
-            materialize_task_assignment_notifications([edited_task])
-            materialize_task_share_notifications(edit_form.save_shares(edited_task))
+            _save_task_edit(request, edit_form, *before)
             django_messages.success(request, "Ticket aktualisiert.")
             # Opened from a ticket page (/tasks/?edit=…&back=…): go back there.
             return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_field":
+        # One field changed in the ticket page's details: validated and saved like the edit dialog.
+        field = request.POST.get("field")
+        task = Task.objects.filter(user=request.user, pk=request.POST.get("task_id") or 0).first()
+        if task is None or field not in INLINE_TICKET_FIELDS:
+            django_messages.error(request, "Das ließ sich nicht ändern.")
+            return redirect(local_return_to(request) or request.get_full_path())
+        before = (task.due_at, ticket_snapshot(task))
+        labels_before = label_names(task)
+        data = task_form_data(task, request.user)
+        data.setlist(field, request.POST.getlist(field))
+        field_form = TaskForm(data, instance=task, user=request.user)
+        if field_form.is_valid():
+            record_label_change(_save_task_edit(request, field_form, *before), request.user, labels_before)
+        else:
+            django_messages.error(
+                request, " ".join(error for errors in field_form.errors.values() for error in errors)
+            )
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_add":
         list_form = TaskListForm(request.POST, request.FILES)
         if list_form.is_valid():
@@ -584,6 +598,20 @@ def task_time_report(request):
             "running_timer": running_timer_context(request.user),
         },
     )
+
+
+def _save_task_edit(request, form, previous_due_at, before):
+    """Save a valid TaskForm for an existing ticket: reminders, history, assignment and share notices."""
+    edited_task = form.save(commit=False)
+    rearm_task_reminders(edited_task, previous_due_at)
+    edited_task.priority = edited_task.priority or Task.PRIORITY_NONE
+    edited_task.recurrence_rule = edited_task.recurrence_rule or Task.RECURRENCE_NONE
+    edited_task.save()
+    form.save_m2m()
+    record_ticket_changes(edited_task, before, request.user)
+    materialize_task_assignment_notifications([edited_task])
+    materialize_task_share_notifications(form.save_shares(edited_task))
+    return edited_task
 
 
 def _iso_date(value):

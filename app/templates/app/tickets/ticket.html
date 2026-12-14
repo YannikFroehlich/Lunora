@@ -169,7 +169,10 @@
                 <select name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
-                <input type="text" name="link_key" maxlength="40" required placeholder="Ticket, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off">
+                <input type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" list="ticket-link-candidates">
+                <datalist id="ticket-link-candidates">
+                    {% for other in link_candidates %}<option value="{{ other.key }}">{{ other.key }} {{ other.title }}</option>{% endfor %}
+                </datalist>
                 <button class="ghost-button" type="submit">Verknüpfen</button>
             </form>
             {% endif %}
@@ -270,7 +273,19 @@
         <h2 id="ticket-details-title">Details</h2>
         <dl>
             <dt>Bearbeiter</dt>
-            <dd>{% if worker %}{% include "app/tickets/partials/avatar.html" with person=worker %} {{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}</dd>
+            <dd>{% if worker %}{% include "app/tickets/partials/avatar.html" with person=worker %}{% endif %}
+                {% if inline_form and not ticket.parent_id %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-assignee-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="assignee">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.assignee }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif worker %}{{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}
+            </dd>
             {% if ticket.number and not ticket.parent_id %}
             <dt>KI-Assistent</dt>
             <dd>
@@ -293,8 +308,47 @@
             <dt>Melder</dt>
             <dd>{% include "app/tickets/partials/avatar.html" with person=reporter %} {{ reporter.name }}</dd>
             <dt>Priorität</dt>
-            <dd>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}</dd>
-            {% if ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            <dd>
+                {% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}{% endif %}
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-priority-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="priority">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.priority }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif card.priority %}{{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}
+            </dd>
+            {% if inline_form and ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
+            <dt>Typ</dt>
+            <dd>
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-kind-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="kind">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.kind }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+            </dd>
+            <dt>Epic</dt>
+            <dd>
+                {% if ticket.epic %}<a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}" aria-label="Epic {{ ticket.epic.key }} öffnen">{{ ticket.epic.key }}</a>{% endif %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-epic-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="epic">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.epic }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+            </dd>
+            {% elif ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
             {% if ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
             <dt>Sprint</dt>
             <dd>
@@ -335,10 +389,43 @@
             </dd>
             {% endif %}
             {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
-            {% if labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
+            {% if inline_form and inline_form.fields.labels.queryset %}
+            <dt>Labels</dt>
+            <dd class="ticket-labels">
+                {% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}
+                <details class="ticket-inline-labels details-menu">
+                    <summary class="ghost-button is-compact" aria-label="Labels ändern"><i class="fa-solid fa-tag" aria-hidden="true"></i>{% if not labels %} Label{% endif %}</summary>
+                    <form class="ticket-inline-labels-form" method="post" action="{% url 'tasks' %}" id="ticket-labels-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_field">
+                        <input type="hidden" name="field" value="labels">
+                        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                        <fieldset>
+                            <legend class="visually-hidden">Labels</legend>
+                            {% for label in inline_form.fields.labels.queryset %}<label class="ticket-inline-label"><input type="checkbox" name="labels" value="{{ label.pk }}" {% if label in labels %}checked{% endif %}> <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span></label>{% endfor %}
+                        </fieldset>
+                        <button class="primary-button is-compact" type="submit">Übernehmen</button>
+                    </form>
+                </details>
+            </dd>
+            {% elif labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
             {% if linked_note and feature_flags.notes %}<dt>Notiz</dt><dd><a class="ticket-note-link" href="{% url 'note_detail' linked_note.id %}"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> {{ linked_note.title }}</a></dd>{% endif %}
             <dt>Start</dt><dd>{{ start_label|default:"–" }}</dd>
-            <dt>Fällig</dt><dd class="{% if card.is_overdue %}is-alert{% endif %}">{{ due_label }}</dd>
+            <dt>Fällig</dt>
+            <dd class="{% if card.is_overdue %}is-alert{% endif %}">
+                {% if inline_form %}
+                <form class="ticket-inline-select ticket-inline-due" method="post" action="{% url 'tasks' %}" id="ticket-due_at-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="due_at">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.due_at }}
+                    <button class="ghost-button is-compact" type="submit">Setzen</button>
+                </form>
+                {% else %}{{ due_label }}{% endif %}
+            </dd>
             {% if time_total %}<dt>Zeit erfasst</dt><dd>{{ time_total }}</dd>{% endif %}
         </dl>
         <p class="ticket-muted ticket-details-foot">Erstellt {{ created_label }}<br>Geändert {{ updated_label }}</p>
