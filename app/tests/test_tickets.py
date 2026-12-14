@@ -7,10 +7,12 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import (
+    Note,
     Profile,
     Release,
     Sprint,
     Task,
+    TaskComment,
     TaskLabel,
     TaskList,
     TicketEvent,
@@ -194,6 +196,58 @@ class TicketPageTests(TestCase):
         self.assertEqual(
             (self.epic.title, self.epic.kind, self.epic.key), ("Tickets wie Jira", "epic", "LUNORA-1")
         )
+
+    def test_own_comments_can_be_edited_and_deleted_on_the_ticket_page(self):
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        own = TaskComment.objects.create(task=self.epic, author=self.user, body="Erster Gedanke")
+        TaskComment.objects.create(task=self.epic, author=other, body="Fremder Kommentar")
+        page = self.client.get("/browse/LUNORA-1/")
+        self.assertContains(page, 'value="task_comment_edit"', count=1)
+        self.assertContains(page, f'name="comment_id" value="{own.pk}"')
+
+        back = "/browse/LUNORA-1/#ticket-activity"
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_comment_edit",
+                "comment_id": own.pk,
+                "body": "Zweiter Gedanke",
+                "return_to": back,
+            },
+        )
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        own.refresh_from_db()
+        self.assertEqual(own.body, "Zweiter Gedanke")
+
+        response = self.client.post(
+            "/tasks/", {"form_name": "task_comment_delete", "comment_id": own.pk, "return_to": back}
+        )
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        self.assertFalse(TaskComment.objects.filter(pk=own.pk).exists())
+
+    def test_details_show_the_linked_note_and_the_start_date_in_the_users_format(self):
+        note = Note.objects.create(owner=self.user, title="Spezifikation")
+        self.epic.note = note
+        self.epic.start_date = date(2026, 12, 24)
+        self.epic.save()
+        self.user.profile.date_format = "iso"
+        self.user.profile.save()
+        page = self.client.get("/browse/LUNORA-1/")
+        self.assertContains(page, f'href="/notes/{note.pk}/"')
+        self.assertContains(page, "Spezifikation")
+        self.assertContains(page, "2026-12-24")
+        self.assertNotContains(page, "24.12.2026")
+
+    def test_a_note_the_viewer_cannot_open_stays_hidden(self):
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.epic.note = Note.objects.create(owner=other, title="Geheim")
+        self.epic.save()
+        self.assertNotContains(self.client.get("/browse/LUNORA-1/"), "Geheim")
+
+    def test_ticket_page_regions_update_in_place(self):
+        page = self.client.get("/browse/LUNORA-1/")
+        for region in ("ticket-head-region", "ticket-description", "ticket-details", "ticket-edit-fields"):
+            self.assertContains(page, f'id="{region}" data-soft-region')
 
 
 class TicketBoardTests(TestCase):
@@ -956,6 +1010,7 @@ class ReleaseTests(TestCase):
         response = self.client.get("/tickets/LUNORA/releases/")
         self.assertContains(response, "Veröffentlicht")
         self.assertContains(response, ticket.key)
+        self.assertContains(response, 'id="releases-content" data-soft-region')
         self.assertContains(self.client.get(f"/browse/{ticket.key}/"), 'name="release_id"')
 
     def test_only_the_owner_manages_releases(self):
@@ -1233,6 +1288,11 @@ class SprintAndArchiveTests(TestCase):
 
         # Archive one ticket: disappears from board, appears in /tickets/archive/.
         self._post(form_name="ticket_archive", task_id=first.pk, return_to="/tickets/")
+        archive_page = self.client.get("/tickets/archive/")
+        self.assertContains(
+            archive_page, 'id="archive-bulk" method="post" action="/tasks/" data-ticket-bulk data-soft'
+        )
+        self.assertContains(archive_page, "data-bulk-clear")
         first.refresh_from_db()
         self.assertTrue(first.is_archived)
         self.assertEqual(first.events.get(field="archive").new_value, "Archiviert")

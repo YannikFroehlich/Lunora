@@ -1373,6 +1373,27 @@
   line-height: 1.55;
 }
 
+.ticket-comment-manage {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+}
+
+.ticket-comment-manage .ticket-comment-form {
+  margin: 8px 0 0;
+}
+
+.ticket-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ticket-note-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .ticket-time-head {
   display: flex;
   flex-wrap: wrap;
@@ -3407,4 +3428,145 @@ a.tickets-project-card-head {
   background: var(--surface-control);
   border: 1px solid var(--yf-line-2);
   border-radius: var(--radius-xs);
+}
+
+/* Phones and tablets (LUNORA-39): column chips above the board, a fade where a strip goes on. */
+.ticket-column-jump {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .tickets-sidebar[data-more-after] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  }
+
+  .tickets-sidebar[data-more-before] {
+    mask-image: linear-gradient(to right, transparent, #000 48px);
+  }
+
+  .tickets-sidebar[data-more-before][data-more-after] {
+    mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* Tablets: all five columns fit with tighter gaps instead of cutting off "Erledigt". */
+  .ticket-board {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    min-width: 720px;
+  }
+
+  .ticket-board > .ticket-column {
+    padding: 8px 6px;
+  }
+
+  .ticket-board .ticket-card {
+    padding: 10px 9px;
+  }
+
+  .ticket-board .ticket-card-meta,
+  .ticket-board .ticket-done-tools {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .ticket-column-jump {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ticket-column-jump button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--yf-line-2);
+    border-radius: var(--radius-pill);
+    background: var(--surface-panel);
+    backdrop-filter: blur(12px);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .ticket-column-jump button small {
+    color: var(--color-muted);
+  }
+
+  .ticket-column-jump button[aria-current] {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .ticket-column-jump button[aria-current] small {
+    color: inherit;
+  }
+
+  /* Each column nearly as wide as the screen, so long titles keep to two or three lines. */
+  .ticket-board {
+    grid-auto-columns: calc(100vw - 56px);
+  }
+}
+
+/* Timeline on phones (LUNORA-40): the ticket column stays put while the chart scrolls, and the status
+   column goes (the bar's color already shows it). */
+@media (max-width: 720px) {
+  .project-timeline .timeline-table {
+    min-width: 680px;
+  }
+
+  .project-timeline .timeline-table th:nth-child(1) {
+    width: 148px;
+  }
+
+  .project-timeline .timeline-table :is(th, td):nth-child(2) {
+    display: none;
+  }
+
+  .project-timeline .timeline-table :is(thead, tbody) th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    padding-inline: 8px;
+    background: var(--surface-panel-solid);
+    box-shadow: 1px 0 0 var(--color-line);
+  }
+
+  .project-timeline .timeline-ticket {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 0;
+    line-height: 1.2;
+  }
+
+  .project-timeline .timeline-ticket > :not(.backlog-key, .timeline-ticket-title) {
+    display: none;
+  }
+
+  .project-timeline .timeline-ticket .backlog-key {
+    font-size: var(--text-2xs);
+  }
+
+  .project-timeline .timeline-ticket-title {
+    grid-column: 1 / -1;
+    font-size: var(--text-xs);
+  }
+
+  .project-timeline .timeline-table tr.depth-1 .timeline-ticket {
+    padding-left: 12px;
+  }
 }

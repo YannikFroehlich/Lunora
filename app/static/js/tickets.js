@@ -256,27 +256,32 @@ document.addEventListener("click", async (event) => {
 });
 
 // Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
+// The edit dialog's fields sit in a soft region, so elements are looked up afresh on every sync.
 (() => {
   const dataElement = document.getElementById("ticket-form-data");
   if (!dataElement) return;
   const data = JSON.parse(dataElement.textContent);
-  document.querySelectorAll("[data-ticket-form]").forEach((form) => {
+  const sync = (form) => {
     const project = form.elements.task_list;
     const epic = form.elements.epic;
+    if (!project || !epic) return;
     const hint = form.querySelector("[data-next-key]");
-    const sync = () => {
-      if (hint)
-        hint.textContent = data.next_keys[project.value]
-          ? `Wird ${data.next_keys[project.value]}`
-          : "Kommt in den Eingang";
-      Array.from(epic.options).forEach((option) => {
-        option.hidden = Boolean(option.value) && String(data.epic_projects[option.value]) !== project.value;
-      });
-      if (epic.selectedOptions[0]?.hidden) epic.value = "";
-    };
-    project.addEventListener("change", sync);
-    sync();
+    if (hint)
+      hint.textContent = data.next_keys[project.value]
+        ? `Wird ${data.next_keys[project.value]}`
+        : "Kommt in den Eingang";
+    Array.from(epic.options).forEach((option) => {
+      option.hidden = Boolean(option.value) && String(data.epic_projects[option.value]) !== project.value;
+    });
+    if (epic.selectedOptions[0]?.hidden) epic.value = "";
+  };
+  const syncAll = () => document.querySelectorAll("[data-ticket-form]").forEach(sync);
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest?.("[data-ticket-form]");
+    if (form && event.target.name === "task_list") sync(form);
   });
+  document.addEventListener("lunora:soft-update", syncAll);
+  syncAll();
 })();
 
 // Backlog & Archive: "select all" per group, Shift-click for a range, X ticks the focused row, Esc
@@ -735,4 +740,83 @@ document.addEventListener("change", (event) => {
     event.preventDefault();
     focusCard(target);
   });
+})();
+
+// Phones (LUNORA-39): the board shows one column per swipe. The chips above it jump to a column and
+// follow the swipes; strips that scroll sideways (the views strip) fade out at the edge that has more.
+(() => {
+  const boardScroller = () => document.querySelector(".ticket-board-scroll");
+  const markCurrentColumn = () => {
+    const scroller = boardScroller();
+    const buttons = document.querySelectorAll("[data-column-jump]");
+    if (!scroller || !buttons.length) return;
+    const left = scroller.getBoundingClientRect().left;
+    let current = null;
+    let best = Infinity;
+    scroller.querySelectorAll(".ticket-column").forEach((column) => {
+      const distance = Math.abs(column.getBoundingClientRect().left - left);
+      if (distance < best) {
+        best = distance;
+        current = column.dataset.ticketColumn;
+      }
+    });
+    buttons.forEach((button) => {
+      if (button.dataset.columnJump === current) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+  };
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-column-jump]");
+    if (!button) return;
+    const column = document.querySelector(`.ticket-column[data-ticket-column="${button.dataset.columnJump}"]`);
+    const scroller = boardScroller();
+    if (!column || !scroller) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scroller.scrollTo({
+      left: scroller.scrollLeft + column.getBoundingClientRect().left - scroller.getBoundingClientRect().left,
+      behavior: reduce ? "auto" : "smooth",
+    });
+  });
+
+  const markOverflow = (element) => {
+    const max = element.scrollWidth - element.clientWidth;
+    element.toggleAttribute("data-more-before", max > 1 && element.scrollLeft > 1);
+    element.toggleAttribute("data-more-after", max > 1 && element.scrollLeft < max - 1);
+  };
+  const markAllOverflow = () => document.querySelectorAll("[data-overflow-hint]").forEach(markOverflow);
+
+  let frame = 0;
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.matches("[data-overflow-hint]")) markOverflow(target);
+      if (target.matches(".ticket-board-scroll")) {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(markCurrentColumn);
+      }
+    },
+    true,
+  );
+  const refresh = () => {
+    markAllOverflow();
+    markCurrentColumn();
+  };
+  window.addEventListener("resize", refresh);
+  document.addEventListener("lunora:soft-update", refresh);
+  refresh();
+})();
+
+// Timeline on phones (LUNORA-40): the chart is wider than the screen, so it opens scrolled to today
+// rather than to the start of the window. Later swaps keep the user's position (the scroller has an id).
+(() => {
+  const scroller = document.querySelector("[data-timeline-scroll]");
+  const today = scroller?.querySelector(".timeline-today");
+  if (!scroller || !today || scroller.scrollWidth <= scroller.clientWidth) return;
+  const sticky = scroller.querySelector("tbody th")?.getBoundingClientRect().width || 0;
+  const offset = today.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+  // Today a third into the visible chart, so bars that started a little earlier show too.
+  scroller.scrollLeft = Math.max(0, offset - sticky - (scroller.clientWidth - sticky) / 3);
 })();

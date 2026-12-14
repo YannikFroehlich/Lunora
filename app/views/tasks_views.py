@@ -359,11 +359,11 @@ def tasks(request):
                 task_id = delete_task_comment(request.user, comment_id)
         except ValidationError as error:
             django_messages.error(request, " ".join(error.messages))
-            return redirect(request.get_full_path())
+            return redirect(local_return_to(request) or request.get_full_path())
         if task_id is None:
             django_messages.error(request, "Dieser Kommentar kann nicht geändert werden.")
-            return redirect(request.get_full_path())
-        return redirect(f"{request.get_full_path()}#task-comments-{task_id}")
+            return redirect(local_return_to(request) or request.get_full_path())
+        return redirect(local_return_to(request) or f"{request.get_full_path()}#task-comments-{task_id}")
     elif form_name == "task_return":
         task = return_task(request.user, request.POST.get("task_id") or 0)
         if task is None:

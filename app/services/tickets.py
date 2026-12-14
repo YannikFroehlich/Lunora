@@ -11,7 +11,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from app.models import Conversation, Release, Sprint, Task, TaskLabel, TaskList, TicketEvent, TicketLink
-from app.services.notes import display_name
+from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
@@ -661,7 +661,13 @@ def ticket_page_context(user, task, *, activity="comments"):
     total = sum(entry.duration_seconds(now) for entry in entries)
     running = running_entry(user)
     events = list(task.events.select_related("actor__profile"))
+    # The linked note only shows to someone who may open it; a shared viewer may not.
+    linked_note = (
+        task.note if task.note_id and task.note_id in readable_note_ids(user, [task.note_id]) else None
+    )
     context.update(
+        linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
+        start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=ticket_links(task),
         project_releases=list(task.task_list.releases.all()) if task.task_list_id else [],
         assignable_sprints=list(

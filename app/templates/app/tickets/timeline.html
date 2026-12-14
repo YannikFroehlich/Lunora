@@ -30,7 +30,7 @@
             <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
         </form>
         {% if timeline.rows %}
-        <div class="timeline-scroll">
+        <div class="timeline-scroll" id="ticket-timeline-scroll" data-timeline-scroll>
             <table class="timeline-table" data-window-days="{{ timeline.window_days }}">
                 <thead>
                     <tr>
