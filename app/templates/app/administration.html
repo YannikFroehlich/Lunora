@@ -221,7 +221,7 @@
                         <td><time datetime="{{ entry.created_iso }}">{{ entry.created_label }}</time></td>
                         <td>{% if entry.is_warning %}<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {% endif %}{{ entry.label }}</td>
                         <td>{{ entry.actor }}{% if entry.actor_deleted %} <small>(gelöscht)</small>{% endif %}</td>
-                        <td>{{ entry.summary|default:"–" }}</td>
+                        <td{% if not entry.summary %} class="is-empty"{% endif %}>{{ entry.summary|default:"–" }}</td>
                         <td><code>{{ entry.ip_address|default:"–" }}</code></td>
                     </tr>
                     {% endfor %}
