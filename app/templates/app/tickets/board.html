@@ -57,6 +57,7 @@
             {% endif %}
         </div>
     </div>
+    {% if board.burndown %}{% include "app/tickets/partials/burndown.html" %}{% endif %}
 </section>
 {% endif %}
 </div>

@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Board: Ein aufklappbares Burndown-Diagramm im Sprint-Kopf zeigt die offenen Tickets pro Tag gegen die Ideallinie bis
+  zum Sprint-Ende (ohne Enddatum nur den Verlauf), mit Werten beim Überfahren und als Tabelle (LUNORA-34).
 - Ticket-Board mit Tastatur: j/k bzw. Pfeiltasten wechseln zwischen Tickets, h/l zwischen Spalten, Enter öffnet,
   1–5 setzen den Status, c legt ein neues Ticket an, / springt in die Suche und ? zeigt alle Kürzel (LUNORA-33).
 - Nach einer Aktualisierung ohne Neuladen bleibt der Tastaturfokus auf einem Link jetzt dort, wo er war, statt auf

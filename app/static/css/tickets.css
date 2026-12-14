@@ -2369,6 +2369,134 @@ a.tickets-project-card-head {
   font-size: var(--text-xs);
 }
 
+.sprint-burndown {
+  padding-top: 8px;
+  border-top: 1px solid var(--yf-line);
+  font-size: var(--text-sm);
+}
+
+.sprint-burndown-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.burndown-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.burndown-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.burndown-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--color-accent);
+}
+
+.burndown-swatch.is-ideal {
+  border-top: 2px dashed var(--color-muted);
+}
+
+.burndown-chart {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  overflow: visible;
+}
+
+.burndown-grid {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+
+.burndown-axis {
+  fill: var(--color-muted);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.burndown-ideal {
+  stroke: var(--color-muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+}
+
+.burndown-actual {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.burndown-end,
+.burndown-dot {
+  fill: var(--color-accent);
+  stroke: var(--surface-panel-solid);
+  stroke-width: 2;
+}
+
+.burndown-hit rect {
+  fill: transparent;
+}
+
+.burndown-cursor,
+.burndown-dot {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.burndown-cursor {
+  stroke: var(--color-muted);
+  stroke-width: 1;
+}
+
+.burndown-hit:hover .burndown-cursor,
+.burndown-hit:hover .burndown-dot {
+  opacity: 1;
+}
+
+.burndown-table {
+  width: 100%;
+  max-width: 360px;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.burndown-table th,
+.burndown-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--yf-line);
+  text-align: right;
+}
+
+.burndown-table th[scope="row"],
+.burndown-table thead th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+
+.burndown-table tr[aria-current="date"] {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
 .sprint-banner-actions,
 .sprint-box-actions {
   display: flex;
