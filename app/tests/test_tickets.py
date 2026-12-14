@@ -612,6 +612,12 @@ class BacklogTests(TestCase):
         self.assertContains(page, 'data-context-action="label_remove"')
         self.assertContains(page, "data-bulk-clear")
 
+    def test_ticket_pages_offer_the_keyboard_shortcut_overview(self):
+        board = self.client.get("/tickets/")
+        self.assertContains(board, 'id="ticket-shortcuts"')
+        self.assertContains(board, 'commandfor="ticket-shortcuts"')
+        self.assertContains(self.client.get("/tickets/backlog/"), 'id="ticket-shortcuts"')
+
 
 class OneBoardTests(TestCase):
     def setUp(self):

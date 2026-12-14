@@ -3235,3 +3235,48 @@ a.tickets-project-card-head {
     display: none;
   }
 }
+
+/* Keyboard shortcuts (LUNORA-33): the card holding the focus stands out, and the "?" overview. */
+.ticket-card:has(.ticket-card-title:focus-visible) {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
+.ticket-card .ticket-card-title:focus-visible {
+  box-shadow: none;
+}
+
+.ticket-shortcuts-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+
+.ticket-shortcuts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.ticket-shortcuts div {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.ticket-shortcuts dt {
+  white-space: nowrap;
+}
+
+.ticket-shortcuts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.ticket-shortcuts kbd {
+  padding: 1px 6px;
+  font-family: inherit;
+  font-size: var(--text-xs);
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-xs);
+}

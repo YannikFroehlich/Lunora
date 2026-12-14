@@ -1078,7 +1078,8 @@ function isSoftForm(form) {
 // and the same field, e.g. the checkbox of task 12 after its row was re-rendered.
 function softFocusKey(element) {
   const form = element.form || element.closest("form");
-  if (!form) return null;
+  // A link outside a form is known by where it leads (a board card's title, say).
+  if (!form) return element.matches("a[href]") ? `a&${element.getAttribute("href")}` : null;
   const fields = [...form.querySelectorAll("input[type=hidden]")]
     .filter((input) => input.name === "form_name" || input.name.endsWith("_id"))
     .map((input) => `${input.name}=${input.value}`);
@@ -1118,9 +1119,11 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
   // at least into the region, so keyboard users don't restart at the top of the page.
   if (activeRegion && !active.isConnected) {
     let target = active.id ? document.getElementById(active.id) : null;
-    target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
-      (candidate) => softFocusKey(candidate) === activeKey,
-    );
+    if (activeKey) {
+      target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
+        (candidate) => softFocusKey(candidate) === activeKey,
+      );
+    }
     if (!target && activeRegion.isConnected && activeRegion.getClientRects().length) {
       activeRegion.tabIndex = -1;
       target = activeRegion;

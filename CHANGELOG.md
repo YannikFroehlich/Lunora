@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Board mit Tastatur: j/k bzw. Pfeiltasten wechseln zwischen Tickets, h/l zwischen Spalten, Enter öffnet,
+  1–5 setzen den Status, c legt ein neues Ticket an, / springt in die Suche und ? zeigt alle Kürzel (LUNORA-33).
+- Nach einer Aktualisierung ohne Neuladen bleibt der Tastaturfokus auf einem Link jetzt dort, wo er war, statt auf
+  einen anderen Link der Seite zu springen.
 - Backlog: Mehrere Tickets lassen sich jetzt per Shift-Klick als Bereich auswählen (X wählt die Zeile mit dem Fokus,
   Esc hebt die Auswahl auf). Die Sammelleiste und das Rechtsklick-Menü können zusätzlich Labels hinzufügen oder
   entfernen und die Leiste die Priorität setzen; Änderungen an zehn oder mehr Tickets fragen vorher nach

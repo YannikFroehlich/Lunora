@@ -608,3 +608,131 @@ document.addEventListener("change", (event) => {
     submitShift(bar, event.shiftKey ? 0 : step, event.shiftKey ? step : 0);
   });
 })();
+
+// Keyboard shortcuts (LUNORA-33). Everywhere on the ticket pages: c opens "Ticket erstellen", /
+// the search, ? the overview. On the board: j/k/↓/↑ move within a column, h/l/←/→ to the next
+// column, Enter opens the focused ticket (it is a link), 1–5 set its status. Never while typing,
+// with Ctrl/Alt/Cmd held, or while a dialog or menu is open.
+(() => {
+  const typingTarget = (target) =>
+    target instanceof Element &&
+    (target.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+      target.closest("[contenteditable]:not([contenteditable='false'])"));
+  const visible = (element) => element.getClientRects().length > 0;
+  const board = () => document.querySelector("[data-ticket-board]");
+  const cardOf = (element) => element?.closest?.("[data-ticket-card]");
+  const focusCard = (card) => {
+    if (!card) return;
+    const link = card.querySelector(".ticket-card-title");
+    link?.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  // Columns are [data-ticket-column] boxes; grouped by project they repeat per lane.
+  const columns = () => [...(board()?.querySelectorAll("[data-ticket-column]") || [])].filter(visible);
+  const cardsIn = (column) => [...column.querySelectorAll("[data-ticket-card]")].filter(visible);
+  const firstCard = () => {
+    for (const column of columns()) {
+      const cards = cardsIn(column);
+      if (cards.length) return cards[0];
+    }
+    return null;
+  };
+
+  const moveVertical = (card, step) => {
+    const status = card.closest("[data-ticket-column]")?.dataset.ticketColumn;
+    // Across lanes too: all boxes of the same status, top to bottom.
+    const cards = columns()
+      .filter((column) => column.dataset.ticketColumn === status)
+      .flatMap(cardsIn);
+    return cards[cards.indexOf(card) + step] || null;
+  };
+
+  const moveHorizontal = (card, step) => {
+    const column = card.closest("[data-ticket-column]");
+    const row = columns().filter((item) => item.parentElement === column.parentElement);
+    const index = cardsIn(column).indexOf(card);
+    for (let position = row.indexOf(column) + step; position >= 0 && position < row.length; position += step) {
+      const cards = cardsIn(row[position]);
+      if (cards.length) return cards[Math.min(index, cards.length - 1)];
+    }
+    return null;
+  };
+
+  const setStatus = (card, number) => {
+    const statuses = [...new Set(columns().map((column) => column.dataset.ticketColumn))];
+    const status = statuses[number - 1];
+    const button = status && card.querySelector(`[data-card-status-form] button[value="${status}"]`);
+    // No button: the ticket already has that status.
+    button?.form.requestSubmit(button);
+  };
+
+  const MOVES = {
+    j: [moveVertical, 1],
+    ArrowDown: [moveVertical, 1],
+    k: [moveVertical, -1],
+    ArrowUp: [moveVertical, -1],
+    l: [moveHorizontal, 1],
+    ArrowRight: [moveHorizontal, 1],
+    h: [moveHorizontal, -1],
+    ArrowLeft: [moveHorizontal, -1],
+  };
+
+  // A status change or a background refresh replaces the board's markup, and with it the focused
+  // card: the focus follows the ticket to its new place instead of falling back to the page.
+  let lastCard = null;
+  document.addEventListener("focusin", (event) => {
+    lastCard = cardOf(event.target) || null;
+  });
+  document.addEventListener("lunora:soft-update", () => {
+    if (!lastCard || lastCard.isConnected || typingTarget(document.activeElement)) return;
+    if (document.querySelector("dialog[open]")) return;
+    focusCard(board()?.querySelector(`[data-ticket-card="${lastCard.dataset.ticketCard}"]`));
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (typingTarget(event.target)) return;
+    if (document.querySelector("dialog[open], [role='menu']:not([hidden]), details.details-menu[open]")) return;
+
+    if (event.key === "?") {
+      event.preventDefault();
+      document.getElementById("ticket-shortcuts")?.showModal();
+      return;
+    }
+    if (event.key === "/") {
+      const search = document.querySelector("[data-ticket-filters] input[name='q']");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      search.select();
+      return;
+    }
+    if (event.key === "c") {
+      const dialog = document.getElementById("ticket-create");
+      if (!dialog) return;
+      event.preventDefault();
+      dialog.showModal();
+      return;
+    }
+    if (!board()) return;
+    const card = cardOf(document.activeElement);
+    if (event.key === "Escape" && card) {
+      event.preventDefault();
+      document.activeElement.blur();
+      return;
+    }
+    if (card && /^[1-5]$/.test(event.key)) {
+      event.preventDefault();
+      setStatus(card, Number(event.key));
+      return;
+    }
+    const move = MOVES[event.key];
+    if (!move || event.shiftKey) return;
+    // Arrow keys only steer cards once one has the focus; otherwise they scroll as usual.
+    if (!card && event.key.startsWith("Arrow")) return;
+    const target = card ? move[0](card, move[1]) : firstCard();
+    if (card && !target) return;
+    event.preventDefault();
+    focusCard(target);
+  });
+})();
