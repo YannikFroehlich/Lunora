@@ -20,6 +20,7 @@
     <fieldset class="tickets-quick-filters">
         <legend class="visually-hidden">Schnellfilter</legend>
         <label class="tickets-chip"><input type="checkbox" name="blocked" value="1" {% if filters.blocked %}checked{% endif %}><i class="fa-solid fa-ban" aria-hidden="true"></i> Blockiert</label>
+        {% if show_hide_done %}<label class="tickets-chip"><input type="checkbox" name="hide_done" value="1" {% if filters.hide_done %}checked{% endif %}><i class="fa-regular fa-eye-slash" aria-hidden="true"></i> Erledigte ausblenden</label>{% endif %}
     </fieldset>
     {% if filters.epics %}
     <select name="epic" aria-label="Epic">

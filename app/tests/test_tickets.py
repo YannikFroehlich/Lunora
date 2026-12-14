@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import (
+    TASK_COLOR_CHOICES,
     Note,
     Profile,
     Release,
@@ -16,6 +17,7 @@ from app.models import (
     TaskLabel,
     TaskList,
     TaskShare,
+    TaskTemplate,
     TicketEvent,
     TicketLink,
     suggest_project_key,
@@ -1779,3 +1781,195 @@ class SprintAndArchiveTests(TestCase):
         sprint.delete()
         restore_item(self.user, item.pk)
         self.assertIsNone(Task.objects.get(pk=ticket.pk).sprint)
+
+    def test_timeline_hides_archived_filters_collapses_epics_and_shows_markers(self):
+        today = timezone.localdate()
+        epic = Task.objects.create(
+            user=self.user, title="Plattform", task_list=self.project, kind=Task.KIND_EPIC
+        )
+        open_bug = Task.objects.create(
+            user=self.user,
+            title="Login kaputt",
+            task_list=self.project,
+            epic=epic,
+            kind=Task.KIND_BUG,
+            start_date=today,
+            due_at=timezone.now() + timedelta(days=5),
+        )
+        done_task = Task.objects.create(
+            user=self.user,
+            title="Schon fertig",
+            task_list=self.project,
+            epic=epic,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            due_at=timezone.now() + timedelta(days=2),
+        )
+        archived = Task.objects.create(
+            user=self.user,
+            title="Im Archiv",
+            task_list=self.project,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            archived_at=timezone.now(),
+        )
+        Release.objects.create(task_list=self.project, name="1.0", release_date=today + timedelta(days=3))
+        Sprint.objects.create(
+            owner=self.user,
+            name="Sprint 1",
+            state=Sprint.STATE_ACTIVE,
+            start_date=today,
+            end_date=today + timedelta(days=10),
+        )
+
+        response = self.client.get("/tickets/timeline/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, open_bug.key)
+        self.assertContains(response, done_task.key)
+        self.assertNotContains(response, archived.key)
+        self.assertContains(response, f'data-timeline-epic-toggle="{epic.pk}"')
+        self.assertContains(response, f'data-timeline-epic-child="{epic.pk}"')
+        self.assertContains(response, "Release: 1.0")
+        self.assertContains(response, "Sprint-Start: Sprint 1")
+
+        # Hide done tickets via quick filter.
+        filtered = self.client.get("/tickets/timeline/?hide_done=1")
+        self.assertContains(filtered, open_bug.key)
+        self.assertNotContains(filtered, done_task.key)
+
+        # Filter by kind keeps the parent epic for grouping.
+        by_kind = self.client.get("/tickets/timeline/?kind=bug")
+        self.assertContains(by_kind, open_bug.key)
+        self.assertContains(by_kind, epic.key)
+        self.assertNotContains(by_kind, done_task.key)
+
+        # Markers can be hidden.
+        no_markers = self.client.get("/tickets/timeline/?markers=0")
+        self.assertNotContains(no_markers, "timeline-marker-pin")
+
+    def test_ticket_area_labels_templates_and_duplicate(self):
+        # Labels can be added and deleted with return_to pointing back into /tickets/.
+        add_res = self._post(
+            form_name="task_label_add",
+            name="Backend",
+            color=TASK_COLOR_CHOICES[0][0],
+            return_to="/tickets/backlog/",
+        )
+        self.assertRedirects(add_res, "/tickets/backlog/", fetch_redirect_response=False)
+        label = TaskLabel.objects.get(owner=self.user, name="Backend")
+
+        # Create ticket with label and subtask, save as template, use template, and duplicate.
+        ticket = Task.objects.create(
+            user=self.user,
+            title="Release vorbereiten",
+            description="Wichtige **Checkliste**",
+            priority=Task.PRIORITY_HIGH,
+            task_list=self.project,
+        )
+        ticket.labels.add(label)
+        Task.objects.create(
+            user=self.user, parent=ticket, task_list=self.project, title="Tests laufen lassen"
+        )
+
+        detail = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(detail, "ticket-labels-manage")
+        self.assertContains(detail, "Duplizieren")
+        self.assertContains(detail, "Als Vorlage")
+
+        # Save as template with return_to back to ticket detail.
+        tpl_save = self._post(
+            form_name="task_template_save",
+            task_id=ticket.pk,
+            return_to=f"/browse/{ticket.key}/",
+        )
+        self.assertRedirects(tpl_save, f"/browse/{ticket.key}/", fetch_redirect_response=False)
+        template = TaskTemplate.objects.get(owner=self.user, title="Release vorbereiten")
+
+        # Use template from ticket area with open_ticket=1 redirects to the new ticket.
+        tpl_use = self._post(
+            form_name="task_template_use",
+            template_id=template.pk,
+            open_ticket="1",
+            return_to="/tickets/",
+        )
+        created_from_tpl = (
+            Task.objects.filter(user=self.user, title="Release vorbereiten").exclude(pk=ticket.pk).get()
+        )
+        self.assertRedirects(tpl_use, f"/browse/{created_from_tpl.key}/", fetch_redirect_response=False)
+        self.assertEqual(created_from_tpl.subtasks.count(), 1)
+
+        # Duplicate with subtasks.
+        dup_with = self._post(form_name="ticket_duplicate", task_id=ticket.pk, include_subtasks="1")
+        clone_with = Task.objects.get(user=self.user, title="Release vorbereiten (Kopie)")
+        self.assertRedirects(dup_with, f"/browse/{clone_with.key}/", fetch_redirect_response=False)
+        self.assertEqual(clone_with.description, "Wichtige **Checkliste**")
+        self.assertEqual(clone_with.priority, Task.PRIORITY_HIGH)
+        self.assertEqual(list(clone_with.labels.all()), [label])
+        self.assertEqual(clone_with.subtasks.count(), 1)
+
+        # Duplicate without subtasks.
+        self._post(form_name="ticket_duplicate", task_id=ticket.pk, include_subtasks="0")
+        clones = Task.objects.filter(user=self.user, title="Release vorbereiten (Kopie)").order_by("id")
+        self.assertEqual(clones.last().subtasks.count(), 0)
+
+        # Other user cannot duplicate someone else's ticket.
+        self.client.force_login(self.bob)
+        before_count = Task.objects.count()
+        self._post(form_name="ticket_duplicate", task_id=ticket.pk)
+        self.assertEqual(Task.objects.count(), before_count)
+
+        # Delete label honors return_to.
+        self.client.force_login(self.user)
+        del_res = self._post(
+            form_name="task_label_delete",
+            task_label_id=label.pk,
+            return_to="/tickets/",
+        )
+        self.assertRedirects(del_res, "/tickets/", fetch_redirect_response=False)
+        self.assertFalse(TaskLabel.objects.filter(pk=label.pk).exists())
+
+    def test_ticket_markdown_and_visible_ticket_key_autolinking(self):
+        other_project = TaskList.objects.create(owner=self.bob, name="Geheim", key="SEC")
+        secret_ticket = Task.objects.create(user=self.bob, title="Vertraulich", task_list=other_project)
+        visible_other = Task.objects.create(user=self.user, title="Sichtbares Ziel", task_list=self.project)
+        ticket = Task.objects.create(
+            user=self.user,
+            title="Markdown-Test",
+            task_list=self.project,
+            description=(
+                "## Plan\n"
+                "- [x] Erledigt mit **Fett** und *Kursiv*\n"
+                "- [ ] Offen: siehe "
+                f"{visible_other.key}, {secret_ticket.key} und `code {visible_other.key}`\n\n"
+                "[Doku](https://example.com) und [XSS](javascript:alert(1))\n\n"
+                "```python\n"
+                f"x = '<script>alert(1)</script>' # {visible_other.key}\n"
+                "```\n"
+            ),
+        )
+        TaskComment.objects.create(
+            task=ticket,
+            author=self.user,
+            body=f"Verweis auf {visible_other.key} und {secret_ticket.key} <script>bad()</script>",
+        )
+
+        response = self.client.get(f"/browse/{ticket.key}/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        # Markdown elements rendered cleanly.
+        self.assertIn("<h4>Plan</h4>", html)
+        self.assertIn("<strong>Fett</strong>", html)
+        self.assertIn("<em>Kursiv</em>", html)
+        self.assertIn('class="md-check is-checked"', html)
+        self.assertIn(
+            '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Doku</a>', html
+        )
+        self.assertIn("<pre><code>", html)
+        # XSS escaped and javascript: links blocked.
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertNotIn("<script>bad()</script>", html)
+        self.assertNotIn('href="javascript:', html)
+        # Visible ticket key auto-linked, secret ticket key NOT linked, inline code NOT linked.
+        self.assertIn(f'href="/browse/{visible_other.key}/"', html)
+        self.assertNotIn(f'href="/browse/{secret_ticket.key}/"', html)
+        self.assertIn(f"<code>code {visible_other.key}</code>", html)

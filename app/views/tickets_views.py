@@ -5,11 +5,11 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET
 
-from app.forms import TaskForm, TaskListForm, inline_ticket_form
-from app.models import TASK_COLOR_CHOICES, Task, TicketAttachment
+from app.forms import TaskForm, TaskLabelForm, TaskListForm, inline_ticket_form
+from app.models import TASK_COLOR_CHOICES, Task, TaskLabel, TaskTemplate, TicketAttachment
 from app.services.file_responses import attachment_response
 from app.services.system_settings import disabled_feature_response, feature_enabled
-from app.services.tasks import find_project, find_ticket, project_overview, project_timeline
+from app.services.tasks import find_project, find_ticket, project_overview
 from app.services.ticket_files import (
     TICKET_FILE_ACCEPT,
     attachment_content_type,
@@ -30,6 +30,7 @@ from app.services.tickets import (
     ticket_projects_context,
     ticket_scope,
     ticket_sidebar,
+    ticket_timeline,
 )
 
 PROJECT_TABS = ("overview", "releases")
@@ -60,6 +61,13 @@ def ticket_shell_context(request, project, active, base_url=""):
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
         "project_color_choices": TASK_COLOR_CHOICES,
+        "ticket_labels": list(TaskLabel.objects.filter(owner=request.user)),
+        "ticket_label_form": TaskLabelForm(auto_id="id_ticket_label_%s"),
+        "ticket_templates": list(
+            TaskTemplate.objects.filter(owner=request.user)
+            .select_related("task_list")
+            .prefetch_related("labels")
+        ),
     }
 
 
@@ -88,12 +96,7 @@ def tickets_home(request, view="board"):
         context["archive"] = ticket_archive(request.user, projects, request.GET)
         return render(request, "app/tickets/archive.html", context)
     if view == "timeline":
-        context["timeline"] = project_timeline(
-            request.user,
-            projects,
-            request.GET.get("start") or request.GET.get("month"),
-            request.GET.get("scale"),
-        )
+        context["timeline"] = ticket_timeline(request.user, projects, request.GET)
         context["status_choices"] = Task.STATUS_CHOICES
         return render(request, "app/tickets/timeline.html", context)
     grouped = request.GET.get("group") == "project" and len(projects) > 1

@@ -37,6 +37,7 @@ from app.services.tasks import (
     delete_task_label,
     delete_task_list,
     delete_task_template,
+    duplicate_ticket,
     edit_task_comment,
     get_tasks_context,
     leave_task_share,
@@ -398,12 +399,15 @@ def tasks(request):
         else:
             if template:
                 django_messages.success(request, f"Vorlage „{template.title}“ gespeichert.")
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_template_use":
         use_form = TaskTemplateUseForm(request.POST)
         task = (
             create_task_from_template(
-                request.user, use_form.cleaned_data["template_id"], due_at=use_form.cleaned_data["due_at"]
+                request.user,
+                use_form.cleaned_data["template_id"],
+                due_at=use_form.cleaned_data["due_at"],
+                task_list_id=request.POST.get("task_list_id") or None,
             )
             if use_form.is_valid()
             else None
@@ -412,11 +416,26 @@ def tasks(request):
             django_messages.error(request, "Ticket konnte nicht aus der Vorlage erstellt werden.")
         else:
             django_messages.success(request, f"Ticket „{task.title}“ aus Vorlage erstellt.")
-        return redirect(request.get_full_path())
+            if task.key and request.POST.get("open_ticket") == "1":
+                return redirect("ticket_detail", task.key)
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_template_delete":
         if delete_task_template(request.user, request.POST.get("template_id") or 0):
             django_messages.success(request, "Vorlage gelöscht.")
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_duplicate":
+        clone = duplicate_ticket(
+            request.user,
+            request.POST.get("task_id") or 0,
+            include_subtasks=request.POST.get("include_subtasks") != "0",
+        )
+        if clone is None:
+            django_messages.error(request, "Ticket konnte nicht dupliziert werden.")
+            return redirect(local_return_to(request) or request.get_full_path())
+        django_messages.success(request, f"Ticket {clone.key or clone.title} als Kopie erstellt.")
+        if clone.key:
+            return redirect("ticket_detail", clone.key)
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_delete":
         if item := trash_task(request.user, request.POST.get("task_id") or 0):
             trashed_message(request, item, "Ticket in den Papierkorb gelegt.")
@@ -511,14 +530,14 @@ def tasks(request):
                 django_messages.error(request, " ".join(error.messages))
         else:
             django_messages.error(request, "Der Labelname darf nicht leer sein.")
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_label_delete":
         try:
             delete_task_label(request.user, request.POST.get("task_label_id"))
             django_messages.success(request, "Label gelöscht.")
         except TaskLabel.DoesNotExist:
             pass
-        return redirect(request.get_full_path())
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_reorder":
         try:
             move_task(

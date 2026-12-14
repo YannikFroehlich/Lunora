@@ -1,0 +1,281 @@
+"""Safe, dependency-free Markdown renderer with automatic ticket-key linking (LUNORA-55).
+
+Used for ticket descriptions and comments on /browse/<key>/. Raw HTML is always escaped first;
+only http(s), mailto and same-origin relative URLs are turned into links, and ticket keys
+(such as LUNORA-12) are linked only when the viewer can actually see that ticket.
+"""
+
+import re
+from functools import reduce
+from operator import or_
+
+from django.db.models import Q
+from django.urls import reverse
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
+
+from app.services.tasks import visible_tasks
+
+TICKET_KEY_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]{1,9})-(\d+)(?![A-Za-z0-9_-])")
+FENCE_RE = re.compile(r"^\s*```([A-Za-z0-9_+-]*)\s*$")
+HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*$")
+HR_RE = re.compile(r"^\s*(?:---+|\*\*\*+)\s*$")
+UL_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
+CHECK_RE = re.compile(r"^\[([ xX])\]\s+(.*)$")
+OL_RE = re.compile(r"^\s*\d+[.)]\s+(.*)$")
+QUOTE_RE = re.compile(r"^\s*>\s?(.*)$")
+
+INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+MD_LINK_RE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
+BARE_URL_RE = re.compile(r"(?<![A-Za-z0-9_=/\"'])(https?://[^\s<>\"']+)")
+BOLD_RE = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
+STRIKE_RE = re.compile(r"~~(.+?)~~")
+ITALIC_RE = re.compile(
+    r"(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)|(?<![A-Za-z0-9_])_(?!\s)(.+?)(?<!\s)_(?![A-Za-z0-9_])"
+)
+
+SAFE_URL_SCHEMES = ("http://", "https://", "mailto:")
+TRAILING_PUNCT = ".,;:!?)]}"
+
+
+def extract_ticket_keys(texts):
+    """Return all unique (PROJECT_KEY, number) pairs mentioned across ``texts``."""
+    pairs = set()
+    for text in texts:
+        if not text:
+            continue
+        for match in TICKET_KEY_MENTION_RE.finditer(text):
+            pairs.add((match.group(1), int(match.group(2))))
+    return pairs
+
+
+def visible_ticket_map(user, texts):
+    """Map visible ticket keys (e.g. 'LUNORA-12') mentioned in ``texts`` to their title and URL.
+
+    Single batched query scoped to ``visible_tasks(user)`` so invisible or non-existent keys stay
+    plain text and never leak existence or titles.
+    """
+    pairs = extract_ticket_keys(texts)
+    if not pairs or not getattr(user, "is_authenticated", False):
+        return {}
+    condition = reduce(or_, (Q(task_list__key=key, number=number) for key, number in pairs))
+    tickets = (
+        visible_tasks(user)
+        .filter(condition, number__isnull=False)
+        .select_related("task_list")
+        .only("id", "number", "title", "task_list__key")
+    )
+    result = {}
+    for ticket in tickets:
+        key = ticket.key
+        if key:
+            result[key] = {"title": ticket.title, "url": reverse("ticket_detail", args=[key])}
+    return result
+
+
+def _safe_url(raw_url):
+    url = raw_url.strip()
+    if not url:
+        return None
+    lower = url.lower()
+    if lower.startswith(SAFE_URL_SCHEMES):
+        return url
+    if url.startswith("/") and not url.startswith("//"):
+        return url
+    return None
+
+
+def _render_inline(text, ticket_map):
+    """Escape raw text and apply safe inline Markdown and ticket-key linking."""
+    tokens = []
+
+    def stash(html):
+        placeholder = f"\x00T{len(tokens)}\x00"
+        tokens.append(html)
+        return placeholder
+
+    # 1. Extract inline code spans first so their content is never parsed as Markdown or ticket keys.
+    def replace_code(match):
+        return stash(f"<code>{escape(match.group(1))}</code>")
+
+    working = INLINE_CODE_RE.sub(replace_code, text)
+
+    # 2. Extract Markdown links [label](url).
+    def replace_md_link(match):
+        label, raw_url = match.group(1), match.group(2)
+        safe = _safe_url(raw_url)
+        if not safe:
+            return match.group(0)
+        attrs = (
+            ' target="_blank" rel="noopener noreferrer"'
+            if safe.lower().startswith(("http://", "https://"))
+            else ""
+        )
+        return stash(f'<a href="{escape(safe)}"{attrs}>{escape(label)}</a>')
+
+    working = MD_LINK_RE.sub(replace_md_link, working)
+
+    # 3. Extract bare http(s) URLs.
+    def replace_bare_url(match):
+        raw_url = match.group(1)
+        trailing = ""
+        while raw_url and raw_url[-1] in TRAILING_PUNCT:
+            if raw_url[-1] == ")" and raw_url.count("(") >= raw_url.count(")"):
+                break
+            trailing = raw_url[-1] + trailing
+            raw_url = raw_url[:-1]
+        safe = _safe_url(raw_url)
+        if not safe:
+            return match.group(0)
+        escaped_url = escape(safe)
+        return (
+            stash(f'<a href="{escaped_url}" target="_blank" rel="noopener noreferrer">{escaped_url}</a>')
+            + trailing
+        )
+
+    working = BARE_URL_RE.sub(replace_bare_url, working)
+
+    # 4. Escape all remaining plain text (placeholders use NUL bytes, unaffected by HTML escaping).
+    escaped = escape(working)
+
+    # 5. Auto-link visible ticket keys (e.g. LUNORA-12) before emphasis so keys inside bold/lists work.
+    if ticket_map:
+
+        def replace_ticket_key(match):
+            key = f"{match.group(1)}-{match.group(2)}"
+            info = ticket_map.get(key)
+            if not info:
+                return key
+            title = escape(f"{key}: {info['title']}")
+            url = escape(info["url"])
+            return stash(f'<a class="ticket-key-link" href="{url}" title="{title}">{escape(key)}</a>')
+
+        escaped = TICKET_KEY_MENTION_RE.sub(replace_ticket_key, escaped)
+
+    # 6. Inline emphasis (bold, strikethrough, italic).
+    escaped = BOLD_RE.sub(lambda m: f"<strong>{m.group(1) or m.group(2)}</strong>", escaped)
+    escaped = STRIKE_RE.sub(lambda m: f"<del>{m.group(1)}</del>", escaped)
+    escaped = ITALIC_RE.sub(lambda m: f"<em>{m.group(1) or m.group(2)}</em>", escaped)
+
+    # 7. Restore stashed HTML tokens.
+    for index, html in enumerate(tokens):
+        escaped = escaped.replace(f"\x00T{index}\x00", html)
+    return escaped
+
+
+def render_ticket_markdown(text, *, ticket_map=None):
+    """Render ``text`` as safe HTML with Markdown formatting and visible ticket-key links."""
+    if not text:
+        return mark_safe("")
+    ticket_map = ticket_map or {}
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    blocks = []
+    index = 0
+    total = len(lines)
+
+    while index < total:
+        line = lines[index]
+
+        if not line.strip():
+            index += 1
+            continue
+
+        # Fenced code block
+        if FENCE_RE.match(line):
+            code_lines = []
+            index += 1
+            while index < total and not FENCE_RE.match(lines[index]):
+                code_lines.append(lines[index])
+                index += 1
+            if index < total:
+                index += 1
+            blocks.append(f"<pre><code>{escape(chr(10).join(code_lines))}</code></pre>")
+            continue
+
+        # Horizontal rule
+        if HR_RE.match(line):
+            blocks.append("<hr>")
+            index += 1
+            continue
+
+        # Heading (# -> h3 .. #### -> h6 so page h1/h2 hierarchy stays valid)
+        heading = HEADING_RE.match(line)
+        if heading:
+            level = min(len(heading.group(1)) + 2, 6)
+            blocks.append(f"<h{level}>{_render_inline(heading.group(2), ticket_map)}</h{level}>")
+            index += 1
+            continue
+
+        # Blockquote
+        if QUOTE_RE.match(line):
+            quote_lines = []
+            while index < total:
+                qmatch = QUOTE_RE.match(lines[index])
+                if not qmatch:
+                    break
+                quote_lines.append(qmatch.group(1))
+                index += 1
+            inner = "<br>".join(_render_inline(item, ticket_map) for item in quote_lines)
+            blocks.append(f"<blockquote><p>{inner}</p></blockquote>")
+            continue
+
+        # Unordered list / checklist
+        if UL_RE.match(line):
+            items = []
+            has_checklist = False
+            while index < total:
+                umatch = UL_RE.match(lines[index])
+                if not umatch:
+                    break
+                body = umatch.group(1)
+                cmatch = CHECK_RE.match(body)
+                if cmatch:
+                    has_checklist = True
+                    checked = cmatch.group(1).lower() == "x"
+                    state_cls = " is-checked" if checked else ""
+                    sr_label = "Erledigt: " if checked else "Offen: "
+                    icon = '<i class="fa-solid fa-check" aria-hidden="true"></i>' if checked else ""
+                    items.append(
+                        f'<li class="md-check{state_cls}">'
+                        f'<span class="md-checkbox{state_cls}" aria-hidden="true">{icon}</span>'
+                        f'<span class="visually-hidden">{sr_label}</span>'
+                        f"<span>{_render_inline(cmatch.group(2), ticket_map)}</span></li>"
+                    )
+                else:
+                    items.append(f"<li>{_render_inline(body, ticket_map)}</li>")
+                index += 1
+            ul_cls = ' class="md-checklist"' if has_checklist else ""
+            blocks.append(f"<ul{ul_cls}>{''.join(items)}</ul>")
+            continue
+
+        # Ordered list
+        if OL_RE.match(line):
+            items = []
+            while index < total:
+                omatch = OL_RE.match(lines[index])
+                if not omatch:
+                    break
+                items.append(f"<li>{_render_inline(omatch.group(1), ticket_map)}</li>")
+                index += 1
+            blocks.append(f"<ol>{''.join(items)}</ol>")
+            continue
+
+        # Paragraph (group consecutive non-block lines)
+        para_lines = []
+        while index < total:
+            current = lines[index]
+            if (
+                not current.strip()
+                or FENCE_RE.match(current)
+                or HR_RE.match(current)
+                or HEADING_RE.match(current)
+                or QUOTE_RE.match(current)
+                or UL_RE.match(current)
+                or OL_RE.match(current)
+            ):
+                break
+            para_lines.append(_render_inline(current, ticket_map))
+            index += 1
+        blocks.append(f"<p>{'<br>'.join(para_lines)}</p>")
+
+    return mark_safe("\n".join(blocks))

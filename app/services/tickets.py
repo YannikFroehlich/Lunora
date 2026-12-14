@@ -13,7 +13,14 @@ from django.utils import timezone
 
 from app.models import Conversation, Release, Sprint, Task, TaskLabel, TaskList, TicketEvent, TicketLink
 from app.services.notes import display_name, note_title, readable_note_ids
-from app.services.tasks import TICKET_KEY_PATTERN, TRACKED_FIELDS, ticket_context, visible_tasks
+from app.services.tasks import (
+    TICKET_KEY_PATTERN,
+    TRACKED_FIELDS,
+    project_timeline,
+    ticket_context,
+    visible_tasks,
+)
+from app.services.ticket_markdown import render_ticket_markdown, visible_ticket_map
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
@@ -49,7 +56,7 @@ def ticket_scope(user, params):
 
 
 # Query parameters a project chip keeps when it changes the picked projects.
-SCOPE_KEEPS = ("group", "view", "sort", "scale", "start", "sprint")
+SCOPE_KEEPS = ("group", "view", "sort", "scale", "start", "sprint", "markers")
 
 
 def scope_chips(scope, params):
@@ -77,7 +84,7 @@ def scope_chips(scope, params):
             for project in scope["projects"]
         ],
         "hidden": [("project", key) for key in picked]
-        + [(name, value) for name, value in kept if name in ("group", "sprint")],
+        + [(name, value) for name, value in kept if name in ("group", "sprint", "scale", "start", "markers")],
         "reset_url": query(picked),
         "query": urlencode([("project", key) for key in picked]),
     }
@@ -236,7 +243,18 @@ STATUS_FILTERS = {
     f"{Task.STATUS_IN_REVIEW},{Task.STATUS_IN_TEST}": "Review & Test",
 }
 # Filter parameters; any of them set means the list is filtered.
-FILTER_KEYS = ("q", "person", "epic", "kind", "label", "priority", "status", "release", "blocked")
+FILTER_KEYS = (
+    "q",
+    "person",
+    "epic",
+    "kind",
+    "label",
+    "priority",
+    "status",
+    "release",
+    "blocked",
+    "hide_done",
+)
 
 
 def board_filters(user, projects, params):
@@ -257,6 +275,7 @@ def board_filters(user, projects, params):
         "status": status if status in STATUS_FILTERS else "",
         "release": params.get("release") or "",
         "blocked": "1" if params.get("blocked") == "1" else "",
+        "hide_done": "1" if params.get("hide_done") == "1" else "",
         "people": [_person(person) for person in people.values()],
         "epics": tickets.filter(kind=Task.KIND_EPIC).order_by("number"),
         "kinds": [(value, name) for value, name in Task.KIND_CHOICES if value != Task.KIND_EPIC],
@@ -312,7 +331,101 @@ def filter_tickets(tickets, filters):
                 "to_task_id"
             )
         )
+    if filters.get("hide_done"):
+        tickets = tickets.filter(is_done=False)
     return tickets
+
+
+def ticket_timeline(user, projects, params):
+    """The timeline view over ``projects`` with search/filters, archive exclusion and milestone markers."""
+    filters = board_filters(user, projects, params)
+    filtered = is_filtered(filters)
+    base = (
+        scope_tickets(user, projects)
+        .filter(parent__isnull=True, archived_at__isnull=True)
+        .select_related("task_list")
+    )
+    if filtered:
+        matching_non_epics = list(filter_tickets(base.exclude(kind=Task.KIND_EPIC), filters).distinct())
+        matched_epic_ids = {ticket.epic_id for ticket in matching_non_epics if ticket.epic_id}
+        if filters["epic"] == "none":
+            matching_epics = []
+        else:
+            epic_qs = base.filter(kind=Task.KIND_EPIC)
+            if filters["hide_done"]:
+                epic_qs = epic_qs.filter(is_done=False)
+            if filters["epic"].isdigit():
+                matching_epics = list(epic_qs.filter(pk=int(filters["epic"])))
+            else:
+                direct_epics = filter_tickets(epic_qs, filters).values_list("pk", flat=True)
+                matching_epics = list(
+                    epic_qs.filter(Q(pk__in=direct_epics) | Q(pk__in=matched_epic_ids)).distinct()
+                )
+        selected_ids = {ticket.pk for ticket in matching_epics} | {ticket.pk for ticket in matching_non_epics}
+        ticket_qs = base.filter(pk__in=selected_ids)
+    else:
+        ticket_qs = base
+
+    project_ids = [project.pk for project in projects]
+    several_projects = len(projects) > 1
+    raw_markers = []
+    for release in Release.objects.filter(
+        task_list_id__in=project_ids, release_date__isnull=False
+    ).select_related("task_list"):
+        prefix = f"{release.task_list.key} · " if several_projects else ""
+        raw_markers.append(
+            {
+                "date": release.release_date,
+                "kind": "release",
+                "label": f"Release: {prefix}{release.name}",
+            }
+        )
+    for sprint in visible_sprints(user):
+        if sprint.start_date:
+            raw_markers.append(
+                {
+                    "date": sprint.start_date,
+                    "kind": "sprint-start",
+                    "label": f"Sprint-Start: {sprint.name}",
+                }
+            )
+        if sprint.end_date and not sprint.is_infinite:
+            raw_markers.append(
+                {
+                    "date": sprint.end_date,
+                    "kind": "sprint-end",
+                    "label": f"Sprint-Ende: {sprint.name}",
+                }
+            )
+
+    show_markers = params.get("markers") != "0"
+    data = project_timeline(
+        user,
+        projects,
+        params.get("start") or params.get("month"),
+        params.get("scale"),
+        ticket_qs=ticket_qs,
+        markers=raw_markers,
+    )
+    active_filter_params = [(key, filters[key]) for key in FILTER_KEYS if filters[key]]
+    if not show_markers:
+        active_filter_params.append(("markers", "0"))
+    marker_toggle_params = [
+        *[("project", key) for key in params.getlist("project") if key],
+        *[(name, params.get(name)) for name in ("scale", "start") if params.get(name)],
+        *[(key, filters[key]) for key in FILTER_KEYS if filters[key]],
+    ]
+    if show_markers:
+        marker_toggle_params.append(("markers", "0"))
+    data.update(
+        filters=filters,
+        is_filtered=filtered,
+        filter_query=urlencode(active_filter_params),
+        show_markers=show_markers,
+        has_markers=bool(data["markers"]),
+        marker_toggle_url="?" + urlencode(marker_toggle_params),
+    )
+    return data
 
 
 def visible_sprints(user, *, states=None):
@@ -829,7 +942,10 @@ def ticket_page_context(user, task, *, activity="comments"):
     linked_note = (
         task.note if task.note_id and task.note_id in readable_note_ids(user, [task.note_id]) else None
     )
+    comments = list(task.comments.select_related("author__profile"))
+    ticket_map = visible_ticket_map(user, [task.description, *(comment.body for comment in comments)])
     context.update(
+        description_html=render_ticket_markdown(task.description, ticket_map=ticket_map),
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
@@ -854,11 +970,12 @@ def ticket_page_context(user, task, *, activity="comments"):
         comment_items=[
             {
                 "comment": comment,
+                "body_html": render_ticket_markdown(comment.body, ticket_map=ticket_map),
                 "author": _person(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "is_own": comment.author_id == user.pk,
             }
-            for comment in task.comments.select_related("author__profile")
+            for comment in comments
         ],
         history=[
             {

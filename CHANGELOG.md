@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Beschreibungen und Kommentare rendern sicheres Markdown (Überschriften, Listen, Checklisten, Fettschrift, Kursiv, Codeblöcke, Links) und verlinken sichtbare Ticket-Schlüssel wie `LUNORA-12` automatisch auf `/browse/<key>/` (LUNORA-55).
+- Ticket-Bereich: Labels lassen sich über einen eigenen Dialog in der Seitenleiste und direkt auf der Ticket-Detailseite anlegen und löschen; Vorlagen lassen sich auf `/browse/<key>/` speichern und im „Ticket erstellen“-Dialog verwenden; Tickets haben einen „Duplizieren“-Button (mit oder ohne Unteraufgaben, LUNORA-54).
+- Zeitachse (`/tickets/timeline/`): archivierte Tickets werden ausgeblendet, die bekannte Filter- und Suchleiste (inkl. „Erledigte ausblenden“) steht bereit, Epics lassen sich ein- und ausklappen und Release- sowie Sprint-Grenzen erscheinen als ausblendbare Meilenstein-Linien (LUNORA-53).
+
 - Board: Der Kopf ist deutlich kompakter. Die Projekt-Chips sind kleiner, der Sprint-Fortschritt steht in einer Zeile („54/60 erledigt“), der Burndown klappt direkt neben dem Sprintnamen auf, der Drag-and-Drop-Hinweis der Filterleiste steckt hinter einem Info-Symbol und die Backlog-Leiste ist schmaler (LUNORA-70).
 - Backlog: Mit „Sortieren: Manuell (Rang)“ lassen sich die eigenen Tickets im Backlog und in jedem Sprint per Drag-and-Drop oder mit Alt+↑/↓ in eine feste Reihenfolge bringen (LUNORA-56).
 - Tickets haben Anhänge: Screenshots, Logs und Dokumente lassen sich auf der Ticketseite auswählen, hineinziehen oder mit Strg+V einfügen. Bilder erscheinen als Vorschau, alles ist nur für Leute sichtbar, die das Ticket sehen, zählt zum Speicherplatz, kommt mit dem Ticket aus dem Papierkorb zurück und steht im Datenexport (LUNORA-59).

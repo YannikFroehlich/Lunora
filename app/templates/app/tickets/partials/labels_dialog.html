@@ -1,0 +1,43 @@
+<dialog class="ticket-dialog" id="ticket-labels-manage" aria-labelledby="ticket-labels-manage-title">
+    <div class="glass-panel ticket-dialog-panel">
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-labels-manage-title">Labels verwalten</h2>
+            <button class="icon-button" type="button" commandfor="ticket-labels-manage" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="ticket-labels-manage-body">
+            <form class="ticket-labels-add-form" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="task_label_add">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <label class="visually-hidden" for="{{ ticket_label_form.name.id_for_label }}">Labelname</label>
+                {{ ticket_label_form.name }}
+                <label class="visually-hidden" for="{{ ticket_label_form.color.id_for_label }}">Labelfarbe</label>
+                {{ ticket_label_form.color }}
+                <button class="primary-button is-compact" type="submit">Hinzufügen</button>
+            </form>
+            <div class="soft-contents" id="ticket-labels-manage-list" data-soft-region>
+                {% if ticket_labels %}
+                <ul class="ticket-labels-manage-list">
+                    {% for label in ticket_labels %}
+                    <li>
+                        <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>
+                        <form method="post" action="{% url 'tasks' %}" data-confirm="Label „{{ label.name }}“ löschen?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="task_label_delete">
+                            <input type="hidden" name="task_label_id" value="{{ label.pk }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="icon-button" type="submit" aria-label="Label {{ label.name }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="ticket-muted">Noch keine Labels angelegt.</p>
+                {% endif %}
+            </div>
+        </div>
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="ticket-labels-manage" command="close">Schließen</button>
+        </footer>
+    </div>
+</dialog>

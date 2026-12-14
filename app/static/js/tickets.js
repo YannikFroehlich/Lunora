@@ -986,3 +986,49 @@ document.addEventListener("change", (event) => {
   });
   document.addEventListener("lunora:soft-update", apply);
 })();
+
+// Timeline: collapse/expand epic rows (LUNORA-53), kept across soft refreshes in localStorage.
+(() => {
+  const storageKey = "lunora-timeline-collapsed";
+  const load = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      return new Set(Array.isArray(raw) ? raw.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  };
+  const save = (collapsed) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...collapsed]));
+    } catch {
+      // Storage unavailable (private mode / quota).
+    }
+  };
+  const apply = () => {
+    const collapsed = load();
+    document.querySelectorAll("[data-timeline-epic-toggle]").forEach((button) => {
+      const id = button.dataset.timelineEpicToggle;
+      const isCollapsed = collapsed.has(id);
+      button.setAttribute("aria-expanded", String(!isCollapsed));
+      document.querySelectorAll(`tr[data-timeline-epic-child="${id}"]`).forEach((row) => {
+        row.hidden = isCollapsed;
+      });
+    });
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-timeline-epic-toggle]");
+    if (!button) return;
+    const id = button.dataset.timelineEpicToggle;
+    const collapsed = load();
+    if (collapsed.has(id)) {
+      collapsed.delete(id);
+    } else {
+      collapsed.add(id);
+    }
+    save(collapsed);
+    apply();
+  });
+  document.addEventListener("lunora:soft-update", apply);
+  apply();
+})();

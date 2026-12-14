@@ -1,18 +1,56 @@
 <dialog class="ticket-dialog" id="ticket-create" aria-labelledby="ticket-create-title">
-    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-ticket-form>
-        {% csrf_token %}
-        <input type="hidden" name="form_name" value="task_add">
-        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+    <div class="glass-panel ticket-dialog-panel">
         <header class="ticket-dialog-head">
             <h2 id="ticket-create-title">Ticket erstellen</h2>
             <button class="icon-button" type="button" commandfor="ticket-create" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
-        {% include "app/tickets/partials/ticket_form.html" with form=create_form %}
-        <footer class="ticket-dialog-foot">
-            <span class="ticket-muted" data-next-key></span>
-            <button class="ghost-button" type="button" commandfor="ticket-create" command="close">Abbrechen</button>
-            <button class="primary-button" type="submit">Erstellen</button>
-        </footer>
-    </form>
+        {% if ticket_templates %}
+        <details class="ticket-dialog-templates disclosure disclosure--compact">
+            <summary><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Aus Vorlage erstellen ({{ ticket_templates|length }})</summary>
+            <ul class="ticket-template-list">
+                {% for tpl in ticket_templates %}
+                <li>
+                    <div class="ticket-template-info">
+                        <strong>{{ tpl.title }}</strong>
+                        <span class="ticket-muted">
+                            {% if tpl.task_list %}{{ tpl.task_list.key }}{% endif %}
+                            {% if tpl.subtask_titles %}{% if tpl.task_list %} · {% endif %}{{ tpl.subtask_titles|length }} Unteraufgabe{{ tpl.subtask_titles|length|pluralize:"n" }}{% endif %}
+                        </span>
+                    </div>
+                    <div class="ticket-template-actions">
+                        <form method="post" action="{% url 'tasks' %}" data-no-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="task_template_use">
+                            <input type="hidden" name="template_id" value="{{ tpl.pk }}">
+                            {% if project and project.owner_id == request.user.pk %}<input type="hidden" name="task_list_id" value="{{ project.pk }}">{% endif %}
+                            <input type="hidden" name="open_ticket" value="1">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="ghost-button is-compact" type="submit">Verwenden</button>
+                        </form>
+                        <form method="post" action="{% url 'tasks' %}" data-confirm="Vorlage „{{ tpl.title }}“ löschen?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="task_template_delete">
+                            <input type="hidden" name="template_id" value="{{ tpl.pk }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="icon-button" type="submit" aria-label="Vorlage {{ tpl.title }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+        <form method="post" action="{% url 'tasks' %}" class="ticket-dialog-form" data-ticket-form>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_add">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            {% include "app/tickets/partials/ticket_form.html" with form=create_form %}
+            <footer class="ticket-dialog-foot">
+                <span class="ticket-muted" data-next-key></span>
+                <button class="ghost-button" type="button" commandfor="ticket-create" command="close">Abbrechen</button>
+                <button class="primary-button" type="submit">Erstellen</button>
+            </footer>
+        </form>
+    </div>
 </dialog>
 {{ ticket_form_data|json_script:"ticket-form-data" }}

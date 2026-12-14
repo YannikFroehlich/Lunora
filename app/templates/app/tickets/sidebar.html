@@ -32,6 +32,7 @@
     </div>
 
     <div class="tickets-nav-group is-foot">
+        {% if ticket_label_form %}<button type="button" class="tickets-nav-button" commandfor="ticket-labels-manage" command="show-modal"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Labels</span>{% if ticket_labels %}<small>{{ ticket_labels|length }}</small>{% endif %}</button>{% endif %}
         <a href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span></a>
         <a href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Papierkorb</span></a>
     </div>
