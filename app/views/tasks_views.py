@@ -307,7 +307,9 @@ def tasks(request):
     elif form_name == "task_bulk":
         # The backlog's bulk bar: one action for every ticked ticket.
         action = request.POST.get("bulk_action")
-        value = request.POST.get(f"bulk_{action}", "")
+        # Adding and removing a label share one label field.
+        field = "label" if action in ("label_add", "label_remove") else action
+        value = request.POST.get(f"bulk_{field}", "")
         changed = bulk_update_tickets(request.user, request.POST.getlist("task_ids"), action, value)
         if changed:
             django_messages.success(request, f"{changed} Ticket{'' if changed == 1 else 's'} geändert.")

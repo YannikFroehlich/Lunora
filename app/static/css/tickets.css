@@ -3225,3 +3225,13 @@ a.tickets-project-card-head {
     white-space: nowrap;
   }
 }
+
+.ticket-bulk-hint {
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .ticket-bulk-hint {
+    display: none;
+  }
+}

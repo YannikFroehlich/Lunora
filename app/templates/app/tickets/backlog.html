@@ -26,11 +26,11 @@
 {% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort %}
 {% endif %}
 
-<form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk>
+<form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk data-soft>
     {% csrf_token %}
     <input type="hidden" name="form_name" value="task_bulk">
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-    <strong data-bulk-count>Auswahl</strong>
+    <strong data-bulk-count aria-live="polite">Auswahl</strong>
     <label class="visually-hidden" for="bulk-status">Status setzen</label>
     <select id="bulk-status" name="bulk_status">
         {% for value, name in backlog.status_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
@@ -43,6 +43,19 @@
         {% for sprint in backlog.assignable_sprints %}<option value="{{ sprint.pk }}">{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="sprint">Sprint setzen</button>
+    {% endif %}
+    <label class="visually-hidden" for="bulk-priority">Priorität setzen</label>
+    <select id="bulk-priority" name="bulk_priority">
+        {% for value, name in backlog.priority_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="priority">Priorität setzen</button>
+    {% if backlog.labels %}
+    <label class="visually-hidden" for="bulk-label">Label</label>
+    <select id="bulk-label" name="bulk_label">
+        {% for label in backlog.labels %}<option value="{{ label.pk }}">{{ label.name }}</option>{% endfor %}
+    </select>
+    <button class="ghost-button" type="submit" name="bulk_action" value="label_add" title="Label hinzufügen" aria-label="Label hinzufügen"><i class="fa-solid fa-tag" aria-hidden="true"></i> +</button>
+    <button class="ghost-button" type="submit" name="bulk_action" value="label_remove" title="Label entfernen" aria-label="Label entfernen"><i class="fa-solid fa-tag" aria-hidden="true"></i> −</button>
     {% endif %}
     {% if backlog.epics %}
     <label class="visually-hidden" for="bulk-epic">Epic setzen</label>
@@ -64,6 +77,8 @@
     <button class="ghost-button" type="submit" name="bulk_action" value="archive"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
     {% endif %}
     <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
+    <button class="ghost-button" type="button" data-bulk-clear title="Auswahl aufheben (Esc)"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Aufheben</button>
+    <small class="ticket-muted ticket-bulk-hint">Shift-Klick wählt einen Bereich, X die Zeile mit dem Fokus.</small>
 </form>
 
 <div id="backlog-content" data-soft-region data-sprint-board>
@@ -83,6 +98,7 @@
         <input type="hidden" name="bulk_priority" value="">
         <input type="hidden" name="bulk_epic" value="">
         <input type="hidden" name="bulk_release" value="">
+        <input type="hidden" name="bulk_label" value="">
         <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
         <span data-context-ids></span>
     </form>
@@ -357,6 +373,24 @@
             {% endfor %}
         </div>
     </details>
+    {% if backlog.labels %}
+    <details class="tickets-context-sub">
+        <summary><i class="fa-solid fa-tag" aria-hidden="true"></i><span>Label hinzufügen</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
+        <div class="tickets-context-sub-list">
+            {% for label in backlog.labels %}
+            <button type="button" role="menuitem" data-context-action="label_add" data-context-field="label" data-context-value="{{ label.pk }}"><span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span></button>
+            {% endfor %}
+        </div>
+    </details>
+    <details class="tickets-context-sub">
+        <summary><i class="fa-solid fa-tag" aria-hidden="true"></i><span>Label entfernen</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
+        <div class="tickets-context-sub-list">
+            {% for label in backlog.labels %}
+            <button type="button" role="menuitem" data-context-action="label_remove" data-context-field="label" data-context-value="{{ label.pk }}"><span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span></button>
+            {% endfor %}
+        </div>
+    </details>
+    {% endif %}
     <details class="tickets-context-sub">
         <summary><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Priorität setzen</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
         <div class="tickets-context-sub-list">

@@ -279,11 +279,16 @@ document.addEventListener("click", async (event) => {
   });
 })();
 
-// Backlog & Archive: "select all" per group, and the bulk bar shows how many tickets are ticked.
+// Backlog & Archive: "select all" per group, Shift-click for a range, X ticks the focused row, Esc
+// clears the selection, and the bulk bar shows how many tickets are ticked. A bulk action on many
+// tickets asks first.
+const BULK_CONFIRM_FROM = 10;
 (() => {
   const bar = document.querySelector("[data-ticket-bulk]");
   if (!bar) return;
   const count = bar.querySelector("[data-bulk-count]");
+  const boxes = () => Array.from(document.querySelectorAll("[data-bulk-item]"));
+  let anchor = null;
   const sync = () => {
     const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
     bar.classList.toggle("is-active", ticked > 0);
@@ -291,7 +296,34 @@ document.addEventListener("click", async (event) => {
     bar.querySelectorAll("button").forEach((button) => {
       button.disabled = !ticked;
     });
+    document.querySelectorAll("table [data-bulk-all]").forEach((all) => {
+      const own = Array.from(all.closest("table").querySelectorAll("[data-bulk-item]"));
+      const checked = own.filter((box) => box.checked).length;
+      all.checked = own.length > 0 && checked === own.length;
+      all.indeterminate = checked > 0 && checked < own.length;
+    });
   };
+  const clear = () => {
+    boxes().forEach((box) => {
+      box.checked = false;
+    });
+    anchor = null;
+    sync();
+  };
+  document.addEventListener("click", (event) => {
+    const box = event.target.closest?.("[data-bulk-item]");
+    if (!box) return;
+    // Shift-click (or Shift+Space) sets every box between the last one clicked and this one.
+    const all = boxes();
+    if (event.shiftKey && anchor && all.includes(anchor) && anchor !== box) {
+      const [from, to] = [all.indexOf(anchor), all.indexOf(box)].sort((a, b) => a - b);
+      all.slice(from, to + 1).forEach((item) => {
+        item.checked = box.checked;
+      });
+      sync();
+    }
+    anchor = box;
+  });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-bulk-all]")) {
       event.target
@@ -303,7 +335,38 @@ document.addEventListener("click", async (event) => {
     }
     if (event.target.matches("[data-bulk-all], [data-bulk-item]")) sync();
   });
-  document.addEventListener("lunora:soft-update", sync);
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (target.closest?.("dialog, [role='menu']")) return;
+    const typing = target.matches?.("input:not([type='checkbox']), textarea, select, [contenteditable]");
+    if (event.key === "Escape" && !typing && document.querySelector("[data-bulk-item]:checked")) {
+      event.preventDefault();
+      clear();
+      return;
+    }
+    if ((event.key === "x" || event.key === "X") && !typing) {
+      const box = target.closest?.("tr")?.querySelector("[data-bulk-item]");
+      if (!box) return;
+      event.preventDefault();
+      box.click();
+    }
+  });
+  bar.querySelector("[data-bulk-clear]")?.addEventListener("click", clear);
+  // Runs before base.js's soft submit and data-confirm (both listen on the document).
+  bar.addEventListener("submit", (event) => {
+    const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
+    if (ticked < BULK_CONFIRM_FROM || event.submitter?.dataset.confirm) return;
+    const label = event.submitter?.getAttribute("aria-label") || event.submitter?.textContent.trim() || "Ändern";
+    if (!window.confirm(`${label}: ${ticked} Tickets auf einmal ändern?`)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+  document.addEventListener("lunora:soft-update", () => {
+    anchor = null;
+    sync();
+  });
   sync();
 })();
 
@@ -404,6 +467,9 @@ document.addEventListener("click", async (event) => {
         closeMenu();
         return;
       }
+    } else if (ids.length >= BULK_CONFIRM_FROM && !window.confirm(`${ids.length} Tickets auf einmal ändern?`)) {
+      closeMenu();
+      return;
     }
     const form = document.querySelector("[data-backlog-context-form]");
     if (!form) {
@@ -411,10 +477,10 @@ document.addEventListener("click", async (event) => {
       return;
     }
     form.elements.bulk_action.value = action;
-    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release"].forEach((name) => {
+    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release", "bulk_label"].forEach((name) => {
       if (form.elements[name]) form.elements[name].value = "";
     });
-    const fieldName = `bulk_${action}`;
+    const fieldName = `bulk_${button.dataset.contextField || action}`;
     if (form.elements[fieldName]) form.elements[fieldName].value = value;
     const idHolder = form.querySelector("[data-context-ids]");
     if (idHolder) {

@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Backlog: Mehrere Tickets lassen sich jetzt per Shift-Klick als Bereich auswählen (X wählt die Zeile mit dem Fokus,
+  Esc hebt die Auswahl auf). Die Sammelleiste und das Rechtsklick-Menü können zusätzlich Labels hinzufügen oder
+  entfernen und die Leiste die Priorität setzen; Änderungen an zehn oder mehr Tickets fragen vorher nach
+  (LUNORA-32).
 - Google Kalender: Die Termine der verbundenen Google-Kalender erscheinen jetzt in Lunora und lassen sich dort
   bearbeiten (Titel, Zeit, Ort), verschieben und löschen; die Änderung geht direkt an Google. Wurde ein Termin
   inzwischen in Google geändert, überschreibt Lunora ihn nicht, sondern lädt den aktuellen Stand und meldet das.

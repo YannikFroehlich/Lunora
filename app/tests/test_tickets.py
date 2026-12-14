@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Profile, Release, Sprint, Task, TaskList, TicketLink, suggest_project_key
+from app.models import Profile, Release, Sprint, Task, TaskLabel, TaskList, TicketLink, suggest_project_key
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -561,6 +561,56 @@ class BacklogTests(TestCase):
         self.assertTrue(first.events.filter(field="epic").exists())
         post("delete")
         self.assertEqual(list(Task.objects.filter(pk__in=ids).values_list("title", flat=True)), ["Fremd"])
+
+    def test_bulk_labels_add_and_remove_with_history(self):
+        first, second = self._ticket("Eins"), self._ticket("Zwei")
+        foreign = Task.objects.create(
+            user=self.bob, title="Fremd", assignee=self.user, task_list=self.project
+        )
+        bug = TaskLabel.objects.create(owner=self.user, name="Bug", color="red")
+        ui = TaskLabel.objects.create(owner=self.user, name="UI")
+        second.labels.add(ui)
+        bobs_label = TaskLabel.objects.create(owner=self.bob, name="Bobs")
+        ids = [first.pk, second.pk, foreign.pk]
+
+        def post(action, label):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "task_bulk",
+                    "task_ids": ids,
+                    "bulk_action": action,
+                    "bulk_label": label.pk,
+                    "return_to": "/tickets/backlog/",
+                },
+                follow=True,
+            )
+
+        response = post("label_add", bug)
+        self.assertContains(response, "2 Tickets geändert.")
+        self.assertEqual(list(first.labels.all()), [bug])
+        self.assertEqual(list(second.labels.all()), [bug, ui])
+        self.assertFalse(foreign.labels.exists())
+        event = second.events.get(field="labels")
+        self.assertEqual((event.old_value, event.new_value), ("UI", "Bug, UI"))
+
+        self.assertContains(post("label_add", bug), "Keine Tickets geändert.")
+        post("label_remove", ui)
+        self.assertEqual(list(second.labels.all()), [bug])
+        post("label_add", bobs_label)
+        self.assertFalse(first.labels.filter(pk=bobs_label.pk).exists())
+
+        page = self.client.get(f"/browse/{second.key}/?activity=history")
+        self.assertContains(page, "hat Labels geändert")
+
+    def test_backlog_bulk_bar_offers_priority_and_labels(self):
+        self._ticket("Eins")
+        TaskLabel.objects.create(owner=self.user, name="Bug")
+        page = self.client.get("/tickets/backlog/")
+        self.assertContains(page, 'name="bulk_priority"')
+        self.assertContains(page, 'value="label_add"')
+        self.assertContains(page, 'data-context-action="label_remove"')
+        self.assertContains(page, "data-bulk-clear")
 
 
 class OneBoardTests(TestCase):

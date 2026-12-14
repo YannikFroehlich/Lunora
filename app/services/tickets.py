@@ -456,7 +456,7 @@ def ticket_board(user, projects, params, *, grouped=False):
     }
 
 
-EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen"}
+EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels"}
 
 
 def _event_line(event):
@@ -718,7 +718,9 @@ def ticket_backlog(user, projects, params):
         "groups": groups,
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
+        "priority_choices": Task.PRIORITY_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
+        "labels": list(TaskLabel.objects.filter(owner=user)),
         "releases": list(
             Release.objects.filter(
                 task_list__in=[project.pk for project in projects if project.owner_id == user.pk],
@@ -843,6 +845,8 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             record_ticket_changes(task, before, user, fields=("priority",))
             changed += 1
         return changed
+    if action in ("label_add", "label_remove"):
+        return _bulk_label(user, own, action == "label_add", value)
     if action == "epic":
         epic = None
         if value:
@@ -862,6 +866,34 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             changed += 1
         return changed
     return 0
+
+
+def _bulk_label(user, own, add, value):
+    """Put one of the user's labels on (or take it off) their own tickets, noted in each history."""
+    label = TaskLabel.objects.filter(owner=user, pk=value if str(value).isdigit() else 0).first()
+    if label is None:
+        return 0
+    changed = 0
+    for task in own.prefetch_related("labels"):
+        names = [item.name for item in task.labels.all()]
+        if (label.name in names) == add:
+            continue
+        if add:
+            task.labels.add(label)
+            after = sorted([*names, label.name], key=str.lower)
+        else:
+            task.labels.remove(label)
+            after = [name for name in names if name != label.name]
+        TicketEvent.objects.create(
+            task=task,
+            actor=user,
+            field="labels",
+            old_value=", ".join(names)[:200],
+            new_value=", ".join(after)[:200],
+        )
+        Task.objects.filter(pk=task.pk).update(updated_at=timezone.now())
+        changed += 1
+    return changed
 
 
 STATUS_BY_NAME = {name: value for value, name in Task.STATUS_CHOICES}
