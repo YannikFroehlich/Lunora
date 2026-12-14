@@ -114,6 +114,17 @@ class UmlDiagramTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertFalse(response.json()["ok"])
 
+    def test_export_menus_stay_on_screen(self):
+        diagram = UmlDiagram.objects.create(owner=self.user, title="Klassen")
+        board = Whiteboard.objects.create(owner=self.user, title="Ideen")
+
+        for url in (f"/tools/uml/{diagram.pk}/", f"/tools/whiteboard/{board.pk}/"):
+            with self.subTest(url=url):
+                self.assertContains(
+                    self.client.get(url),
+                    '<details class="uml-tool-group uml-export-menu details-menu" data-menu-keep-in-view>',
+                )
+
     def test_create_opens_editor_and_is_listed(self):
         response = self.client.post("/tools/uml/", {"form_name": "uml_create", "title": "  Bibliothek "})
 

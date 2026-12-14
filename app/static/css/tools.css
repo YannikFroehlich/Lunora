@@ -422,15 +422,21 @@ a.tool-card:hover {
 .uml-export-list {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 10;
   display: grid;
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   padding: 6px;
   background: color-mix(in srgb, var(--surface-panel) 97%, transparent);
   border: 1px solid var(--yf-line-2);
   border-radius: var(--radius-md);
   box-shadow: var(--yf-shadow);
+}
+
+.uml-export-menu.is-menu-start .uml-export-list {
+  right: auto;
+  left: 0;
 }
 
 .uml-export-list button {
@@ -1031,6 +1037,20 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 
   .uml-field-row {
     grid-template-columns: 1fr;
+  }
+
+  /* On phones the toolbar wraps and the export button can land anywhere in a row: anchor the
+     menu to the toolbar's right edge instead of the button, so it always stays on screen. */
+  .uml-toolbar {
+    position: relative;
+  }
+
+  .uml-export-menu {
+    position: static;
+  }
+
+  .uml-export-list {
+    right: 8px;
   }
 }
 

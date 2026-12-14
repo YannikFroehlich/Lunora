@@ -1613,3 +1613,29 @@ function trackPageOverflow() {
 }
 
 trackPageOverflow();
+
+// Popover menus anchored to their button's right edge (`data-menu-keep-in-view` on the
+// <details>) flip to the left edge when that would push them past the left side of the screen,
+// e.g. when a wrapping toolbar puts the button at the start of a row.
+function initKeepMenusInView() {
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const menu = event.target;
+      if (!(menu instanceof HTMLDetailsElement) || !menu.matches("[data-menu-keep-in-view]")) {
+        return;
+      }
+      menu.classList.remove("is-menu-start");
+      if (!menu.open) {
+        return;
+      }
+      const list = menu.querySelector("summary + *");
+      if (list && list.getBoundingClientRect().left < 8) {
+        menu.classList.add("is-menu-start");
+      }
+    },
+    true,
+  );
+}
+
+initKeepMenusInView();
