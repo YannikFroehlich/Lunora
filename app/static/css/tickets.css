@@ -848,6 +848,7 @@
 }
 
 .tickets-search input:focus-visible {
+  outline: 0;
   box-shadow: none;
 }
 

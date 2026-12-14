@@ -2226,6 +2226,10 @@ a.task-key-chip:hover {
   color: var(--color-success);
 }
 
+.yf-page :is(input, textarea, select):focus-visible {
+  outline: 0;
+}
+
 /* YFComponents harmony: keep space for custom select chevrons and date/time picker triggers
    even when legacy page rules set shorthand padding on bare select/input elements (YFSRV-2). */
 .yf-select-wrap > select.yf-select {
