@@ -1639,3 +1639,39 @@ function initKeepMenusInView() {
 }
 
 initKeepMenusInView();
+
+// Sideways-scrolling rows (`data-scroll-hint`) get `can-scroll-start`/`can-scroll-end` while
+// content lies past that edge, so their CSS can fade the edge as a hint that there is more.
+function initScrollHints() {
+  const update = (row) => {
+    const max = row.scrollWidth - row.clientWidth;
+    row.classList.toggle("can-scroll-start", max > 1 && row.scrollLeft > 1);
+    row.classList.toggle("can-scroll-end", max > 1 && row.scrollLeft < max - 1);
+  };
+  const updateAll = () => document.querySelectorAll("[data-scroll-hint]").forEach(update);
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (event.target instanceof Element && event.target.matches("[data-scroll-hint]")) {
+        update(event.target);
+      }
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener("resize", updateAll);
+  document.addEventListener("lunora:soft-update", updateAll);
+  if ("ResizeObserver" in window) {
+    const observer = new ResizeObserver((entries) => entries.forEach((entry) => update(entry.target)));
+    document.querySelectorAll("[data-scroll-hint]").forEach((row) => observer.observe(row));
+  }
+  // Switching a toolbar tab or showing a group changes the content width, not the row's.
+  const contentChanged = new MutationObserver((records) => {
+    new Set(records.map((record) => record.target.closest("[data-scroll-hint]"))).forEach((row) => row && update(row));
+  });
+  document
+    .querySelectorAll("[data-scroll-hint]")
+    .forEach((row) => contentChanged.observe(row, { attributes: true, attributeFilter: ["hidden"], subtree: true }));
+  updateAll();
+}
+
+initScrollHints();

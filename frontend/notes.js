@@ -1268,7 +1268,7 @@ function initNotesApp() {
   let editorZoom = loadEditorZoom();
   let editorZoomIndicatorTimer = null;
 
-  const titleInput = document.querySelector("input[data-note-title]");
+  const titleInput = document.querySelector("[data-note-title]");
   const notesBackLink = document.querySelector(".notes-mobile-back");
   const saveStatus = document.querySelector("[data-save-status]");
   const wordCount = document.querySelector("[data-word-count]");
@@ -1462,6 +1462,9 @@ function initNotesApp() {
   initializeBulkSelection();
   initializeEditorZoom();
   initToolbarTabs();
+
+  initTitleField();
+  initHeaderActionsMore();
 
   titleInput?.addEventListener("input", markDirty);
   titleInput?.addEventListener("change", markDirty);
@@ -1937,6 +1940,58 @@ function initNotesApp() {
     if (focusTab) activeTab.focus();
   }
 
+  // The title is a one-row textarea so long titles wrap on phones. It stays one logical
+  // line (Enter jumps into the text, pasted line breaks become spaces) and grows with its text.
+  function fitTitleField() {
+    if (!titleInput || titleInput.tagName !== "TEXTAREA") return;
+    titleInput.style.height = "auto";
+    titleInput.style.height = `${titleInput.scrollHeight}px`;
+  }
+
+  function initTitleField() {
+    if (!titleInput || titleInput.tagName !== "TEXTAREA") return;
+    titleInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      if (!titleInput.readOnly) editor?.commands.focus("start");
+    });
+    titleInput.addEventListener("input", () => {
+      if (/[\r\n]/.test(titleInput.value)) {
+        const caret = titleInput.selectionStart;
+        titleInput.value = titleInput.value.replace(/\s*[\r\n]+\s*/g, " ");
+        titleInput.setSelectionRange(caret, caret);
+      }
+      fitTitleField();
+    });
+    window.addEventListener("resize", fitTitleField);
+    fitTitleField();
+  }
+
+  // Phones show only the frequent header actions; the "⋯" button reveals the rest
+  // and hides them again after one of them was used.
+  function initHeaderActionsMore() {
+    const toggle = document.querySelector("[data-note-actions-more]");
+    const actions = toggle?.closest(".note-header-actions");
+    if (!toggle || !actions) return;
+    const setExpanded = (expanded) => {
+      actions.classList.toggle("is-expanded", expanded);
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.setAttribute("aria-label", expanded ? "Weniger Aktionen" : "Weitere Aktionen");
+    };
+    toggle.addEventListener("click", () => setExpanded(!actions.classList.contains("is-expanded")));
+    actions.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button || button === toggle || button.closest(".is-primary-action")) return;
+      if (actions.classList.contains("is-expanded")) setExpanded(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && actions.classList.contains("is-expanded")) {
+        setExpanded(false);
+        toggle.focus();
+      }
+    });
+  }
+
   function initToolbarTabs() {
     const tabsContainer = document.querySelector("[data-toolbar-tabs]");
     const tabs = Array.from(document.querySelectorAll("[data-toolbar-tab]"));
@@ -2210,6 +2265,7 @@ function initNotesApp() {
     if (info.title === note.title) return;
     if (titleInput && titleInput.value === note.title && document.activeElement !== titleInput) {
       titleInput.value = info.title;
+      fitTitleField();
     }
     note.title = info.title;
     updateNoteCard(note);
@@ -2541,6 +2597,7 @@ function initNotesApp() {
       }
       applying = true;
       titleInput.value = draft.title;
+      fitTitleField();
       editor.chain().setMeta(KEEP_AUTHORS, true).setContent(draft.document).run();
       applying = false;
       dirty = true;
@@ -3128,6 +3185,7 @@ function initNotesApp() {
 
     if (note?.id === noteId && titleInput) {
       titleInput.value = requestedTitle.trim();
+      fitTitleField();
       markDirty();
       await saveNow();
       return;
@@ -3814,6 +3872,7 @@ function initNotesApp() {
     applying = true;
     note = freshNote;
     titleInput.value = note.title;
+    fitTitleField();
     editor.chain().setMeta(KEEP_AUTHORS, true).setContent(note.document).run();
     applying = false;
     dirty = false;

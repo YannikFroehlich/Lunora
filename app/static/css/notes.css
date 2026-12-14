@@ -808,10 +808,17 @@ body[data-page="notes"] {
 
 .note-title-input {
   width: 100%;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
   color: var(--color-heading);
   font-family: var(--font-display);
   font-size: clamp(1.45rem, 2.2vw, 2rem);
   font-weight: 650;
+  line-height: 1.2;
+  field-sizing: content;
+  overflow-wrap: anywhere;
 }
 
 .note-title-input[readonly] {
@@ -964,6 +971,18 @@ body[data-page="notes"] {
 
 .note-header-actions .is-danger:hover {
   color: var(--color-danger);
+}
+
+/* The back link only exists where the list is hidden (1024 px query); the shared button rule above would show it. */
+@media (min-width: 1025px) {
+  .notes-mobile-back {
+    display: none;
+  }
+}
+
+/* The "⋯" toggle only exists on phones, see the 760 px query. */
+.note-header-actions .note-actions-more {
+  display: none;
 }
 
 .note-trash-banner {
@@ -2593,10 +2612,9 @@ body[data-page="notes"] {
   }
 }
 
-@media (max-width: 760px) {
+/* Phones and portrait tablets show either the list or the open note, so the editor gets the full width. */
+@media (max-width: 1024px) {
   .notes-shell {
-    height: calc(100dvh - 102px);
-    min-height: 560px;
     display: block;
   }
   .notes-sidebar,
@@ -2612,6 +2630,13 @@ body[data-page="notes"] {
   .notes-mobile-back {
     display: inline-grid;
   }
+}
+
+@media (max-width: 760px) {
+  .notes-shell {
+    height: calc(100dvh - 102px);
+    min-height: 560px;
+  }
   .note-document-header {
     min-height: auto;
     padding: 12px;
@@ -2619,10 +2644,25 @@ body[data-page="notes"] {
   .note-title-wrap {
     width: calc(100% - 56px);
   }
+  .note-title-input {
+    font-size: var(--text-xl);
+  }
+  /* Only the frequent actions stay in the row; "⋯" unfolds the rest as wrapped rows below. */
   .note-header-actions {
-    overflow-x: auto;
     justify-content: flex-start;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+  }
+  .notes-shell:not(.is-focus-mode) .note-header-actions:not(.is-expanded) > :not(.is-primary-action, .note-actions-more) {
+    display: none;
+  }
+  .note-header-actions .note-actions-more {
+    display: inline-grid;
+    margin-left: auto;
+  }
+  .note-header-actions.is-expanded .note-actions-more {
+    color: var(--yf-text);
+    background: var(--yf-soft);
+    border-color: var(--yf-line-2);
   }
   .note-editor-statusbar {
     display: none;
@@ -2637,10 +2677,21 @@ body[data-page="notes"] {
   .note-editor-page .tiptap {
     min-height: calc(100dvh - 350px);
   }
+  /* One scrolling row; a faded edge shows that more tools lie that way (classes from initScrollHints in base.js). */
   .note-toolbar {
     flex-wrap: nowrap;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     padding-inline: 7px;
+  }
+  .note-toolbar.can-scroll-end {
+    mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+  }
+  .note-toolbar.can-scroll-start {
+    mask-image: linear-gradient(to right, transparent, #000 44px);
+  }
+  .note-toolbar.can-scroll-start.can-scroll-end {
+    mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
   }
   .toolbar-panel {
     flex-wrap: nowrap;
