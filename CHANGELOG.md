@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Handy: Das Profilmenü im aufgeklappten Menü ragt nicht mehr links aus dem Bildschirm, sondern nutzt wie die
+  Benachrichtigungen die volle Menübreite (LUNORA-60).
 - Ticket-Detailseite: Eigene Kommentare lassen sich dort bearbeiten und löschen, eine verknüpfte Notiz steht verlinkt
   in den Details, und das Startdatum folgt dem eingestellten Datumsformat (LUNORA-46).
 - Ticket-Seiten aktualisieren sich ohne Neuladen: Kopfzeile, Beschreibung und Details der Ticketseite (auch nach

@@ -2123,6 +2123,18 @@ dialog .glass-panel {
     width: auto;
   }
 
+  /* In the opened mobile menu the avatar sits on the left: the account menu spans the menu's width
+     like the notifications instead of opening leftwards off the screen (LUNORA-60). */
+  .account-menu {
+    position: static;
+  }
+
+  .account-menu__panel {
+    right: 0;
+    left: 0;
+    min-width: 0;
+  }
+
   .site-main {
     padding: 8px 16px 28px;
   }
