@@ -10,8 +10,10 @@
     <title>{% block title %}Lunora{% endblock %}{{ title_suffix }}</title>
 
     <link rel="preload" href="{% static 'yfserver/fonts/geist-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{% versioned_static 'yfserver/yf-components.css' %}">
     <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
     <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
+    <script src="{% versioned_static 'yfserver/yf-components.js' %}" defer></script>
     <link rel="stylesheet" href="{% versioned_static 'css/base.css' %}">
     {% block page_css %}{% endblock %}
 

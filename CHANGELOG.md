@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Gemeinsame Formular- und UI-Komponenten (`YFComponents v0.3.0`) unter `app/static/yfserver/` synchronisiert, in `base.html` und im Service Worker eingebunden und an `lunora:soft-update` gekoppelt (YFSRV-2).
+
 - Ticket verknüpfen: eigenes, durchsuchbares ARIA-Combobox-Dropdown im Lunora-Design statt nativer `<datalist>` – zeigt Typ-Icon, Schlüssel einmalig, gekürzten Titel und Status-Punkt, sortiert eigenes Projekt zuerst und blendet archivierte Tickets aus (LUNORA-75).
 - Ticket-Anhänge: Bilder öffnen sich jetzt direkt in einer modalen Großansicht (Lightbox) mit Pfeil-/Tastatur-/Wischnavigation, Zoom, Download-Link und Fokus-Rückkehr statt in einem neuen Tab (LUNORA-74).
 - Ticketseite: Titel und Beschreibung lassen sich für Bearbeiter per Klick direkt vor Ort (Inline-Edit) bearbeiten und per Soft-Submit speichern, ohne den Umweg über den Bearbeiten-Dialog (LUNORA-73).
