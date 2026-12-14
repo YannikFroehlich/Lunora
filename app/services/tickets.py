@@ -800,7 +800,7 @@ def find_sprint(user, sprint_id):
     return visible_sprints(user).filter(pk=sprint_id).first()
 
 
-EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels"}
+EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels", "attachment": "Anhänge"}
 
 
 def _event_line(event):

@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.template.defaultfilters import filesizeformat
 
-from app.models import ChatMessageAttachment, NoteAttachment, WhiteboardImage
+from app.models import ChatMessageAttachment, NoteAttachment, TicketAttachment, WhiteboardImage
 from app.services.system_settings import get_system_settings
 
 BYTES_PER_MB = 1024 * 1024
@@ -22,7 +22,7 @@ def _total_size(queryset):
     return queryset.aggregate(total=Sum("size"))["total"] or 0
 
 
-UPLOAD_MODELS = (NoteAttachment, ChatMessageAttachment, WhiteboardImage)
+UPLOAD_MODELS = (NoteAttachment, ChatMessageAttachment, WhiteboardImage, TicketAttachment)
 
 
 def user_storage_used(user):

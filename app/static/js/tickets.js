@@ -273,6 +273,54 @@ document.addEventListener("click", async (event) => {
   }, 2000);
 });
 
+// Ticket attachments (LUNORA-59): files dropped on the panel or pasted anywhere on the page
+// (a screenshot from the clipboard) go through the panel's upload form like picked ones.
+(() => {
+  const upload = (files) => {
+    const form = document.querySelector("[data-ticket-attachment-form]");
+    const input = form?.querySelector('input[type="file"]');
+    if (!input || !files.length) return false;
+    const transfer = new DataTransfer();
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    files.forEach((file, index) => {
+      // Pasted screenshots all arrive as "image.png"; give them a telling, distinct name.
+      const pasted = /^image\.(png|jpe?g|webp)$/i.test(file.name);
+      const name = pasted
+        ? `screenshot-${stamp}${index ? `-${index + 1}` : ""}.${file.name.split(".").pop()}`
+        : file.name;
+      transfer.items.add(pasted ? new File([file], name, { type: file.type }) : file);
+    });
+    input.files = transfer.files;
+    form.requestSubmit();
+    return true;
+  };
+
+  document.addEventListener("paste", (event) => {
+    const files = [...(event.clipboardData?.files || [])];
+    if (files.length && upload(files)) event.preventDefault();
+  });
+
+  document.addEventListener("dragover", (event) => {
+    const panel = event.target.closest?.("[data-ticket-attachments]");
+    if (!panel || !event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    panel.classList.add("is-dragover");
+  });
+  document.addEventListener("dragleave", (event) => {
+    const panel = event.target.closest?.("[data-ticket-attachments]");
+    if (panel && !panel.contains(event.relatedTarget)) panel.classList.remove("is-dragover");
+  });
+  document.addEventListener("drop", (event) => {
+    const panel = event.target.closest?.("[data-ticket-attachments]");
+    if (!panel) return;
+    event.preventDefault();
+    panel.classList.remove("is-dragover");
+    upload([...(event.dataTransfer?.files || [])]);
+  });
+})();
+
 // Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
 // The edit dialog's fields sit in a soft region, so elements are looked up afresh on every sync.
 (() => {

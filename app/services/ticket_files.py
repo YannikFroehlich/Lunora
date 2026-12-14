@@ -1,0 +1,214 @@
+"""Files attached to tickets (LUNORA-59): screenshots, logs and documents.
+
+Stored like note attachments under PRIVATE_MEDIA_ROOT and served only through the access-checked
+`ticket_attachment` view. Whoever sees a ticket may attach files and open them; the uploader and
+the ticket's owner may delete them. A trashed ticket keeps its files on disk until the trash item
+is gone for good (emptied, expired or the account deleted); restoring brings the rows back.
+"""
+
+import contextvars
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Sum
+from django.template.defaultfilters import filesizeformat
+
+from app.models import TicketAttachment, TicketEvent
+from app.services.note_files import (
+    DOCUMENT_CONTENT_TYPES,
+    IMAGE_EXTENSIONS,
+    NOTE_ATTACHMENT_MAX_BYTES,
+    NOTE_IMAGE_ACCEPT,
+    _read_upload,
+    validate_note_upload,
+)
+from app.services.notes import display_name
+from app.services.storage_quota import ensure_storage_available
+from app.services.tasks import visible_tasks
+
+TICKET_ATTACHMENT_MAX_COUNT = 20
+TICKET_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024
+# Logs on top of what notes take; checked as plain text.
+TEXT_EXTENSIONS = {".log": {"text/plain", "text/x-log"}, ".json": {"application/json", "text/plain"}}
+TICKET_FILE_ACCEPT = f"{NOTE_IMAGE_ACCEPT},.pdf,.txt,.md,.csv,.log,.json,.docx,.xlsx,.pptx"
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+DOWNLOAD_TYPES = {
+    **{ext: sorted(types)[0] for ext, types in DOCUMENT_CONTENT_TYPES.items()},
+    ".md": "text/markdown",
+}
+
+# While set, deleted attachment rows keep their files (the trash still needs them).
+_keep_files = contextvars.ContextVar("keep_ticket_attachment_files", default=False)
+
+
+@contextmanager
+def keep_attachment_files():
+    token = _keep_files.set(True)
+    try:
+        yield
+    finally:
+        _keep_files.reset(token)
+
+
+def attachment_deleted(sender, instance, **kwargs):
+    """post_delete: remove the file once the deletion has committed, unless the row only went
+    into the trash."""
+    if _keep_files.get() or not instance.file:
+        return
+    storage, name = instance.file.storage, instance.file.name
+    transaction.on_commit(lambda: storage.delete(name))
+
+
+def trashed_item_deleted(sender, instance, **kwargs):
+    """post_delete of a TrashedItem: its ticket files go too, except those whose rows came back
+    (a restore deletes the item after re-inserting them)."""
+    names = [
+        entry["fields"].get("file")
+        for entry in instance.payload or []
+        if entry.get("model") == "app.ticketattachment" and entry.get("fields", {}).get("file")
+    ]
+    if not names:
+        return
+    storage = TicketAttachment._meta.get_field("file").storage
+
+    def delete_unused():
+        live = set(TicketAttachment.objects.filter(file__in=names).values_list("file", flat=True))
+        for name in set(names) - live:
+            storage.delete(name)
+
+    transaction.on_commit(delete_unused)
+
+
+def connect_signals():
+    from django.db.models.signals import post_delete
+
+    from app.models import TrashedItem
+
+    post_delete.connect(attachment_deleted, sender=TicketAttachment, dispatch_uid="ticket_attachment_file")
+    post_delete.connect(
+        trashed_item_deleted, sender=TrashedItem, dispatch_uid="trashed_ticket_attachment_files"
+    )
+
+
+def validate_ticket_upload(upload):
+    """Check one upload and return its kind ("image" or "file")."""
+    if not upload:
+        raise ValidationError("Bitte wähle eine Datei aus.")
+    extension = Path(getattr(upload, "name", "")).suffix.lower()
+    if extension in IMAGE_EXTENSIONS:
+        validate_note_upload(upload, kind=TicketAttachment.KIND_IMAGE)
+        return TicketAttachment.KIND_IMAGE
+    if extension in TEXT_EXTENSIONS:
+        content_type = (getattr(upload, "content_type", "") or "").lower()
+        if content_type and content_type not in TEXT_EXTENSIONS[extension] | {"application/octet-stream"}:
+            raise ValidationError("Dateiendung und gemeldeter Dateityp passen nicht zusammen.")
+        if b"\x00" in _read_upload(upload, NOTE_ATTACHMENT_MAX_BYTES):
+            raise ValidationError("Die Textdatei enthält ungültige Binärdaten.")
+        return TicketAttachment.KIND_FILE
+    if extension not in DOCUMENT_CONTENT_TYPES:
+        raise ValidationError(
+            "Erlaubt sind Bilder (JPG, PNG, WebP), PDF, TXT, Markdown, CSV, Logs, JSON, DOCX, XLSX und PPTX."
+        )
+    validate_note_upload(upload, kind=TicketAttachment.KIND_FILE)
+    return TicketAttachment.KIND_FILE
+
+
+def _display_name(upload):
+    """The upload's file name without any directory part a crafted name might carry."""
+    return Path(str(getattr(upload, "name", "")).replace("\\", "/")).name or "datei"
+
+
+def _record(task, actor, *, added="", removed=""):
+    TicketEvent.objects.create(
+        task=task, actor=actor, field="attachment", old_value=removed[:200], new_value=added[:200]
+    )
+
+
+@transaction.atomic
+def add_ticket_attachments(user, task_id, uploads):
+    """Attach the uploads to a ticket the user sees. All or none: returns an error text or ""."""
+    task = visible_tasks(user).filter(pk=task_id if str(task_id).isdigit() else 0).first()
+    if task is None:
+        return "Ticket nicht gefunden."
+    uploads = [upload for upload in uploads if upload]
+    if not uploads:
+        return "Bitte wähle eine Datei aus."
+    existing = task.attachments.aggregate(total=Sum("size"))["total"] or 0
+    if task.attachments.count() + len(uploads) > TICKET_ATTACHMENT_MAX_COUNT:
+        return f"Ein Ticket kann höchstens {TICKET_ATTACHMENT_MAX_COUNT} Anhänge haben."
+    incoming = sum(getattr(upload, "size", 0) or 0 for upload in uploads)
+    if existing + incoming > TICKET_TOTAL_ATTACHMENT_BYTES:
+        return f"Die Anhänge eines Tickets dürfen zusammen höchstens {filesizeformat(TICKET_TOTAL_ATTACHMENT_BYTES)} groß sein."
+    try:
+        ensure_storage_available(user, incoming)
+    except ValidationError as error:
+        return error.messages[0]
+    kinds = []
+    for upload in uploads:
+        try:
+            kinds.append(validate_ticket_upload(upload))
+        except ValidationError as error:
+            return f"{_display_name(upload)}: {error.messages[0]}"
+    for upload, kind in zip(uploads, kinds, strict=True):
+        attachment = TicketAttachment(
+            task=task,
+            uploaded_by=user,
+            kind=kind,
+            original_name=_display_name(upload)[:255],
+            content_type=(getattr(upload, "content_type", "") or "application/octet-stream")[:160],
+            size=upload.size,
+        )
+        attachment.file.save(attachment.original_name, upload, save=False)
+        attachment.save()
+        _record(task, user, added=attachment.original_name)
+    return ""
+
+
+def find_visible_attachment(user, file_id):
+    try:
+        file_id = uuid.UUID(str(file_id))
+    except ValueError:
+        return None
+    return (
+        TicketAttachment.objects.select_related("task")
+        .filter(file_id=file_id, task__in=visible_tasks(user))
+        .first()
+    )
+
+
+@transaction.atomic
+def delete_ticket_attachment(user, file_id):
+    """Delete an attachment the user uploaded or that sits on their own ticket. Returns True if done."""
+    attachment = find_visible_attachment(user, file_id)
+    if attachment is None or user.pk not in (attachment.uploaded_by_id, attachment.task.user_id):
+        return False
+    _record(attachment.task, user, removed=attachment.original_name)
+    attachment.delete()
+    return True
+
+
+def attachment_content_type(attachment):
+    """The type the file is served as, from its extension, never from what the browser said."""
+    extension = Path(attachment.original_name).suffix.lower()
+    if attachment.kind == TicketAttachment.KIND_IMAGE:
+        return IMAGE_TYPES.get(extension, "application/octet-stream")
+    if extension in TEXT_EXTENSIONS:
+        return "text/plain; charset=utf-8"
+    return DOWNLOAD_TYPES.get(extension, "application/octet-stream")
+
+
+def ticket_attachments(user, task):
+    """The ticket page's list: each attachment with its links and whether the viewer may delete it."""
+    return [
+        {
+            "attachment": attachment,
+            "is_image": attachment.kind == TicketAttachment.KIND_IMAGE,
+            "size_label": filesizeformat(attachment.size),
+            "can_delete": user.pk in (attachment.uploaded_by_id, task.user_id),
+            "uploader": display_name(attachment.uploaded_by) if attachment.uploaded_by_id else "",
+        }
+        for attachment in task.attachments.select_related("uploaded_by__profile")
+    ]

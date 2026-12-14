@@ -513,6 +513,7 @@ def _tasks(user, archive=None):
             "events__actor",
             "links_out__to_task__task_list",
             "links_in__from_task__task_list",
+            "attachments",
         )
         .order_by("id")
     )
@@ -586,6 +587,22 @@ def _tasks(user, archive=None):
                 ],
                 "release": task.release.name if task.release_id else None,
                 "assistant_assigned": task.assistant_assigned,
+                "attachments": [
+                    {
+                        "name": item.original_name,
+                        "content_type": item.content_type,
+                        "size": item.size,
+                        "created_at": item.created_at,
+                        "file": _add_file(
+                            archive,
+                            f"tickets/anhaenge/{task.pk}/{_safe_name(item.file_id, item.original_name)}",
+                            item.file,
+                        )
+                        if archive is not None
+                        else None,
+                    }
+                    for item in task.attachments.all()
+                ],
                 "links": [
                     {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
                     for link in task.links_out.all()
