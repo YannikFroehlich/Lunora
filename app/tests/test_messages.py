@@ -176,6 +176,16 @@ class MessagesPageTests(TestCase):
             ConversationMember.objects.get(conversation=conversation, user=self.mira).unread_count()
         )
 
+    def test_an_open_chat_links_back_to_the_list(self):
+        conversation = Conversation.objects.create(created_by=self.mira)
+        ConversationMember.objects.create(conversation=conversation, user=self.mira)
+        ConversationMember.objects.create(conversation=conversation, user=self.lukas)
+        self.client.login(username="mira@example.com", password="secret-12345")
+        back_link = 'class="icon-button chat-back-link" href="/messages/"'
+
+        self.assertContains(self.client.get(f"/messages/{conversation.pk}/"), back_link)
+        self.assertNotContains(self.client.get("/messages/"), back_link)
+
     def test_message_search_matches_older_message_bodies(self):
         conversation = Conversation.objects.create(created_by=self.mira)
         ConversationMember.objects.create(conversation=conversation, user=self.mira)

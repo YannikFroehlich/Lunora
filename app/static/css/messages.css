@@ -406,9 +406,18 @@
   border-radius: 3px;
 }
 
+/* The way back to the list only exists where the list and the chat don't sit side by side. */
+.chat-back-link {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .chat-header {
-    grid-template-columns: 54px 1fr;
+    grid-template-columns: auto 54px minmax(0, 1fr);
+  }
+
+  .chat-back-link {
+    display: inline-grid;
   }
 
   .chat-search {
@@ -666,9 +675,21 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* Two columns on tablets: the chat search gets a row of its own below the name. */
+@media (min-width: 761px) and (max-width: 1220px) {
+  .chat-header {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+
+  .chat-search {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
 @media (max-width: 1220px) {
   .messages-layout {
-    grid-template-columns: minmax(300px, 0.9fr) minmax(480px, 1.4fr);
+    grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.4fr);
   }
 
   .details-panel {
@@ -676,9 +697,16 @@
   }
 }
 
-@media (max-width: 860px) {
+/* Phones and narrow tablets show one thing at a time: the open chat (with a way back), or the
+   list of conversations when none is open. */
+@media (max-width: 760px) {
   .messages-layout {
     grid-template-columns: 1fr;
+  }
+
+  .messages-layout:has(.chat-header) .inbox-panel,
+  .messages-layout:not(:has(.chat-header)) .chat-panel {
+    display: none;
   }
 
   .messages-layout > .glass-panel {
@@ -689,10 +717,6 @@
   .chat-panel {
     min-height: 620px;
     max-height: none;
-  }
-
-  .messages-layout:has(.chat-header) .chat-panel {
-    order: -1;
   }
 
   .message-stream {
@@ -708,7 +732,7 @@
   }
 
   .chat-header {
-    grid-template-columns: 46px minmax(0, 1fr);
+    grid-template-columns: auto 46px minmax(0, 1fr);
   }
 
   .chat-actions {
@@ -2156,18 +2180,6 @@
   justify-self: start;
 }
 
-@media (max-width: 420px) {
-  .compose-bar {
-    grid-template-columns: 40px 40px minmax(0, 1fr) auto 48px;
-    gap: 6px;
-  }
-
-  .attach-button,
-  .compose-more-button,
-  .voice-button {
-    width: 40px;
-  }
-}
 
 /* Flex instead of the fixed grid, so hidden tools (no microphone, edit mode) leave no gaps. */
 .compose-bar {
@@ -2181,6 +2193,28 @@
 
 .compose-bar > * {
   flex-shrink: 0;
+}
+
+/* On phones the text gets a row of its own above the tools, so it isn't squeezed to a sliver. */
+@media (max-width: 520px) {
+  .compose-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .compose-bar textarea {
+    flex-basis: 100%;
+    order: -1;
+  }
+
+  .compose-more,
+  .compose-bar.is-editing .send-button {
+    margin-right: auto;
+  }
+
+  .compose-bar.is-editing .send-button {
+    margin-left: auto;
+  }
 }
 
 .compose-bar.is-editing .attach-button,
