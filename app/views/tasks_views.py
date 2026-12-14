@@ -530,6 +530,18 @@ def tasks(request):
         except (Task.DoesNotExist, ValidationError):
             pass
         return redirect(f"{request.path}?sort=manual")
+    elif form_name == "ticket_rank":
+        # The backlog's manual order: one own ticket before or after another (LUNORA-56).
+        try:
+            move_task(
+                request.user,
+                task_id=request.POST.get("task_id"),
+                target_id=request.POST.get("target_id"),
+                placement=request.POST.get("placement"),
+            )
+        except (Task.DoesNotExist, ValidationError, ValueError):
+            django_messages.error(request, "Die Reihenfolge konnte nicht geändert werden.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_list_reorder":
         try:
             move_task_list(

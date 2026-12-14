@@ -879,6 +879,54 @@ class BacklogTests(TestCase):
         self.assertContains(page, 'data-context-action="label_remove"')
         self.assertContains(page, "data-bulk-clear")
 
+    def test_manual_rank_orders_the_backlog_and_sprints(self):
+        first, second, third = (self._ticket(title) for title in ("Eins", "Zwei", "Drei"))
+        bobs_project = TaskList.objects.create(owner=self.bob, name="Bobs", key="BOB")
+        bobs = Task.objects.create(user=self.bob, title="Bobs", task_list=bobs_project)
+        TaskShare.objects.create(task=bobs, user=self.user)
+
+        def order(**params):
+            backlog = ticket_backlog(self.user, [self.project], {"sort": "rank", **params})
+            return [card["task"] for group in backlog["groups"] for card in group["cards"]]
+
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_rank",
+                "task_id": third.pk,
+                "target_id": first.pk,
+                "placement": "before",
+                "return_to": "/tickets/backlog/?sort=rank",
+            },
+        )
+        self.assertRedirects(response, "/tickets/backlog/?sort=rank", fetch_redirect_response=False)
+        self.assertEqual(order(), [third, first, second])
+        self._post_rank(first, second, "after")
+        self.assertEqual(order(), [third, second, first])
+
+        # Only own tickets move, and only next to own ones.
+        self._post_rank(bobs, third, "before")
+        self._post_rank(third, bobs, "after")
+        self.assertEqual(order(), [third, second, first])
+
+        # The same order applies inside a sprint.
+        sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        Task.objects.filter(pk__in=[first.pk, second.pk, third.pk]).update(sprint=sprint)
+        [section] = ticket_backlog(self.user, [self.project], {"sort": "rank"})["sprints"]
+        self.assertEqual([card["task"] for card in section["cards"]], [third, second, first])
+
+        page = self.client.get("/tickets/backlog/?sort=rank")
+        self.assertContains(page, "data-rank-order")
+        self.assertContains(page, 'id="backlog-rank-hint"')
+        self.assertContains(page, "Sortieren: Manuell (Rang)")
+        self.assertNotContains(self.client.get("/tickets/backlog/"), "data-rank-order")
+
+    def _post_rank(self, task, target, placement):
+        return self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_rank", "task_id": task.pk, "target_id": target.pk, "placement": placement},
+        )
+
     def test_ticket_pages_offer_the_keyboard_shortcut_overview(self):
         board = self.client.get("/tickets/")
         self.assertContains(board, 'id="ticket-shortcuts"')

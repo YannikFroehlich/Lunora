@@ -81,7 +81,19 @@
     <small class="ticket-muted ticket-bulk-hint">Shift-Klick wählt einen Bereich, X die Zeile mit dem Fokus.</small>
 </form>
 
-<div id="backlog-content" data-soft-region data-sprint-board>
+{% if backlog.view == "open" and backlog.sort == "rank" %}
+<p class="ticket-muted backlog-rank-hint" id="backlog-rank-hint"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Eigene Tickets per Drag-and-Drop oder mit Alt+↑/↓ in ihre Reihenfolge bringen.</p>
+{% endif %}
+
+<div id="backlog-content" data-soft-region data-sprint-board{% if backlog.view == "open" and backlog.sort == "rank" %} data-rank-order{% endif %}>
+    <form method="post" action="{% url 'tasks' %}" hidden data-rank-form>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_rank">
+        <input type="hidden" name="task_id" value="">
+        <input type="hidden" name="target_id" value="">
+        <input type="hidden" name="placement" value="">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+    </form>
     <form method="post" action="{% url 'tasks' %}" hidden data-sprint-move-form>
         {% csrf_token %}
         <input type="hidden" name="form_name" value="ticket_sprint">

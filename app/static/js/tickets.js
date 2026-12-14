@@ -32,7 +32,23 @@
     return draggedSprintRow ? target.closest?.("[data-sprint-drop]") : null;
   }
 
+  // Manual order (LUNORA-56): with "Sortieren: Manuell" a row dropped on another own row of the
+  // same table takes its place, before or after it depending on the pointer's half.
+  function rankRowAt(target) {
+    if (!draggedSprintRow || !draggedSprintRow.closest("[data-rank-order]")) return null;
+    const row = target.closest?.("tr[data-sprint-ticket]");
+    if (!row || row === draggedSprintRow || row.closest("tbody") !== draggedSprintRow.closest("tbody")) return null;
+    return row;
+  }
+
+  function clearRankMarks() {
+    document.querySelectorAll("tr.is-rank-before, tr.is-rank-after").forEach((row) => {
+      row.classList.remove("is-rank-before", "is-rank-after");
+    });
+  }
+
   function clearTargets() {
+    clearRankMarks();
     document
       .querySelectorAll(
         "[data-ticket-column].is-drop-target, [data-board-backlog-drop].is-drop-target, [data-sprint-drop].is-drop-target",
@@ -79,6 +95,15 @@
   });
 
   document.addEventListener("dragover", (event) => {
+    const rankRow = rankRowAt(event.target);
+    if (rankRow) {
+      event.preventDefault();
+      const box = rankRow.getBoundingClientRect();
+      const before = event.clientY < box.top + box.height / 2;
+      clearTargets();
+      rankRow.classList.add(before ? "is-rank-before" : "is-rank-after");
+      return;
+    }
     const target = columnAt(event.target) || backlogDrawerAt(event.target) || sprintZoneAt(event.target);
     if (!target) return;
     event.preventDefault();
@@ -146,6 +171,16 @@
     }
 
     if (draggedSprintRow) {
+      const rankRow = rankRowAt(event.target);
+      if (rankRow) {
+        event.preventDefault();
+        const placement = rankRow.classList.contains("is-rank-before") ? "before" : "after";
+        const row = draggedSprintRow;
+        clearTargets();
+        rankRow.insertAdjacentElement(placement === "before" ? "beforebegin" : "afterend", row);
+        submitRank(row, rankRow, placement);
+        return;
+      }
       const zone = sprintZoneAt(event.target);
       if (!zone) return;
       event.preventDefault();
@@ -159,6 +194,32 @@
       form.elements.sprint_id.value = targetSprint;
       form.requestSubmit();
     }
+  });
+
+  function submitRank(row, target, placement) {
+    const form = document.querySelector("[data-rank-form]");
+    if (!form) return;
+    form.elements.task_id.value = row.dataset.sprintTicket;
+    form.elements.target_id.value = target.dataset.sprintTicket;
+    form.elements.placement.value = placement;
+    form.requestSubmit();
+  }
+
+  // Keyboard route: Alt+Arrow up/down moves the own row holding the focus past its own neighbour.
+  document.addEventListener("keydown", (event) => {
+    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    const row = event.target.closest?.("[data-rank-order] tr[data-sprint-ticket]");
+    if (!row) return;
+    const up = event.key === "ArrowUp";
+    let neighbour = up ? row.previousElementSibling : row.nextElementSibling;
+    while (neighbour && !neighbour.matches("tr[data-sprint-ticket]")) {
+      neighbour = up ? neighbour.previousElementSibling : neighbour.nextElementSibling;
+    }
+    event.preventDefault();
+    if (!neighbour) return;
+    neighbour.insertAdjacentElement(up ? "beforebegin" : "afterend", row);
+    event.target.focus();
+    submitRank(row, neighbour, up ? "before" : "after");
   });
 })();
 
