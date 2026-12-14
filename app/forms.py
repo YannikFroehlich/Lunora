@@ -23,6 +23,7 @@ from app.models import (
     ChatPollOption,
     Contact,
     Contract,
+    Conversation,
     Countdown,
     CustomHoliday,
     DayPlanException,
@@ -88,6 +89,51 @@ LOGIN_CLIENT_ATTEMPT_LIMIT = 50
 LOGIN_LOCKED_MESSAGE = (
     "Zu viele fehlgeschlagene Anmeldeversuche. Bitte warte einige Minuten und versuche es erneut."
 )
+
+
+def _person_option_attrs(user):
+    """Data attributes for the custom person-picker dropdown (LUNORA-76)."""
+    name = display_name(user)
+    profile = getattr(user, "profile", None)
+    image = getattr(profile, "profile_image", None)
+    try:
+        avatar_url = image.url if image else ""
+    except ValueError:
+        avatar_url = ""
+    subtitle = f"@{user.username}" if user.username else ""
+    if not subtitle and user.email and user.email != name:
+        subtitle = user.email
+    return {
+        "data-person-name": name,
+        "data-person-initials": Conversation.initials_for_user(user),
+        "data-person-avatar": avatar_url,
+        "data-person-subtitle": subtitle,
+    }
+
+
+class _PersonSelectMixin:
+    """Progressive-enhancement <select> carrying avatar, name and handle per option."""
+
+    def __init__(self, attrs=None, choices=()):
+        merged = {"data-person-select": "", "data-yf-native": ""}
+        if attrs:
+            merged.update(attrs)
+        super().__init__(attrs=merged, choices=choices)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex=subindex, attrs=attrs)
+        person = getattr(value, "instance", None)
+        if person is not None:
+            option["attrs"].update(_person_option_attrs(person))
+        return option
+
+
+class PersonSelect(_PersonSelectMixin, forms.Select):
+    pass
+
+
+class PersonSelectMultiple(_PersonSelectMixin, forms.SelectMultiple):
+    pass
 
 
 def _login_attempt_cache_key(identifier):
@@ -1028,6 +1074,7 @@ class TaskForm(forms.ModelForm):
         queryset=User.objects.none(),
         required=False,
         empty_label="Niemand",
+        widget=PersonSelect(),
     )
     note = forms.ModelChoiceField(
         label="Verknüpfte Notiz",
@@ -1529,7 +1576,9 @@ class ExpenseForm(forms.Form):
     category = forms.ChoiceField(
         label="Kategorie", choices=Expense.CATEGORY_CHOICES, initial="other", required=False
     )
-    paid_by = forms.ModelChoiceField(label="Bezahlt von", queryset=User.objects.none(), empty_label=None)
+    paid_by = forms.ModelChoiceField(
+        label="Bezahlt von", queryset=User.objects.none(), empty_label=None, widget=PersonSelect()
+    )
     participants = forms.ModelMultipleChoiceField(
         label="Geteilt zwischen", queryset=User.objects.none(), widget=forms.CheckboxSelectMultiple
     )

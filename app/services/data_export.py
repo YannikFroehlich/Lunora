@@ -111,6 +111,7 @@ PROFILE_FIELDS = [
     "weather_default_city",
     "dashboard_layout",
     "note_shortcuts",
+    "ticket_wip_limits",
 ]
 
 
@@ -587,7 +588,6 @@ def _tasks(user, archive=None):
                     for event in task.events.all()
                 ],
                 "release": task.release.name if task.release_id else None,
-                "assistant_assigned": task.assistant_assigned,
                 "attachments": [
                     {
                         "name": item.original_name,

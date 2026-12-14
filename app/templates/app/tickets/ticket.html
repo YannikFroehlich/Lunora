@@ -421,7 +421,7 @@
         <h2 id="ticket-details-title">Details</h2>
         <dl>
             <dt>Bearbeiter</dt>
-            <dd>{% if worker %}{% include "app/tickets/partials/avatar.html" with person=worker %}{% endif %}
+            <dd>
                 {% if inline_form and not ticket.parent_id %}
                 <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-assignee-form">
                     {% csrf_token %}
@@ -432,27 +432,8 @@
                     {{ inline_form.assignee }}
                     <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
                 </form>
-                {% elif worker %}{{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}
+                {% elif worker %}{% include "app/tickets/partials/avatar.html" with person=worker %}{{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}
             </dd>
-            {% if ticket.number and not ticket.parent_id %}
-            <dt>KI-Assistent</dt>
-            <dd>
-                {% if can_edit %}
-                <form method="post" action="{% url 'tasks' %}" id="ticket-assistant-form">
-                    {% csrf_token %}
-                    <input type="hidden" name="form_name" value="ticket_assistant">
-                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
-                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    {% if ticket.assistant_assigned %}
-                    <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-robot" aria-hidden="true"></i> Claude zurücknehmen</button>
-                    {% else %}
-                    <input type="hidden" name="assigned" value="on">
-                    <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-robot" aria-hidden="true"></i> An Claude geben</button>
-                    {% endif %}
-                </form>
-                {% elif ticket.assistant_assigned %}Claude{% else %}<span class="ticket-muted">–</span>{% endif %}
-            </dd>
-            {% endif %}
             <dt>Melder</dt>
             <dd>{% include "app/tickets/partials/avatar.html" with person=reporter %} {{ reporter.name }}</dd>
             <dt>Priorität</dt>

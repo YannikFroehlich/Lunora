@@ -836,16 +836,14 @@ class AssistantTicketTests(TestCase):
 
         project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         release = Release.objects.create(task_list=project, name="1.0")
-        mine = Task.objects.create(
-            user=self.user, title="API bauen", task_list=project, assistant_assigned=True, release=release
-        )
+        mine = Task.objects.create(user=self.user, title="API bauen", task_list=project, release=release)
         other = Task.objects.create(user=self.user, title="UI", task_list=project, stage="in_review")
         Task.objects.create(user=self.user, title="Alt", task_list=project, is_done=True)
         TicketLink.objects.create(from_task=other, to_task=mine)
 
-        text, is_error = self.call("tickets_list", assigned="claude")
+        text, is_error = self.call("tickets_list", project="lunora", release="1.0")
         self.assertFalse(is_error, text)
-        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, dir gegeben, Release 1.0, blockiert)", text)
+        self.assertIn("LUNORA-1: API bauen (Offen, Aufgabe, Release 1.0, blockiert)", text)
         self.assertNotIn("LUNORA-2", text)
         text, _ = self.call("tickets_list", project="lunora", status="in_review")
         self.assertIn("LUNORA-2: UI", text)
@@ -856,7 +854,7 @@ class AssistantTicketTests(TestCase):
         self.assertTrue(is_error)
 
         text, _ = self.call("ticket_get", key="LUNORA-1")
-        self.assertIn("Bearbeiter: du (KI-Assistent)", text)
+        self.assertIn("Bearbeiter:", text)
         self.assertIn("Release: 1.0", text)
         self.assertIn("wird blockiert von LUNORA-2 [In Review] UI", text)
 
@@ -972,14 +970,13 @@ class AssistantTicketTests(TestCase):
             key="HAUS-1",
             assignee="mia@example.com",
             release="märz",
-            claude=True,
             priority="high",
         )
         self.assertFalse(is_error, text)
         ticket = Task.objects.get(title="Keller")
         self.assertEqual(
-            (ticket.assignee, ticket.release, ticket.assistant_assigned, ticket.priority),
-            (colleague, release, True, "high"),
+            (ticket.assignee, ticket.release, ticket.priority),
+            (colleague, release, "high"),
         )
         self.assertTrue(TicketEvent.objects.filter(task=ticket, field="release", via_assistant=True).exists())
         _text, is_error = self.call("task_update", key="HAUS-1", release="Gibtsnicht", title="Neu")

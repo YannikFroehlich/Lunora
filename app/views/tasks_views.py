@@ -58,6 +58,7 @@ from app.services.tasks import (
 )
 from app.services.ticket_files import add_ticket_attachments, delete_ticket_attachment
 from app.services.tickets import (
+    WIP_STAGES,
     add_ticket_link,
     archive_done_tickets,
     archive_ticket,
@@ -71,7 +72,7 @@ from app.services.tickets import (
     record_label_change,
     save_release,
     save_sprint,
-    set_ticket_assistant,
+    save_wip_limits,
     set_ticket_release,
     set_ticket_sprint,
     start_sprint,
@@ -205,9 +206,6 @@ def tasks(request):
         if task is None:
             django_messages.error(request, "Die Daten konnten nicht verschoben werden.")
         return redirect(local_return_to(request) or request.get_full_path())
-    elif form_name == "ticket_assistant":
-        set_ticket_assistant(request.user, request.POST.get("task_id"), request.POST.get("assigned") == "on")
-        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_release":
         set_ticket_release(request.user, request.POST.get("task_id"), request.POST.get("release_id"))
         return redirect(local_return_to(request) or request.get_full_path())
@@ -287,10 +285,23 @@ def tasks(request):
             django_messages.success(request, f"Sprint „{sprint.name}“ gestartet.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "sprint_complete":
+        target_id = request.POST.get("target_sprint_id") or ""
+        new_sprint = None
+        if target_id == "__new__":
+            target_id = ""
+            new_sprint = {
+                "name": request.POST.get("new_sprint_name"),
+                "goal": request.POST.get("new_sprint_goal") or "",
+                "start_date": _iso_date(request.POST.get("new_sprint_start_date")),
+                "end_date": _iso_date(request.POST.get("new_sprint_end_date")),
+                "is_infinite": request.POST.get("new_sprint_is_infinite") == "on",
+                "start_now": request.POST.get("new_sprint_start_now") == "on",
+            }
         moved, done_count, error = complete_sprint(
             request.user,
             request.POST.get("sprint_id"),
-            target_sprint_id=request.POST.get("target_sprint_id") or "",
+            target_sprint_id=target_id,
+            new_sprint=new_sprint,
         )
         if error:
             django_messages.error(request, error)
@@ -304,6 +315,14 @@ def tasks(request):
             django_messages.success(
                 request, f"Sprint „{name}“ gelöscht. Seine Tickets liegen wieder im Backlog."
             )
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_wip_limits":
+        raw = {stage: request.POST.get(f"wip_{stage}", "") for stage, _name in WIP_STAGES}
+        _limits, error = save_wip_limits(request.user, raw)
+        if error:
+            django_messages.error(request, error)
+        else:
+            django_messages.success(request, "WIP-Limits gespeichert.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_link_add":
         error = add_ticket_link(

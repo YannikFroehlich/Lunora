@@ -2243,3 +2243,234 @@ a.task-key-chip:hover {
 :is(.yf-date-wrap, .yf-time-wrap, .yf-datetime-wrap) > input.yf-input {
   padding-right: 40px;
 }
+
+/* Custom person-picker dropdown (LUNORA-76). */
+.person-picker {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.person-picker-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.person-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.person-picker-trigger:hover {
+  background: var(--surface-control-hover);
+}
+
+.person-picker-trigger:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 1px;
+}
+
+.person-picker-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.person-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-picker-placeholder {
+  color: var(--color-muted);
+}
+
+.person-picker-chevron {
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.person-picker.is-open .person-picker-chevron {
+  transform: rotate(180deg);
+}
+
+.person-picker-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  color: var(--color-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.person-picker-clear:hover {
+  color: var(--color-text);
+  background: var(--surface-control-hover);
+}
+
+.person-picker-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  flex-shrink: 0;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+
+.person-picker-avatar.is-initials {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  color: var(--color-text);
+}
+
+.person-picker-avatar.is-empty {
+  background: var(--surface-control-hover);
+  color: var(--color-muted);
+}
+
+.person-picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  z-index: 40;
+  padding: 6px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--shadow-lg);
+}
+
+.person-picker-search-wrap {
+  margin-bottom: 6px;
+}
+
+.person-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.person-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.person-picker-option:hover,
+.person-picker-option.is-active {
+  background: var(--surface-control-hover);
+}
+
+.person-picker-option[aria-selected="true"] {
+  background: var(--surface-selected);
+}
+
+.person-picker-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.person-picker-copy strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-picker-copy small {
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-picker-check {
+  font-size: var(--text-xs);
+  color: var(--color-accent);
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.person-picker-option[aria-selected="true"] .person-picker-check {
+  opacity: 1;
+}
+
+.person-picker-empty {
+  margin: 6px 4px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.person-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  border: 1px solid var(--yf-line);
+  font-size: var(--text-xs);
+}
+
+.person-picker-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.person-picker-chip-remove:hover {
+  color: var(--color-text);
+}

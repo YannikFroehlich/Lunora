@@ -1,6 +1,6 @@
-{# Modal dialog to complete an active sprint and decide where unfinished tickets go. #}
+{# Modal dialog to complete an active sprint and decide where unfinished tickets go (LUNORA-77). #}
 <dialog class="ticket-dialog sprint-dialog" id="sprint-complete-{{ sprint.pk }}" aria-labelledby="sprint-complete-{{ sprint.pk }}-title">
-    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-sprint-form data-sprint-complete-form data-open-count="{{ open_count }}">
         {% csrf_token %}
         <input type="hidden" name="form_name" value="sprint_complete">
         <input type="hidden" name="sprint_id" value="{{ sprint.pk }}">
@@ -12,16 +12,64 @@
         <div class="ticket-form-grid">
             <p class="is-wide sprint-complete-summary">
                 <strong>{{ done_count }}</strong> erledigte{{ done_count|pluralize:"s," }} Ticket{{ done_count|pluralize:"s" }} {% if done_count == 1 %}bleibt{% else %}bleiben{% endif %} in diesem Sprint gespeichert.
-                {% if open_count %}<strong>{{ open_count }}</strong> offene{{ open_count|pluralize:"s," }} Ticket{{ open_count|pluralize:"s" }} {% if open_count == 1 %}wird{% else %}werden{% endif %} verschoben.{% else %}Alle Tickets in diesem Sprint sind erledigt.{% endif %}
+                {% if open_count %}<span data-sprint-complete-hint><strong>{{ open_count }}</strong> offene{{ open_count|pluralize:"s," }} Ticket{{ open_count|pluralize:"s" }} {% if open_count == 1 %}wird{% else %}werden{% endif %} ins Backlog verschoben.</span>{% else %}Alle Tickets in diesem Sprint sind erledigt.{% endif %}
             </p>
             {% if open_count %}
             <label class="is-wide">
                 Offene Tickets verschieben nach
-                <select class="yf-select" id="sprint-complete-{{ sprint.pk }}-target" name="target_sprint_id">
+                <select class="yf-select" id="sprint-complete-{{ sprint.pk }}-target" name="target_sprint_id" data-sprint-complete-target>
                     <option value="">Zurück ins Backlog</option>
                     {% for target in targets %}<option value="{{ target.pk }}">{{ target.name }} ({{ target.get_state_display }})</option>{% endfor %}
+                    <option value="__new__">Neuer Sprint …</option>
                 </select>
             </label>
+            <div class="is-wide sprint-complete-new" data-sprint-complete-new hidden>
+                <div class="ticket-form-grid">
+                    <label class="is-wide">
+                        Name des neuen Sprints
+                        <input class="yf-input" id="sprint-complete-{{ sprint.pk }}-new-name" type="text" name="new_sprint_name" maxlength="80" value="{{ sprint.next_name }}" autocomplete="off" data-sprint-new-name disabled>
+                    </label>
+                    <label class="is-wide">
+                        Sprint-Ziel (optional)
+                        <textarea class="yf-textarea" id="sprint-complete-{{ sprint.pk }}-new-goal" name="new_sprint_goal" rows="2" maxlength="500" placeholder="Was soll im nächsten Sprint erreicht werden?" disabled></textarea>
+                    </label>
+                    <div class="is-wide sprint-presets" role="group" aria-label="Zeitraum-Schnellwahl">
+                        <span class="sprint-presets-label">Zeitraum</span>
+                        <div class="sprint-preset-chips">
+                            <button class="sprint-preset-chip" type="button" data-sprint-preset="7">1 Woche</button>
+                            <button class="sprint-preset-chip" type="button" data-sprint-preset="14">2 Wochen</button>
+                            <button class="sprint-preset-chip" type="button" data-sprint-preset="28">4 Wochen</button>
+                            <button class="sprint-preset-chip{% if sprint.is_infinite %} is-active{% endif %}" type="button" data-sprint-preset="infinite"><i class="fa-solid fa-infinity" aria-hidden="true"></i> Unendlich</button>
+                        </div>
+                    </div>
+                    <label class="sprint-date-label">
+                        Startdatum
+                        <input class="yf-input" id="sprint-complete-{{ sprint.pk }}-new-start" type="date" name="new_sprint_start_date" disabled>
+                    </label>
+                    <label class="sprint-date-label" data-sprint-end-wrap{% if sprint.is_infinite %} hidden{% endif %}>
+                        Enddatum
+                        <input class="yf-input" id="sprint-complete-{{ sprint.pk }}-new-end" type="date" name="new_sprint_end_date" disabled>
+                    </label>
+                    <div class="is-wide sprint-toggle-row">
+                        <div class="sprint-toggle-text">
+                            <label for="sprint-complete-{{ sprint.pk }}-new-infinite">Unendlicher Sprint</label>
+                            <small>Kein festes Enddatum.</small>
+                        </div>
+                        <label class="switch">
+                            <input id="sprint-complete-{{ sprint.pk }}-new-infinite" type="checkbox" name="new_sprint_is_infinite" {% if sprint.is_infinite %}checked{% endif %} data-sprint-infinite-toggle disabled>
+                        </label>
+                    </div>
+                    <div class="is-wide sprint-toggle-row">
+                        <div class="sprint-toggle-text">
+                            <label for="sprint-complete-{{ sprint.pk }}-new-start-now">Neuen Sprint sofort starten</label>
+                            <small>Andernfalls wird er als geplant im Backlog angelegt.</small>
+                        </div>
+                        <label class="switch">
+                            <input id="sprint-complete-{{ sprint.pk }}-new-start-now" type="checkbox" name="new_sprint_start_now" checked disabled>
+                        </label>
+                    </div>
+                </div>
+            </div>
             {% endif %}
         </div>
         <footer class="ticket-dialog-foot">
