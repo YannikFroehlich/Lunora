@@ -524,6 +524,31 @@ class ProjectBoardTests(TestCase):
             page, 'href="/tickets/LUNORA/backlog/?status=in_review%2Cin_test&amp;sort=updated"'
         )
 
+    def test_cards_show_labels_subtask_progress_and_comment_count(self):
+        ticket = self._ticket("Mit allem")
+        plain = self._ticket("Ohne alles")
+        label = TaskLabel.objects.create(owner=self.user, name="Frontend", color="blue")
+        ticket.labels.add(label)
+        self._ticket("Eins", parent=ticket, sprint=None, is_done=True)
+        self._ticket("Zwei", parent=ticket, sprint=None)
+        for body in ("Erster", "Zweiter", "Dritter"):
+            TaskComment.objects.create(task=ticket, author=self.user, body=body)
+
+        with self.assertNumQueries(13):
+            board = ticket_board(self.user, [self.project], {"label": str(label.pk)})
+        card = board["columns"][0]["cards"][0]
+        self.assertEqual(
+            (card["subtask_done"], card["subtask_total"], card["comment_count"], card["labels"]),
+            (1, 2, 3, [label]),
+        )
+
+        page = self.client.get("/tickets/?project=LUNORA")
+        self.assertContains(page, '<span class="ticket-label tone-blue">Frontend</span>')
+        self.assertContains(page, 'title="1 von 2 Unteraufgaben erledigt"')
+        self.assertContains(page, 'title="3 Kommentare"')
+        plain_card = page.content.decode().split(f'data-ticket-card="{plain.pk}"')[1].split("</li>")[0]
+        self.assertNotIn("ticket-card-count", plain_card)
+
     def test_a_column_creates_its_ticket_in_that_stage(self):
         response = self.client.post(
             "/tasks/",

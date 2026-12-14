@@ -781,6 +781,29 @@
   white-space: nowrap;
 }
 
+.ticket-card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ticket-card-labels .ticket-label {
+  padding: 1px 7px;
+  font-size: var(--text-2xs);
+}
+
+/* Subtask progress and comment count in a card's meta row */
+.ticket-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ticket-card-count.is-complete {
+  color: var(--color-success);
+}
+
 /* Project chips above the board, backlog and timeline */
 .ticket-scope {
   display: flex;

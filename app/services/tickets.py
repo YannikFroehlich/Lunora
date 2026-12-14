@@ -213,7 +213,20 @@ def ticket_card(ticket, user, now):
         "is_overdue": bool(ticket.due_at and not ticket.is_done and ticket.due_at < now),
         "person": ASSISTANT_PERSON if ticket.assistant_assigned else _person(worker),
         "labels": list(ticket.labels.all()),
+        # Counts annotated by board_annotations (only the board's query has them).
+        "subtask_total": getattr(ticket, "subtask_total", 0),
+        "subtask_done": getattr(ticket, "subtask_done", 0),
+        "comment_count": getattr(ticket, "comment_count", 0),
     }
+
+
+def board_annotations(tickets):
+    """Subtask progress and comment count for the board cards, in the same query (no N+1)."""
+    return tickets.annotate(
+        subtask_total=Count("subtasks", distinct=True),
+        subtask_done=Count("subtasks", filter=Q(subtasks__is_done=True), distinct=True),
+        comment_count=Count("comments", distinct=True),
+    )
 
 
 # Status filter choices: one stage, or "Review & Test" for both of those stages together.
@@ -580,7 +593,7 @@ def ticket_board(user, projects, params, *, grouped=False):
             .prefetch_related("labels")
         )
         blocked = blocked_ticket_ids(tickets)
-        for ticket in tickets:
+        for ticket in board_annotations(tickets):
             card = {**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked}
             columns[ticket.status].append(card)
             if ticket.is_done:

@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Board-Karten zeigen die Labels des Tickets, den Fortschritt der Unteraufgaben (z. B. „1/2“) und die Zahl der Kommentare (LUNORA-49).
 - Board, Backlog und Archiv lassen sich zusätzlich nach Priorität, Release (auch „Ohne Release“), „Ohne Epic“ und im Backlog nach Status filtern; die Schnellfilter „An Claude“ und „Blockiert“ stehen als Chips daneben, und die Status-Kacheln der Projektübersicht öffnen den Backlog mit genau diesem Status (LUNORA-48).
 - Die Dev-Instanz hat eigene App-Icons mit roter „DEV“-Plakette (Favicons mit rotem Punkt), damit „Lunora-Dev“ auf dem Homescreen und im Browser-Tab nicht mit „Lunora“ verwechselt wird (LUNORA-63).
 - Tickets zeigen bei Bearbeitern, Meldenden, Kommentaren und im Personenfilter das Profilbild statt nur der Initialen; die Fußzeile schmaler Board-Karten bricht um, statt über den Rand zu ragen (LUNORA-62).

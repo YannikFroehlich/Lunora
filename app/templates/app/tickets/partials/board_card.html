@@ -3,11 +3,14 @@
     {% if show_project %}<span class="ticket-card-project">{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{{ card.task.task_list.name }}</span>{% endif %}
     <a class="ticket-card-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
     {% if card.epic %}<span class="ticket-epic-tag" title="Epic {{ card.epic.key }}">{{ card.epic.title }}</span>{% endif %}
+    {% if card.labels %}<span class="ticket-card-labels">{% for label in card.labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</span>{% endif %}
     <span class="ticket-card-meta">
         {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
         <strong>{{ card.key }}</strong>
         {% if card.blocked %}<span class="ticket-blocked" title="Wird von einem offenen Ticket blockiert"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="visually-hidden">Blockiert</span></span>{% endif %}
         {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
+        {% if card.subtask_total %}<span class="ticket-card-count{% if card.subtask_done == card.subtask_total %} is-complete{% endif %}" title="{{ card.subtask_done }} von {{ card.subtask_total }} Unteraufgaben erledigt"><i class="fa-solid fa-list-check" aria-hidden="true"></i>{{ card.subtask_done }}/{{ card.subtask_total }}<span class="visually-hidden"> Unteraufgaben erledigt</span></span>{% endif %}
+        {% if card.comment_count %}<span class="ticket-card-count" title="{{ card.comment_count }} Kommentar{{ card.comment_count|pluralize:"e" }}"><i class="fa-regular fa-comment" aria-hidden="true"></i>{{ card.comment_count }}<span class="visually-hidden"> Kommentar{{ card.comment_count|pluralize:"e" }}</span></span>{% endif %}
         {% if card.due_label %}<span class="ticket-due{% if card.is_overdue %} is-overdue{% endif %}">{% if card.is_overdue %}<span class="visually-hidden">Überfällig: </span>{% endif %}{{ card.due_label }}</span>{% endif %}
         {% include "app/tickets/partials/avatar.html" with person=card.person %}
     </span>
