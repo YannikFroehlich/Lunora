@@ -37,6 +37,7 @@ from app.models import (
     WishList,
     WishListItem,
 )
+from app.services import assistant_clients
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
 from app.services.notes import (
     display_name,
@@ -173,6 +174,14 @@ def is_configured():
 
 def user_for_access_token(token, now=None):
     """The Lunora user a Keycloak access token stands for; AccessError if it is not good enough."""
+    return access_for_token(token, now)[0]
+
+
+def access_for_token(token, now=None):
+    """(user, client id) a Keycloak access token stands for; AccessError if it is not good enough.
+
+    The client id is the token's `azp`, the Keycloak client the assistant signed in through.
+    """
     try:
         claims = verify_signed_token(token, issuer=settings.OIDC_ISSUER, user_agent="Lunora")
     except TokenError as error:
@@ -202,7 +211,7 @@ def user_for_access_token(token, now=None):
     user = profile.user
     if not user.is_active or not user_can_login(user):
         raise AccessError(403, "Dieses Lunora-Konto ist deaktiviert.")
-    return user
+    return user, claims["azp"]
 
 
 def _list_id_schema():
@@ -3009,14 +3018,38 @@ def _tool_result(text, *, is_error=False):
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
-def call_tool(user, name, arguments):
+TOOL_TITLES = {tool["name"]: tool.get("title") or tool["name"] for tool in TOOLS}
+
+
+def call_tool(user, name, arguments, *, client_id="", request=None):
+    """Run one tool; every call that needs write access lands in the audit log, refused ones too."""
+    logged = TOOL_ACCESS[name][1] == WRITE
+
+    def log(outcome):
+        if logged:
+            assistant_clients.record_call(
+                user,
+                client_id=client_id,
+                tool_title=TOOL_TITLES[name],
+                arguments=arguments,
+                outcome=outcome,
+                request=request,
+            )
+
     # Checked again here: the assistant may still hold a tool list from before a setting changed.
     if reason := _refusal_reason(user, name):
+        log(assistant_clients.OUTCOME_REFUSED)
         return _tool_result(reason, is_error=True)
     try:
-        return _tool_result(TOOL_HANDLERS[name](user, arguments))
+        result = _tool_result(TOOL_HANDLERS[name](user, arguments))
     except ToolError as error:
+        log(assistant_clients.OUTCOME_FAILED)
         return _tool_result(str(error), is_error=True)
+    except Exception:
+        log(assistant_clients.OUTCOME_FAILED)
+        raise
+    log(assistant_clients.OUTCOME_OK)
+    return result
 
 
 def _error(message_id, code, text):
@@ -3027,8 +3060,11 @@ def parse_error():
     return _error(None, PARSE_ERROR, "Parse error")
 
 
-def handle_message(user, message):
-    """The JSON-RPC answer to one message, or None for a notification."""
+def handle_message(user, message, *, client_id="", request=None):
+    """The JSON-RPC answer to one message, or None for a notification.
+
+    `client_id` and `request` only feed the audit log entries of changing tool calls.
+    """
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
         return _error(None, INVALID_REQUEST, "Invalid Request")
     method = message.get("method")
@@ -3060,7 +3096,7 @@ def handle_message(user, message):
             return _error(message_id, INVALID_PARAMS, f"Unknown tool: {name}")
         if not isinstance(arguments, dict):
             return _error(message_id, INVALID_PARAMS, "Invalid params")
-        result = call_tool(user, name, arguments)
+        result = call_tool(user, name, arguments, client_id=client_id, request=request)
     else:
         return _error(message_id, METHOD_NOT_FOUND, "Method not found")
     return {"jsonrpc": "2.0", "id": message_id, "result": result}

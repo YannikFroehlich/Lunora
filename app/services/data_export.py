@@ -444,6 +444,9 @@ def _account(user, archive):
         data["profile"] = {field: getattr(profile, field) for field in PROFILE_FIELDS}
         data["profile"]["two_factor_enabled"] = profile.totp_enabled_at is not None
         data["profile"]["passkeys"] = list(user.passkeys.values("name", "created_at", "last_used_at"))
+        data["profile"]["assistant_clients"] = list(
+            user.assistant_clients.values("client_id", "first_used_at", "last_used_at", "revoked_at")
+        )
         if profile.profile_image:
             extension = posixpath.splitext(profile.profile_image.name)[1]
             data["profile"]["profile_image"] = _add_file(

@@ -236,6 +236,31 @@ class Passkey(models.Model):
         return f"{self.user} – {self.name}"
 
 
+class AssistantClient(models.Model):
+    """An AI assistant (one Keycloak client, the token's `azp`) that has called Lunora's MCP endpoint
+    for this user. Listed under Settings → Sicherheit → KI-Assistenten; while `revoked_at` is set,
+    the endpoint refuses that client for this user until they allow it again
+    (app/services/assistant_clients.py).
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assistant_clients"
+    )
+    client_id = models.CharField(max_length=255)
+    first_used_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ["-last_used_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "client_id"], name="unique_assistant_client_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} – {self.client_id}"
+
+
 class WeatherLocation(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weather_locations"
@@ -2186,6 +2211,9 @@ class AuditLogEntry(models.Model):
     ACTION_ACCOUNT_DELETED = "account_deleted"
     ACTION_SETTINGS_CHANGED = "settings_changed"
     ACTION_FORCE_LOGOUT = "force_logout"
+    ACTION_ASSISTANT_CALL = "assistant_call"
+    ACTION_ASSISTANT_REVOKED = "assistant_revoked"
+    ACTION_ASSISTANT_ALLOWED = "assistant_allowed"
     ACTION_CHOICES = [
         (ACTION_LOGIN, "Anmeldung"),
         (ACTION_LOGIN_FAILED, "Fehlgeschlagene Anmeldung"),
@@ -2205,6 +2233,9 @@ class AuditLogEntry(models.Model):
         (ACTION_ACCOUNT_DELETED, "Konto gelöscht"),
         (ACTION_SETTINGS_CHANGED, "Systemeinstellungen geändert"),
         (ACTION_FORCE_LOGOUT, "Alle Sitzungen beendet"),
+        (ACTION_ASSISTANT_CALL, "Änderung durch KI-Assistent"),
+        (ACTION_ASSISTANT_REVOKED, "KI-Assistent getrennt"),
+        (ACTION_ASSISTANT_ALLOWED, "KI-Assistent wieder zugelassen"),
     ]
 
     actor = models.ForeignKey(

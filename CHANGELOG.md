@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Einstellungen → Sicherheit → KI-Assistenten: Lunora zeigt jetzt, welche Assistenten (z. B. Claude) zugegriffen
+  haben und wann zuletzt, und listet die letzten Änderungen, die sie vorgenommen haben – mit Werkzeug,
+  Ticket-Schlüssel und Ergebnis, auch abgelehnte Versuche. Jede ändernde Aktion über den MCP-Server steht
+  außerdem im Audit-Log (neuer Filter „KI-Assistenten“ in der Administration). Ein Assistent lässt sich mit
+  „Trennen“ aussperren und mit „Wieder zulassen“ freigeben (LUNORA-12).
 - Kalender: Google Kalender lässt sich jetzt per OAuth2 in den Kalender-Einstellungen mit Schreibzugriff verbinden;
   beim Anlegen eines Termins kann dann zwischen Lunora und den verbundenen Google Kalendern als Ziel gewählt werden
   (LUNORA-15).

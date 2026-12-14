@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
-from app.services import assistant_access
+from app.services import assistant_access, assistant_clients
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.throttle import count_hit
 
@@ -49,9 +49,16 @@ def assistant_mcp(request):
         )
         return response
     try:
-        user = assistant_access.user_for_access_token(token.strip())
+        user, client_id = assistant_access.access_for_token(token.strip())
     except assistant_access.AccessError as error:
         return _refusal(request, error.status, error.message)
+    if assistant_clients.touch_client(user, client_id).revoked_at is not None:
+        return _refusal(
+            request,
+            403,
+            "Du hast diesen Assistenten in Lunora getrennt. Unter Einstellungen → Sicherheit → "
+            "KI-Assistenten lässt er sich wieder zulassen.",
+        )
     if count_hit(f"assistant-mcp:{user.pk}", 60) > assistant_access.CALLS_PER_MINUTE:
         response = JsonResponse({"error": "Zu viele Anfragen, bitte kurz warten."}, status=429)
         response["Retry-After"] = "60"
@@ -62,7 +69,7 @@ def assistant_mcp(request):
         message = json.loads(request.body)
     except ValueError:
         return JsonResponse(assistant_access.parse_error(), status=400)
-    answer = assistant_access.handle_message(user, message)
+    answer = assistant_access.handle_message(user, message, client_id=client_id, request=request)
     if answer is None:
         return HttpResponse(status=202)
     return JsonResponse(answer)

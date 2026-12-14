@@ -825,6 +825,45 @@
                     <noscript><button class="ghost-button" type="submit">Speichern</button></noscript>
                 </form>
                 </div>
+                <div id="assistant-activity-region" class="soft-contents" data-soft-region>
+                <h3 class="assistant-subtitle">Verbundene Assistenten</h3>
+                {% if assistant_activity.clients %}
+                <ul class="device-list assistant-client-list">
+                    {% for client in assistant_activity.clients %}
+                    <li class="device-row{% if client.revoked %} is-revoked{% endif %}">
+                        <i class="fa-solid {% if client.revoked %}fa-link-slash{% else %}fa-robot{% endif %}" aria-hidden="true"></i>
+                        <span>
+                            <strong>{{ client.label }}{% if client.revoked %} <span class="assistant-revoked">Getrennt</span>{% endif %}</strong>
+                            <small>{% if client.label != client.client_id %}{{ client.client_id }} · {% endif %}{% if client.revoked %}getrennt am {{ client.revoked_at }}{% else %}zuletzt aktiv {{ client.last_used }}{% endif %} · zuerst verbunden {{ client.first_used }}</small>
+                        </span>
+                        <form method="post"{% if not client.revoked %} data-confirm="{{ client.label }} trennen? Lunora weist den Assistenten dann ab, bis du ihn wieder zulässt."{% endif %}>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="{% if client.revoked %}assistant_client_allow{% else %}assistant_client_revoke{% endif %}">
+                            <input type="hidden" name="client_id" value="{{ client.id }}">
+                            <input type="hidden" name="return_to" value="{{ return_to }}">
+                            <button class="ghost-button" type="submit">{% if client.revoked %}Wieder zulassen{% else %}Trennen{% endif %}</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="field-hint">Noch hat kein Assistent auf Lunora zugegriffen.</p>
+                {% endif %}
+                <h3 class="assistant-subtitle">Letzte Änderungen durch Assistenten</h3>
+                {% if assistant_activity.calls %}
+                <ol class="assistant-call-list">
+                    {% for call in assistant_activity.calls %}
+                    <li{% if call.failed %} class="is-failed"{% endif %}>
+                        <time datetime="{{ call.created_iso }}">{{ call.created_label }}</time>
+                        <span>{{ call.summary }}</span>
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% else %}
+                <p class="field-hint">Bisher hat kein Assistent etwas geändert.</p>
+                {% endif %}
+                <p class="field-hint">Jede Änderung über einen Assistenten wird protokolliert, auch abgelehnte. Einträge werden nach {{ assistant_activity.retention_days }} Tagen gelöscht. Lesende Zugriffe erscheinen nur unter „Zuletzt aktiv“.</p>
+                </div>
             </section>
             {% endif %}
 

@@ -32,7 +32,7 @@ from app.forms import (
     WeekPlanForm,
 )
 from app.models import AuditLogEntry, Bookmark, Countdown, GoogleCalendarConnection, Profile
-from app.services import assistant_access, audit_log, passkeys, two_factor
+from app.services import assistant_access, assistant_clients, audit_log, passkeys, two_factor
 from app.services.accounts import account_deletion_blocked_reason, delete_account
 from app.services.bookmarks import add_bookmark
 from app.services.calendar_service import disable_calendar_feed, reset_calendar_feed_token
@@ -358,6 +358,15 @@ def settings(request):
             assistant_form.save()
             django_messages.success(request, "Freigaben für KI-Assistenten gespeichert.")
             return redirect(_settings_section_url("security", return_to))
+    elif form_name in ("assistant_client_revoke", "assistant_client_allow") and assistant_available:
+        client_pk = request.POST.get("client_id", "")
+        if client_pk.isdigit():
+            if form_name == "assistant_client_revoke":
+                if assistant_clients.revoke_client(request.user, int(client_pk), request):
+                    django_messages.success(request, "Assistent getrennt.")
+            elif assistant_clients.allow_client(request.user, int(client_pk), request):
+                django_messages.success(request, "Assistent wieder zugelassen.")
+        return redirect(_settings_section_url("security", return_to))
     elif form_name.startswith("two_factor_"):
         _handle_two_factor_form(request, profile, form_name)
         return redirect(_settings_section_url("security", return_to))
@@ -449,6 +458,9 @@ def settings(request):
             "login_alerts_form": login_alerts_form,
             "assistant_available": assistant_available,
             "assistant_form": assistant_form,
+            "assistant_activity": assistant_clients.settings_context(request.user)
+            if assistant_available
+            else None,
             "assistant_mcp_url": request.build_absolute_uri(reverse("assistant_mcp"))
             if assistant_available
             else "",

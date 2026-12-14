@@ -14,6 +14,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import (
+    AssistantClient,
+    AuditLogEntry,
     Profile,
     ShoppingItem,
     ShoppingListShare,
@@ -29,6 +31,7 @@ from app.models import (
     WishListShare,
 )
 from app.services import oidc_backchannel
+from app.services.assistant_access import TOOL_TITLES
 
 ISSUER = "https://auth.example.test/realms/yfserver"
 SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -1389,3 +1392,191 @@ class AssistantTicketTests(TestCase):
             self.assertNotIn(write_tool, names)
             _text, is_error = self.call(write_tool)
             self.assertTrue(is_error)
+
+
+@override_settings(**{**MCP_SETTINGS, "LUNORA_MCP_CLIENT_IDS": ["lunora-mcp", "claude-ai"]})
+class AssistantActivityTests(TestCase):
+    """LUNORA-12: changing calls are logged, clients are listed and can be disconnected."""
+
+    def setUp(self):
+        oidc_backchannel._jwks_cache[ISSUER] = (time.time(), {"k1": SIGNING_KEY.public_key()})
+        self.addCleanup(oidc_backchannel._jwks_cache.pop, ISSUER, None)
+        self.addCleanup(cache.clear)
+        SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+        self.user = get_user_model().objects.create_user(username="ada", password="pw-12345!")
+        self.profile = Profile.objects.create(
+            user=self.user,
+            display_name="Ada",
+            oidc_subject="kc-user-1",
+            assistant_permissions={"shopping": "write", "tasks": "write"},
+        )
+
+    def post(self, name, arguments, *, azp="lunora-mcp"):
+        return self.client.post(
+            "/mcp",
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                }
+            ),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {access_token(azp=azp)}"},
+            REMOTE_ADDR="203.0.113.7",
+        )
+
+    def calls(self):
+        return list(
+            AuditLogEntry.objects.filter(action=AuditLogEntry.ACTION_ASSISTANT_CALL)
+            .order_by("id")
+            .values_list("actor", "summary", "ip_address")
+        )
+
+    def test_changing_calls_are_logged_with_client_tool_keys_and_outcome(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        Task.objects.create(user=self.user, title="Protokoll", task_list=project)
+        self.assertEqual(self.post("shopping_list_get", {}).status_code, 200)
+        self.assertEqual(self.calls(), [], "reading tools are not logged")
+        self.post("shopping_list_add", {"items": [{"name": "Geheimer Kuchen"}]})
+        self.post("task_set_status", {"key": "LUNORA-1", "status": "in_progress"})
+        self.post("task_set_status", {"key": "LUNORA-99", "status": "done"})
+        self.post("wish_list_create", {"name": "Geburtstag"})
+        self.assertEqual(
+            self.calls(),
+            [
+                (self.user.pk, "lunora-mcp: Auf den Einkaufszettel setzen – erfolgreich", "203.0.113.7"),
+                (
+                    self.user.pk,
+                    f"lunora-mcp: {TOOL_TITLES['task_set_status']} (LUNORA-1) – erfolgreich",
+                    "203.0.113.7",
+                ),
+                (
+                    self.user.pk,
+                    f"lunora-mcp: {TOOL_TITLES['task_set_status']} (LUNORA-99) – fehlgeschlagen",
+                    "203.0.113.7",
+                ),
+                (self.user.pk, f"lunora-mcp: {TOOL_TITLES['wish_list_create']} – abgelehnt", "203.0.113.7"),
+            ],
+        )
+        # What the assistant typed never reaches the log, only ticket keys do.
+        self.assertFalse(AuditLogEntry.objects.filter(summary__contains="Kuchen").exists())
+
+    def test_every_tool_has_a_title_for_the_log(self):
+        from app.services.assistant_access import TOOLS
+
+        self.assertTrue(all(tool.get("title") for tool in TOOLS))
+
+    def test_many_ticket_keys_are_shortened(self):
+        from app.services.assistant_clients import _ticket_keys
+
+        self.assertEqual(_ticket_keys({"key": " LUNORA-1 "}), "LUNORA-1")
+        self.assertEqual(
+            _ticket_keys({"keys": [f"LUNORA-{number}" for number in range(1, 8)] + [3]}),
+            "LUNORA-1, LUNORA-2, LUNORA-3, LUNORA-4, LUNORA-5 und 2 weitere",
+        )
+        self.assertEqual(_ticket_keys({"key": ["nope"]}), "")
+
+    def test_clients_are_tracked_per_user(self):
+        self.post("shopping_list_get", {})
+        self.post("shopping_list_get", {}, azp="claude-ai")
+        clients = AssistantClient.objects.filter(user=self.user)
+        self.assertEqual(sorted(clients.values_list("client_id", flat=True)), ["claude-ai", "lunora-mcp"])
+        client = clients.get(client_id="lunora-mcp")
+        stale = timezone.now() - timedelta(hours=2)
+        AssistantClient.objects.filter(pk=client.pk).update(last_used_at=stale)
+        self.post("shopping_list_get", {})
+        client.refresh_from_db()
+        self.assertGreater(client.last_used_at, stale)
+        self.assertEqual(clients.count(), 2)
+
+    def test_disconnected_client_is_refused_until_allowed_again(self):
+        self.post("shopping_list_get", {})
+        client = AssistantClient.objects.get(user=self.user)
+        self.client.force_login(self.user)
+        response = self.client.get("/settings/")
+        self.assertContains(response, "Verbundene Assistenten")
+        self.assertContains(response, "lunora-mcp")
+        self.assertContains(response, "assistant_client_revoke")
+
+        response = self.client.post(
+            "/settings/", {"form_name": "assistant_client_revoke", "client_id": client.pk}
+        )
+        self.assertEqual(response.status_code, 302)
+        client.refresh_from_db()
+        self.assertIsNotNone(client.revoked_at)
+        response = self.post("shopping_list_add", {"items": [{"name": "Milch"}]})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("getrennt", response.json()["error"])
+        self.assertFalse(ShoppingItem.objects.exists())
+        # Another client of the same user is not affected.
+        self.assertEqual(self.post("shopping_list_get", {}, azp="claude-ai").status_code, 200)
+        self.assertContains(self.client.get("/settings/"), "Wieder zulassen")
+
+        self.client.post("/settings/", {"form_name": "assistant_client_allow", "client_id": client.pk})
+        client.refresh_from_db()
+        self.assertIsNone(client.revoked_at)
+        self.assertEqual(self.post("shopping_list_add", {"items": [{"name": "Milch"}]}).status_code, 200)
+        self.assertEqual(
+            list(
+                AuditLogEntry.objects.filter(
+                    action__in=[
+                        AuditLogEntry.ACTION_ASSISTANT_REVOKED,
+                        AuditLogEntry.ACTION_ASSISTANT_ALLOWED,
+                    ]
+                )
+                .order_by("id")
+                .values_list("action", "summary")
+            ),
+            [
+                (AuditLogEntry.ACTION_ASSISTANT_REVOKED, "lunora-mcp"),
+                (AuditLogEntry.ACTION_ASSISTANT_ALLOWED, "lunora-mcp"),
+            ],
+        )
+
+    def test_other_users_clients_cannot_be_touched(self):
+        stranger = get_user_model().objects.create_user(username="mallory", password="pw-12345!")
+        Profile.objects.create(user=stranger, display_name="Mallory")
+        foreign = AssistantClient.objects.create(
+            user=stranger, client_id="claude-ai", last_used_at=timezone.now()
+        )
+        AuditLogEntry.objects.create(
+            actor=stranger,
+            action=AuditLogEntry.ACTION_ASSISTANT_CALL,
+            summary="Claude: Fremdprojekt – erfolgreich",
+        )
+        self.client.force_login(self.user)
+        self.client.post("/settings/", {"form_name": "assistant_client_revoke", "client_id": foreign.pk})
+        foreign.refresh_from_db()
+        self.assertIsNone(foreign.revoked_at)
+        response = self.client.get("/settings/")
+        self.assertNotContains(response, "Fremdprojekt")
+        self.assertContains(response, "Noch hat kein Assistent auf Lunora zugegriffen.")
+
+    def test_settings_show_the_latest_changes(self):
+        self.post("shopping_list_add", {"items": [{"name": "Milch"}]}, azp="claude-ai")
+        self.client.force_login(self.user)
+        response = self.client.get("/settings/")
+        self.assertContains(response, "Claude: Auf den Einkaufszettel setzen – erfolgreich")
+        self.assertContains(response, "claude-ai ·")
+        activity = response.context["assistant_activity"]
+        self.assertEqual([client["label"] for client in activity["clients"]], ["Claude"])
+        self.assertEqual(len(activity["calls"]), 1)
+
+    def test_admin_audit_log_has_an_assistant_filter(self):
+        self.post("shopping_list_add", {"items": [{"name": "Milch"}]})
+        admin = get_user_model().objects.create_superuser(
+            username="root", password="pw-12345!", email="r@x.test"
+        )
+        Profile.objects.create(user=admin, display_name="Root")
+        self.client.force_login(admin)
+        response = self.client.get("/administration/?audit=assistants")
+        self.assertContains(response, "Änderung durch KI-Assistent")
+
+    def test_clients_are_part_of_the_data_export(self):
+        from app.services.data_export import _account
+
+        self.post("shopping_list_get", {})
+        exported = _account(self.user, None)["profile"]["assistant_clients"]
+        self.assertEqual([row["client_id"] for row in exported], ["lunora-mcp"])
