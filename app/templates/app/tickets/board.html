@@ -44,9 +44,10 @@
             </div>
             {% if board.active_sprint.goal %}<p class="sprint-goal">{{ board.active_sprint.goal }}</p>{% endif %}
         </div>
+        {% if board.burndown %}{% include "app/tickets/partials/burndown.html" %}{% endif %}
         <div class="sprint-banner-side">
             <div class="sprint-progress-box">
-                <span class="ticket-muted">{{ board.done_count }} von {{ board.sprint_total }} erledigt</span>
+                <span class="ticket-muted"><span aria-hidden="true">{{ board.done_count }}/{{ board.sprint_total }} erledigt</span><span class="visually-hidden">{{ board.done_count }} von {{ board.sprint_total }} erledigt</span></span>
                 <progress class="ticket-progress" value="{{ board.done_count }}" max="{{ board.sprint_total|default:1 }}" aria-label="Fortschritt von {{ board.active_sprint.name }}"></progress>
             </div>
             {% if board.active_sprint_is_owner %}
@@ -57,7 +58,6 @@
             {% endif %}
         </div>
     </div>
-    {% if board.burndown %}{% include "app/tickets/partials/burndown.html" %}{% endif %}
 </section>
 {% endif %}
 </div>
@@ -71,7 +71,7 @@
         <i class="fa-solid fa-list" aria-hidden="true"></i>
         <strong>Backlog</strong>
         <span class="ticket-column-count">{{ board.backlog_cards|length }}</span>
-        <span class="ticket-muted">Tickets hier heraus direkt auf eine Board-Spalte ziehen – oder Karten hierher zurücklegen</span>
+        <span class="ticket-muted board-backlog-hint">Karten auf eine Spalte ziehen oder hierher zurücklegen</span>
     </summary>
     {% if board.backlog_cards %}
     {% if board.backlog_cards|length > 5 %}

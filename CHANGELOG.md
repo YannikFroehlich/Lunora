@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Board: Der Kopf ist deutlich kompakter. Die Projekt-Chips sind kleiner, der Sprint-Fortschritt steht in einer Zeile („54/60 erledigt“), der Burndown klappt direkt neben dem Sprintnamen auf, der Drag-and-Drop-Hinweis der Filterleiste steckt hinter einem Info-Symbol und die Backlog-Leiste ist schmaler (LUNORA-70).
 - Backlog: Mit „Sortieren: Manuell (Rang)“ lassen sich die eigenen Tickets im Backlog und in jedem Sprint per Drag-and-Drop oder mit Alt+↑/↓ in eine feste Reihenfolge bringen (LUNORA-56).
 - Tickets haben Anhänge: Screenshots, Logs und Dokumente lassen sich auf der Ticketseite auswählen, hineinziehen oder mit Strg+V einfügen. Bilder erscheinen als Vorschau, alles ist nur für Leute sichtbar, die das Ticket sehen, zählt zum Speicherplatz, kommt mit dem Ticket aus dem Papierkorb zurück und steht im Datenexport (LUNORA-59).
 - Releases: Jedes Release hat „Release-Notes kopieren“ und einen Markdown-Download. Die erledigten Tickets stehen nach Typ gruppiert (Neue Funktionen, Aufgaben, Bugfixes …) mit Schlüssel und Titel darin, offene unter „Noch offen“ (LUNORA-58).

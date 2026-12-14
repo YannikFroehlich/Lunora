@@ -25,7 +25,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
 /* Sidebar */
@@ -649,8 +649,13 @@
 
 .tickets-filters-hint {
   margin-left: auto;
-  font-size: var(--text-sm);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-md);
   color: var(--color-muted);
+  cursor: help;
 }
 
 .is-alert {
@@ -808,15 +813,15 @@
 .ticket-scope {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ticket-scope-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 12px 0 7px;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px 0 4px;
   border: 1px solid var(--yf-line);
   border-radius: var(--radius-pill);
   background: var(--surface-panel-solid);
@@ -827,7 +832,7 @@
 }
 
 .ticket-scope-chip:first-child {
-  padding-left: 14px;
+  padding-left: 12px;
 }
 
 .ticket-scope-chip:hover {
@@ -2487,9 +2492,8 @@ a.tickets-project-card-head {
 .sprint-banner {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 14px;
   background: var(--surface-panel-solid);
   border: 1px solid var(--yf-line);
   border-radius: var(--radius-md);
@@ -2507,8 +2511,7 @@ a.tickets-project-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .sprint-banner-info {
@@ -2537,6 +2540,7 @@ a.tickets-project-card-head {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin-left: auto;
 }
 
 .sprint-progress-box {
@@ -2544,12 +2548,26 @@ a.tickets-project-card-head {
   align-items: center;
   gap: 8px;
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .sprint-burndown {
-  padding-top: 8px;
-  border-top: 1px solid var(--yf-line);
   font-size: var(--text-sm);
+}
+
+/* On the board the burndown sits in the sprint row as a small toggle and
+   only takes a line of its own once it is opened. */
+.sprint-banner-row > .sprint-burndown > summary {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.sprint-banner-row > .sprint-burndown[open] {
+  order: 3;
+  flex-basis: 100%;
 }
 
 .sprint-burndown-body {
@@ -2932,7 +2950,7 @@ a.tickets-project-card-head {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 7px 12px;
   font-size: var(--text-sm);
   cursor: pointer;
 }
