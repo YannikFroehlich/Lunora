@@ -21,9 +21,9 @@
 </nav>
 
 {% if backlog.view == "open" %}
-{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort hint="Tickets per Drag-and-Drop zwischen Backlog und Sprints ziehen" %}
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort show_status=True hint="Tickets per Drag-and-Drop zwischen Backlog und Sprints ziehen" %}
 {% else %}
-{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort %}
+{% include "app/tickets/partials/filters.html" with filters=backlog.filters is_filtered=backlog.is_filtered label="Backlog" view=backlog.view sorts=backlog.sorts sort=backlog.sort show_status=True %}
 {% endif %}
 
 <form class="ticket-bulk" id="backlog-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk data-soft>

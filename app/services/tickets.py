@@ -216,6 +216,15 @@ def ticket_card(ticket, user, now):
     }
 
 
+# Status filter choices: one stage, or "Review & Test" for both of those stages together.
+STATUS_FILTERS = {
+    **dict(Task.STATUS_CHOICES),
+    f"{Task.STATUS_IN_REVIEW},{Task.STATUS_IN_TEST}": "Review & Test",
+}
+# Filter parameters; any of them set means the list is filtered.
+FILTER_KEYS = ("q", "person", "epic", "kind", "label", "priority", "status", "release", "claude", "blocked")
+
+
 def board_filters(user, projects, params):
     """The board's and backlog's filters from the query string, with the choices they offer."""
     tickets = scope_tickets(user, projects).select_related("user__profile", "assignee__profile")
@@ -223,17 +232,33 @@ def board_filters(user, projects, params):
     for ticket in tickets:
         worker = ticket.assignee or ticket.user
         people.setdefault(worker.pk, worker)
+    status = params.get("status") or ""
     return {
         "q": (params.get("q") or "").strip()[:100],
         "person": params.get("person") or "",
         "epic": params.get("epic") or "",
         "kind": params.get("kind") or "",
         "label": params.get("label") or "",
+        "priority": params.get("priority") if params.get("priority") in dict(Task.PRIORITY_CHOICES) else "",
+        "status": status if status in STATUS_FILTERS else "",
+        "release": params.get("release") or "",
+        "claude": "1" if params.get("claude") == "1" else "",
+        "blocked": "1" if params.get("blocked") == "1" else "",
         "people": [_person(person) for person in people.values()],
         "epics": tickets.filter(kind=Task.KIND_EPIC).order_by("number"),
         "kinds": [(value, name) for value, name in Task.KIND_CHOICES if value != Task.KIND_EPIC],
         "labels": TaskLabel.objects.filter(tasks__in=tickets).distinct(),
+        "priorities": [(value, name) for value, name in Task.PRIORITY_CHOICES if value != Task.PRIORITY_NONE],
+        "statuses": list(STATUS_FILTERS.items()),
+        "releases": Release.objects.filter(task_list__in=[project.pk for project in projects]).select_related(
+            "task_list"
+        ),
+        "several_projects": len(projects) > 1,
     }
+
+
+def is_filtered(filters):
+    return any(filters[key] for key in FILTER_KEYS)
 
 
 def filter_tickets(tickets, filters):
@@ -252,12 +277,30 @@ def filter_tickets(tickets, filters):
     if filters["person"].isdigit():
         person = int(filters["person"])
         tickets = tickets.filter(Q(assignee_id=person) | Q(user_id=person, assignee__isnull=True))
-    if filters["epic"].isdigit():
+    if filters["epic"] == "none":
+        tickets = tickets.filter(epic__isnull=True)
+    elif filters["epic"].isdigit():
         tickets = tickets.filter(epic_id=int(filters["epic"]))
     if filters["kind"] in dict(Task.KIND_CHOICES):
         tickets = tickets.filter(kind=filters["kind"])
     if filters["label"].isdigit():
         tickets = tickets.filter(labels__id=int(filters["label"]))
+    if filters["priority"]:
+        tickets = tickets.filter(priority=filters["priority"])
+    if filters["status"]:
+        tickets = tickets.filter(stage__in=filters["status"].split(","))
+    if filters["release"] == "none":
+        tickets = tickets.filter(release__isnull=True)
+    elif filters["release"].isdigit():
+        tickets = tickets.filter(release_id=int(filters["release"]))
+    if filters["claude"]:
+        tickets = tickets.filter(assistant_assigned=True)
+    if filters["blocked"]:
+        tickets = tickets.filter(
+            pk__in=TicketLink.objects.filter(kind=TicketLink.KIND_BLOCKS, from_task__is_done=False).values(
+                "to_task_id"
+            )
+        )
     return tickets
 
 
@@ -626,7 +669,7 @@ def ticket_board(user, projects, params, *, grouped=False):
         "filters": filters,
         "lanes": lanes,
         "status_choices": Task.STATUS_CHOICES,
-        "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "is_filtered": is_filtered(filters),
         "columns": [{"status": value, "name": name, "cards": columns[value]} for value, name in BOARD_STAGES],
         "open_count": open_count,
         "overdue_count": overdue_count,
@@ -908,7 +951,7 @@ def ticket_backlog(user, projects, params):
         "sort": sort,
         "sorts": BACKLOG_SORTS,
         "filters": filters,
-        "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "is_filtered": is_filtered(filters),
         "sprints": sprint_sections,
         "completed_sprints": completed_sprints,
         "assignable_sprints": assignable_sprints,
@@ -966,7 +1009,7 @@ def ticket_archive(user, projects, params):
         )
     return {
         "filters": filters,
-        "is_filtered": any(filters[key] for key in ("q", "person", "epic", "kind", "label")),
+        "is_filtered": is_filtered(filters),
         "sort": sort,
         "sorts": ARCHIVE_SORTS,
         "cards": cards,

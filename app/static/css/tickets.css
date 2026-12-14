@@ -601,6 +601,47 @@
   margin-left: -6px;
 }
 
+/* Quick filter chips: checkboxes that look like toggle pills. */
+.tickets-quick-filters {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tickets-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.tickets-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tickets-chip:has(input:checked) {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.tickets-chip:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
 .tickets-filter-reset {
   font-size: var(--text-sm);
   color: var(--color-text);

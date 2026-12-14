@@ -17,9 +17,15 @@
         {% endfor %}
     </fieldset>
     {% endif %}
+    <fieldset class="tickets-quick-filters">
+        <legend class="visually-hidden">Schnellfilter</legend>
+        <label class="tickets-chip"><input type="checkbox" name="claude" value="1" {% if filters.claude %}checked{% endif %}><i class="fa-solid fa-robot" aria-hidden="true"></i> An Claude</label>
+        <label class="tickets-chip"><input type="checkbox" name="blocked" value="1" {% if filters.blocked %}checked{% endif %}><i class="fa-solid fa-ban" aria-hidden="true"></i> Blockiert</label>
+    </fieldset>
     {% if filters.epics %}
     <select name="epic" aria-label="Epic">
         <option value="">Alle Epics</option>
+        <option value="none" {% if filters.epic == "none" %}selected{% endif %}>Ohne Epic</option>
         {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
     {% endif %}
@@ -27,6 +33,23 @@
         <option value="">Alle Typen</option>
         {% for value, name in filters.kinds %}<option value="{{ value }}" {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
+    {% if show_status %}
+    <select name="status" aria-label="Status">
+        <option value="">Alle Status</option>
+        {% for value, name in filters.statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="priority" aria-label="Priorität">
+        <option value="">Alle Prioritäten</option>
+        {% for value, name in filters.priorities %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% if filters.releases %}
+    <select name="release" aria-label="Release">
+        <option value="">Alle Releases</option>
+        <option value="none" {% if filters.release == "none" %}selected{% endif %}>Ohne Release</option>
+        {% for release in filters.releases %}<option value="{{ release.pk }}" {% if filters.release == release.pk|stringformat:"d" %}selected{% endif %}>{% if filters.several_projects %}{{ release.task_list.key }} {% endif %}{{ release.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
     {% if filters.labels %}
     <select name="label" aria-label="Label">
         <option value="">Alle Labels</option>

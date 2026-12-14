@@ -481,6 +481,49 @@ class ProjectBoardTests(TestCase):
         self.assertEqual(keys(q="bobs"), [bobs])
         self.assertEqual(keys(q=mine.key.lower()), [mine])
 
+    def test_more_filters_narrow_the_board(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        urgent = self._ticket("Dringend", priority=Task.PRIORITY_HIGH, release=release, epic=self.epic)
+        claude = self._ticket("Für Claude", assistant_assigned=True, stage=Task.STATUS_IN_TEST)
+        blocker = self._ticket("Blocker", stage=Task.STATUS_IN_REVIEW, epic=self.epic)
+        TicketLink.objects.create(from_task=blocker, to_task=claude, kind=TicketLink.KIND_BLOCKS)
+
+        def keys(**params):
+            board = ticket_board(self.user, [self.project], params)
+            self.assertTrue(board["is_filtered"])
+            return {card["task"] for column in board["columns"] for card in column["cards"]}
+
+        self.assertEqual(keys(priority="high"), {urgent})
+        self.assertEqual(keys(release=str(release.pk)), {urgent})
+        self.assertEqual(keys(release="none"), {claude, blocker})
+        self.assertEqual(keys(claude="1"), {claude})
+        self.assertEqual(keys(blocked="1"), {claude})
+        self.assertEqual(keys(epic="none"), {claude})
+        self.assertEqual(keys(status="in_review,in_test"), {claude, blocker})
+        self.assertEqual(keys(status="open"), {urgent})
+        # Unknown values are ignored rather than emptying the board.
+        board = ticket_board(self.user, [self.project], {"priority": "x", "status": "x", "claude": "x"})
+        self.assertFalse(board["is_filtered"])
+
+        blocker.is_done = True
+        blocker.save()
+        self.assertEqual(keys(blocked="1"), set())
+
+        page = self.client.get("/tickets/?project=LUNORA&claude=1")
+        self.assertContains(page, 'name="claude" value="1" checked')
+        self.assertContains(page, f'<option value="{release.pk}" >1.0</option>', html=False)
+        backlog = self.client.get("/tickets/backlog/?project=LUNORA&status=in_review%2Cin_test")
+        self.assertContains(backlog, '<option value="in_review,in_test" selected>Review &amp; Test</option>')
+        self.assertContains(backlog, claude.title)
+        self.assertNotContains(backlog, urgent.title)
+
+    def test_overview_tiles_link_to_their_status_filter(self):
+        page = self.client.get("/tickets/LUNORA/")
+        self.assertContains(page, 'href="/tickets/LUNORA/backlog/?status=open"')
+        self.assertContains(
+            page, 'href="/tickets/LUNORA/backlog/?status=in_review%2Cin_test&amp;sort=updated"'
+        )
+
     def test_a_column_creates_its_ticket_in_that_stage(self):
         response = self.client.post(
             "/tasks/",
