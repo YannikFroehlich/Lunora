@@ -2862,6 +2862,11 @@ a.tickets-project-card-head {
   margin-left: 0;
 }
 
+.board-backlog-search {
+  width: min(320px, calc(100% - 24px));
+  margin: 4px 12px 8px;
+}
+
 .board-backlog-list {
   display: flex;
   flex-direction: column;

@@ -828,6 +828,50 @@ class OneBoardTests(TestCase):
         # One project shown: nothing to group.
         self.assertFalse(self.client.get("/tickets/?group=project&project=HAUS").context["grouped"])
 
+    def test_grouped_lanes_offer_creating_and_archiving_per_project(self):
+        Task.objects.create(
+            user=self.user, title="Fertig", task_list=self.haus, sprint=self.sprint, is_done=True
+        )
+        response = self.client.get("/tickets/?group=project")
+        lanes = response.context["board"]["lanes"]
+        self.assertEqual([lane["own_done"] for lane in lanes], [0, 1])
+        page = response.content.decode()
+        # One add form per open stage and lane, each for the lane's own project.
+        self.assertEqual(page.count('aria-label="Titel des neuen Tickets in Haus: Offen"'), 1)
+        self.assertEqual(page.count(f'<input type="hidden" name="task_list" value="{self.haus.pk}">'), 4)
+        self.assertEqual(page.count(f'<input type="hidden" name="task_list" value="{self.lunora.pk}">'), 4)
+        self.assertContains(response, 'aria-label="Alle erledigten Tickets von Haus archivieren"')
+        self.assertNotContains(response, 'aria-label="Alle erledigten Tickets von Lunora archivieren"')
+
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "tickets_archive_done",
+                "sprint_id": self.sprint.pk,
+                "project": "HAUS",
+                "return_to": "/tickets/?group=project",
+            },
+        )
+        self.assertRedirects(response, "/tickets/?group=project")
+        self.assertIsNotNone(Task.objects.get(title="Fertig").archived_at)
+
+    def test_the_backlog_drawer_follows_the_filters_and_can_be_searched(self):
+        for number in range(6):
+            Task.objects.create(user=self.user, title=f"Idee {number}", task_list=self.lunora)
+        bug = Task.objects.create(
+            user=self.user, title="Backlog-Bug", task_list=self.haus, kind=Task.KIND_BUG
+        )
+        response = self.client.get("/tickets/")
+        self.assertEqual(len(response.context["board"]["backlog_cards"]), 7)
+        self.assertContains(response, 'id="board-backlog-search"')
+        self.assertContains(response, f'data-search-text="{bug.key.lower()} backlog-bug"')
+
+        response = self.client.get("/tickets/?kind=bug")
+        self.assertEqual([card["task"] for card in response.context["board"]["backlog_cards"]], [bug])
+        self.assertNotContains(response, 'id="board-backlog-search"')
+        response = self.client.get("/tickets/?kind=epic&q=nichts")
+        self.assertContains(response, "Kein Backlog-Ticket passt zu den Filtern.")
+
     def test_backlog_and_timeline_span_projects_and_the_sidebar_counts_all(self):
         response = self.client.get("/tickets/backlog/")
         sprint_cards = {

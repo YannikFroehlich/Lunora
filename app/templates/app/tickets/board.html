@@ -74,9 +74,16 @@
         <span class="ticket-muted">Tickets hier heraus direkt auf eine Board-Spalte ziehen – oder Karten hierher zurücklegen</span>
     </summary>
     {% if board.backlog_cards %}
+    {% if board.backlog_cards|length > 5 %}
+    <label class="tickets-search board-backlog-search" data-refresh-ignore>
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" id="board-backlog-search" placeholder="Backlog durchsuchen" aria-label="Backlog-Tickets durchsuchen" autocomplete="off" data-backlog-search>
+    </label>
+    {% endif %}
+    <p class="ticket-muted board-backlog-empty" data-backlog-search-empty hidden>Kein Backlog-Ticket passt zur Suche.</p>
     <ul class="board-backlog-list">
         {% for card in board.backlog_cards %}
-        <li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}">
+        <li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-search-text="{{ card.key|lower }} {{ card.title|lower }}">
             <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
             {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}
             {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
@@ -97,7 +104,7 @@
         {% endfor %}
     </ul>
     {% else %}
-    <p class="ticket-muted board-backlog-empty">Keine offenen Tickets im Backlog. Neue Tickets erscheinen automatisch hier.</p>
+    <p class="ticket-muted board-backlog-empty">{% if board.is_filtered %}Kein Backlog-Ticket passt zu den Filtern.{% else %}Keine offenen Tickets im Backlog. Neue Tickets erscheinen automatisch hier.{% endif %}</p>
     {% endif %}
 </details>
 </div>
@@ -136,9 +143,24 @@
             <div class="ticket-lane-cells">
                 {% for cell in lane.cells %}
                 <section class="ticket-lane-cell{% if cell.status == 'done' %} is-done{% endif %}" aria-label="{{ lane.project.name }}: {{ cell.name }}" data-ticket-column="{{ cell.status }}">
+                    {% if cell.status == "done" and lane.own_done %}
+                    <div class="ticket-done-tools">
+                        <form method="post" action="{% url 'tasks' %}" data-confirm="Alle {{ lane.own_done }} erledigten Tickets von {{ lane.project.name }} in diesem Sprint archivieren?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="tickets_archive_done">
+                            <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
+                            <input type="hidden" name="project" value="{{ lane.project.key }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="ghost-button is-compact" type="submit" aria-label="Alle erledigten Tickets von {{ lane.project.name }} archivieren"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Alle archivieren</button>
+                        </form>
+                    </div>
+                    {% endif %}
                     <ol class="ticket-cards">
                         {% for card in cell.cards %}{% include "app/tickets/partials/board_card.html" with show_project=False %}{% endfor %}
                     </ol>
+                    {% if cell.status != "done" and lane.project.owner_id == request.user.pk %}
+                    {% with lane_place=lane.project.name|add:": "|add:cell.name %}{% include "app/tickets/partials/column_add.html" with status=cell.status projects=lane.own place=lane_place %}{% endwith %}
+                    {% endif %}
                 </section>
                 {% endfor %}
             </div>
@@ -178,25 +200,7 @@
             <p class="ticket-done-hint">Fertige Tickets erscheinen hier und lassen sich einzeln oder gesammelt archivieren.</p>
             {% if board.archived_count %}<a class="ghost-button is-compact" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archiv ansehen ({{ board.archived_count }})</a>{% endif %}
             {% elif column.status != "done" and own_projects %}
-            <details class="ticket-column-add">
-                <summary>+ Ticket erstellen</summary>
-                <form method="post" action="{% url 'tasks' %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="form_name" value="task_add">
-                    <input type="hidden" name="stage" value="{{ column.status }}">
-                    <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
-                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    {% if own_projects|length == 1 %}
-                    <input type="hidden" name="task_list" value="{{ own_projects.0.pk }}">
-                    {% else %}
-                    <select name="task_list" required aria-label="Projekt des neuen Tickets in {{ column.name }}">
-                        {% for item in own_projects %}<option value="{{ item.pk }}">{{ item.name }}</option>{% endfor %}
-                    </select>
-                    {% endif %}
-                    <input type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ column.name }}" autocomplete="off">
-                    <button class="primary-button" type="submit">Erstellen</button>
-                </form>
-            </details>
+            {% include "app/tickets/partials/column_add.html" with status=column.status projects=own_projects place=column.name %}
             {% endif %}
         </section>
         {% endfor %}

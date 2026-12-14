@@ -620,10 +620,26 @@ def ticket_board(user, projects, params, *, grouped=False):
                 for value, name in BOARD_STAGES
             ]
             open_lane = sum(len(cell["cards"]) for cell in cells if cell["status"] != Task.STATUS_DONE)
-            lanes.append({"project": project, "cells": cells, "count": open_lane})
+            own_done = sum(
+                1
+                for cell in cells
+                if cell["status"] == Task.STATUS_DONE
+                for card in cell["cards"]
+                if card["task"].user_id == user.pk
+            )
+            lanes.append(
+                {
+                    "project": project,
+                    "own": [project],
+                    "cells": cells,
+                    "count": open_lane,
+                    "own_done": own_done,
+                }
+            )
 
+    # The drawer follows the board's filters; its own search field narrows it further (tickets.js).
     backlog_qs = (
-        scope_tickets(user, projects)
+        filter_tickets(scope_tickets(user, projects), filters)
         .filter(parent__isnull=True, sprint__isnull=True, is_done=False, archived_at__isnull=True)
         .exclude(kind=Task.KIND_EPIC)
         .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
