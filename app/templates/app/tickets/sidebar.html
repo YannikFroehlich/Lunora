@@ -1,6 +1,6 @@
 {# The ticket area's sidebar: the shared views with counts, every project (a link filters the current view to it) and the Eingang. #}
 {% with project=sidebar.project active=sidebar.active counts=sidebar.counts %}
-<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region>
+<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region data-overflow-hint>
     <div class="tickets-nav-group">
         <span class="tickets-nav-title">Ansichten</span>
         <a href="{% url 'tickets_home' %}" {% if active == "board" %}aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span></a>

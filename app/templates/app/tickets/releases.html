@@ -5,6 +5,7 @@
 {% block tickets_content %}
 {% include "app/tickets/page_head.html" with title="Releases" crumbs=True %}
 
+<div class="soft-contents" id="releases-content" data-soft-region>
 {% for item in releases %}
 <section class="tickets-panel release-card" aria-labelledby="release-{{ item.release.pk }}">
     <div class="ticket-panel-head">
@@ -35,7 +36,7 @@
                         <label>Datum <input type="date" name="release_date" value="{{ item.release.release_date|date:'Y-m-d' }}"></label>
                         <button class="primary-button" type="submit">Speichern</button>
                     </form>
-                    <form method="post" action="{% url 'tasks' %}" data-confirm="Release {{ item.release.name }} löschen? Die Tickets bleiben, nur ohne Release." data-no-soft>
+                    <form method="post" action="{% url 'tasks' %}" data-confirm="Release {{ item.release.name }} löschen? Die Tickets bleiben, nur ohne Release.">
                         {% csrf_token %}
                         <input type="hidden" name="form_name" value="release_delete">
                         <input type="hidden" name="release_id" value="{{ item.release.pk }}">
@@ -83,4 +84,5 @@
     </form>
 </section>
 {% endif %}
+</div>
 {% endblock %}

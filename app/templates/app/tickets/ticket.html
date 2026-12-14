@@ -3,6 +3,8 @@
 {% block title %}{{ ticket.key }} {{ ticket.title }} • Lunora{% endblock %}
 
 {% block tickets_content %}
+{# Head, banner, description and details are soft regions too: inline changes and the background refresh update them. #}
+<div class="soft-contents" id="ticket-head-region" data-soft-region>
 <nav class="tickets-crumbs" aria-label="Pfad">
     <a href="{% url 'tickets_projects' %}">Projekte</a><span aria-hidden="true">/</span>
     <a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a><span aria-hidden="true">/</span>
@@ -16,7 +18,7 @@
         <h1>{{ ticket.title }}</h1>
     </div>
     <div class="tickets-head-actions">
-        {% if edit_form %}<button class="ghost-button" type="button" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
+        {% if edit_form %}<button class="ghost-button" type="button" id="ticket-edit-open" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
         {% if can_edit and ticket.is_done and not ticket.is_archived and not ticket.parent_id and ticket.kind != "epic" %}
         <form method="post" action="{% url 'tasks' %}">
             {% csrf_token %}
@@ -53,6 +55,7 @@
     {% endif %}
 </div>
 {% endif %}
+</div>
 
 <div class="ticket-stepper" role="group" aria-label="Status setzen" id="ticket-stepper" data-soft-region>
     {% for value, name in status_choices %}
@@ -70,7 +73,7 @@
 
 <div class="ticket-page-grid">
     <div class="ticket-page-main">
-        <section class="tickets-panel" aria-labelledby="ticket-description-title">
+        <section class="tickets-panel" aria-labelledby="ticket-description-title" id="ticket-description" data-soft-region>
             <h2 id="ticket-description-title">Beschreibung</h2>
             {% if ticket.description %}<div class="ticket-description">{{ ticket.description|linebreaks }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
         </section>
@@ -236,6 +239,22 @@
                     <div>
                         <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
                         <div class="ticket-comment-body">{{ item.comment.body|linebreaks }}</div>
+                        {% if item.is_own %}
+                        <details class="ticket-comment-manage disclosure disclosure--compact">
+                            <summary>Bearbeiten</summary>
+                            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="form_name" value="task_comment_edit">
+                                <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
+                                <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
+                                <textarea name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
+                                <div class="ticket-comment-actions">
+                                    <button class="primary-button is-compact" type="submit">Speichern</button>
+                                    <button class="ghost-button is-compact" type="submit" name="form_name" value="task_comment_delete" formnovalidate data-confirm="Kommentar löschen?"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
+                                </div>
+                            </form>
+                        </details>
+                        {% endif %}
                     </div>
                 </li>
                 {% endfor %}
@@ -247,7 +266,7 @@
         </section>
     </div>
 
-    <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title">
+    <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title" id="ticket-details" data-soft-region>
         <h2 id="ticket-details-title">Details</h2>
         <dl>
             <dt>Bearbeiter</dt>
@@ -317,7 +336,8 @@
             {% endif %}
             {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
             {% if labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
-            <dt>Start</dt><dd>{% if ticket.start_date %}{{ ticket.start_date|date:"d.m.Y" }}{% else %}<span class="ticket-muted">–</span>{% endif %}</dd>
+            {% if linked_note and feature_flags.notes %}<dt>Notiz</dt><dd><a class="ticket-note-link" href="{% url 'note_detail' linked_note.id %}"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> {{ linked_note.title }}</a></dd>{% endif %}
+            <dt>Start</dt><dd>{{ start_label|default:"–" }}</dd>
             <dt>Fällig</dt><dd class="{% if card.is_overdue %}is-alert{% endif %}">{{ due_label }}</dd>
             {% if time_total %}<dt>Zeit erfasst</dt><dd>{{ time_total }}</dd>{% endif %}
         </dl>
@@ -327,7 +347,8 @@
 
 {% if edit_form %}
 <dialog class="ticket-dialog" id="ticket-edit" aria-labelledby="ticket-edit-title">
-    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-ticket-form>
+        {# Sent in place; its fields are a region of their own, so the dialog reopens with current values. #}
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-ticket-form data-soft>
         {% csrf_token %}
         <input type="hidden" name="form_name" value="task_edit">
         <input type="hidden" name="task_id" value="{{ ticket.pk }}">
@@ -336,7 +357,9 @@
             <h2 id="ticket-edit-title">{{ ticket.key }} bearbeiten</h2>
             <button class="icon-button" type="button" commandfor="ticket-edit" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
+        <div class="soft-contents" id="ticket-edit-fields" data-soft-region>
         {% include "app/tickets/partials/ticket_form.html" with form=edit_form stage_choices=None %}
+        </div>
         <footer class="ticket-dialog-foot">
             <button class="ghost-button" type="button" commandfor="ticket-edit" command="close">Abbrechen</button>
             <button class="primary-button" type="submit">Speichern</button>

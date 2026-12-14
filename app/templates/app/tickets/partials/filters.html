@@ -10,9 +10,9 @@
     <fieldset class="tickets-people">
         <legend class="visually-hidden">Nach Person filtern</legend>
         {% for person in filters.people %}
-        <label class="ticket-avatar is-choice" title="Nur {{ person.name }}">
+        <label class="ticket-avatar is-choice{% if person.avatar_url %} is-image{% endif %}" title="Nur {{ person.name }}">
             <input type="checkbox" name="person" value="{{ person.id }}" {% if filters.person == person.id|stringformat:"d" %}checked{% endif %} aria-label="Nur {{ person.name }}" data-single-choice>
-            {{ person.initials }}
+            {% if person.avatar_url %}<img src="{{ person.avatar_url }}" alt="" loading="lazy" decoding="async">{% else %}{{ person.initials }}{% endif %}
         </label>
         {% endfor %}
     </fieldset>

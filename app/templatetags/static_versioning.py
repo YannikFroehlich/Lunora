@@ -75,3 +75,14 @@ def static_version(*paths):
         digest.update(path.encode("utf-8"))
         digest.update(_static_digest(path).encode("ascii"))
     return digest.hexdigest()[:12]
+
+
+def app_icon_url(name):
+    """URL of an app icon (favicon, touch or manifest icon) for this instance: the dev instance's
+    carry a "DEV" badge (LUNORA_ICON_DIR, built by scripts/make-dev-icons.py)."""
+    return static(f"{settings.LUNORA_ICON_DIR}/{name}")
+
+
+@register.simple_tag
+def app_icon(name):
+    return app_icon_url(name)

@@ -7,13 +7,14 @@
 {% include "app/tickets/partials/scope_chips.html" %}
 {% include "app/tickets/partials/filters.html" with filters=archive.filters is_filtered=archive.is_filtered label="Archiv" sorts=archive.sorts sort=archive.sort %}
 
-<form class="ticket-bulk" id="archive-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk>
+<form class="ticket-bulk" id="archive-bulk" method="post" action="{% url 'tasks' %}" data-ticket-bulk data-soft>
     {% csrf_token %}
     <input type="hidden" name="form_name" value="task_bulk">
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-    <strong data-bulk-count>Auswahl</strong>
+    <strong data-bulk-count aria-live="polite">Auswahl</strong>
     <button class="ghost-button" type="submit" name="bulk_action" value="unarchive"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Wiederherstellen</button>
     <button class="ghost-button is-danger" type="submit" name="bulk_action" value="delete" data-confirm="Die ausgewählten Tickets in den Papierkorb legen?">Löschen</button>
+    <button class="ghost-button" type="button" data-bulk-clear title="Auswahl aufheben (Esc)"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Aufheben</button>
 </form>
 
 <div id="archive-content" data-soft-region>

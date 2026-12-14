@@ -102,6 +102,14 @@
 </details>
 </div>
 
+{% if not grouped %}
+{# Phones: the board shows one column per swipe, these jump straight to one (tickets.js). #}
+<nav class="ticket-column-jump" id="board-column-jump" aria-label="Spalte zeigen" data-soft-region>
+    {% for column in board.columns %}
+    <button type="button" data-column-jump="{{ column.status }}" aria-controls="column-{{ column.status }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }} <small>{{ column.cards|length }}</small></button>
+    {% endfor %}
+</nav>
+{% endif %}
 <div class="ticket-board-scroll">
     {% if grouped %}
     <div class="ticket-lanes" id="ticket-board" data-soft-region data-ticket-board data-active-sprint="{{ board.active_sprint.pk }}">

@@ -399,6 +399,11 @@ LUNORA_HEALTH_REQUIRE_AUTOMATIONS = env_bool("LUNORA_HEALTH_REQUIRE_AUTOMATIONS"
 LUNORA_WEEKLY_SUMMARY_HOUR = env_int("LUNORA_WEEKLY_SUMMARY_HOUR", 8)
 # Appended to every page title, e.g. "-dev" on the dev instance ("Anmelden • Lunora-dev").
 LUNORA_TITLE_SUFFIX = os.getenv("LUNORA_TITLE_SUFFIX", "").strip()
+# Name of the installed app (web manifest, home screen): "Lunora", on the dev instance "Lunora-Dev",
+# so both can sit side by side on one phone.
+LUNORA_APP_NAME = f"Lunora{LUNORA_TITLE_SUFFIX.title()}"
+# A suffixed instance (dev) gets the app icons with the "DEV" badge (scripts/make-dev-icons.py).
+LUNORA_ICON_DIR = "img/dev" if LUNORA_TITLE_SUFFIX else "img"
 
 WEB_PUSH_VAPID_PUBLIC_KEY = os.getenv("WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
 WEB_PUSH_VAPID_PRIVATE_KEY = os.getenv("WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()

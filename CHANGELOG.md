@@ -6,6 +6,23 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Die Dev-Instanz hat eigene App-Icons mit roter „DEV“-Plakette (Favicons mit rotem Punkt), damit „Lunora-Dev“ auf dem Homescreen und im Browser-Tab nicht mit „Lunora“ verwechselt wird (LUNORA-63).
+- Tickets zeigen bei Bearbeitern, Meldenden, Kommentaren und im Personenfilter das Profilbild statt nur der Initialen; die Fußzeile schmaler Board-Karten bricht um, statt über den Rand zu ragen (LUNORA-62).
+- Die Dev-Instanz lässt sich unter Einstellungen → App als eigene App „Lunora-Dev“ neben „Lunora“ installieren
+  (LUNORA-61).
+- Handy: Das Profilmenü im aufgeklappten Menü ragt nicht mehr links aus dem Bildschirm, sondern nutzt wie die
+  Benachrichtigungen die volle Menübreite (LUNORA-60).
+- Ticket-Detailseite: Eigene Kommentare lassen sich dort bearbeiten und löschen, eine verknüpfte Notiz steht verlinkt
+  in den Details, und das Startdatum folgt dem eingestellten Datumsformat (LUNORA-46).
+- Ticket-Seiten aktualisieren sich ohne Neuladen: Kopfzeile, Beschreibung und Details der Ticketseite (auch nach
+  Änderungen anderswo, z. B. durch Claude), die Sammelaktionen im Archiv (jetzt mit „Aufheben“) und die Releases
+  (LUNORA-47).
+- Ticket-Board auf dem Handy: fast bildschirmbreite Spalten mit Reitern („Offen 6 · In Arbeit 2 · …“) zum Springen,
+  ein Verlauf am Rand der Ansichtsleiste zeigt, dass sie weitergeht, und auf dem Tablet passen alle fünf Spalten
+  (LUNORA-39).
+- Zeitachse auf dem Handy: Die Ticket-Spalte bleibt beim seitlichen Scrollen stehen, die Status-Spalte entfällt (die
+  Balkenfarbe zeigt ihn), und die Ansicht öffnet bei „Heute“ (LUNORA-40).
+
 - Neue Seite „Diese Woche“ (auch in der Befehlspalette): Termine, fällige Aufgaben und Tickets nach Tagen, Überfälliges
   und der Wochenfortschritt der Gewohnheiten, mit Blättern zur vorigen und nächsten Woche. Die wöchentliche
   Zusammenfassungs-Mail zeigt jetzt dieselbe Woche Tag für Tag statt nur der nächsten fünf Termine (LUNORA-35).
