@@ -19,7 +19,6 @@
     {% endif %}
     <fieldset class="tickets-quick-filters">
         <legend class="visually-hidden">Schnellfilter</legend>
-        <label class="tickets-chip"><input type="checkbox" name="claude" value="1" {% if filters.claude %}checked{% endif %}><i class="fa-solid fa-robot" aria-hidden="true"></i> An Claude</label>
         <label class="tickets-chip"><input type="checkbox" name="blocked" value="1" {% if filters.blocked %}checked{% endif %}><i class="fa-solid fa-ban" aria-hidden="true"></i> Blockiert</label>
     </fieldset>
     {% if filters.epics %}

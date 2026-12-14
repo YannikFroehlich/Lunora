@@ -612,21 +612,20 @@ class ProjectBoardTests(TestCase):
         self.assertEqual(keys(priority="high"), {urgent})
         self.assertEqual(keys(release=str(release.pk)), {urgent})
         self.assertEqual(keys(release="none"), {claude, blocker})
-        self.assertEqual(keys(claude="1"), {claude})
         self.assertEqual(keys(blocked="1"), {claude})
         self.assertEqual(keys(epic="none"), {claude})
         self.assertEqual(keys(status="in_review,in_test"), {claude, blocker})
         self.assertEqual(keys(status="open"), {urgent})
         # Unknown values are ignored rather than emptying the board.
-        board = ticket_board(self.user, [self.project], {"priority": "x", "status": "x", "claude": "x"})
+        board = ticket_board(self.user, [self.project], {"priority": "x", "status": "x", "blocked": "x"})
         self.assertFalse(board["is_filtered"])
 
         blocker.is_done = True
         blocker.save()
         self.assertEqual(keys(blocked="1"), set())
 
-        page = self.client.get("/tickets/?project=LUNORA&claude=1")
-        self.assertContains(page, 'name="claude" value="1" checked')
+        page = self.client.get("/tickets/?project=LUNORA&blocked=1")
+        self.assertContains(page, 'name="blocked" value="1" checked')
         self.assertContains(page, f'<option value="{release.pk}" >1.0</option>', html=False)
         backlog = self.client.get("/tickets/backlog/?project=LUNORA&status=in_review%2Cin_test")
         self.assertContains(backlog, '<option value="in_review,in_test" selected>Review &amp; Test</option>')

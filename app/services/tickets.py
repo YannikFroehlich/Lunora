@@ -235,7 +235,7 @@ STATUS_FILTERS = {
     f"{Task.STATUS_IN_REVIEW},{Task.STATUS_IN_TEST}": "Review & Test",
 }
 # Filter parameters; any of them set means the list is filtered.
-FILTER_KEYS = ("q", "person", "epic", "kind", "label", "priority", "status", "release", "claude", "blocked")
+FILTER_KEYS = ("q", "person", "epic", "kind", "label", "priority", "status", "release", "blocked")
 
 
 def board_filters(user, projects, params):
@@ -255,7 +255,6 @@ def board_filters(user, projects, params):
         "priority": params.get("priority") if params.get("priority") in dict(Task.PRIORITY_CHOICES) else "",
         "status": status if status in STATUS_FILTERS else "",
         "release": params.get("release") or "",
-        "claude": "1" if params.get("claude") == "1" else "",
         "blocked": "1" if params.get("blocked") == "1" else "",
         "people": [_person(person) for person in people.values()],
         "epics": tickets.filter(kind=Task.KIND_EPIC).order_by("number"),
@@ -306,8 +305,6 @@ def filter_tickets(tickets, filters):
         tickets = tickets.filter(release__isnull=True)
     elif filters["release"].isdigit():
         tickets = tickets.filter(release_id=int(filters["release"]))
-    if filters["claude"]:
-        tickets = tickets.filter(assistant_assigned=True)
     if filters["blocked"]:
         tickets = tickets.filter(
             pk__in=TicketLink.objects.filter(kind=TicketLink.KIND_BLOCKS, from_task__is_done=False).values(
