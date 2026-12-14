@@ -32,26 +32,26 @@
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
     <strong data-bulk-count aria-live="polite">Auswahl</strong>
     <label class="visually-hidden" for="bulk-status">Status setzen</label>
-    <select id="bulk-status" name="bulk_status">
+    <select class="yf-select is-sm is-auto" id="bulk-status" name="bulk_status">
         {% for value, name in backlog.status_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="status">Status setzen</button>
     {% if backlog.assignable_sprints %}
     <label class="visually-hidden" for="bulk-sprint">Sprint setzen</label>
-    <select id="bulk-sprint" name="bulk_sprint">
+    <select class="yf-select is-sm is-auto" id="bulk-sprint" name="bulk_sprint">
         <option value="">Backlog (kein Sprint)</option>
         {% for sprint in backlog.assignable_sprints %}<option value="{{ sprint.pk }}">{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="sprint">Sprint setzen</button>
     {% endif %}
     <label class="visually-hidden" for="bulk-priority">Priorität setzen</label>
-    <select id="bulk-priority" name="bulk_priority">
+    <select class="yf-select is-sm is-auto" id="bulk-priority" name="bulk_priority">
         {% for value, name in backlog.priority_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="priority">Priorität setzen</button>
     {% if backlog.labels %}
     <label class="visually-hidden" for="bulk-label">Label</label>
-    <select id="bulk-label" name="bulk_label">
+    <select class="yf-select is-sm is-auto" id="bulk-label" name="bulk_label">
         {% for label in backlog.labels %}<option value="{{ label.pk }}">{{ label.name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="label_add" title="Label hinzufügen" aria-label="Label hinzufügen"><i class="fa-solid fa-tag" aria-hidden="true"></i> +</button>
@@ -59,7 +59,7 @@
     {% endif %}
     {% if backlog.epics %}
     <label class="visually-hidden" for="bulk-epic">Epic setzen</label>
-    <select id="bulk-epic" name="bulk_epic">
+    <select class="yf-select is-sm is-auto" id="bulk-epic" name="bulk_epic">
         <option value="">Kein Epic</option>
         {% for epic in backlog.epics %}<option value="{{ epic.pk }}">{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
@@ -67,7 +67,7 @@
     {% endif %}
     {% if backlog.releases %}
     <label class="visually-hidden" for="bulk-release">Release setzen</label>
-    <select id="bulk-release" name="bulk_release">
+    <select class="yf-select is-sm is-auto" id="bulk-release" name="bulk_release">
         <option value="">Kein Release</option>
         {% for release in backlog.releases %}<option value="{{ release.pk }}">{% if show_project %}{{ release.task_list.key }} · {% endif %}{{ release.name }}</option>{% endfor %}
     </select>

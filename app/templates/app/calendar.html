@@ -157,7 +157,7 @@
                                 <input type="hidden" name="form_name" value="calendar_subscription_style">
                                 <input type="hidden" name="subscription_id" value="{{ source.id }}">
                                 <label class="field-label" for="calendar-source-{{ source.id }}-name">Name</label>
-                                <input class="calendar-source-name" id="calendar-source-{{ source.id }}-name" type="text" name="name" value="{{ source.name }}" maxlength="80" required autocomplete="off">
+                                <input class="calendar-source-name yf-input" id="calendar-source-{{ source.id }}-name" type="text" name="name" value="{{ source.name }}" maxlength="80" required autocomplete="off">
                                 <span class="field-label" id="calendar-source-{{ source.id }}-color">Farbe</span>
                                 <div class="calendar-source-choices" role="radiogroup" aria-labelledby="calendar-source-{{ source.id }}-color">
                                     {% for value, label in subscription_color_choices %}

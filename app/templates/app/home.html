@@ -111,7 +111,7 @@
                 {% if "limit" in widget.options %}
                 <label class="dashboard-setting-row">
                     <span>Einträge</span>
-                    <select data-dashboard-setting="limit">
+                    <select class="yf-select is-sm is-auto" data-dashboard-setting="limit">
                         {% for limit in dashboard_limit_choices %}
                         <option value="{{ limit }}" {% if widget.options.limit == limit %}selected{% endif %}>{{ limit }}</option>
                         {% endfor %}
@@ -121,7 +121,7 @@
                 {% if "open" in widget.options %}
                 <label class="dashboard-setting-row">
                     <span>Pfeil öffnet</span>
-                    <select data-dashboard-setting="open">
+                    <select class="yf-select is-sm is-auto" data-dashboard-setting="open">
                         <option value="board" {% if widget.options.open == "board" %}selected{% endif %}>Board</option>
                         <option value="inbox" {% if widget.options.open == "inbox" %}selected{% endif %}>Eingang</option>
                     </select>
@@ -136,7 +136,7 @@
                 {% if "period" in widget.options %}
                 <label class="dashboard-setting-row">
                     <span>Zeitraum beim Öffnen</span>
-                    <select data-dashboard-setting="period">
+                    <select class="yf-select is-sm is-auto" data-dashboard-setting="period">
                         <option value="week" {% if widget.options.period == "week" %}selected{% endif %}>Woche</option>
                         <option value="month" {% if widget.options.period == "month" %}selected{% endif %}>Monat</option>
                     </select>

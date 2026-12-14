@@ -17,7 +17,7 @@
             {% if open_count %}
             <label class="is-wide">
                 Offene Tickets verschieben nach
-                <select id="sprint-complete-{{ sprint.pk }}-target" name="target_sprint_id">
+                <select class="yf-select" id="sprint-complete-{{ sprint.pk }}-target" name="target_sprint_id">
                     <option value="">Zurück ins Backlog</option>
                     {% for target in targets %}<option value="{{ target.pk }}">{{ target.name }} ({{ target.get_state_display }})</option>{% endfor %}
                 </select>

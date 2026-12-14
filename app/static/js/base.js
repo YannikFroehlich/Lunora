@@ -1141,6 +1141,7 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
   }
 
   document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+  window.YFComponents?.init();
 }
 
 // For pages that reload their regions on their own, e.g. when a shared board changed elsewhere.

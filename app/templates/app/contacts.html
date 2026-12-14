@@ -37,7 +37,7 @@
         <form class="bookmark-form" method="post" enctype="multipart/form-data">
             {% csrf_token %}
             <input type="hidden" name="form_name" value="contact_import">
-            <label><span>vCard-Datei (.vcf)</span><input type="file" name="vcard_file" accept=".vcf,text/vcard,text/x-vcard" required></label>
+            <label><span>vCard-Datei (.vcf)</span><input class="yf-file" type="file" name="vcard_file" accept=".vcf,text/vcard,text/x-vcard" required></label>
             <button class="primary-button" type="submit"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren</button>
             <p class="bookmark-hint">Exportiere deine Kontakte aus Google Kontakte, iCloud, Outlook oder vom Handy als vCard. Kontakte, deren Namen du schon hast, werden übersprungen.</p>
         </form>

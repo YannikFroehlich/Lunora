@@ -6,7 +6,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET
 
 from app.forms import TaskForm, TaskLabelForm, TaskListForm, inline_ticket_form
-from app.models import TASK_COLOR_CHOICES, Task, TaskLabel, TaskTemplate, TicketAttachment
+from app.models import TASK_COLOR_CHOICES, Task, TaskLabel, TaskTemplate, TicketAttachment, TicketStar
 from app.services.file_responses import attachment_response
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview
@@ -22,6 +22,7 @@ from app.services.tickets import (
     project_releases,
     scope_chips,
     sprint_report,
+    starred_items,
     ticket_archive,
     ticket_backlog,
     ticket_board,
@@ -114,6 +115,20 @@ def tickets_home(request, view="board"):
 
 
 @login_required
+def ticket_starred(request):
+    """/tickets/starred/: all starred projects and tickets of the signed-in user (LUNORA-72)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    items = starred_items(request.user)
+    context = {
+        **ticket_shell_context(request, None, "starred"),
+        "starred_projects": [item for item in items if item["kind"] == "project"],
+        "starred_tickets": [item for item in items if item["kind"] == "ticket"],
+    }
+    return render(request, "app/tickets/starred.html", context)
+
+
+@login_required
 def ticket_projects(request):
     """/tickets/projects/: every project the user sees, plus the form to create one (posted to the
     tasks view)."""
@@ -151,7 +166,11 @@ def ticket_project(request, key, tab="overview"):
         return redirect(f"{reverse(SHARED_VIEWS[tab])}?{query.urlencode()}")
     if key != project.key:
         return redirect(request.get_full_path().replace(f"/{key}/", f"/{project.key}/", 1))
-    context = {**ticket_shell_context(request, project, tab), "tab": tab}
+    context = {
+        **ticket_shell_context(request, project, tab),
+        "tab": tab,
+        "project_is_starred": TicketStar.objects.filter(user=request.user, project=project).exists(),
+    }
     if tab == "releases":
         context["releases"] = project_releases(request.user, project)
         if "notes" in request.GET:

@@ -70,7 +70,7 @@
                     <input type="hidden" name="form_name" value="vocab_card_bulk">
                     <label class="vocab-field">
                         <span>Eine Vokabel pro Zeile: <code>Begriff ; Übersetzung ; Notiz</code> (auch Tab oder <code>=</code>, z. B. aus Excel kopiert)</span>
-                        <textarea name="lines" rows="8" spellcheck="false" placeholder="house ; Haus&#10;to run = rennen&#10;the weather ; das Wetter ; It's sunny today.">{{ bulk_text }}</textarea>
+                        <textarea class="yf-textarea" name="lines" rows="8" spellcheck="false" placeholder="house ; Haus&#10;to run = rennen&#10;the weather ; das Wetter ; It's sunny today.">{{ bulk_text }}</textarea>
                     </label>
                     <button class="ghost-button" type="submit"><i class="fa-solid fa-upload" aria-hidden="true"></i> Importieren</button>
                 </form>
@@ -104,7 +104,7 @@
                     <input type="hidden" name="form_name" value="vocab_share_add">
                     <label class="vocab-field">
                         <span>E-Mail oder Benutzername</span>
-                        <input type="text" name="recipient" maxlength="254" autocomplete="off" required>
+                        <input class="yf-input" type="text" name="recipient" maxlength="254" autocomplete="off" required>
                     </label>
                     <button class="ghost-button" type="submit"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Teilen</button>
                 </form>
@@ -165,9 +165,9 @@
                             {% csrf_token %}
                             <input type="hidden" name="form_name" value="vocab_card_edit">
                             <input type="hidden" name="card_id" value="{{ item.card.id }}">
-                            <label class="vocab-field"><span>Begriff</span><input type="text" name="term" value="{{ item.card.term }}" maxlength="200" required></label>
-                            <label class="vocab-field"><span>Übersetzung</span><input type="text" name="translation" value="{{ item.card.translation }}" maxlength="200" required></label>
-                            <label class="vocab-field"><span>Notiz</span><input type="text" name="note" value="{{ item.card.note }}" maxlength="300"></label>
+                            <label class="vocab-field"><span>Begriff</span><input class="yf-input" type="text" name="term" value="{{ item.card.term }}" maxlength="200" required></label>
+                            <label class="vocab-field"><span>Übersetzung</span><input class="yf-input" type="text" name="translation" value="{{ item.card.translation }}" maxlength="200" required></label>
+                            <label class="vocab-field"><span>Notiz</span><input class="yf-input" type="text" name="note" value="{{ item.card.note }}" maxlength="300"></label>
                             <div class="vocab-edit-actions">
                                 <button class="ghost-button" type="submit">Speichern</button>
                                 <button class="ghost-button" type="submit" name="form_name" value="vocab_card_delete" formnovalidate>

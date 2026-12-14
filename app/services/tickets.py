@@ -8,10 +8,21 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.urls import reverse
 from django.utils import timezone
 
-from app.models import Conversation, Release, Sprint, Task, TaskLabel, TaskList, TicketEvent, TicketLink
+from app.models import (
+    Conversation,
+    Release,
+    Sprint,
+    Task,
+    TaskLabel,
+    TaskList,
+    TicketEvent,
+    TicketLink,
+    TicketStar,
+)
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.tasks import (
     TICKET_KEY_PATTERN,
@@ -95,6 +106,69 @@ def mine_filter(user):
     return Q(assignee=user) | Q(user=user, assignee__isnull=True)
 
 
+def starred_items(user):
+    """The user's starred projects and tickets that they still have permission to see."""
+    project_ids = set(visible_projects(user).values_list("pk", flat=True))
+    task_ids = set(visible_tasks(user).filter(number__isnull=False).values_list("pk", flat=True))
+    items = []
+    stars = TicketStar.objects.filter(user=user).select_related("project", "task__task_list")
+    for star in stars:
+        if star.project_id and star.project_id in project_ids:
+            project = star.project
+            items.append(
+                {
+                    "kind": "project",
+                    "project": project,
+                    "key": project.key,
+                    "title": project.name,
+                    "url": f"{reverse('tickets_home')}?project={project.key}",
+                    "overview_url": reverse("ticket_project", args=[project.key]),
+                    "target_field": "project_id",
+                    "target_id": project.pk,
+                    "search_text": f"{project.key} {project.name}".lower(),
+                }
+            )
+        elif star.task_id and star.task_id in task_ids:
+            task = star.task
+            items.append(
+                {
+                    "kind": "ticket",
+                    "task": task,
+                    "key": task.key,
+                    "title": task.title,
+                    "url": reverse("ticket_detail", args=[task.key]),
+                    "target_field": "task_id",
+                    "target_id": task.pk,
+                    "search_text": f"{task.key} {task.title}".lower(),
+                }
+            )
+    return items
+
+
+def toggle_ticket_star(user, *, project_id=None, task_id=None):
+    """Star or unstar a visible project or ticket for ``user``. Returns True if now starred,
+    False if unstarred, or None when the target is missing or invisible."""
+    if str(project_id or "").isdigit():
+        project = visible_projects(user).filter(pk=int(project_id)).first()
+        if project is None:
+            return None
+        deleted, _ = TicketStar.objects.filter(user=user, project=project).delete()
+        if deleted:
+            return False
+        TicketStar.objects.create(user=user, project=project)
+        return True
+    if str(task_id or "").isdigit():
+        task = visible_tasks(user).filter(pk=int(task_id), number__isnull=False).first()
+        if task is None:
+            return None
+        deleted, _ = TicketStar.objects.filter(user=user, task=task).delete()
+        if deleted:
+            return False
+        TicketStar.objects.create(user=user, task=task)
+        return True
+    return None
+
+
 def ticket_sidebar(user, project, active, base_url=""):
     """The sidebar on every ticket page: the views with counts over all projects, every project with its
     open tickets (a link filters ``base_url``, the board by default), and the Eingang.
@@ -116,14 +190,18 @@ def ticket_sidebar(user, project, active, base_url=""):
     open_counts = dict(
         active_tickets.filter(is_done=False).order_by().values_list("task_list_id").annotate(Count("pk"))
     )
+    starred = starred_items(user)
+    starred_project_ids = {item["project"].pk for item in starred if item["kind"] == "project"}
     projects = list(visible_projects(user))
     for item in projects:
         item.open_count = open_counts.get(item.pk, 0)
+        item.is_starred = item.pk in starred_project_ids
     return {
         "project": project,
         "active": active,
         "counts": counts,
         "projects": projects,
+        "starred": starred,
         "base_url": base_url,
     }
 
@@ -946,6 +1024,7 @@ def ticket_page_context(user, task, *, activity="comments"):
     ticket_map = visible_ticket_map(user, [task.description, *(comment.body for comment in comments)])
     context.update(
         description_html=render_ticket_markdown(task.description, ticket_map=ticket_map),
+        is_starred=TicketStar.objects.filter(user=user, task=task).exists(),
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
@@ -1446,14 +1525,21 @@ LINK_CANDIDATES_MAX = 200
 
 
 def link_candidates(user, task, linked_ids):
-    """Tickets offered while typing a link's key: the visible ones (not this one, not already linked),
-    most recently changed first. The browser filters them by key and title (a <datalist>)."""
+    """Tickets offered in the link combobox: visible, unarchived tickets (not this one, not already
+    linked), same project first, open before done, most recently changed first (LUNORA-75)."""
     return list(
         visible_tasks(user)
-        .filter(number__isnull=False, task_list__isnull=False)
+        .filter(number__isnull=False, task_list__isnull=False, archived_at__isnull=True)
         .exclude(pk__in=[task.pk, *linked_ids])
         .select_related("task_list")
-        .order_by("is_done", "-updated_at")[:LINK_CANDIDATES_MAX]
+        .annotate(
+            same_project=Case(
+                When(task_list_id=task.task_list_id, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("same_project", "is_done", "-updated_at")[:LINK_CANDIDATES_MAX]
     )
 
 

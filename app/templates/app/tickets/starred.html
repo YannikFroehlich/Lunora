@@ -1,0 +1,77 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Mit Stern markiert • Lunora{% endblock %}
+
+{% block tickets_content %}
+<header class="tickets-head">
+    <div class="tickets-head-row">
+        <h1>Mit Stern markiert</h1>
+        <div class="tickets-head-actions">
+            {% include "app/tickets/partials/create_button.html" %}
+        </div>
+    </div>
+</header>
+
+<div class="soft-contents" id="tickets-starred-page" data-soft-region>
+    {% if starred_projects or starred_tickets %}
+    {% if starred_projects %}
+    <section class="tickets-panel" aria-labelledby="starred-projects-title">
+        <div class="ticket-panel-head">
+            <h2 id="starred-projects-title">Projekte</h2>
+            <span class="ticket-muted">{{ starred_projects|length }}</span>
+        </div>
+        <ul class="ticket-starred-full-list">
+            {% for item in starred_projects %}
+            <li>
+                <a class="ticket-starred-link" href="{{ item.url }}">
+                    {% include "app/tickets/partials/project_badge.html" with project=item.project small=True %}
+                    <strong>{{ item.title }}</strong>
+                    <span class="ticket-muted">{{ item.key }}</span>
+                </a>
+                <a class="ghost-button is-compact" href="{{ item.overview_url }}">Übersicht</a>
+                <form method="post" action="{% url 'tasks' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_star_toggle">
+                    <input type="hidden" name="project_id" value="{{ item.target_id }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="icon-button ticket-star-button is-starred" type="submit" aria-label="{{ item.title }} aus Favoriten entfernen" title="Stern entfernen"><i class="fa-solid fa-star" aria-hidden="true"></i></button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
+    {% if starred_tickets %}
+    <section class="tickets-panel" aria-labelledby="starred-tickets-title">
+        <div class="ticket-panel-head">
+            <h2 id="starred-tickets-title">Tickets</h2>
+            <span class="ticket-muted">{{ starred_tickets|length }}</span>
+        </div>
+        <ul class="ticket-starred-full-list">
+            {% for item in starred_tickets %}
+            <li>
+                <a class="ticket-starred-link" href="{{ item.url }}">
+                    {% include "app/tickets/partials/kind_icon.html" with kind=item.task.kind label=item.task.get_kind_display %}
+                    <span class="backlog-key">{{ item.key }}</span>
+                    <strong>{{ item.title }}</strong>
+                </a>
+                <form method="post" action="{% url 'tasks' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_star_toggle">
+                    <input type="hidden" name="task_id" value="{{ item.target_id }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <button class="icon-button ticket-star-button is-starred" type="submit" aria-label="{{ item.key }} aus Favoriten entfernen" title="Stern entfernen"><i class="fa-solid fa-star" aria-hidden="true"></i></button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+    {% else %}
+    <section class="tickets-panel">
+        <p class="ticket-muted">Noch keine Projekte oder Tickets mit Stern markiert. Klicke auf das Stern-Symbol neben einem Projekt oder oben auf einer Ticketseite.</p>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

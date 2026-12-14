@@ -16,7 +16,7 @@
         </a>
         <label class="uml-title-field">
             <span class="visually-hidden">Titel des Whiteboards</span>
-            <input type="text" maxlength="{{ title_max_length }}" value="{{ board.title }}" data-whiteboard-title required>
+            <input class="yf-input" type="text" maxlength="{{ title_max_length }}" value="{{ board.title }}" data-whiteboard-title required>
         </label>
         <div class="whiteboard-presence" role="group" aria-label="Gerade im Whiteboard" data-whiteboard-presence hidden></div>
         <span class="uml-save-status" role="status" aria-live="polite" data-whiteboard-status>Gespeichert</span>
@@ -45,14 +45,14 @@
             <span class="whiteboard-widths" data-whiteboard-widths></span>
             <label class="uml-relation-select">
                 <span class="visually-hidden">Radierer-Modus</span>
-                <select data-whiteboard-eraser-mode title="Was der Radierer entfernt">
+                <select class="yf-select" data-whiteboard-eraser-mode title="Was der Radierer entfernt">
                     <option value="whole">Radierer: ganze Striche</option>
                     <option value="part">Radierer: nur Teilstücke</option>
                 </select>
             </label>
             <label class="uml-relation-select">
                 <span class="visually-hidden">Textgröße</span>
-                <select data-whiteboard-text-size title="Textgröße">
+                <select class="yf-select" data-whiteboard-text-size title="Textgröße">
                     <option value="s">Text klein</option>
                     <option value="m">Text mittel</option>
                     <option value="l">Text groß</option>
@@ -84,8 +84,8 @@
                 <button type="button" data-whiteboard-export="import"><i class="fa-solid fa-file-import" aria-hidden="true"></i> JSON importieren …</button>
             </div>
         </details>
-        <input type="file" accept="application/json,.json" hidden data-whiteboard-import-input aria-label="Whiteboard als JSON importieren">
-        <input type="file" accept="image/jpeg,image/png,image/webp" hidden data-whiteboard-image-input aria-label="Bild auf das Whiteboard laden">
+        <input class="yf-file" type="file" accept="application/json,.json" hidden data-whiteboard-import-input aria-label="Whiteboard als JSON importieren">
+        <input class="yf-file" type="file" accept="image/jpeg,image/png,image/webp" hidden data-whiteboard-image-input aria-label="Bild auf das Whiteboard laden">
     </div>
 
     <div class="glass-panel uml-canvas-wrap whiteboard-canvas-wrap">
@@ -101,7 +101,7 @@
             <form class="whiteboard-comment-form" data-comment-form>
                 <label>
                     <span class="visually-hidden">Kommentar schreiben</span>
-                    <textarea rows="3" maxlength="2000" required placeholder="Kommentar schreiben …" data-comment-body></textarea>
+                    <textarea class="yf-textarea" rows="3" maxlength="2000" required placeholder="Kommentar schreiben …" data-comment-body></textarea>
                 </label>
                 <div class="whiteboard-comment-actions">
                     <button class="ghost-button" type="button" data-comment-resolve hidden>Erledigt</button>

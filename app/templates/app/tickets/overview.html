@@ -12,6 +12,13 @@
         <h1>{{ project.name }}</h1>
         <span class="tickets-head-meta">Übersicht · {{ project.key }}</span>
         <div class="tickets-head-actions">
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_star_toggle">
+                <input type="hidden" name="project_id" value="{{ project.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button class="ghost-button ticket-star-button{% if project_is_starred %} is-starred{% endif %}" type="submit" aria-pressed="{% if project_is_starred %}true{% else %}false{% endif %}" aria-label="{% if project_is_starred %}{{ project.name }} aus Favoriten entfernen{% else %}{{ project.name }} mit Stern markieren{% endif %}" title="{% if project_is_starred %}Stern entfernen{% else %}Mit Stern markieren{% endif %}"><i class="{% if project_is_starred %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i></button>
+            </form>
             {% if project.owner_id == request.user.pk %}<button class="ghost-button" type="button" commandfor="project-edit" command="show-modal"><i class="fa-solid fa-gear" aria-hidden="true"></i> Projekt bearbeiten</button>{% endif %}
             {% include "app/tickets/partials/create_button.html" %}
         </div>
@@ -149,7 +156,7 @@
             <input type="hidden" name="form_name" value="task_list_rename">
             <input type="hidden" name="task_list_id" value="{{ project.pk }}">
             <input type="hidden" name="return_to" value="{{ request.path }}">
-            <label class="is-wide">Name <input type="text" name="name" value="{{ project.name }}" maxlength="80" required></label>
+            <label class="is-wide">Name <input class="yf-input" type="text" name="name" value="{{ project.name }}" maxlength="80" required></label>
             <p class="is-wide ticket-muted">Der Schlüssel {{ project.key }} bleibt, damit alle Ticketnummern gültig bleiben.</p>
             <fieldset class="is-wide project-look">
                 <legend>Aussehen</legend>
@@ -163,7 +170,7 @@
                 <label class="project-image-field">
                     {% include "app/tickets/partials/project_badge.html" %}
                     <span>Bild oder Logo (JPG, PNG oder WebP, höchstens 2 MB); ersetzt die Farbe</span>
-                    <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+                    <input class="yf-file" type="file" name="image" accept="image/jpeg,image/png,image/webp">
                 </label>
                 {% if project.image %}
                 <label class="ticket-form-checks"><input type="checkbox" name="remove_image" value="1"> Bild entfernen</label>

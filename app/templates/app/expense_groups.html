@@ -24,7 +24,7 @@
             <input type="hidden" name="form_name" value="expense_group_create">
             <label class="vocab-field vocab-field-wide">
                 <span>Name der Gruppe</span>
-                <input type="text" name="name" maxlength="120" placeholder="z. B. WG Lindenstraße" autocomplete="off" required>
+                <input class="yf-input" type="text" name="name" maxlength="120" placeholder="z. B. WG Lindenstraße" autocomplete="off" required>
             </label>
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Gruppe</button>
             {% if name_error %}<ul class="errorlist"><li>{{ name_error }}</li></ul>{% endif %}

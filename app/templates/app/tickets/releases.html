@@ -39,8 +39,8 @@
                         <input type="hidden" name="task_list_id" value="{{ project.pk }}">
                         <input type="hidden" name="release_id" value="{{ item.release.pk }}">
                         <input type="hidden" name="return_to" value="{{ request.path }}">
-                        <label>Name <input type="text" name="name" value="{{ item.release.name }}" maxlength="60" required></label>
-                        <label>Datum <input type="date" name="release_date" value="{{ item.release.release_date|date:'Y-m-d' }}"></label>
+                        <label>Name <input class="yf-input" type="text" name="name" value="{{ item.release.name }}" maxlength="60" required></label>
+                        <label>Datum <input class="yf-input" type="date" name="release_date" value="{{ item.release.release_date|date:'Y-m-d' }}"></label>
                         <button class="primary-button" type="submit">Speichern</button>
                     </form>
                     <form method="post" action="{% url 'tasks' %}" data-confirm="Release {{ item.release.name }} löschen? Die Tickets bleiben, nur ohne Release.">
@@ -85,8 +85,8 @@
         <input type="hidden" name="form_name" value="release_save">
         <input type="hidden" name="task_list_id" value="{{ project.pk }}">
         <input type="hidden" name="return_to" value="{{ request.path }}">
-        <label>Name <input type="text" name="name" maxlength="60" required placeholder="z. B. 1.4"></label>
-        <label>Datum <input type="date" name="release_date"></label>
+        <label>Name <input class="yf-input" type="text" name="name" maxlength="60" required placeholder="z. B. 1.4"></label>
+        <label>Datum <input class="yf-input" type="date" name="release_date"></label>
         <button class="primary-button" type="submit">Release anlegen</button>
     </form>
 </section>

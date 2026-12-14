@@ -28,46 +28,6 @@
     gap: 0.7rem;
 }
 
-.year-switcher select,
-.year-config-form input,
-.year-config-form select,
-.vacation-form input,
-.vacation-form select,
-.vacation-form textarea,
-.holiday-form input,
-.holiday-panel input,
-.holiday-panel select,
-.holiday-panel textarea,
-.vacation-dialog input,
-.vacation-dialog select,
-.vacation-dialog textarea {
-    background: rgba(255, 255, 255, 0.64);
-    border: 1px solid rgba(75, 63, 48, 0.14);
-    border-radius: var(--radius-xs);
-    color: var(--color-heading);
-    font: inherit;
-    min-height: 42px;
-    padding: 0.65rem 0.75rem;
-    width: 100%;
-}
-
-[data-theme="dark"] .year-switcher select,
-[data-theme="dark"] .year-config-form input,
-[data-theme="dark"] .year-config-form select,
-[data-theme="dark"] .vacation-form input,
-[data-theme="dark"] .vacation-form select,
-[data-theme="dark"] .vacation-form textarea,
-[data-theme="dark"] .holiday-form input,
-[data-theme="dark"] .holiday-panel input,
-[data-theme="dark"] .holiday-panel select,
-[data-theme="dark"] .holiday-panel textarea,
-[data-theme="dark"] .vacation-dialog input,
-[data-theme="dark"] .vacation-dialog select,
-[data-theme="dark"] .vacation-dialog textarea {
-    background: rgba(25, 25, 25, 0.6);
-    border-color: rgba(255, 255, 255, 0.14);
-}
-
 .year-config-form label,
 .vacation-form label {
     display: grid;

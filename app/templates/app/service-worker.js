@@ -1,6 +1,6 @@
 {% load static static_versioning %}
 const CACHE_PREFIX = "lunora-pwa";
-const CACHE_VERSION = "{% static_version 'yfserver/yfserver.css' 'yfserver/yfserver.js' 'css/base.css' 'css/offline.css' 'js/base.js' 'js/offline.js' %}";
+const CACHE_VERSION = "{% static_version 'yfserver/yf-components.css' 'yfserver/yf-components.js' 'yfserver/yfserver.css' 'yfserver/yfserver.js' 'css/base.css' 'css/offline.css' 'js/base.js' 'js/offline.js' %}";
 const STATIC_CACHE = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const PAGES_CACHE = `${CACHE_PREFIX}-pages-${CACHE_VERSION}`;
 const MAX_CACHED_PAGES = 60;
@@ -9,6 +9,8 @@ const LOGOUT_URL = "{% url 'logout' %}";
 const SHARE_URL = "{% url 'share_target' %}";
 const APP_SHELL_URLS = [
   OFFLINE_URL,
+  "{% versioned_static 'yfserver/yf-components.css' %}",
+  "{% versioned_static 'yfserver/yf-components.js' %}",
   "{% versioned_static 'yfserver/yfserver.css' %}",
   "{% versioned_static 'yfserver/yfserver.js' %}",
   "{% static 'yfserver/fonts/geist-latin.woff2' %}",

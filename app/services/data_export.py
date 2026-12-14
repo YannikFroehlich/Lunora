@@ -46,6 +46,7 @@ from app.models import (
     TaskList,
     TaskTemplate,
     TaskTimeEntry,
+    TicketStar,
     TrashedItem,
     UmlDiagram,
     VacationPeriod,
@@ -634,6 +635,15 @@ def _tasks(user, archive=None):
                 "subtasks": template.subtask_titles,
             }
             for template in TaskTemplate.objects.filter(owner=user).prefetch_related("labels")
+        ],
+        "starred": [
+            {
+                "kind": "project" if star.project_id else "ticket",
+                "key": star.project.key if star.project_id else (star.task.key if star.task_id else ""),
+                "title": star.project.name if star.project_id else (star.task.title if star.task_id else ""),
+                "created_at": star.created_at,
+            }
+            for star in TicketStar.objects.filter(user=user).select_related("project", "task__task_list")
         ],
     }
 

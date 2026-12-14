@@ -75,6 +75,7 @@ from app.services.tickets import (
     set_ticket_release,
     set_ticket_sprint,
     start_sprint,
+    toggle_ticket_star,
     unarchive_ticket,
 )
 from app.services.time_tracking import (
@@ -216,6 +217,13 @@ def tasks(request):
             request.POST.get("task_id"),
             request.POST.get("sprint_id") or "",
             stage=request.POST.get("stage") or None,
+        )
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_star_toggle":
+        toggle_ticket_star(
+            request.user,
+            project_id=request.POST.get("project_id"),
+            task_id=request.POST.get("task_id"),
         )
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_archive":

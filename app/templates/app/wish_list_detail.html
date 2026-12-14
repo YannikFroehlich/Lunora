@@ -45,7 +45,7 @@
             <input type="hidden" name="form_name" value="wish_item_add">
             <label class="vocab-field">
                 <span>Link zum Produkt</span>
-                <input type="url" name="url" value="{{ add_url }}" maxlength="500" placeholder="https://… Amazon, Otto, IKEA oder ein anderer Shop" autocomplete="off" required>
+                <input class="yf-input" type="url" name="url" value="{{ add_url }}" maxlength="500" placeholder="https://… Amazon, Otto, IKEA oder ein anderer Shop" autocomplete="off" required>
             </label>
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
             {% if add_error %}<ul class="errorlist"><li>{{ add_error }}</li></ul>{% endif %}
@@ -82,25 +82,25 @@
                         <input type="hidden" name="item_id" value="{{ item.id }}">
                         <label class="vocab-field wish-edit-title">
                             <span>Titel</span>
-                            <input type="text" name="title" value="{{ item.title }}" maxlength="300" required>
+                            <input class="yf-input" type="text" name="title" value="{{ item.title }}" maxlength="300" required>
                         </label>
                         <label class="vocab-field">
                             <span>Preis ({{ item.currency }})</span>
-                            <input type="text" name="price" value="{% if item.price is not None %}{{ item.price|floatformat:2 }}{% endif %}" inputmode="decimal" autocomplete="off">
+                            <input class="yf-input" type="text" name="price" value="{% if item.price is not None %}{{ item.price|floatformat:2 }}{% endif %}" inputmode="decimal" autocomplete="off">
                         </label>
                         <label class="vocab-field">
                             <span>Anzahl</span>
-                            <input type="number" name="quantity" value="{{ item.quantity }}" min="0" max="99" required>
+                            <input class="yf-input" type="number" name="quantity" value="{{ item.quantity }}" min="0" max="99" required>
                         </label>
                         <label class="vocab-field">
                             <span>Wichtigkeit</span>
-                            <select name="priority">
+                            <select class="yf-select" name="priority">
                                 {% for value, label in priority_choices %}<option value="{{ value }}"{% if value == item.priority %} selected{% endif %}>{{ label }}</option>{% endfor %}
                             </select>
                         </label>
                         <label class="vocab-field">
                             <span>Preisalarm bei ({{ item.currency }})</span>
-                            <input type="text" name="target_price" value="{% if item.target_price is not None %}{{ item.target_price|floatformat:2 }}{% endif %}" inputmode="decimal" autocomplete="off" placeholder="leer = aus">
+                            <input class="yf-input" type="text" name="target_price" value="{% if item.target_price is not None %}{{ item.target_price|floatformat:2 }}{% endif %}" inputmode="decimal" autocomplete="off" placeholder="leer = aus">
                         </label>
                         <button class="primary-button" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Speichern</button>
                     </form>
@@ -211,7 +211,7 @@
             <input type="hidden" name="form_name" value="wish_list_share">
             <label class="vocab-field">
                 <span>E-Mail oder Benutzername</span>
-                <input type="text" name="identifier" maxlength="254" autocomplete="off" required>
+                <input class="yf-input" type="text" name="identifier" maxlength="254" autocomplete="off" required>
             </label>
             <button class="ghost-button" type="submit"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Teilen</button>
         </form>
@@ -224,7 +224,7 @@
             <input type="hidden" name="form_name" value="wish_list_rename">
             <label class="vocab-field">
                 <span>Name der Liste</span>
-                <input type="text" name="title" value="{{ wish_list.title }}" maxlength="120" required>
+                <input class="yf-input" type="text" name="title" value="{{ wish_list.title }}" maxlength="120" required>
             </label>
             <button class="ghost-button" type="submit">Umbenennen</button>
         </form>

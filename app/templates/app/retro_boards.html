@@ -25,11 +25,11 @@
             <label class="uml-create-field">
                 <span class="visually-hidden">Titel der neuen Retro</span>
                 <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                <input type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Sprint 47 Retro“" required>
+                <input class="yf-input" type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Sprint 47 Retro“" required>
             </label>
             <label class="uml-relation-select whiteboard-template-select">
                 <span class="visually-hidden">Vorlage</span>
-                <select name="template" title="Vorlage">
+                <select class="yf-select" name="template" title="Vorlage">
                     {% for template in templates %}
                     <option value="{{ template.key }}">{{ template.label }}{% if template.key == 'four_l' %}: {{ template.columns|join:" / " }}{% endif %}</option>
                     {% endfor %}
@@ -38,7 +38,7 @@
             {% if previous_choices %}
             <label class="uml-relation-select whiteboard-template-select">
                 <span class="visually-hidden">Actions aus Retro</span>
-                <select name="previous_id" title="Actions aus Retro">
+                <select class="yf-select" name="previous_id" title="Actions aus Retro">
                     {% for choice in previous_choices %}
                     <option value="{{ choice.id }}"{% if forloop.first %} selected{% endif %}>Actions aus „{{ choice.title|truncatechars:30 }}“</option>
                     {% endfor %}

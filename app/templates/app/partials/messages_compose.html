@@ -36,7 +36,7 @@
 </div>
 <div class="schedule-strip" id="compose-schedule-strip" {% if not message_form.send_at.errors %}hidden{% endif %}>
     <label for="compose-send-at"><i class="fa-regular fa-clock" aria-hidden="true"></i> Senden am</label>
-    <input type="datetime-local" name="send_at" id="compose-send-at" form="compose-form" step="60" min="{{ schedule_bounds.min }}" max="{{ schedule_bounds.max }}" data-default="{{ schedule_bounds.default }}" value="{{ message_form.send_at.value|default_if_none:'' }}" {% if not message_form.send_at.errors %}disabled{% endif %}>
+    <input class="yf-input is-sm" type="datetime-local" name="send_at" id="compose-send-at" form="compose-form" step="60" min="{{ schedule_bounds.min }}" max="{{ schedule_bounds.max }}" data-default="{{ schedule_bounds.default }}" value="{{ message_form.send_at.value|default_if_none:'' }}" {% if not message_form.send_at.errors %}disabled{% endif %}>
     <button type="button" id="cancel-schedule-button" aria-label="Planen abbrechen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
 </div>
 <div class="mention-suggestions" id="mention-suggestions" role="listbox" aria-label="Erwähnen" hidden></div>

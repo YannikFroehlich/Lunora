@@ -23,7 +23,7 @@
                 <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
             </a>
             <form method="get">
-                <select name="year" aria-label="Jahr" data-auto-submit>
+                <select class="yf-select" name="year" aria-label="Jahr" data-auto-submit>
                     {% for option in year_options %}
                     <option value="{{ option }}" {% if option == selected_year %}selected{% endif %}>{{ option }}</option>
                     {% endfor %}
@@ -157,16 +157,16 @@
                             <input type="hidden" name="year" value="{{ selected_year }}">
                             <input type="hidden" name="month" value="{{ selected_month }}">
                             <input type="hidden" name="period_id" value="{{ item.period.id }}">
-                            <select name="name" required>
+                            <select class="yf-select" name="name" required>
                                 <option value="tarifurlaub" {% if item.period.name == "tarifurlaub" %}selected{% endif %}>Tarifurlaub</option>
                                 <option value="sonderurlaub" {% if item.period.name == "sonderurlaub" %}selected{% endif %}>Sonderurlaub</option>
                                 <option value="ueberstundenabbau" {% if item.period.name == "ueberstundenabbau" %}selected{% endif %}>Überstundenabbau</option>
                             </select>
                             <div class="form-row">
-                                <input type="date" name="start_date" value="{{ item.period.start_date|date:'Y-m-d' }}" required>
-                                <input type="date" name="end_date" value="{{ item.period.end_date|date:'Y-m-d' }}" required>
+                                <input class="yf-input" type="date" name="start_date" value="{{ item.period.start_date|date:'Y-m-d' }}" required>
+                                <input class="yf-input" type="date" name="end_date" value="{{ item.period.end_date|date:'Y-m-d' }}" required>
                             </div>
-                            <textarea name="notes" rows="2">{{ item.period.notes }}</textarea>
+                            <textarea class="yf-textarea" name="notes" rows="2">{{ item.period.notes }}</textarea>
                             <div class="live-preview" data-preview-output>
                                 <span>Vorschau</span>
                                 <strong data-preview-required>{{ item.calculation.required_days_label }} Tage</strong>
@@ -296,8 +296,8 @@
                             <input type="hidden" name="year" value="{{ selected_year }}">
                             <input type="hidden" name="month" value="{{ selected_month }}">
                             <input type="hidden" name="holiday_id" value="{{ holiday.id }}">
-                            <input type="date" name="date" value="{{ holiday.date|date:'Y-m-d' }}" required aria-label="Datum von „{{ holiday.name }}“">
-                            <input type="text" name="name" value="{{ holiday.name }}" required maxlength="160" aria-label="Name des Feiertags">
+                            <input class="yf-input" type="date" name="date" value="{{ holiday.date|date:'Y-m-d' }}" required aria-label="Datum von „{{ holiday.name }}“">
+                            <input class="yf-input" type="text" name="name" value="{{ holiday.name }}" required maxlength="160" aria-label="Name des Feiertags">
                             <label class="check-line"><input type="checkbox" name="is_half_day" {% if holiday.day_value|stringformat:'s' == '0.5' %}checked{% endif %}> <span>Halber Feiertag</span></label>
                             <button class="ghost-button" type="submit">Speichern</button>
                         </form>
@@ -344,8 +344,8 @@
                             <input type="hidden" name="year" value="{{ selected_year }}">
                             <input type="hidden" name="month" value="{{ selected_month }}">
                             <input type="hidden" name="official_holiday_id" value="{{ item.holiday.id }}">
-                            <input type="text" name="name" value="{% if item.override %}{{ item.override.name }}{% endif %}" placeholder="Optionaler eigener Name" maxlength="160" aria-label="Eigener Name für {{ item.name }}">
-                            <select name="day_value" aria-label="Wert von {{ item.name }}">
+                            <input class="yf-input" type="text" name="name" value="{% if item.override %}{{ item.override.name }}{% endif %}" placeholder="Optionaler eigener Name" maxlength="160" aria-label="Eigener Name für {{ item.name }}">
+                            <select class="yf-select" name="day_value" aria-label="Wert von {{ item.name }}">
                                 <option value="1.0" {% if item.day_value|stringformat:'s' == '1.0' %}selected{% endif %}>Ganzer Feiertag</option>
                                 <option value="0.5" {% if item.day_value|stringformat:'s' == '0.5' %}selected{% endif %}>Halber Feiertag</option>
                                 <option value="0.0" {% if item.is_disabled %}selected{% endif %}>Deaktiviert</option>

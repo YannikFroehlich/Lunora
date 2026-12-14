@@ -113,7 +113,7 @@
                     <span class="field-label">Dein Abo-Link</span>
                     <span class="calendar-input-pill">
                         <i class="fa-solid fa-link" aria-hidden="true"></i>
-                        <input id="calendar-feed-url" type="text" value="{{ calendar_feed_url }}" readonly data-calendar-feed-url>
+                        <input class="yf-input" id="calendar-feed-url" type="text" value="{{ calendar_feed_url }}" readonly data-calendar-feed-url>
                     </span>
                 </label>
                 <div class="calendar-form-actions">
@@ -470,7 +470,7 @@
                             <i class="fa-solid fa-seedling" aria-hidden="true"></i>
                             {% endif %}
                             <span class="profile-avatar-edit" aria-hidden="true"><i class="fa-solid fa-camera"></i></span>
-                            <input class="profile-image-upload-input" type="file" name="{{ profile_form.profile_image.html_name }}" accept="{{ profile_form.profile_image.field.widget.attrs.accept }}" id="{{ profile_form.profile_image.id_for_label }}" aria-label="Profilbild ändern" data-auto-submit>
+                            <input class="profile-image-upload-input yf-file" type="file" name="{{ profile_form.profile_image.html_name }}" accept="{{ profile_form.profile_image.field.widget.attrs.accept }}" id="{{ profile_form.profile_image.id_for_label }}" aria-label="Profilbild ändern" data-auto-submit>
                         </label>
                         <div>
                             <h3>{{ profile.name }}</h3>
@@ -516,7 +516,7 @@
                 <div class="region-form-fields">
                     <label class="region-field" for="{{ region_form.date_format.id_for_label }}">
                         <span><strong>{{ region_form.date_format.label }}</strong></span>
-                        <select class="region-select" name="{{ region_form.date_format.html_name }}" id="{{ region_form.date_format.id_for_label }}">
+                        <select class="region-select yf-select" name="{{ region_form.date_format.html_name }}" id="{{ region_form.date_format.id_for_label }}">
                             {% for value, label in region_form.date_format.field.choices %}
                             <option value="{{ value }}" {% if region_form.date_format.value == value %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
@@ -526,7 +526,7 @@
 
                     <label class="region-field" for="{{ region_form.time_format.id_for_label }}">
                         <span><strong>{{ region_form.time_format.label }}</strong></span>
-                        <select class="region-select" name="{{ region_form.time_format.html_name }}" id="{{ region_form.time_format.id_for_label }}">
+                        <select class="region-select yf-select" name="{{ region_form.time_format.html_name }}" id="{{ region_form.time_format.id_for_label }}">
                             {% for value, label in region_form.time_format.field.choices %}
                             <option value="{{ value }}" {% if region_form.time_format.value == value %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
@@ -536,7 +536,7 @@
 
                     <label class="region-field" for="{{ region_form.timezone_name.id_for_label }}">
                         <span><strong>{{ region_form.timezone_name.label }}</strong></span>
-                        <select class="region-select" name="{{ region_form.timezone_name.html_name }}" id="{{ region_form.timezone_name.id_for_label }}">
+                        <select class="region-select yf-select" name="{{ region_form.timezone_name.html_name }}" id="{{ region_form.timezone_name.id_for_label }}">
                             {% for value, label in region_form.timezone_name.field.choices %}
                             <option value="{{ value }}" {% if region_form.timezone_name.value == value %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
@@ -559,7 +559,7 @@
                 <div class="panel-title"><i class="fa-solid fa-cloud-sun"></i><h2>Wetter</h2></div>
                 <div class="preference-field">
                     <label class="field-label" for="{{ weather_form.weather_default_city.id_for_label }}">{{ weather_form.weather_default_city.label }}</label>
-                    <input type="text"
+                    <input class="yf-input" type="text"
                            name="{{ weather_form.weather_default_city.html_name }}"
                            id="{{ weather_form.weather_default_city.id_for_label }}"
                            value="{{ weather_form.weather_default_city.value|default_if_none:'' }}"
@@ -598,12 +598,12 @@
                 <form class="two-factor-form" method="post">
                     {% csrf_token %}
                     <input type="hidden" name="return_to" value="{{ return_to }}">
-                    <input type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
+                    <input class="yf-input" type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
                     <label class="settings-calendar-form" for="two-factor-password">
                         <span class="field-label">Passwort zur Bestätigung</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-key" aria-hidden="true"></i>
-                            <input id="two-factor-password" type="password" name="password" autocomplete="current-password" required>
+                            <input class="yf-input" id="two-factor-password" type="password" name="password" autocomplete="current-password" required>
                         </span>
                     </label>
                     <div class="calendar-form-actions">
@@ -632,7 +632,7 @@
                                     <input type="hidden" name="form_name" value="passkey_rename">
                                     <input type="hidden" name="passkey_id" value="{{ passkey.id }}">
                                     <input type="hidden" name="return_to" value="{{ return_to }}">
-                                    <input type="text" name="name" value="{{ passkey.name }}" maxlength="60" required autocomplete="off" aria-label="Name des Passkeys „{{ passkey.name }}“" title="Zum Umbenennen anklicken" data-auto-submit>
+                                    <input class="yf-input" type="text" name="name" value="{{ passkey.name }}" maxlength="60" required autocomplete="off" aria-label="Name des Passkeys „{{ passkey.name }}“" title="Zum Umbenennen anklicken" data-auto-submit>
                                 </form>
                                 <small>Hinzugefügt {{ passkey.created }}{% if passkey.last_used %} · zuletzt genutzt {{ passkey.last_used }}{% endif %}</small>
                             </span>
@@ -657,7 +657,7 @@
                             <span class="field-label">Name (optional)</span>
                             <span class="calendar-input-pill">
                                 <i class="fa-solid fa-tag" aria-hidden="true"></i>
-                                <input id="passkey-name" type="text" name="name" maxlength="60" placeholder="z. B. Laptop oder YubiKey" autocomplete="off">
+                                <input class="yf-input" id="passkey-name" type="text" name="name" maxlength="60" placeholder="z. B. Laptop oder YubiKey" autocomplete="off">
                             </span>
                         </label>
                         <div class="calendar-form-actions">
@@ -691,7 +691,7 @@
                         <span class="field-label">Code aus der App</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-mobile-screen" aria-hidden="true"></i>
-                            <input id="two-factor-setup-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+                            <input class="yf-input" id="two-factor-setup-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
                         </span>
                     </label>
                     <div class="calendar-form-actions">
@@ -722,26 +722,26 @@
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="password_change">
                     <input type="hidden" name="return_to" value="{{ return_to }}">
-                    <input type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
+                    <input class="yf-input" type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
                     <label class="settings-calendar-form" for="password-change-old">
                         <span class="field-label">Aktuelles Passwort</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-lock" aria-hidden="true"></i>
-                            <input id="password-change-old" type="password" name="old_password" autocomplete="current-password" required>
+                            <input class="yf-input" id="password-change-old" type="password" name="old_password" autocomplete="current-password" required>
                         </span>
                     </label>
                     <label class="settings-calendar-form" for="password-change-new">
                         <span class="field-label">Neues Passwort</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-key" aria-hidden="true"></i>
-                            <input id="password-change-new" type="password" name="new_password1" autocomplete="new-password" required>
+                            <input class="yf-input" id="password-change-new" type="password" name="new_password1" autocomplete="new-password" required>
                         </span>
                     </label>
                     <label class="settings-calendar-form" for="password-change-repeat">
                         <span class="field-label">Neues Passwort wiederholen</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-key" aria-hidden="true"></i>
-                            <input id="password-change-repeat" type="password" name="new_password2" autocomplete="new-password" required>
+                            <input class="yf-input" id="password-change-repeat" type="password" name="new_password2" autocomplete="new-password" required>
                         </span>
                     </label>
                     <div class="calendar-form-actions">
@@ -792,7 +792,7 @@
                     <input type="hidden" name="return_to" value="{{ return_to }}">
                     <label class="region-field" for="{{ login_alerts_form.login_alerts.id_for_label }}">
                         <span><strong>{{ login_alerts_form.login_alerts.label }}</strong></span>
-                        <select class="region-select" name="{{ login_alerts_form.login_alerts.html_name }}" id="{{ login_alerts_form.login_alerts.id_for_label }}" data-auto-submit>
+                        <select class="region-select yf-select" name="{{ login_alerts_form.login_alerts.html_name }}" id="{{ login_alerts_form.login_alerts.id_for_label }}" data-auto-submit>
                             {% for value, label in login_alerts_form.login_alerts.field.choices %}
                             <option value="{{ value }}" {% if login_alerts_form.login_alerts.value == value %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
@@ -816,7 +816,7 @@
                     {% for field in assistant_form %}
                     <label class="region-field" for="{{ field.id_for_label }}">
                         <span><strong>{{ field.label }}</strong></span>
-                        <select class="region-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}" data-auto-submit>
+                        <select class="region-select yf-select" name="{{ field.html_name }}" id="{{ field.id_for_label }}" data-auto-submit>
                             {% for value, label in field.field.choices %}
                             <option value="{{ value }}" {% if field.value == value %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
@@ -904,7 +904,7 @@
                     <input type="hidden" name="return_to" value="{{ return_to }}">
                     <label class="settings-calendar-form" for="data-import-files">
                         <span class="field-label">Dateien</span>
-                        <input id="data-import-files" class="file-input data-import-input" type="file" name="files" accept=".md,.markdown,.txt,.docx,.ics,text/markdown,text/plain,text/calendar,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple required>
+                        <input id="data-import-files" class="file-input data-import-input yf-file" type="file" name="files" accept=".md,.markdown,.txt,.docx,.ics,text/markdown,text/plain,text/calendar,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple required>
                     </label>
                     <div class="calendar-form-actions">
                         <button class="primary-button" type="submit">
@@ -928,12 +928,12 @@
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="account_delete">
                     <input type="hidden" name="return_to" value="{{ return_to }}">
-                    <input type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
+                    <input class="yf-input" type="text" name="username" value="{{ request.user.get_username }}" autocomplete="username" aria-label="Benutzername" hidden>
                     <label class="settings-calendar-form" for="account-delete-password">
                         <span class="field-label">Passwort zur Bestätigung</span>
                         <span class="calendar-input-pill">
                             <i class="fa-solid fa-key" aria-hidden="true"></i>
-                            <input id="account-delete-password" type="password" name="password" autocomplete="current-password" required>
+                            <input class="yf-input" id="account-delete-password" type="password" name="password" autocomplete="current-password" required>
                         </span>
                     </label>
                     <div class="calendar-form-actions">

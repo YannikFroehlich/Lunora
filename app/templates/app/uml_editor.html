@@ -16,7 +16,7 @@
         </a>
         <label class="uml-title-field">
             <span class="visually-hidden">Diagrammtitel</span>
-            <input type="text" maxlength="{{ title_max_length }}" value="{{ diagram.title }}" data-uml-title required>
+            <input class="yf-input" type="text" maxlength="{{ title_max_length }}" value="{{ diagram.title }}" data-uml-title required>
         </label>
         <span class="uml-save-status" role="status" aria-live="polite" data-uml-status>Gespeichert</span>
         <button class="primary-button" type="button" data-uml-action="save" title="Speichern (Strg+S)">
@@ -35,7 +35,7 @@
         <div class="uml-tool-group" aria-label="Beziehung">
             <label class="uml-relation-select">
                 <span class="visually-hidden">Beziehungsart</span>
-                <select data-uml-relation-kind>
+                <select class="yf-select" data-uml-relation-kind>
                     <option value="association">Assoziation</option>
                     <option value="directed_association">Gerichtete Assoziation</option>
                     <option value="aggregation">Aggregation</option>
@@ -72,7 +72,7 @@
                 <button type="button" data-uml-export="import"><i class="fa-solid fa-file-import" aria-hidden="true"></i> JSON importieren …</button>
             </div>
         </details>
-        <input type="file" accept="application/json,.json" hidden data-uml-import-input aria-label="Diagramm als JSON importieren">
+        <input class="yf-file" type="file" accept="application/json,.json" hidden data-uml-import-input aria-label="Diagramm als JSON importieren">
     </div>
 
     <div class="uml-workspace">
@@ -102,12 +102,12 @@
                 <h2 data-uml-class-heading>Klasse</h2>
                 <label class="uml-field">
                     <span>Name</span>
-                    <input type="text" maxlength="120" data-uml-field="name">
+                    <input class="yf-input" type="text" maxlength="120" data-uml-field="name">
                 </label>
                 <div class="uml-field-row">
                     <label class="uml-field">
                         <span>Art</span>
-                        <select data-uml-field="kind">
+                        <select class="yf-select" data-uml-field="kind">
                             <option value="class">Klasse</option>
                             <option value="abstract">Abstrakte Klasse</option>
                             <option value="interface">Interface</option>
@@ -116,7 +116,7 @@
                     </label>
                     <label class="uml-field">
                         <span>Stereotyp</span>
-                        <input type="text" maxlength="60" placeholder="z. B. entity" data-uml-field="stereotype">
+                        <input class="yf-input" type="text" maxlength="60" placeholder="z. B. entity" data-uml-field="stereotype">
                     </label>
                 </div>
                 <fieldset class="uml-field uml-colors">
@@ -125,15 +125,15 @@
                 </fieldset>
                 <label class="uml-field" data-uml-literals-field>
                     <span>Enum-Werte <small>(einer pro Zeile)</small></span>
-                    <textarea rows="4" spellcheck="false" data-uml-field="literals"></textarea>
+                    <textarea class="yf-textarea" rows="4" spellcheck="false" data-uml-field="literals"></textarea>
                 </label>
                 <label class="uml-field">
                     <span>Attribute <small>(eines pro Zeile)</small></span>
-                    <textarea rows="5" spellcheck="false" placeholder="- name: String" data-uml-field="attributes"></textarea>
+                    <textarea class="yf-textarea" rows="5" spellcheck="false" placeholder="- name: String" data-uml-field="attributes"></textarea>
                 </label>
                 <label class="uml-field">
                     <span>Methoden <small>(eine pro Zeile)</small></span>
-                    <textarea rows="5" spellcheck="false" placeholder="+ getName(): String" data-uml-field="methods"></textarea>
+                    <textarea class="yf-textarea" rows="5" spellcheck="false" placeholder="+ getName(): String" data-uml-field="methods"></textarea>
                 </label>
                 <p class="uml-field-error" role="alert" data-uml-member-error hidden></p>
             </section>
@@ -143,7 +143,7 @@
                 <p class="uml-muted" data-uml-relation-summary></p>
                 <label class="uml-field">
                     <span>Art</span>
-                    <select data-uml-field="relation-kind">
+                    <select class="yf-select" data-uml-field="relation-kind">
                         <option value="association">Assoziation</option>
                         <option value="directed_association">Gerichtete Assoziation</option>
                         <option value="aggregation">Aggregation</option>
@@ -156,16 +156,16 @@
                 </label>
                 <label class="uml-field">
                     <span>Beschriftung</span>
-                    <input type="text" maxlength="120" placeholder="z. B. besitzt" data-uml-field="label">
+                    <input class="yf-input" type="text" maxlength="120" placeholder="z. B. besitzt" data-uml-field="label">
                 </label>
                 <div class="uml-field-row">
                     <label class="uml-field">
                         <span>Multiplizität Quelle</span>
-                        <input type="text" maxlength="20" placeholder="1" list="uml-multiplicities" data-uml-field="source_multiplicity">
+                        <input class="yf-input" type="text" maxlength="20" placeholder="1" list="uml-multiplicities" data-uml-field="source_multiplicity">
                     </label>
                     <label class="uml-field">
                         <span>Multiplizität Ziel</span>
-                        <input type="text" maxlength="20" placeholder="0..*" list="uml-multiplicities" data-uml-field="target_multiplicity">
+                        <input class="yf-input" type="text" maxlength="20" placeholder="0..*" list="uml-multiplicities" data-uml-field="target_multiplicity">
                     </label>
                 </div>
                 <datalist id="uml-multiplicities">
@@ -183,7 +183,7 @@
                 <h2>Notiz</h2>
                 <label class="uml-field">
                     <span>Text</span>
-                    <textarea rows="7" maxlength="2000" data-uml-field="text"></textarea>
+                    <textarea class="yf-textarea" rows="7" maxlength="2000" data-uml-field="text"></textarea>
                 </label>
             </section>
 
@@ -200,7 +200,7 @@
                 <h2 id="uml-dialog-title" data-uml-dialog-title>Export</h2>
                 <button class="icon-button" value="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
-            <textarea readonly spellcheck="false" data-uml-dialog-text aria-labelledby="uml-dialog-title"></textarea>
+            <textarea class="yf-textarea" readonly spellcheck="false" data-uml-dialog-text aria-labelledby="uml-dialog-title"></textarea>
             <div class="uml-dialog-actions">
                 <button class="ghost-button" type="button" data-uml-dialog-copy><i class="fa-regular fa-clipboard" aria-hidden="true"></i> Kopieren</button>
                 <button class="primary-button" type="button" data-uml-dialog-download><i class="fa-solid fa-download" aria-hidden="true"></i> Herunterladen</button>

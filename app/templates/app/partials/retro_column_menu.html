@@ -6,8 +6,8 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_column_edit">
             <input type="hidden" name="column_id" value="{{ column.id }}">
-            <input type="text" name="title" value="{{ column.title }}" maxlength="{{ column_max_length }}" aria-label="Name der Spalte" required>
-            <select name="tone" aria-label="Farbe der Spalte">
+            <input class="yf-input" type="text" name="title" value="{{ column.title }}" maxlength="{{ column_max_length }}" aria-label="Name der Spalte" required>
+            <select class="yf-select" name="tone" aria-label="Farbe der Spalte">
                 {% for value, label in tone_choices %}<option value="{{ value }}"{% if value == column.tone %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
             <button type="submit" class="icon-button retro-mini-button" title="Speichern" aria-label="Spalte speichern"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
@@ -41,8 +41,8 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_column_add">
             <input type="hidden" name="column_id" value="{{ column.id }}">
-            <input type="text" name="title" maxlength="{{ column_max_length }}" placeholder="Neue Spalte rechts davon …" aria-label="Name der neuen Spalte" required>
-            <select name="tone" aria-label="Farbe der neuen Spalte">
+            <input class="yf-input" type="text" name="title" maxlength="{{ column_max_length }}" placeholder="Neue Spalte rechts davon …" aria-label="Name der neuen Spalte" required>
+            <select class="yf-select" name="tone" aria-label="Farbe der neuen Spalte">
                 {% for value, label in tone_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
             </select>
             <button type="submit" class="icon-button retro-mini-button" title="Spalte einfügen" aria-label="Spalte einfügen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>

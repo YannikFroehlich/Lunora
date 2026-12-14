@@ -16,7 +16,7 @@
     <label class="is-wide">Beschreibung {{ form.description }}</label>
     {% if stage_choices %}
     <label>Status
-        <select name="stage">
+        <select class="yf-select" name="stage">
             {% for value, name in stage_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
         </select>
     </label>

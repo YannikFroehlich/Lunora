@@ -25,11 +25,11 @@
             <label class="uml-create-field">
                 <span class="visually-hidden">Titel des neuen Whiteboards</span>
                 <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                <input type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Wohnzimmer-Umbau“" required>
+                <input class="yf-input" type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Wohnzimmer-Umbau“" required>
             </label>
             <label class="uml-relation-select whiteboard-template-select">
                 <span class="visually-hidden">Vorlage</span>
-                <select name="template" title="Vorlage">
+                <select class="yf-select" name="template" title="Vorlage">
                     {% for key, label in templates %}<option value="{{ key }}">{% if key == "blank" %}Leeres Whiteboard{% else %}Vorlage: {{ label }}{% endif %}</option>{% endfor %}
                 </select>
             </label>
@@ -101,7 +101,7 @@
                     <input type="hidden" name="board_id" value="{{ board.id }}">
                     <label class="vocab-field">
                         <span>E-Mail oder Benutzername</span>
-                        <input type="text" name="identifier" maxlength="254" autocomplete="off" required>
+                        <input class="yf-input" type="text" name="identifier" maxlength="254" autocomplete="off" required>
                     </label>
                     <button class="ghost-button" type="submit"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Teilen</button>
                 </form>

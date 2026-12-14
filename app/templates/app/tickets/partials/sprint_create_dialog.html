@@ -11,11 +11,11 @@
         <div class="ticket-form-grid">
             <label class="is-wide">
                 Name
-                <input id="sprint-create-name" type="text" name="name" maxlength="80" required placeholder="z. B. Sprint 1 oder Dauerlauf" autocomplete="off">
+                <input class="yf-input" id="sprint-create-name" type="text" name="name" maxlength="80" required placeholder="z. B. Sprint 1 oder Dauerlauf" autocomplete="off">
             </label>
             <label class="is-wide">
                 Sprint-Ziel
-                <textarea id="sprint-create-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?"></textarea>
+                <textarea class="yf-textarea" id="sprint-create-goal" name="goal" rows="3" maxlength="500" placeholder="Was soll in diesem Sprint erreicht werden?"></textarea>
             </label>
             <div class="is-wide sprint-presets" role="group" aria-label="Zeitraum-Schnellwahl">
                 <span class="sprint-presets-label">Zeitraum</span>
@@ -28,17 +28,11 @@
             </div>
             <label class="sprint-date-label">
                 Startdatum
-                <span class="sprint-date-field">
-                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                    <input id="sprint-create-start" type="date" name="start_date">
-                </span>
+                <input class="yf-input" id="sprint-create-start" type="date" name="start_date">
             </label>
             <label class="sprint-date-label" data-sprint-end-wrap>
                 Enddatum
-                <span class="sprint-date-field">
-                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
-                    <input id="sprint-create-end" type="date" name="end_date">
-                </span>
+                <input class="yf-input" id="sprint-create-end" type="date" name="end_date">
             </label>
             <div class="is-wide sprint-toggle-row">
                 <div class="sprint-toggle-text">

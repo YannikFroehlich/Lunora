@@ -1389,11 +1389,6 @@
 .add-member-form select {
   min-height: 40px;
   padding: 0 10px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
-  outline: 0;
 }
 
 .add-member-form button {
@@ -1918,11 +1913,6 @@
 .schedule-strip input {
   min-width: 0;
   padding: 6px 10px;
-  color: var(--color-text);
-  font: inherit;
-  background: var(--surface-control-hover);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .schedule-strip button {
@@ -2167,19 +2157,13 @@
 .poll-option-fields input {
   width: 100%;
   padding: 10px 12px;
-  color: var(--color-text);
-  font: inherit;
   font-size: var(--text-md);
   font-weight: 400;
-  background: var(--surface-control-hover);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .poll-add-option {
   justify-self: start;
 }
-
 
 /* Flex instead of the fixed grid, so hidden tools (no microphone, edit mode) leave no gaps. */
 .compose-bar {

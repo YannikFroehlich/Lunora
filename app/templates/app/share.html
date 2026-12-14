@@ -26,15 +26,15 @@
         {% csrf_token %}
         <label class="vocab-field">
             <span>Titel</span>
-            <input type="text" name="title" maxlength="200" autocomplete="off" data-share-field="title">
+            <input class="yf-input" type="text" name="title" maxlength="200" autocomplete="off" data-share-field="title">
         </label>
         <label class="vocab-field">
             <span>Text</span>
-            <textarea name="text" rows="5" data-share-field="text"></textarea>
+            <textarea class="yf-textarea" name="text" rows="5" data-share-field="text"></textarea>
         </label>
         <label class="vocab-field">
             <span>Link</span>
-            <input type="url" name="url" maxlength="500" inputmode="url" autocomplete="off" placeholder="https://…" data-share-field="url">
+            <input class="yf-input" type="url" name="url" maxlength="500" inputmode="url" autocomplete="off" placeholder="https://…" data-share-field="url">
         </label>
         <div class="share-actions">
             {% if feature_flags.notes %}
