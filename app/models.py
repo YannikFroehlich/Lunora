@@ -236,6 +236,31 @@ class Passkey(models.Model):
         return f"{self.user} – {self.name}"
 
 
+class AssistantClient(models.Model):
+    """An AI assistant (one Keycloak client, the token's `azp`) that has called Lunora's MCP endpoint
+    for this user. Listed under Settings → Sicherheit → KI-Assistenten; while `revoked_at` is set,
+    the endpoint refuses that client for this user until they allow it again
+    (app/services/assistant_clients.py).
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assistant_clients"
+    )
+    client_id = models.CharField(max_length=255)
+    first_used_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ["-last_used_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "client_id"], name="unique_assistant_client_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} – {self.client_id}"
+
+
 class WeatherLocation(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="weather_locations"
@@ -624,6 +649,9 @@ class CalendarEvent(models.Model):
     )
     # UID of the .ics VEVENT this was imported from, so importing the same file twice skips it.
     import_uid = models.CharField(max_length=255, blank=True, default="", db_index=True)
+    # Google's version of a mirrored Google event (import_uid holds its id), sent as If-Match on edits
+    # so a change made in Google meanwhile isn't overwritten.
+    google_etag = models.CharField(max_length=255, blank=True, default="")
     # Minutes before the start at which the owner and everyone who accepted get reminded (None = off).
     # Kept in sync as CalendarReminder rows by calendar_service.sync_event_reminders.
     reminder_minutes = models.PositiveIntegerField(blank=True, null=True)
@@ -771,6 +799,13 @@ class CalendarSubscription(models.Model):
     # A secret address (Google, iCloud, Outlook) reads the whole calendar, so this is a credential
     # like Profile.calendar_feed_token: never log, export or render it, not even to its owner.
     url = models.CharField(max_length=2000)
+    # Set for the mirror of a calendar in the user's connected Google account (LUNORA-31): synced
+    # through the Google Calendar API instead of `url` (left empty), and its events can be edited
+    # and deleted from Lunora (app.services.google_calendar). Removed with the connection.
+    google_connection = models.ForeignKey(
+        "GoogleCalendarConnection", on_delete=models.CASCADE, blank=True, null=True, related_name="mirrors"
+    )
+    google_calendar_id = models.CharField(max_length=255, blank=True)
     color = models.CharField(max_length=12, choices=TASK_COLOR_CHOICES, default="blue")
     icon = models.CharField(max_length=32, choices=ICON_CHOICES, default="fa-rss")
     last_attempt_at = models.DateTimeField(blank=True, null=True)
@@ -2186,6 +2221,9 @@ class AuditLogEntry(models.Model):
     ACTION_ACCOUNT_DELETED = "account_deleted"
     ACTION_SETTINGS_CHANGED = "settings_changed"
     ACTION_FORCE_LOGOUT = "force_logout"
+    ACTION_ASSISTANT_CALL = "assistant_call"
+    ACTION_ASSISTANT_REVOKED = "assistant_revoked"
+    ACTION_ASSISTANT_ALLOWED = "assistant_allowed"
     ACTION_CHOICES = [
         (ACTION_LOGIN, "Anmeldung"),
         (ACTION_LOGIN_FAILED, "Fehlgeschlagene Anmeldung"),
@@ -2205,6 +2243,9 @@ class AuditLogEntry(models.Model):
         (ACTION_ACCOUNT_DELETED, "Konto gelöscht"),
         (ACTION_SETTINGS_CHANGED, "Systemeinstellungen geändert"),
         (ACTION_FORCE_LOGOUT, "Alle Sitzungen beendet"),
+        (ACTION_ASSISTANT_CALL, "Änderung durch KI-Assistent"),
+        (ACTION_ASSISTANT_REVOKED, "KI-Assistent getrennt"),
+        (ACTION_ASSISTANT_ALLOWED, "KI-Assistent wieder zugelassen"),
     ]
 
     actor = models.ForeignKey(

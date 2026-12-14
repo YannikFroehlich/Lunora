@@ -12,7 +12,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from app.models import CalendarEvent, CalendarSubscription
-from app.services import safe_fetch
+from app.services import google_calendar, safe_fetch
 from app.services.data_import import ics_event_rows
 
 logger = logging.getLogger(__name__)
@@ -70,19 +70,25 @@ def sync_subscription(subscription, *, now=None):
     now = now or timezone.now()
     subscription.last_attempt_at = now
     try:
-        text = fetch_calendar(subscription.url)
-        rows, _counts = ics_event_rows(
-            subscription.user, text, window=(now - WINDOW_PAST, now + WINDOW_FUTURE), limit=MAX_EVENTS
-        )
-        for row in rows:
-            row.subscription = subscription
+        if subscription.google_connection_id:
+            rows = google_calendar.sync_google_mirror(subscription, now=now)
+        else:
+            text = fetch_calendar(subscription.url)
+            rows, _counts = ics_event_rows(
+                subscription.user, text, window=(now - WINDOW_PAST, now + WINDOW_FUTURE), limit=MAX_EVENTS
+            )
+            for row in rows:
+                row.subscription = subscription
         with transaction.atomic():
             # The row lock makes a concurrent sync of the same calendar wait, instead of both deleting
             # the old events and then both inserting new ones.
             if not CalendarSubscription.objects.select_for_update().filter(pk=subscription.pk).exists():
                 return False
-            CalendarEvent.objects.filter(subscription=subscription).delete()
-            CalendarEvent.objects.bulk_create(rows)
+            if subscription.google_connection_id:
+                _upsert_by_uid(subscription, rows)
+            else:
+                CalendarEvent.objects.filter(subscription=subscription).delete()
+                CalendarEvent.objects.bulk_create(rows)
             subscription.last_synced_at = now
             subscription.last_error = ""
             subscription.event_count = len(rows)
@@ -90,7 +96,7 @@ def sync_subscription(subscription, *, now=None):
                 last_attempt_at=now, last_synced_at=now, last_error="", event_count=len(rows)
             )
         return True
-    except SubscriptionError as error:
+    except (SubscriptionError, google_calendar.GoogleCalendarError) as error:
         subscription.last_error = str(error)
         logger.info("Calendar subscription %s failed: %s", subscription.pk, error)
     except Exception as error:
@@ -103,6 +109,35 @@ def sync_subscription(subscription, *, now=None):
         last_attempt_at=now, last_error=subscription.last_error
     )
     return False
+
+
+MIRROR_FIELDS = ("title", "description", "location", "start_at", "end_at", "is_all_day", "google_etag")
+
+
+def _upsert_by_uid(subscription, rows):
+    """Update a Google mirror's rows in place by event id, so an event keeps its id (an open edit
+    dialog, a link) across syncs; rows of events gone in Google are deleted."""
+    existing = {event.import_uid: event for event in CalendarEvent.objects.filter(subscription=subscription)}
+    fresh_uids = set()
+    created, changed = [], []
+    for row in rows:
+        fresh_uids.add(row.import_uid)
+        current = existing.get(row.import_uid)
+        if current is None:
+            created.append(row)
+        elif any(getattr(current, field) != getattr(row, field) for field in MIRROR_FIELDS):
+            for field in MIRROR_FIELDS:
+                setattr(current, field, getattr(row, field))
+            changed.append(current)
+    gone = [event.pk for uid, event in existing.items() if uid not in fresh_uids]
+    if gone:
+        CalendarEvent.objects.filter(pk__in=gone).delete()
+    CalendarEvent.objects.bulk_create(created)
+    if changed:
+        now = timezone.now()
+        for event in changed:
+            event.updated_at = now
+        CalendarEvent.objects.bulk_update(changed, [*MIRROR_FIELDS, "updated_at"])
 
 
 def can_refresh(subscription, *, now=None):
@@ -118,7 +153,7 @@ def sync_due_subscriptions(*, now=None):
     due = (
         CalendarSubscription.objects.filter(user__is_active=True)
         .filter(Q(last_attempt_at__isnull=True) | Q(last_attempt_at__lte=now - SYNC_INTERVAL))
-        .select_related("user__profile")
+        .select_related("user__profile", "google_connection")
         .order_by(F("last_attempt_at").asc(nulls_first=True), "id")
     )
     result = {"synced": 0, "failed": 0}

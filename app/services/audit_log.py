@@ -39,6 +39,13 @@ SECURITY_ACTIONS = {
     AuditLogEntry.ACTION_ACCOUNT_DELETED,
     AuditLogEntry.ACTION_SETTINGS_CHANGED,
     AuditLogEntry.ACTION_FORCE_LOGOUT,
+    AuditLogEntry.ACTION_ASSISTANT_REVOKED,
+    AuditLogEntry.ACTION_ASSISTANT_ALLOWED,
+}
+ASSISTANT_ACTIONS = {
+    AuditLogEntry.ACTION_ASSISTANT_CALL,
+    AuditLogEntry.ACTION_ASSISTANT_REVOKED,
+    AuditLogEntry.ACTION_ASSISTANT_ALLOWED,
 }
 # Highlighted in the list: things an attacker would do or that affect everyone.
 WARNING_ACTIONS = {
@@ -61,6 +68,7 @@ FILTERS = {
             AuditLogEntry.ACTION_REGISTER,
         },
     ),
+    "assistants": ("KI-Assistenten", ASSISTANT_ACTIONS),
     "warnings": ("Auffällig", WARNING_ACTIONS),
 }
 

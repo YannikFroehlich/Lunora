@@ -30,13 +30,15 @@
                     </form>
                     {% endif %}
                     <a class="ghost-button" href="{% url 'calendar_event_ics' event.id %}" download><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> .ics herunterladen</a>
-                    <a class="ghost-button" href="{{ day_url }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Im Kalender{% if is_owner and not is_subscribed %} bearbeiten{% endif %}</a>
+                    <a class="ghost-button" href="{{ day_url }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Im Kalender{% if is_owner and not is_subscribed or is_google %} bearbeiten{% endif %}</a>
                 </span>
             </div>
             <dl class="event-detail-facts">
                 <div><dt>Wann</dt><dd>{{ when }}</dd></div>
                 {% if location %}<div><dt>Wo</dt><dd>{% if location_link %}<a href="{{ location_link.url }}" target="_blank" rel="noopener noreferrer">{% if location_link.is_online %}Online{% else %}{{ location }}{% endif %}<span class="visually-hidden"> – {{ location_link.label }} (neues Fenster)</span></a>{% else %}{{ location }}{% endif %}</dd></div>{% endif %}
-                {% if is_subscribed %}
+                {% if is_google %}
+                <div><dt>Kalender</dt><dd><i class="fa-brands fa-google" aria-hidden="true"></i> {{ category }} – Änderungen gehen direkt an Google</dd></div>
+                {% elif is_subscribed %}
                 <div><dt>Kalender</dt><dd><i class="fa-solid fa-rss" aria-hidden="true"></i> Abonniert – nur lesbar, Änderungen im Ursprungskalender</dd></div>
                 {% else %}
                 <div><dt>Organisiert von</dt><dd>{% if is_owner %}dir{% else %}{{ organizer_name }}{% endif %}</dd></div>

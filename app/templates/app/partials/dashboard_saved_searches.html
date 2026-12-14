@@ -1,4 +1,5 @@
 {% url 'global_search' as search_url %}
+<div class="soft-contents" id="dashboard-body-saved-searches" data-soft-region>
 {% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-magnifying-glass" title="Gespeicherte Suchen" link_url=search_url link_label="Zur Suche" %}
 {% if dashboard_saved_searches %}
 <ul class="saved-search-chips">
@@ -9,3 +10,4 @@
 {% else %}
 <p class="widget-empty"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Speichere auf der Suchseite eine Suche, die du oft brauchst; sie erscheint dann hier.</p>
 {% endif %}
+</div>

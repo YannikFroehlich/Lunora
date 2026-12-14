@@ -4,7 +4,7 @@ Projects are ``TaskList`` rows and tickets are numbered ``Task`` rows (see app/s
 the area is called "Tickets" in the UI, the models kept their old names.
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.db.models import Count, Q
@@ -303,6 +303,185 @@ def _sprint_meta(sprint, user, today):
     }
 
 
+BURNDOWN_MAX_DAYS = 90
+BURNDOWN_SIZE = (640, 200)
+BURNDOWN_PAD = {"left": 34, "right": 14, "top": 14, "bottom": 28}
+_DONE_LABEL = dict(Task.STATUS_CHOICES)[Task.STATUS_DONE]
+
+
+def _sprint_intervals(ticket, events, sprint):
+    """When ``ticket`` sat in ``sprint``: (start, end-or-None) pairs read from its sprint history.
+
+    The history holds sprint names, so a ticket of a renamed sprint falls back to "since created".
+    """
+    name = sprint.name
+    inside = events[0].old_value == name if events else ticket.sprint_id == sprint.pk
+    start = ticket.created_at if inside else None
+    intervals = []
+    for event in events:
+        if event.new_value == name and start is None:
+            start = event.created_at
+        elif event.old_value == name and event.new_value != name and start is not None:
+            intervals.append((start, event.created_at))
+            start = None
+    if start is not None:
+        intervals.append((start, None))
+    if not intervals and ticket.sprint_id == sprint.pk:
+        intervals.append((ticket.created_at, None))
+    return intervals
+
+
+def _done_at(moment, ticket, events):
+    """Whether ``ticket`` was done at ``moment``, read from its status history."""
+    earlier = [event for event in events if event.created_at <= moment]
+    if earlier:
+        return earlier[-1].new_value == _DONE_LABEL
+    if events:
+        return events[0].old_value == _DONE_LABEL
+    return ticket.is_done and (ticket.completed_at is None or ticket.completed_at <= moment)
+
+
+def _open_at(moment, histories):
+    return sum(
+        1
+        for ticket, intervals, status_events in histories
+        if any(start <= moment and (end is None or moment < end) for start, end in intervals)
+        and not _done_at(moment, ticket, status_events)
+    )
+
+
+def sprint_burndown(user, sprint, projects, *, now=None):
+    """Open tickets per day of ``sprint`` against the ideal line from its start to its end date.
+
+    Counts top-level, non-epic tickets of ``projects`` the user sees, at the end of each day in the
+    user's timezone, from the status and sprint changes in the ticket history. A sprint without an end
+    date (or an infinite one) gets no ideal line. Returns None before the sprint has begun.
+    """
+    now = now or timezone.now()
+    local_now = localtime_for_user(now, user)
+    zone = local_now.tzinfo
+    today = local_now.date()
+    if sprint.start_date:
+        start = sprint.start_date
+    else:
+        start = localtime_for_user(sprint.started_at or sprint.created_at, user).date()
+    if sprint.state == Sprint.STATE_COMPLETED and sprint.completed_at:
+        stop_at = min(sprint.completed_at, now)
+    else:
+        stop_at = now
+    last_day = localtime_for_user(stop_at, user).date()
+    if last_day < start:
+        return None
+    end = sprint.end_date if sprint.end_date and not sprint.is_infinite and sprint.end_date > start else None
+
+    candidates = (
+        scope_tickets(user, projects)
+        .filter(parent__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+        .filter(
+            Q(sprint=sprint)
+            | Q(events__field="sprint", events__old_value=sprint.name)
+            | Q(events__field="sprint", events__new_value=sprint.name)
+        )
+        .distinct()
+    )
+    tickets = {ticket.pk: ticket for ticket in candidates}
+    sprint_events = {pk: [] for pk in tickets}
+    status_events = {pk: [] for pk in tickets}
+    for event in TicketEvent.objects.filter(task_id__in=tickets, field__in=("sprint", "status")).order_by(
+        "created_at", "pk"
+    ):
+        (sprint_events if event.field == "sprint" else status_events)[event.task_id].append(event)
+    histories = [
+        (ticket, intervals, status_events[pk])
+        for pk, ticket in tickets.items()
+        if (intervals := _sprint_intervals(ticket, sprint_events[pk], sprint))
+    ]
+
+    def day_end(day):
+        moment = datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone)
+        return min(moment, stop_at)
+
+    first_day = max(start, max(last_day, end or start) - timedelta(days=BURNDOWN_MAX_DAYS - 1))
+    axis_end = max(last_day, end or last_day)
+    days = [first_day + timedelta(days=offset) for offset in range((axis_end - first_day).days + 1)]
+    start_value = _open_at(day_end(start), histories)
+    span = (end - start).days if end else 0
+
+    rows = []
+    for day in days:
+        actual = _open_at(day_end(day), histories) if day <= last_day else None
+        ideal = None
+        if end and day <= end:
+            ideal = round(start_value * (1 - (day - start).days / span), 1)
+        rows.append(
+            {
+                "day": day,
+                "label": format_user_date(day, user),
+                "actual": actual,
+                "ideal": ideal,
+                "ideal_label": f"{ideal:g}".replace(".", ",") if ideal is not None else "",
+            }
+        )
+
+    peak = max([start_value, *(row["actual"] or 0 for row in rows)], default=0)
+    top = max(peak, 1)
+    width, height = BURNDOWN_SIZE
+    plot_w = width - BURNDOWN_PAD["left"] - BURNDOWN_PAD["right"]
+    plot_h = height - BURNDOWN_PAD["top"] - BURNDOWN_PAD["bottom"]
+    step = plot_w / (len(days) - 1) if len(days) > 1 else 0
+
+    def x_at(index):
+        return round(BURNDOWN_PAD["left"] + (index * step if len(days) > 1 else plot_w / 2), 1)
+
+    def y_at(value):
+        return round(BURNDOWN_PAD["top"] + plot_h * (1 - value / top), 1)
+
+    for index, row in enumerate(rows):
+        row["x"] = x_at(index)
+        row["y"] = y_at(row["actual"]) if row["actual"] is not None else None
+        row["hit_x"] = round(row["x"] - (step or plot_w) / 2, 1)
+        row["is_today"] = row["day"] == today
+    hit_w = round(step or plot_w, 1)
+    actual_points = " ".join(f"{row['x']},{row['y']}" for row in rows if row["y"] is not None)
+    ideal_rows = [row for row in rows if row["ideal"] is not None]
+    if end and ideal_rows:
+        ideal_line = {
+            "x1": ideal_rows[0]["x"],
+            "y1": y_at(ideal_rows[0]["ideal"]),
+            "x2": ideal_rows[-1]["x"],
+            "y2": y_at(ideal_rows[-1]["ideal"]),
+        }
+    else:
+        ideal_line = None
+    ticks = sorted({0, top, *([round(top / 2)] if top >= 4 else [])})
+    current = next(row for row in reversed(rows) if row["actual"] is not None)
+    summary = f"{current['actual']} von {start_value} Tickets offen am {current['label']}"
+    if current["ideal"] is not None:
+        summary += f", Ideal {current['ideal_label']}"
+    return {
+        "rows": rows,
+        "width": width,
+        "height": height,
+        "plot_left": BURNDOWN_PAD["left"],
+        "plot_right": width - BURNDOWN_PAD["right"],
+        "plot_bottom": height - BURNDOWN_PAD["bottom"],
+        "label_y": height - 8,
+        "hit_top": BURNDOWN_PAD["top"],
+        "hit_h": plot_h,
+        "hit_w": hit_w,
+        "ticks": [{"value": value, "y": y_at(value)} for value in ticks],
+        "actual_points": actual_points,
+        "current": current,
+        "ideal_line": ideal_line,
+        "has_ideal": ideal_line is not None,
+        "start_label": rows[0]["label"],
+        "end_label": rows[-1]["label"],
+        "start_value": start_value,
+        "summary": summary,
+    }
+
+
 def _board_order(card):
     ticket = card["task"]
     return (PRIORITY_RANK.get(ticket.priority, 3), ticket.due_at is None, ticket.due_at, ticket.number)
@@ -447,6 +626,7 @@ def ticket_board(user, projects, params, *, grouped=False):
         "active_sprint": active_sprint,
         "active_sprint_meta": _sprint_meta(active_sprint, user, today) if active_sprint else None,
         "active_sprint_is_owner": bool(active_sprint and active_sprint.owner_id == user.pk),
+        "burndown": sprint_burndown(user, active_sprint, projects, now=now) if active_sprint else None,
         "sprint_total": sprint_total,
         "sprint_percent": sprint_percent,
         "sprint_tabs": sprint_tabs,
@@ -456,7 +636,7 @@ def ticket_board(user, projects, params, *, grouped=False):
     }
 
 
-EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen"}
+EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels"}
 
 
 def _event_line(event):
@@ -718,7 +898,9 @@ def ticket_backlog(user, projects, params):
         "groups": groups,
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
+        "priority_choices": Task.PRIORITY_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
+        "labels": list(TaskLabel.objects.filter(owner=user)),
         "releases": list(
             Release.objects.filter(
                 task_list__in=[project.pk for project in projects if project.owner_id == user.pk],
@@ -843,6 +1025,8 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             record_ticket_changes(task, before, user, fields=("priority",))
             changed += 1
         return changed
+    if action in ("label_add", "label_remove"):
+        return _bulk_label(user, own, action == "label_add", value)
     if action == "epic":
         epic = None
         if value:
@@ -862,6 +1046,34 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             changed += 1
         return changed
     return 0
+
+
+def _bulk_label(user, own, add, value):
+    """Put one of the user's labels on (or take it off) their own tickets, noted in each history."""
+    label = TaskLabel.objects.filter(owner=user, pk=value if str(value).isdigit() else 0).first()
+    if label is None:
+        return 0
+    changed = 0
+    for task in own.prefetch_related("labels"):
+        names = [item.name for item in task.labels.all()]
+        if (label.name in names) == add:
+            continue
+        if add:
+            task.labels.add(label)
+            after = sorted([*names, label.name], key=str.lower)
+        else:
+            task.labels.remove(label)
+            after = [name for name in names if name != label.name]
+        TicketEvent.objects.create(
+            task=task,
+            actor=user,
+            field="labels",
+            old_value=", ".join(names)[:200],
+            new_value=", ".join(after)[:200],
+        )
+        Task.objects.filter(pk=task.pk).update(updated_at=timezone.now())
+        changed += 1
+    return changed
 
 
 STATUS_BY_NAME = {name: value for value, name in Task.STATUS_CHOICES}

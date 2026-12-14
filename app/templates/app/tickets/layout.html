@@ -7,13 +7,15 @@
 {% endblock %}
 
 {% block content %}
-<div class="tickets-shell">
+{# Board, backlog, inbox and the rest refresh in the background (initBackgroundRefresh in base.js). #}
+<div class="tickets-shell" data-background-refresh="10000">
     {% include "app/tickets/sidebar.html" %}
     <div class="tickets-main">
         {% block tickets_content %}{% endblock %}
     </div>
 </div>
 {% if create_form %}{% include "app/tickets/partials/create_dialog.html" %}{% endif %}
+{% include "app/tickets/partials/shortcuts_dialog.html" %}
 {% endblock %}
 
 {% block page_js %}

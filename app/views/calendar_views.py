@@ -31,6 +31,8 @@ from app.services.calendar_service import (
     delete_event_comment,
     free_slots,
     move_calendar_event,
+    moved_event_times,
+    own_conflicts,
     series_scope_events,
     sync_event_reminders,
 )
@@ -42,8 +44,11 @@ from app.services.google_calendar import (
     authorization_url,
     connect_google_calendar,
     create_google_event,
+    delete_google_event,
+    mirror_created_event,
     new_oauth_session,
     target_calendar_label,
+    update_google_event,
 )
 from app.services.google_calendar import (
     is_configured as google_calendar_configured,
@@ -65,6 +70,35 @@ CALENDAR_PAGE_SUBSCRIPTION_FORMS = {
     "calendar_subscription_refresh",
     "calendar_subscription_delete",
 }
+
+
+def _google_event(user, event_id):
+    """The user's event in a mirrored Google calendar, which is edited through Google (LUNORA-31)."""
+    if not feature_enabled("calendar_subscriptions"):
+        return None
+    return (
+        CalendarEvent.objects.filter(pk=event_id if str(event_id or "").isdigit() else 0, user=user)
+        .exclude(subscription__google_connection=None)
+        .select_related("subscription__google_connection", "user__profile")
+        .first()
+    )
+
+
+def _update_google_event(request, event, **changes):
+    fields = {
+        "title": event.title,
+        "start_at": event.start_at,
+        "end_at": event.end_at,
+        "is_all_day": event.is_all_day,
+        "location": event.location,
+        **changes,
+    }
+    try:
+        update_google_event(event, **fields)
+    except GoogleCalendarError as error:
+        django_messages.error(request, str(error))
+        return False
+    return True
 
 
 @login_required
@@ -89,10 +123,11 @@ def calendar(request):
         if event_form.is_valid():
             target = event_form.cleaned_data.get("target_calendar") or LUNORA_TARGET
             if target.startswith(GOOGLE_TARGET_PREFIX):
+                calendar_id = target[len(GOOGLE_TARGET_PREFIX) :]
                 try:
-                    create_google_event(
+                    created = create_google_event(
                         request.user,
-                        target[len(GOOGLE_TARGET_PREFIX) :],
+                        calendar_id,
                         title=event_form.cleaned_data["title"],
                         start_at=event_form.cleaned_data["start_at"],
                         end_at=event_form.cleaned_data["end_at"],
@@ -105,6 +140,8 @@ def calendar(request):
                 except GoogleCalendarError as error:
                     event_form.add_error(None, str(error))
                 else:
+                    if feature_enabled("calendar_subscriptions"):
+                        mirror_created_event(request.user, calendar_id, created)
                     label = target_calendar_label(request.user, target)
                     django_messages.success(request, f"Termin in „{label}“ erstellt.")
                     return redirect(request.get_full_path())
@@ -131,19 +168,35 @@ def calendar(request):
         if not calendar_event_creation_enabled:
             return disabled_feature_response(request, "calendar_event_creation")
         editing_event_id = request.POST.get("event_id")
-        event = CalendarEvent.objects.filter(
-            pk=editing_event_id, user=request.user, subscription=None
-        ).first()
+        google_event = _google_event(request.user, editing_event_id)
+        event = (
+            google_event
+            or CalendarEvent.objects.filter(pk=editing_event_id, user=request.user, subscription=None).first()
+        )
         if event is None:
             django_messages.error(request, "Termin konnte nicht bearbeitet werden.")
             return redirect(request.get_full_path())
         edit_form = CalendarEventEditForm(request.POST, user=request.user, instance=event)
         if edit_form.is_valid():
-            edit_form.save()
-            if event.recurrence_id and edit_form.cleaned_data["scope"] != SERIES_SCOPE_THIS:
-                django_messages.success(request, "Terminserie aktualisiert.")
+            data = edit_form.cleaned_data
+            if google_event is not None:
+                # Only what Google holds: category, reminder and invitees aren't kept for Google events.
+                if _update_google_event(
+                    request,
+                    google_event,
+                    title=data["title"],
+                    start_at=data["start_at"],
+                    end_at=data["end_at"],
+                    is_all_day=data["is_all_day"],
+                    location=data["location"],
+                ):
+                    django_messages.success(request, f"Termin in „{event.subscription.name}“ aktualisiert.")
             else:
-                django_messages.success(request, "Termin aktualisiert.")
+                edit_form.save()
+                if event.recurrence_id and data["scope"] != SERIES_SCOPE_THIS:
+                    django_messages.success(request, "Terminserie aktualisiert.")
+                else:
+                    django_messages.success(request, "Termin aktualisiert.")
             return redirect(request.get_full_path())
 
     if request.method == "POST" and request.POST.get("form_name") == "calendar_event_move":
@@ -151,6 +204,22 @@ def calendar(request):
         if not calendar_event_creation_enabled:
             return disabled_feature_response(request, "calendar_event_creation")
         move_form = CalendarEventMoveForm(request.POST)
+        google_event = (
+            _google_event(request.user, move_form.cleaned_data["event_id"]) if move_form.is_valid() else None
+        )
+        if google_event is not None:
+            times = moved_event_times(
+                google_event,
+                request.user,
+                move_form.cleaned_data["date"],
+                start_minute=move_form.cleaned_data["start_minute"],
+                end_minute=move_form.cleaned_data["end_minute"],
+            )
+            if times is None:
+                django_messages.error(request, "Termin konnte nicht verschoben werden.")
+            else:
+                _update_google_event(request, google_event, start_at=times[0], end_at=times[1])
+            return redirect(request.get_full_path())
         if not move_form.is_valid() or not move_calendar_event(
             request.user,
             move_form.cleaned_data["event_id"],
@@ -164,6 +233,16 @@ def calendar(request):
     if request.method == "POST" and request.POST.get("form_name") == "calendar_event_delete":
         if not calendar_event_creation_enabled:
             return disabled_feature_response(request, "calendar_event_creation")
+        google_event = _google_event(request.user, request.POST.get("event_id"))
+        if google_event is not None:
+            # Google keeps no copy in Lunora's trash: the event is deleted there for good.
+            try:
+                delete_google_event(google_event)
+            except GoogleCalendarError as error:
+                django_messages.error(request, str(error))
+            else:
+                django_messages.success(request, f"Termin aus „{google_event.subscription.name}“ gelöscht.")
+            return redirect(request.get_full_path())
         event = CalendarEvent.objects.filter(
             pk=request.POST.get("event_id") or 0, user=request.user, subscription=None
         ).first()
@@ -246,6 +325,10 @@ def calendar(request):
             "editing_event_series": bool(
                 edit_form and edit_form.instance and edit_form.instance.recurrence_id
             ),
+            # Reopens an invalid edit of a Google event in its Google mode.
+            "editing_event_google": edit_form.instance.subscription.name
+            if edit_form and edit_form.instance and edit_form.instance.subscription_id
+            else "",
             "reminder_form": reminder_form,
             "calendar_event_creation_enabled": calendar_event_creation_enabled,
             "calendar_reminders_enabled": calendar_reminders_enabled,
@@ -383,13 +466,32 @@ def calendar_availability(request):
     exclude_event = form.cleaned_data.get("exclude_event")
     if exclude_event and not CalendarEvent.objects.filter(pk=exclude_event, user=request.user).exists():
         exclude_event = None
+    start_at, end_at = form.cleaned_data["start_at"], form.cleaned_data["end_at"]
     users = attendee_availability(
-        form.cleaned_data["attendees"],
-        form.cleaned_data["start_at"],
-        form.cleaned_data["end_at"],
-        exclude_event_id=exclude_event,
+        form.cleaned_data["attendees"], start_at, end_at, exclude_event_id=exclude_event
     )
-    response = JsonResponse({"ok": True, "users": users})
+    # Overlaps with the user's own calendar (LUNORA-31): their own events, so titles are fine here.
+    conflicts, conflict_count = ([], 0)
+    if not form.cleaned_data.get("is_all_day"):
+        conflicts, conflict_count = own_conflicts(
+            request.user, start_at, end_at, exclude_event_id=exclude_event
+        )
+    response = JsonResponse(
+        {
+            "ok": True,
+            "users": users,
+            "conflict_count": conflict_count,
+            "conflicts": [
+                {
+                    "title": event.title,
+                    "time": f"{format_user_time(event.start_at, request.user)}–"
+                    f"{format_user_time(event.end_at, request.user)}",
+                    "date": format_user_date(event.start_at, request.user),
+                }
+                for event in conflicts
+            ],
+        }
+    )
     response["Cache-Control"] = "private, no-store"
     return response
 
@@ -480,6 +582,10 @@ def handle_subscription_form(request, form_name):
                 request, " ".join(error for errors in form.errors.values() for error in errors)
             )
     elif form_name == "calendar_subscription_delete":
+        if subscription.google_connection_id:
+            # Mirrors of the Google account go with its connection, in the settings.
+            django_messages.error(request, "Google-Kalender trennst du in den Einstellungen.")
+            return
         subscription.delete()
         django_messages.success(request, f"„{subscription.name}“ wird nicht mehr abonniert.")
     elif form_name == "calendar_subscription_refresh":

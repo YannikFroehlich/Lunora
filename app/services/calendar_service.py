@@ -185,6 +185,17 @@ def move_calendar_event(user, event_id, *, target_date, start_minute=None, end_m
     event = CalendarEvent.objects.filter(user=user, pk=event_id, subscription=None).first()
     if event is None:
         return None
+    times = moved_event_times(event, user, target_date, start_minute=start_minute, end_minute=end_minute)
+    if times is None:
+        return None
+    event.start_at, event.end_at = times
+    event.save(update_fields=["start_at", "end_at", "updated_at"])
+    sync_event_reminders([event])
+    return event
+
+
+def moved_event_times(event, user, target_date, *, start_minute=None, end_minute=None):
+    """The (start_at, end_at) a drop or stretch gives the event (see move_calendar_event), or None."""
     user_timezone = get_user_zoneinfo(user)
     # Local wall-clock arithmetic keeps the time of day and length across daylight-saving changes.
     start = event.start_at.astimezone(user_timezone).replace(tzinfo=None)
@@ -195,17 +206,12 @@ def move_calendar_event(user, event_id, *, target_date, start_minute=None, end_m
         new_end = day_start + timedelta(minutes=end_minute)
         if event.is_all_day or new_end - start < EVENT_MIN_DURATION:
             return None
-        event.end_at = new_end.replace(tzinfo=user_timezone)
+        return event.start_at, new_end.replace(tzinfo=user_timezone)
+    if start_minute is None or event.is_all_day:
+        new_start = datetime.combine(target_date, start.time())
     else:
-        if start_minute is None or event.is_all_day:
-            new_start = datetime.combine(target_date, start.time())
-        else:
-            new_start = day_start + timedelta(minutes=start_minute)
-        event.start_at = new_start.replace(tzinfo=user_timezone)
-        event.end_at = (new_start + (end - start)).replace(tzinfo=user_timezone)
-    event.save(update_fields=["start_at", "end_at", "updated_at"])
-    sync_event_reminders([event])
-    return event
+        new_start = day_start + timedelta(minutes=start_minute)
+    return new_start.replace(tzinfo=user_timezone), (new_start + (end - start)).replace(tzinfo=user_timezone)
 
 
 def reset_calendar_feed_token(profile):
@@ -485,6 +491,25 @@ def attendee_availability(users, start_at, end_at, *, exclude_event_id=None):
         status = "away" if user.pk in away else "busy" if user.pk in busy else "free"
         result.append({"id": user.pk, "status": status, "label": labels[status]})
     return result
+
+
+CONFLICT_LIMIT = 5
+
+
+def own_conflicts(user, start_at, end_at, *, exclude_event_id=None):
+    """The user's own timed events and accepted invitations overlapping a timed event planned between
+    the two instants (at most CONFLICT_LIMIT), plus how many there are in all. All-day events stay out:
+    a birthday or a holiday would otherwise collide with every appointment that day."""
+    accepted = Q(attendees__user=user, attendees__status=CalendarEventAttendee.STATUS_ACCEPTED)
+    events = (
+        _availability_events(start_at, end_at, exclude_event_id)
+        .filter(Q(user=user) | accepted)
+        .filter(is_all_day=False)
+        .distinct()
+        .order_by("start_at", "id")
+    )
+    total = events.count()
+    return list(events[:CONFLICT_LIMIT]), total
 
 
 def _availability_events(start_at, end_at, exclude_event_id=None):

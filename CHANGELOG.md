@@ -6,6 +6,37 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Neue Seite „Diese Woche“ (auch in der Befehlspalette): Termine, fällige Aufgaben und Tickets nach Tagen, Überfälliges
+  und der Wochenfortschritt der Gewohnheiten, mit Blättern zur vorigen und nächsten Woche. Die wöchentliche
+  Zusammenfassungs-Mail zeigt jetzt dieselbe Woche Tag für Tag statt nur der nächsten fünf Termine (LUNORA-35).
+- Board: Ein aufklappbares Burndown-Diagramm im Sprint-Kopf zeigt die offenen Tickets pro Tag gegen die Ideallinie bis
+  zum Sprint-Ende (ohne Enddatum nur den Verlauf), mit Werten beim Überfahren und als Tabelle (LUNORA-34).
+- Ticket-Board mit Tastatur: j/k bzw. Pfeiltasten wechseln zwischen Tickets, h/l zwischen Spalten, Enter öffnet,
+  1–5 setzen den Status, c legt ein neues Ticket an, / springt in die Suche und ? zeigt alle Kürzel (LUNORA-33).
+- Nach einer Aktualisierung ohne Neuladen bleibt der Tastaturfokus auf einem Link jetzt dort, wo er war, statt auf
+  einen anderen Link der Seite zu springen.
+- Backlog: Mehrere Tickets lassen sich jetzt per Shift-Klick als Bereich auswählen (X wählt die Zeile mit dem Fokus,
+  Esc hebt die Auswahl auf). Die Sammelleiste und das Rechtsklick-Menü können zusätzlich Labels hinzufügen oder
+  entfernen und die Leiste die Priorität setzen; Änderungen an zehn oder mehr Tickets fragen vorher nach
+  (LUNORA-32).
+- Google Kalender: Die Termine der verbundenen Google-Kalender erscheinen jetzt in Lunora und lassen sich dort
+  bearbeiten (Titel, Zeit, Ort), verschieben und löschen; die Änderung geht direkt an Google. Wurde ein Termin
+  inzwischen in Google geändert, überschreibt Lunora ihn nicht, sondern lädt den aktuellen Stand und meldet das.
+  Beim Anlegen und Bearbeiten von Terminen zeigt Lunora außerdem, mit welchen eigenen Terminen sich die gewählte
+  Zeit überschneidet (LUNORA-31).
+- Dashboard aktualisiert sich jetzt im Hintergrund (alle 15 Sekunden): Neue Aufgaben, Termine, Einkaufsartikel,
+  Benachrichtigungen usw. erscheinen in den Widgets ohne Neuladen, auch wenn sie über einen KI-Assistenten (MCP)
+  oder ein anderes Gerät entstanden sind. Eine Aktion in einem Widget (z. B. Aufgabe erledigen) aktualisiert
+  jetzt auch Statistik, Aktivität und die übrigen Widgets. Während das Dashboard angepasst wird, pausiert die
+  Aktualisierung; die gewählte Statistik-Ansicht (Woche/Monat) bleibt erhalten (LUNORA-30).
+- Einkaufszettel aktualisiert sich jetzt auch ohne Teilen im Hintergrund (alle 10 Sekunden, geteilte Zettel
+  weiterhin alle 5): Was du auf einem anderen Gerät oder über einen KI-Assistenten (MCP) einträgst oder
+  abhakst, erscheint ohne Neuladen. Der Eingang mit den Aufgaben tut das wie die Ticketseiten bereits (LUNORA-29).
+- Einstellungen → Sicherheit → KI-Assistenten: Lunora zeigt jetzt, welche Assistenten (z. B. Claude) zugegriffen
+  haben und wann zuletzt, und listet die letzten Änderungen, die sie vorgenommen haben – mit Werkzeug,
+  Ticket-Schlüssel und Ergebnis, auch abgelehnte Versuche. Jede ändernde Aktion über den MCP-Server steht
+  außerdem im Audit-Log (neuer Filter „KI-Assistenten“ in der Administration). Ein Assistent lässt sich mit
+  „Trennen“ aussperren und mit „Wieder zulassen“ freigeben (LUNORA-12).
 - Kalender: Google Kalender lässt sich jetzt per OAuth2 in den Kalender-Einstellungen mit Schreibzugriff verbinden;
   beim Anlegen eines Termins kann dann zwischen Lunora und den verbundenen Google Kalendern als Ziel gewählt werden
   (LUNORA-15).

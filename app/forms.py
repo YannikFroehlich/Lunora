@@ -1283,7 +1283,10 @@ class CalendarSubscriptionForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        if CalendarSubscription.objects.filter(user=self.user).count() >= MAX_SUBSCRIPTIONS:
+        if (
+            CalendarSubscription.objects.filter(user=self.user, google_connection=None).count()
+            >= MAX_SUBSCRIPTIONS
+        ):
             raise forms.ValidationError(f"Du kannst höchstens {MAX_SUBSCRIPTIONS} Kalender abonnieren.")
         return cleaned_data
 

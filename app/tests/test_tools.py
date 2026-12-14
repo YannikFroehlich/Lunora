@@ -1509,10 +1509,11 @@ class SharedShoppingListTests(TestCase):
         self.client.post(self.url, {"form_name": "shopping_unshare", "user_id": "x"})
         self.assertFalse(ShoppingListShare.objects.exists())
 
-    def test_the_version_changes_with_the_list_and_only_shared_lists_poll(self):
+    def test_the_version_changes_with_the_list_and_shared_lists_poll_more_often(self):
         self.client.force_login(self.lea)
         page = self.client.get(self.url)
-        self.assertNotContains(page, "data-poll-url")
+        # An own list polls too, so changes from other devices or assistants (MCP) show up (LUNORA-29).
+        self.assertContains(page, f'data-poll-url="{self.url}?version=1" data-poll-interval="10000"')
 
         first = self.client.get(f"{self.url}?version=1").json()["version"]
         self.assertEqual(self.client.get(f"{self.url}?version=1").json()["version"], first)
@@ -1524,9 +1525,14 @@ class SharedShoppingListTests(TestCase):
         self.assertNotEqual(self.client.get(f"{self.url}?version=1").json()["version"], second)
 
         self._share_with_tom()
-        self.assertContains(self.client.get(self.url), f'data-poll-url="{self.url}?version=1"')
+        self.assertContains(
+            self.client.get(self.url), f'data-poll-url="{self.url}?version=1" data-poll-interval="5000"'
+        )
         self.client.force_login(self.tom)
-        self.assertContains(self.client.get(self.lea_url), f'data-poll-url="{self.lea_url}&amp;version=1"')
+        self.assertContains(
+            self.client.get(self.lea_url),
+            f'data-poll-url="{self.lea_url}&amp;version=1" data-poll-interval="5000"',
+        )
 
     def test_disabled_tools_flag_answers_the_poll_with_json(self):
         SystemSettings.objects.update_or_create(pk=1, defaults={"tools_enabled": False})

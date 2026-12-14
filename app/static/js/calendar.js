@@ -281,10 +281,30 @@ if (editDialog) {
   const seriesInput = editForm?.querySelector("[data-event-edit-series-input]");
   const deleteButton = editForm?.querySelector(".event-delete-button");
   const singleDeleteConfirm = deleteButton?.dataset.confirm || "";
+  const kicker = editDialog.querySelector("[data-event-edit-kicker]");
+  const kickerText = kicker?.querySelector("[data-event-edit-kicker-text]");
+  const googleNote = editDialog.querySelector("[data-event-edit-google-note]");
+  const lunoraOnlyFields = editForm?.querySelectorAll("[data-event-edit-lunora-only]") || [];
+
+  // Events of a connected Google calendar are edited through Google, which knows no category,
+  // reminder or invitees, and deleting them skips Lunora's trash.
+  const setGoogle = (googleName) => {
+    if (kicker) kicker.dataset.googleName = googleName;
+    if (kickerText) kickerText.textContent = googleName || "Eigener Kalender";
+    if (googleNote) googleNote.hidden = !googleName;
+    lunoraOnlyFields.forEach((field) => {
+      field.hidden = Boolean(googleName);
+    });
+    syncDeleteConfirm();
+  };
 
   // Series occurrences ask which events an edit or delete covers; the delete prompt follows that choice.
   const syncDeleteConfirm = () => {
     if (!deleteButton) return;
+    if (kicker?.dataset.googleName) {
+      deleteButton.dataset.confirm = deleteButton.dataset.googleConfirm;
+      return;
+    }
     const scope = [...scopeInputs].find((input) => input.checked)?.value || "this";
     const coversSeries = !scopeFieldset?.hidden && scope !== "this";
     deleteButton.dataset.confirm = coversSeries ? deleteButton.dataset.seriesConfirm : singleDeleteConfirm;
@@ -337,6 +357,7 @@ if (editDialog) {
     });
 
     syncEditTimeFields();
+    setGoogle(data.google || "");
     setSeries(data.series === "true");
 
     if (!editDialog.open) {
@@ -362,6 +383,7 @@ if (editDialog) {
       attendees: button.dataset.editAttendees,
       reminder: button.dataset.editReminder,
       series: button.dataset.editSeries,
+      google: button.dataset.editGoogle,
       detailUrl: button.dataset.detailUrl,
     });
   });
@@ -380,6 +402,7 @@ if (editDialog) {
   syncEditTimeFields();
 
   if (editDialog.dataset.hasErrors === "true") {
+    setGoogle(kicker?.dataset.googleName || "");
     setSeries(seriesInput?.value === "true", true);
     if (!editDialog.open) {
       editDialog.showModal();
@@ -729,6 +752,7 @@ document.querySelectorAll("form.event-create-form").forEach((form) => {
   const dialog = form.closest("dialog");
   const fieldset = form.querySelector("[data-availability-url]");
   const hint = form.querySelector("[data-availability-hint]");
+  const conflictHint = form.querySelector("[data-conflict-hint]");
   const locationInput = form.querySelector("input[name='location']");
   const locationLink = form.querySelector("[data-location-link]");
   const eventIdInput = form.querySelector("[data-event-edit-id-input]");
@@ -778,6 +802,35 @@ document.querySelectorAll("form.event-create-form").forEach((form) => {
     return params;
   };
 
+  // Overlaps with the user's own timed events, shown whether or not anyone is invited.
+  const showConflicts = (data) => {
+    if (!conflictHint) return;
+    const count = data?.conflict_count || 0;
+    conflictHint.hidden = !count;
+    if (!count) {
+      conflictHint.replaceChildren();
+      return;
+    }
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-triangle-exclamation";
+    icon.setAttribute("aria-hidden", "true");
+    const lead = document.createElement("strong");
+    lead.textContent =
+      count === 1 ? "Überschneidet sich mit einem Termin:" : `Überschneidet sich mit ${count} Terminen:`;
+    const list = document.createElement("ul");
+    data.conflicts.forEach((conflict) => {
+      const item = document.createElement("li");
+      item.textContent = `${conflict.date}, ${conflict.time} · ${conflict.title}`;
+      list.append(item);
+    });
+    if (count > data.conflicts.length) {
+      const more = document.createElement("li");
+      more.textContent = `und ${count - data.conflicts.length} weitere`;
+      list.append(more);
+    }
+    conflictHint.replaceChildren(icon, " ", lead, list);
+  };
+
   const refreshAvailability = async () => {
     if (!fieldset) return;
     const checked = [...form.querySelectorAll("input[name='attendees']:checked")];
@@ -785,7 +838,6 @@ document.querySelectorAll("form.event-create-form").forEach((form) => {
     if (!checked.length) {
       clearBadges();
       if (hint) hint.textContent = "";
-      return;
     }
     const params = timeParams();
     try {
@@ -797,10 +849,15 @@ document.querySelectorAll("form.event-create-form").forEach((form) => {
       const data = await response.json();
       if (!response.ok || !data.ok) {
         clearBadges();
-        if (hint) hint.textContent = "Verfügbarkeit erscheint, sobald Datum und Uhrzeit vollständig sind.";
+        showConflicts(null);
+        if (hint && checked.length) {
+          hint.textContent = "Verfügbarkeit erscheint, sobald Datum und Uhrzeit vollständig sind.";
+        }
         return;
       }
+      showConflicts(data);
       clearBadges();
+      if (!checked.length) return;
       const byId = new Map(data.users.map((user) => [String(user.id), user]));
       let conflicts = 0;
       checked.forEach((input) => {

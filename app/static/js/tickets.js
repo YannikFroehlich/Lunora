@@ -279,11 +279,16 @@ document.addEventListener("click", async (event) => {
   });
 })();
 
-// Backlog & Archive: "select all" per group, and the bulk bar shows how many tickets are ticked.
+// Backlog & Archive: "select all" per group, Shift-click for a range, X ticks the focused row, Esc
+// clears the selection, and the bulk bar shows how many tickets are ticked. A bulk action on many
+// tickets asks first.
+const BULK_CONFIRM_FROM = 10;
 (() => {
   const bar = document.querySelector("[data-ticket-bulk]");
   if (!bar) return;
   const count = bar.querySelector("[data-bulk-count]");
+  const boxes = () => Array.from(document.querySelectorAll("[data-bulk-item]"));
+  let anchor = null;
   const sync = () => {
     const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
     bar.classList.toggle("is-active", ticked > 0);
@@ -291,7 +296,34 @@ document.addEventListener("click", async (event) => {
     bar.querySelectorAll("button").forEach((button) => {
       button.disabled = !ticked;
     });
+    document.querySelectorAll("table [data-bulk-all]").forEach((all) => {
+      const own = Array.from(all.closest("table").querySelectorAll("[data-bulk-item]"));
+      const checked = own.filter((box) => box.checked).length;
+      all.checked = own.length > 0 && checked === own.length;
+      all.indeterminate = checked > 0 && checked < own.length;
+    });
   };
+  const clear = () => {
+    boxes().forEach((box) => {
+      box.checked = false;
+    });
+    anchor = null;
+    sync();
+  };
+  document.addEventListener("click", (event) => {
+    const box = event.target.closest?.("[data-bulk-item]");
+    if (!box) return;
+    // Shift-click (or Shift+Space) sets every box between the last one clicked and this one.
+    const all = boxes();
+    if (event.shiftKey && anchor && all.includes(anchor) && anchor !== box) {
+      const [from, to] = [all.indexOf(anchor), all.indexOf(box)].sort((a, b) => a - b);
+      all.slice(from, to + 1).forEach((item) => {
+        item.checked = box.checked;
+      });
+      sync();
+    }
+    anchor = box;
+  });
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-bulk-all]")) {
       event.target
@@ -303,7 +335,38 @@ document.addEventListener("click", async (event) => {
     }
     if (event.target.matches("[data-bulk-all], [data-bulk-item]")) sync();
   });
-  document.addEventListener("lunora:soft-update", sync);
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (target.closest?.("dialog, [role='menu']")) return;
+    const typing = target.matches?.("input:not([type='checkbox']), textarea, select, [contenteditable]");
+    if (event.key === "Escape" && !typing && document.querySelector("[data-bulk-item]:checked")) {
+      event.preventDefault();
+      clear();
+      return;
+    }
+    if ((event.key === "x" || event.key === "X") && !typing) {
+      const box = target.closest?.("tr")?.querySelector("[data-bulk-item]");
+      if (!box) return;
+      event.preventDefault();
+      box.click();
+    }
+  });
+  bar.querySelector("[data-bulk-clear]")?.addEventListener("click", clear);
+  // Runs before base.js's soft submit and data-confirm (both listen on the document).
+  bar.addEventListener("submit", (event) => {
+    const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
+    if (ticked < BULK_CONFIRM_FROM || event.submitter?.dataset.confirm) return;
+    const label = event.submitter?.getAttribute("aria-label") || event.submitter?.textContent.trim() || "Ändern";
+    if (!window.confirm(`${label}: ${ticked} Tickets auf einmal ändern?`)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+  document.addEventListener("lunora:soft-update", () => {
+    anchor = null;
+    sync();
+  });
   sync();
 })();
 
@@ -404,6 +467,9 @@ document.addEventListener("click", async (event) => {
         closeMenu();
         return;
       }
+    } else if (ids.length >= BULK_CONFIRM_FROM && !window.confirm(`${ids.length} Tickets auf einmal ändern?`)) {
+      closeMenu();
+      return;
     }
     const form = document.querySelector("[data-backlog-context-form]");
     if (!form) {
@@ -411,10 +477,10 @@ document.addEventListener("click", async (event) => {
       return;
     }
     form.elements.bulk_action.value = action;
-    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release"].forEach((name) => {
+    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release", "bulk_label"].forEach((name) => {
       if (form.elements[name]) form.elements[name].value = "";
     });
-    const fieldName = `bulk_${action}`;
+    const fieldName = `bulk_${button.dataset.contextField || action}`;
     if (form.elements[fieldName]) form.elements[fieldName].value = value;
     const idHolder = form.querySelector("[data-context-ids]");
     if (idHolder) {
@@ -543,104 +609,130 @@ document.addEventListener("change", (event) => {
   });
 })();
 
-// Background refresh: tickets created or changed elsewhere (another tab, a shared project, an
-// assistant over MCP) show up without a reload. Every few seconds the page is fetched again and
-// its soft regions are swapped in place, only when their markup changed and nothing is going on
-// here that a swap would undo: typing, a ticked checkbox, an open menu or dialog, a drag.
+// Keyboard shortcuts (LUNORA-33). Everywhere on the ticket pages: c opens "Ticket erstellen", /
+// the search, ? the overview. On the board: j/k/↓/↑ move within a column, h/l/←/→ to the next
+// column, Enter opens the focused ticket (it is a link), 1–5 set its status. Never while typing,
+// with Ctrl/Alt/Cmd held, or while a dialog or menu is open.
 (() => {
-  const REFRESH_INTERVAL_MS = 10000;
-  // The masked CSRF token differs on every render; it must not count as a change.
-  const CSRF_VALUE = /(name="csrfmiddlewaretoken" value=")[^"]*/g;
-  const signature = (root) =>
-    [...root.querySelectorAll("[data-soft-region][id]")]
-      .map((region) => region.outerHTML)
-      .join("\n")
-      .replace(CSRF_VALUE, "$1");
-
-  function isEdited(field) {
-    if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
-    if (field.tagName === "SELECT") {
-      const options = [...field.options];
-      if (field.multiple) return options.some((option) => option.selected !== option.defaultSelected);
-      // Without a selected attribute a single select starts on its first option.
-      return (
-        field.selectedIndex !==
-        Math.max(
-          0,
-          options.findIndex((option) => option.defaultSelected),
-        )
-      );
+  const typingTarget = (target) =>
+    target instanceof Element &&
+    (target.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+      target.closest("[contenteditable]:not([contenteditable='false'])"));
+  const visible = (element) => element.getClientRects().length > 0;
+  const board = () => document.querySelector("[data-ticket-board]");
+  const cardOf = (element) => element?.closest?.("[data-ticket-card]");
+  const focusCard = (card) => {
+    if (!card) return;
+    const link = card.querySelector(".ticket-card-title");
+    link?.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  // Columns are [data-ticket-column] boxes; grouped by project they repeat per lane.
+  const columns = () => [...(board()?.querySelectorAll("[data-ticket-column]") || [])].filter(visible);
+  const cardsIn = (column) => [...column.querySelectorAll("[data-ticket-card]")].filter(visible);
+  const firstCard = () => {
+    for (const column of columns()) {
+      const cards = cardsIn(column);
+      if (cards.length) return cards[0];
     }
-    return field.type !== "hidden" && field.type !== "file" && field.value !== field.defaultValue;
-  }
+    return null;
+  };
 
-  function isBusy() {
-    const active = document.activeElement;
-    return (
-      document.visibilityState !== "visible" ||
-      Boolean(
-        document.querySelector(
-          "dialog[open], form[aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open]",
-        ),
-      ) ||
-      Boolean(active?.matches("textarea, select, [contenteditable], input:not([type=checkbox], [type=radio])")) ||
-      [...document.querySelectorAll("main :is(input, textarea, select)")].some(isEdited)
-    );
-  }
+  const moveVertical = (card, step) => {
+    const status = card.closest("[data-ticket-column]")?.dataset.ticketColumn;
+    // Across lanes too: all boxes of the same status, top to bottom.
+    const cards = columns()
+      .filter((column) => column.dataset.ticketColumn === status)
+      .flatMap(cardsIn);
+    return cards[cards.indexOf(card) + step] || null;
+  };
 
-  // Open and closed sections (board lanes, the backlog drawer) stay as the user left them, as long
-  // as the region still has the same number of them.
-  function rememberDisclosures() {
-    return [...document.querySelectorAll("[data-soft-region][id]")].map((region) => [
-      region.id,
-      [...region.querySelectorAll("details")].map((details) => details.open),
-    ]);
-  }
+  const moveHorizontal = (card, step) => {
+    const column = card.closest("[data-ticket-column]");
+    const row = columns().filter((item) => item.parentElement === column.parentElement);
+    const index = cardsIn(column).indexOf(card);
+    for (let position = row.indexOf(column) + step; position >= 0 && position < row.length; position += step) {
+      const cards = cardsIn(row[position]);
+      if (cards.length) return cards[Math.min(index, cards.length - 1)];
+    }
+    return null;
+  };
 
-  function restoreDisclosures(remembered) {
-    remembered.forEach(([id, states]) => {
-      const sections = document.getElementById(id)?.querySelectorAll("details") || [];
-      if (sections.length !== states.length) return;
-      sections.forEach((details, index) => {
-        details.open = states[index];
-      });
-    });
-  }
+  const setStatus = (card, number) => {
+    const statuses = [...new Set(columns().map((column) => column.dataset.ticketColumn))];
+    const status = statuses[number - 1];
+    const button = status && card.querySelector(`[data-card-status-form] button[value="${status}"]`);
+    // No button: the ticket already has that status.
+    button?.form.requestSubmit(button);
+  };
 
-  // What the regions showed when last taken from the server; null after the user's own changes,
-  // whose answer this script never sees, so the next round swaps once to be sure.
-  let known = signature(document);
-  let swapping = false;
-  let inFlight = false;
+  const MOVES = {
+    j: [moveVertical, 1],
+    ArrowDown: [moveVertical, 1],
+    k: [moveVertical, -1],
+    ArrowUp: [moveVertical, -1],
+    l: [moveHorizontal, 1],
+    ArrowRight: [moveHorizontal, 1],
+    h: [moveHorizontal, -1],
+    ArrowLeft: [moveHorizontal, -1],
+  };
+
+  // A status change or a background refresh replaces the board's markup, and with it the focused
+  // card: the focus follows the ticket to its new place instead of falling back to the page.
+  let lastCard = null;
+  document.addEventListener("focusin", (event) => {
+    lastCard = cardOf(event.target) || null;
+  });
   document.addEventListener("lunora:soft-update", () => {
-    if (!swapping) known = null;
+    if (!lastCard || lastCard.isConnected || typingTarget(document.activeElement)) return;
+    if (document.querySelector("dialog[open]")) return;
+    focusCard(board()?.querySelector(`[data-ticket-card="${lastCard.dataset.ticketCard}"]`));
   });
 
-  async function refresh() {
-    if (inFlight || isBusy()) return;
-    inFlight = true;
-    try {
-      const answer = await fetch(window.location.href, { credentials: "same-origin", cache: "no-store" });
-      if (!answer.ok || answer.redirected) return;
-      const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
-      const next = signature(fresh);
-      if (next === known || isBusy()) return;
-      const disclosures = rememberDisclosures();
-      swapping = true;
-      try {
-        window.lunoraSwapSoftRegions(fresh);
-      } finally {
-        swapping = false;
-      }
-      restoreDisclosures(disclosures);
-      known = next;
-    } catch {
-      // Offline or a hiccup; the next round tries again.
-    } finally {
-      inFlight = false;
-    }
-  }
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (typingTarget(event.target)) return;
+    if (document.querySelector("dialog[open], [role='menu']:not([hidden]), details.details-menu[open]")) return;
 
-  setInterval(refresh, REFRESH_INTERVAL_MS);
-  document.addEventListener("visibilitychange", refresh);
+    if (event.key === "?") {
+      event.preventDefault();
+      document.getElementById("ticket-shortcuts")?.showModal();
+      return;
+    }
+    if (event.key === "/") {
+      const search = document.querySelector("[data-ticket-filters] input[name='q']");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      search.select();
+      return;
+    }
+    if (event.key === "c") {
+      const dialog = document.getElementById("ticket-create");
+      if (!dialog) return;
+      event.preventDefault();
+      dialog.showModal();
+      return;
+    }
+    if (!board()) return;
+    const card = cardOf(document.activeElement);
+    if (event.key === "Escape" && card) {
+      event.preventDefault();
+      document.activeElement.blur();
+      return;
+    }
+    if (card && /^[1-5]$/.test(event.key)) {
+      event.preventDefault();
+      setStatus(card, Number(event.key));
+      return;
+    }
+    const move = MOVES[event.key];
+    if (!move || event.shiftKey) return;
+    // Arrow keys only steer cards once one has the focus; otherwise they scroll as usual.
+    if (!card && event.key.startsWith("Arrow")) return;
+    const target = card ? move[0](card, move[1]) : firstCard();
+    if (card && !target) return;
+    event.preventDefault();
+    focusCard(target);
+  });
 })();

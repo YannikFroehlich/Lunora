@@ -6,7 +6,17 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Profile, Release, Sprint, Task, TaskList, TicketLink, suggest_project_key
+from app.models import (
+    Profile,
+    Release,
+    Sprint,
+    Task,
+    TaskLabel,
+    TaskList,
+    TicketEvent,
+    TicketLink,
+    suggest_project_key,
+)
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -15,7 +25,13 @@ from app.services.tasks import (
     project_timeline,
     set_task_status,
 )
-from app.services.tickets import project_releases, ticket_archive, ticket_backlog, ticket_board
+from app.services.tickets import (
+    project_releases,
+    sprint_burndown,
+    ticket_archive,
+    ticket_backlog,
+    ticket_board,
+)
 from app.services.trash import restore_item, trash_task
 from app.services.user_preferences import localtime_for_user
 from app.tests.helpers import PNG_1X1_BYTES
@@ -562,6 +578,62 @@ class BacklogTests(TestCase):
         post("delete")
         self.assertEqual(list(Task.objects.filter(pk__in=ids).values_list("title", flat=True)), ["Fremd"])
 
+    def test_bulk_labels_add_and_remove_with_history(self):
+        first, second = self._ticket("Eins"), self._ticket("Zwei")
+        foreign = Task.objects.create(
+            user=self.bob, title="Fremd", assignee=self.user, task_list=self.project
+        )
+        bug = TaskLabel.objects.create(owner=self.user, name="Bug", color="red")
+        ui = TaskLabel.objects.create(owner=self.user, name="UI")
+        second.labels.add(ui)
+        bobs_label = TaskLabel.objects.create(owner=self.bob, name="Bobs")
+        ids = [first.pk, second.pk, foreign.pk]
+
+        def post(action, label):
+            return self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "task_bulk",
+                    "task_ids": ids,
+                    "bulk_action": action,
+                    "bulk_label": label.pk,
+                    "return_to": "/tickets/backlog/",
+                },
+                follow=True,
+            )
+
+        response = post("label_add", bug)
+        self.assertContains(response, "2 Tickets geändert.")
+        self.assertEqual(list(first.labels.all()), [bug])
+        self.assertEqual(list(second.labels.all()), [bug, ui])
+        self.assertFalse(foreign.labels.exists())
+        event = second.events.get(field="labels")
+        self.assertEqual((event.old_value, event.new_value), ("UI", "Bug, UI"))
+
+        self.assertContains(post("label_add", bug), "Keine Tickets geändert.")
+        post("label_remove", ui)
+        self.assertEqual(list(second.labels.all()), [bug])
+        post("label_add", bobs_label)
+        self.assertFalse(first.labels.filter(pk=bobs_label.pk).exists())
+
+        page = self.client.get(f"/browse/{second.key}/?activity=history")
+        self.assertContains(page, "hat Labels geändert")
+
+    def test_backlog_bulk_bar_offers_priority_and_labels(self):
+        self._ticket("Eins")
+        TaskLabel.objects.create(owner=self.user, name="Bug")
+        page = self.client.get("/tickets/backlog/")
+        self.assertContains(page, 'name="bulk_priority"')
+        self.assertContains(page, 'value="label_add"')
+        self.assertContains(page, 'data-context-action="label_remove"')
+        self.assertContains(page, "data-bulk-clear")
+
+    def test_ticket_pages_offer_the_keyboard_shortcut_overview(self):
+        board = self.client.get("/tickets/")
+        self.assertContains(board, 'id="ticket-shortcuts"')
+        self.assertContains(board, 'commandfor="ticket-shortcuts"')
+        self.assertContains(self.client.get("/tickets/backlog/"), 'id="ticket-shortcuts"')
+
 
 class OneBoardTests(TestCase):
     def setUp(self):
@@ -645,6 +717,80 @@ class OneBoardTests(TestCase):
         self.assertEqual(stored("inbox")["widgets"]["tasks"]["open"], "inbox")
         self.assertEqual(stored("kanban")["widgets"]["tasks"]["open"], "board")
         self.assertContains(self.client.get("/home/"), 'aria-label="Board öffnen"')
+
+
+class SprintBurndownTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        local_now = localtime_for_user(timezone.now(), self.user)
+        self.now = local_now.replace(hour=12, minute=0, second=0, microsecond=0)
+        self.today = self.now.date()
+        self.sprint = Sprint.objects.create(
+            owner=self.user,
+            name="Sprint 1",
+            state=Sprint.STATE_ACTIVE,
+            started_at=self.now - timedelta(days=3),
+            start_date=self.today - timedelta(days=3),
+            end_date=self.today + timedelta(days=3),
+        )
+        created = self.now - timedelta(days=5)
+        self.done = self._ticket("Erledigt im Sprint", sprint=self.sprint, created_at=created)
+        self.open = self._ticket("Noch offen", sprint=self.sprint, created_at=created)
+        self.added = self._ticket("Später dazu", sprint=self.sprint, created_at=created)
+        self.removed = self._ticket("Wieder raus", sprint=None, created_at=created)
+        self._ticket("Epic", sprint=self.sprint, kind=Task.KIND_EPIC, created_at=created)
+        self._event(self.done, "status", "In Arbeit", "Erledigt", days=2)
+        self._event(self.added, "sprint", "Backlog", "Sprint 1", days=1)
+        self._event(self.removed, "sprint", "Sprint 1", "Backlog", days=2)
+        Task.objects.filter(pk=self.done.pk).update(stage=Task.STATUS_DONE, is_done=True)
+
+    def _ticket(self, title, *, created_at, **fields):
+        task = Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+        Task.objects.filter(pk=task.pk).update(created_at=created_at)  # auto_now_add ignores the kwarg
+        task.refresh_from_db()
+        return task
+
+    def _event(self, task, field, old, new, *, days):
+        TicketEvent.objects.create(
+            task=task,
+            actor=self.user,
+            field=field,
+            old_value=old,
+            new_value=new,
+            created_at=self.now - timedelta(days=days),
+        )
+
+    def test_open_tickets_per_day_follow_status_and_sprint_history(self):
+        chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now)
+        self.assertEqual([row["actual"] for row in chart["rows"]], [3, 1, 2, 2, None, None, None])
+        self.assertEqual([row["ideal"] for row in chart["rows"]], [3, 2.5, 2, 1.5, 1, 0.5, 0])
+        self.assertEqual(chart["start_value"], 3)
+        self.assertTrue(chart["has_ideal"])
+        self.assertEqual(chart["current"]["day"], self.today)
+        self.assertEqual(len(chart["actual_points"].split()), 4)
+
+    def test_a_sprint_without_end_date_has_no_ideal_line(self):
+        Sprint.objects.filter(pk=self.sprint.pk).update(is_infinite=True)
+        self.sprint.refresh_from_db()
+        chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now)
+        self.assertFalse(chart["has_ideal"])
+        self.assertEqual([row["actual"] for row in chart["rows"]], [3, 1, 2, 2])
+        self.assertIsNone(chart["ideal_line"])
+
+    def test_a_sprint_starting_later_has_no_chart_yet(self):
+        Sprint.objects.filter(pk=self.sprint.pk).update(start_date=self.today + timedelta(days=1))
+        self.sprint.refresh_from_db()
+        self.assertIsNone(sprint_burndown(self.user, self.sprint, [self.project], now=self.now))
+
+    def test_the_board_shows_the_burndown_with_a_table_view(self):
+        response = self.client.get("/tickets/")
+        self.assertIsNotNone(response.context["board"]["burndown"])
+        self.assertContains(response, 'class="burndown-chart"')
+        self.assertContains(response, f'id="sprint-burndown-{self.sprint.pk}"')
+        self.assertContains(response, "Ideallinie")
+        self.assertContains(response, "Als Tabelle")
 
 
 class OverviewAndHomeTests(TestCase):

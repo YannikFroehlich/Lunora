@@ -152,8 +152,9 @@
     }
   });
 
-  // On a shared list, asks every few seconds whether anyone changed it and then swaps in the new
-  // list. Only the list region is replaced, so the add form keeps what is being typed.
+  // Asks every few seconds whether the list changed elsewhere (another member of a shared list,
+  // another device, an assistant over MCP) and then swaps in the new list. Only the list region is
+  // replaced, so the add form keeps what is being typed. Shared lists ask more often.
   function initLiveUpdates() {
     const region = document.querySelector("[data-shopping-live][data-poll-url]");
     if (!region) return;
@@ -175,7 +176,7 @@
       }
     }
 
-    setInterval(check, 5000);
+    setInterval(check, Number(region.dataset.pollInterval) || 10000);
     document.addEventListener("visibilitychange", check);
   }
 

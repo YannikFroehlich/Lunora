@@ -178,7 +178,7 @@
                                 <div class="calendar-source-buttons">
                                     <button class="primary-button" type="submit">Speichern</button>
                                     <button class="icon-button" type="submit" name="form_name" value="calendar_subscription_refresh" formnovalidate aria-label="„{{ source.name }}“ jetzt aktualisieren" title="Jetzt aktualisieren"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
-                                    <button class="icon-button danger-button" type="submit" name="form_name" value="calendar_subscription_delete" formnovalidate data-confirm="„{{ source.name }}“ nicht mehr abonnieren? Seine Termine verschwinden aus Lunora." aria-label="„{{ source.name }}“ entfernen" title="Entfernen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                                    {% if not source.is_google %}<button class="icon-button danger-button" type="submit" name="form_name" value="calendar_subscription_delete" formnovalidate data-confirm="„{{ source.name }}“ nicht mehr abonnieren? Seine Termine verschwinden aus Lunora." aria-label="„{{ source.name }}“ entfernen" title="Entfernen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{% endif %}
                                 </div>
                             </form>
                         </details>
@@ -480,6 +480,8 @@
                 <span>{{ event_form.is_all_day.label }}</span>
             </label>
 
+            <p class="event-conflict-hint is-wide" data-conflict-hint aria-live="polite" hidden></p>
+
             <label class="event-form-field is-wide" for="{{ event_form.category.id_for_label }}">
                 <span>{{ event_form.category.label }}</span>
                 {{ event_form.category }}
@@ -541,8 +543,9 @@
     <section class="glass-panel event-dialog-card">
         <header class="event-dialog-header">
             <div>
-                <span class="panel-kicker"><i class="fa-solid fa-pen" aria-hidden="true"></i> Eigener Kalender</span>
+                <span class="panel-kicker" data-event-edit-kicker data-google-name="{{ editing_event_google }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> <span data-event-edit-kicker-text>{% if editing_event_google %}{{ editing_event_google }}{% else %}Eigener Kalender{% endif %}</span></span>
                 <h2 id="calendar-event-edit-dialog-title">Termin bearbeiten</h2>
+                <p class="event-google-note" data-event-edit-google-note {% if not editing_event_google %}hidden{% endif %}><i class="fa-brands fa-google" aria-hidden="true"></i> Änderungen gehen direkt an Google Kalender. Kategorie, Erinnerung und Einladungen gibt es nur für Lunora-Termine.</p>
             </div>
             <button class="icon-button" type="button" data-event-edit-dialog-close aria-label="Dialog schließen">
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
@@ -593,7 +596,9 @@
                 <span>{{ edit_form.is_all_day.label }}</span>
             </label>
 
-            <label class="event-form-field is-wide" for="{{ edit_form.category.id_for_label }}">
+            <p class="event-conflict-hint is-wide" data-conflict-hint aria-live="polite" hidden></p>
+
+            <label class="event-form-field is-wide" data-event-edit-lunora-only{% if editing_event_google %} hidden{% endif %} for="{{ edit_form.category.id_for_label }}">
                 <span>{{ edit_form.category.label }}</span>
                 {{ edit_form.category }}
                 {{ edit_form.category.errors }}
@@ -607,14 +612,14 @@
             </div>
 
             {% if calendar_reminders_enabled %}
-            <label class="event-form-field is-wide" for="{{ edit_form.reminder_minutes.id_for_label }}">
+            <label class="event-form-field is-wide" data-event-edit-lunora-only{% if editing_event_google %} hidden{% endif %} for="{{ edit_form.reminder_minutes.id_for_label }}">
                 <span>{{ edit_form.reminder_minutes.label }} <small>für dich und alle, die zusagen</small></span>
                 {{ edit_form.reminder_minutes }}
                 {{ edit_form.reminder_minutes.errors }}
             </label>
             {% endif %}
 
-            <fieldset class="event-form-field event-attendees-field is-wide" data-availability-url="{% url 'calendar_availability' %}">
+            <fieldset class="event-form-field event-attendees-field is-wide" data-event-edit-lunora-only{% if editing_event_google %} hidden{% endif %} data-availability-url="{% url 'calendar_availability' %}">
                 <legend>{{ edit_form.attendees.label }}</legend>
                 <div class="recipient-checkbox-list">{{ edit_form.attendees }}</div>
                 <small class="event-availability-hint" data-availability-hint aria-live="polite"></small>
@@ -636,7 +641,7 @@
             </fieldset>
 
             <div class="event-form-actions is-wide">
-                <button class="ghost-button event-delete-button" type="submit" name="form_name" value="calendar_event_delete" formnovalidate data-confirm="Termin wirklich löschen?" data-series-confirm="Ausgewählte Termine der Serie wirklich löschen?">
+                <button class="ghost-button event-delete-button" type="submit" name="form_name" value="calendar_event_delete" formnovalidate data-confirm="Termin wirklich löschen?" data-series-confirm="Ausgewählte Termine der Serie wirklich löschen?" data-google-confirm="Termin endgültig aus Google Kalender löschen? Er landet nicht im Papierkorb.">
                     <i class="fa-solid fa-trash" aria-hidden="true"></i>
                     Löschen
                 </button>

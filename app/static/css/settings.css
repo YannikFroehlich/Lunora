@@ -1275,3 +1275,70 @@
   display: grid;
   gap: 12px;
 }
+
+/* Connected assistants and their latest changes (LUNORA-12). */
+.assistant-subtitle {
+  margin: 22px 0 10px;
+  font-size: var(--text-base);
+}
+
+.device-row.is-revoked > i,
+.device-row.is-revoked strong {
+  color: var(--color-muted);
+}
+
+.assistant-revoked {
+  margin-left: 6px;
+  padding: 2px 8px;
+  color: var(--color-on-solid);
+  font-size: var(--text-2xs);
+  background: var(--color-danger-solid);
+  border-radius: var(--radius-pill);
+}
+
+.assistant-call-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.assistant-call-list li {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.assistant-call-list time {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.assistant-call-list span {
+  overflow-wrap: anywhere;
+}
+
+.assistant-call-list li.is-failed span {
+  color: var(--color-danger);
+}
+
+@media (max-width: 560px) {
+  .assistant-client-list .device-row {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .assistant-client-list .device-row form {
+    grid-column: 2;
+  }
+
+  .assistant-call-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

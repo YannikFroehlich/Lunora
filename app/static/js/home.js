@@ -325,13 +325,26 @@
     });
   }
 
+  // Delegated, and the chosen period survives a soft-region swap (an action in another widget or
+  // the background refresh), which renders the saved period again.
   function initDashboardStatsPeriodToggle() {
     const widget = document.querySelector('[data-dashboard-widget][data-widget-id="stats"]');
     if (!widget) {
       return;
     }
-    widget.querySelectorAll("[data-stats-period-toggle]").forEach((button) => {
-      button.addEventListener("click", () => activateStatsPeriod(widget, button.dataset.statsPeriodToggle));
+    let chosen = null;
+    widget.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-stats-period-toggle]");
+      if (!button) {
+        return;
+      }
+      chosen = button.dataset.statsPeriodToggle;
+      activateStatsPeriod(widget, chosen);
+    });
+    document.addEventListener("lunora:soft-update", () => {
+      if (chosen) {
+        activateStatsPeriod(widget, chosen);
+      }
     });
   }
 
@@ -618,6 +631,8 @@
     function setEditing(nextEditing) {
       editing = nextEditing;
       grid.classList.toggle("is-editing", editing);
+      // The background refresh would swap widget bodies back while their settings are previewed.
+      grid.toggleAttribute("data-refresh-paused", editing);
       editButton.hidden = editing;
       actionBar.hidden = !editing;
       editPanel.hidden = !editing;
