@@ -1580,3 +1580,56 @@ class AssistantActivityTests(TestCase):
         self.post("shopping_list_get", {})
         exported = _account(self.user, None)["profile"]["assistant_clients"]
         self.assertEqual([row["client_id"] for row in exported], ["lunora-mcp"])
+
+
+class SeedAssistantActivityTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="ada", email="ada@example.test", password="pw"
+        )
+        Profile.objects.create(user=self.user, display_name="Ada")
+
+    def run_command(self, *args):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("seed_assistant_activity", *args, stdout=out)
+        return out.getvalue()
+
+    def test_refused_outside_test_instances(self):
+        from django.core.management import CommandError
+
+        with self.settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend"}}):
+            with self.assertRaises(CommandError):
+                self.run_command("ada")
+        self.assertFalse(AssistantClient.objects.exists())
+
+    @override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}})
+    def test_seeds_and_clears_only_demo_entries(self):
+        real = AssistantClient.objects.create(
+            user=self.user, client_id="claude-ai", last_used_at=timezone.now()
+        )
+        AuditLogEntry.objects.create(
+            actor=self.user, action=AuditLogEntry.ACTION_ASSISTANT_CALL, summary="Claude: echt – erfolgreich"
+        )
+        self.run_command("ADA@example.test")
+        self.run_command("ada")  # twice: replaces, doesn't double
+        self.assertEqual(AssistantClient.objects.filter(client_id__startswith="demo-").count(), 2)
+        self.client.force_login(self.user)
+        with self.settings(**MCP_SETTINGS):
+            SystemSettings.objects.update_or_create(pk=1, defaults={"assistant_access_enabled": True})
+            response = self.client.get("/settings/")
+        self.assertContains(response, "Wieder zulassen")
+        self.assertContains(response, "(LUNORA-12, LUNORA-13) – erfolgreich")
+        self.run_command("ada", "--clear")
+        self.assertEqual(list(AssistantClient.objects.all()), [real])
+        self.assertEqual(
+            list(
+                AuditLogEntry.objects.filter(action__startswith="assistant_").values_list(
+                    "summary", flat=True
+                )
+            ),
+            ["Claude: echt – erfolgreich"],
+        )

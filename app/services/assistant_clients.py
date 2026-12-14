@@ -102,16 +102,21 @@ def _ticket_keys(arguments):
     return shown
 
 
-def record_call(user, *, client_id, tool_title, arguments, outcome, request=None):
-    """One audit log entry for a changing tool call."""
+def call_summary(client_id, tool_title, arguments, outcome):
+    """The audit log summary of a changing tool call: client, tool, ticket keys, outcome."""
     keys = _ticket_keys(arguments if isinstance(arguments, dict) else {})
     what = f"{tool_title} ({keys})" if keys else tool_title
     who = client_label(client_id) if client_id else "Assistent"
+    return f"{who}: {what} – {outcome}"
+
+
+def record_call(user, *, client_id, tool_title, arguments, outcome, request=None):
+    """One audit log entry for a changing tool call."""
     audit_log.record(
         AuditLogEntry.ACTION_ASSISTANT_CALL,
         request,
         actor=user,
-        summary=f"{who}: {what} – {outcome}",
+        summary=call_summary(client_id, tool_title, arguments, outcome),
     )
 
 
