@@ -133,10 +133,309 @@
 }
 
 /* The focused project's own pages, under it in the project list. */
-.tickets-nav-group > a.tickets-nav-sub {
+.tickets-nav-group > a.tickets-nav-sub,
+.tickets-projects-items > a.tickets-nav-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-height: 30px;
-  padding-left: 38px;
+  padding: 0 10px 0 38px;
+  border-radius: var(--radius-xs);
+  color: color-mix(in srgb, var(--color-text) 82%, transparent);
+  text-decoration: none;
   font-size: var(--text-sm);
+}
+
+.tickets-projects-items > a.tickets-nav-sub:hover,
+.tickets-projects-items > a.tickets-project-add-link:hover {
+  background: var(--surface-control-hover);
+}
+
+.tickets-projects-items > a.tickets-nav-sub[aria-current="page"] {
+  background: var(--surface-selected);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.tickets-projects-items > a.tickets-project-add-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  color: color-mix(in srgb, var(--color-text) 82%, transparent);
+  text-decoration: none;
+}
+
+/* LUNORA-72: Collapsible projects section & Starred flyout */
+.tickets-projects-head {
+  position: relative;
+}
+
+.tickets-projects-manage {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.tickets-projects-manage:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.tickets-projects-disclosure > summary.tickets-nav-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 68px 4px 10px;
+  cursor: pointer;
+}
+
+.tickets-projects-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tickets-project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.tickets-project-row:hover {
+  background: var(--surface-control-hover);
+}
+
+.tickets-project-row.is-current {
+  background: var(--surface-selected);
+}
+
+.tickets-project-row > a {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+  color: color-mix(in srgb, var(--color-text) 82%, transparent);
+  text-decoration: none;
+}
+
+.tickets-project-row.is-current > a {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.tickets-project-row > a > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tickets-project-row > a > small {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.tickets-project-star-form {
+  flex: none;
+}
+
+.ticket-star-button.is-starred,
+.ticket-star-button.is-starred i,
+.is-starred-icon {
+  color: var(--color-warning);
+}
+
+@media (hover: hover) {
+  .tickets-project-row:not(.is-starred) .tickets-project-star-form {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .tickets-project-row:is(:hover, :focus-within) .tickets-project-star-form {
+    opacity: 1;
+  }
+}
+
+.tickets-starred-menu {
+  position: relative;
+}
+
+.tickets-starred-menu > summary {
+  list-style: none;
+  width: 100%;
+}
+
+.tickets-starred-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tickets-starred-chevron {
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+  transition: transform 150ms ease;
+}
+
+.tickets-starred-menu[open] > summary .tickets-starred-chevron {
+  transform: rotate(90deg);
+}
+
+.tickets-starred-popover {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 10px);
+  z-index: 40;
+  width: 310px;
+  max-width: min(340px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--yf-shadow);
+}
+
+.tickets-starred-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tickets-starred-head strong {
+  font-size: var(--text-sm);
+}
+
+.tickets-starred-search {
+  width: 100%;
+}
+
+.tickets-starred-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tickets-starred-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-xs);
+}
+
+.tickets-starred-list li:hover {
+  background: var(--surface-control-hover);
+}
+
+.tickets-starred-entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.tickets-starred-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tickets-starred-copy strong {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tickets-starred-copy small {
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+}
+
+.tickets-starred-empty {
+  margin: 4px 0;
+  font-size: var(--text-xs);
+}
+
+.tickets-starred-all {
+  padding-top: 8px;
+  border-top: 1px solid var(--yf-line);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.tickets-starred-all:hover {
+  text-decoration: underline;
+}
+
+.ticket-starred-full-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-starred-full-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+}
+
+.ticket-starred-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.ticket-starred-link strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .tickets-starred-popover {
+    position: fixed;
+    top: auto;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
 }
 
 .tickets-nav-group.is-foot {
@@ -878,6 +1177,69 @@
   padding-bottom: 6px;
 }
 
+/* LUNORA-71: On desktop, keep the Kanban board within the viewport so columns scroll internally
+   and the backlog bar stays visible below. Expanding the backlog drawer or burndown lets the page grow. */
+@media (min-width: 901px) {
+  .tickets-shell.is-board-viewport {
+    height: calc(100dvh - 116px);
+    min-height: 520px;
+    align-items: stretch;
+  }
+
+  .tickets-shell.is-board-viewport > .tickets-sidebar {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
+  .tickets-shell.is-board-viewport > .tickets-main {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .tickets-shell.is-board-viewport .ticket-board-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding-bottom: 0;
+  }
+
+  .tickets-shell.is-board-viewport .ticket-board {
+    height: 100%;
+    align-items: stretch;
+  }
+
+  .tickets-shell.is-board-viewport .ticket-column {
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+  }
+
+  .tickets-shell.is-board-viewport .ticket-column > .ticket-cards {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .tickets-shell.is-board-viewport .ticket-lane-heads {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--bg-base);
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+
+  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) {
+    height: auto;
+  }
+
+  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) .ticket-column {
+    max-height: 68dvh;
+  }
+}
+
 .ticket-board {
   display: grid;
   grid-template-columns: repeat(5, minmax(200px, 1fr));
@@ -1415,6 +1777,257 @@
 
 .ticket-markdown a.ticket-key-link:hover {
   background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+/* LUNORA-73: Inline edit for ticket title and description */
+.ticket-inline-editable {
+  position: relative;
+}
+
+.ticket-inline-display {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: 4px 28px 4px 6px;
+  margin: -4px -6px;
+  cursor: text;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.ticket-inline-display:hover,
+.ticket-inline-display:focus-visible {
+  background: var(--surface-control);
+  border-color: var(--yf-line-2);
+}
+
+.ticket-inline-pen {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.ticket-inline-display:is(:hover, :focus-visible) .ticket-inline-pen {
+  opacity: 1;
+}
+
+.ticket-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-inline-title-input {
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ticket-inline-desc-input {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 8px 10px;
+  font: inherit;
+  line-height: 1.55;
+}
+
+.ticket-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ticket-inline-hint {
+  font-size: var(--text-xs);
+}
+
+/* LUNORA-74: Image attachment lightbox */
+.ticket-lightbox {
+  width: min(94vw, 1280px);
+  max-width: 94vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel-solid);
+  color: var(--color-text);
+  overflow: hidden;
+}
+
+.ticket-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.ticket-lightbox-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+
+.ticket-lightbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--yf-line);
+}
+
+.ticket-lightbox-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.ticket-lightbox-info strong {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 45vw;
+}
+
+.ticket-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ticket-lightbox-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  max-height: calc(92dvh - 64px);
+  padding: 16px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.ticket-lightbox-img {
+  display: block;
+  max-width: 90vw;
+  max-height: calc(85dvh - 64px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-xs);
+  cursor: zoom-in;
+  transition: transform 180ms ease;
+}
+
+.ticket-lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.ticket-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  color: var(--color-text);
+  cursor: pointer;
+  box-shadow: var(--yf-shadow);
+}
+
+.ticket-lightbox-nav:hover {
+  background: var(--surface-control-hover);
+}
+
+.ticket-lightbox-nav.is-prev {
+  left: 14px;
+}
+
+.ticket-lightbox-nav.is-next {
+  right: 14px;
+}
+
+/* LUNORA-75: Custom ticket link combobox */
+.ticket-link-combobox {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ticket-link-combobox > input {
+  width: 100%;
+}
+
+.ticket-link-listbox {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 296px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--yf-shadow);
+}
+
+.ticket-link-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.ticket-link-option:hover,
+.ticket-link-option[aria-selected="true"] {
+  background: var(--surface-control-hover);
+}
+
+.ticket-link-opt-key {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.ticket-link-opt-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-link-empty {
+  padding: 8px 10px;
+  font-size: var(--text-xs);
 }
 
 .ticket-panel-head {

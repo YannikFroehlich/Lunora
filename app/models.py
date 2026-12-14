@@ -1289,6 +1289,42 @@ class TicketAttachment(models.Model):
         return self.original_name
 
 
+class TicketStar(models.Model):
+    """A user's starred project or ticket shown in the ticket sidebar flyout (LUNORA-72)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ticket_stars")
+    project = models.ForeignKey(
+        TaskList, on_delete=models.CASCADE, blank=True, null=True, related_name="stars"
+    )
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, blank=True, null=True, related_name="stars")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "project"],
+                condition=models.Q(project__isnull=False),
+                name="unique_ticket_star_project",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "task"],
+                condition=models.Q(task__isnull=False),
+                name="unique_ticket_star_task",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(project__isnull=False) & models.Q(task__isnull=True))
+                    | (models.Q(project__isnull=True) & models.Q(task__isnull=False))
+                ),
+                name="ticket_star_exactly_one_target",
+            ),
+        ]
+
+    def __str__(self):
+        return self.project.name if self.project_id else (self.task.key or self.task.title)
+
+
 class TaskTimeEntry(models.Model):
     """Time a user spent on a task: a running timer (``ended_at`` null, one per user) or a span."""
 

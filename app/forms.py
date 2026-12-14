@@ -1205,7 +1205,7 @@ class TaskForm(forms.ModelForm):
 
 
 # Fields the ticket page changes one at a time in its details (LUNORA-51).
-INLINE_TICKET_FIELDS = ("priority", "kind", "epic", "assignee", "due_at", "labels")
+INLINE_TICKET_FIELDS = ("title", "description", "priority", "kind", "epic", "assignee", "due_at", "labels")
 
 
 def task_form_data(task, user):

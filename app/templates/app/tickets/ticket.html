@@ -15,9 +15,32 @@
 <header class="ticket-page-head">
     <div class="ticket-page-title">
         <p>{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %} {{ card.kind_label }} · {{ ticket.key }}</p>
+        {% if can_edit %}
+        <div class="ticket-inline-editable" data-inline-edit="title">
+            <h1 class="ticket-inline-display" tabindex="0" role="button" aria-label="Titel bearbeiten: {{ ticket.title }}" data-inline-trigger>{{ ticket.title }}<i class="fa-solid fa-pen ticket-inline-pen" aria-hidden="true"></i></h1>
+            <form class="ticket-inline-form" method="post" action="{% url 'tasks' %}" hidden data-inline-form>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_field">
+                <input type="hidden" name="field" value="title">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <textarea class="ticket-inline-title-input" name="title" rows="1" maxlength="180" required aria-label="Titel bearbeiten" data-inline-input>{{ ticket.title }}</textarea>
+            </form>
+        </div>
+        {% else %}
         <h1>{{ ticket.title }}</h1>
+        {% endif %}
     </div>
     <div class="tickets-head-actions">
+        {% if ticket.number %}
+        <form method="post" action="{% url 'tasks' %}">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_star_toggle">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <button class="ghost-button ticket-star-button{% if is_starred %} is-starred{% endif %}" type="submit" aria-pressed="{% if is_starred %}true{% else %}false{% endif %}" aria-label="{% if is_starred %}{{ ticket.key }} aus Favoriten entfernen{% else %}{{ ticket.key }} mit Stern markieren{% endif %}" title="{% if is_starred %}Stern entfernen{% else %}Mit Stern markieren{% endif %}"><i class="{% if is_starred %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i></button>
+        </form>
+        {% endif %}
         {% if edit_form %}<button class="ghost-button" type="button" id="ticket-edit-open" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
         {% if can_edit and ticket.is_done and not ticket.is_archived and not ticket.parent_id and ticket.kind != "epic" %}
         <form method="post" action="{% url 'tasks' %}">
@@ -114,7 +137,29 @@
     <div class="ticket-page-main">
         <section class="tickets-panel" aria-labelledby="ticket-description-title" id="ticket-description" data-soft-region>
             <h2 id="ticket-description-title">Beschreibung</h2>
+            {% if can_edit %}
+            <div class="ticket-inline-editable" data-inline-edit="description">
+                <div class="ticket-inline-display{% if not ticket.description %} is-empty{% endif %}" tabindex="0" role="button" aria-label="Beschreibung bearbeiten" data-inline-trigger>
+                    {% if ticket.description %}<div class="ticket-description ticket-markdown">{{ description_html }}</div>{% else %}<p class="ticket-muted">Beschreibung hinzufügen …</p>{% endif %}
+                    <i class="fa-solid fa-pen ticket-inline-pen" aria-hidden="true"></i>
+                </div>
+                <form class="ticket-inline-form" method="post" action="{% url 'tasks' %}" hidden data-inline-form>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="description">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <textarea class="ticket-inline-desc-input" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                    <div class="ticket-inline-actions">
+                        <button class="primary-button is-compact" type="submit">Speichern</button>
+                        <button class="ghost-button is-compact" type="button" data-inline-cancel>Abbrechen</button>
+                        <span class="ticket-muted ticket-inline-hint">Strg+Enter zum Speichern · Esc zum Abbrechen</span>
+                    </div>
+                </form>
+            </div>
+            {% else %}
             {% if ticket.description %}<div class="ticket-description ticket-markdown">{{ description_html }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
+            {% endif %}
         </section>
 
         {% if ticket.kind == "epic" %}
@@ -208,10 +253,20 @@
                 <select name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
-                <input type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" list="ticket-link-candidates">
-                <datalist id="ticket-link-candidates">
-                    {% for other in link_candidates %}<option value="{{ other.key }}">{{ other.key }} {{ other.title }}</option>{% endfor %}
-                </datalist>
+                <div class="ticket-link-combobox" data-link-combobox>
+                    <input type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ticket-link-listbox" aria-autocomplete="list" data-link-combobox-input>
+                    <ul class="ticket-link-listbox" id="ticket-link-listbox" role="listbox" aria-label="Ticket-Vorschläge" hidden data-link-listbox>
+                        {% for other in link_candidates %}
+                        <li class="ticket-link-option" id="ticket-link-opt-{{ other.pk }}" role="option" aria-selected="false" data-link-option="{{ other.key }}" data-search-text="{{ other.key }} {{ other.title }}">
+                            {% include "app/tickets/partials/kind_icon.html" with kind=other.kind label=other.get_kind_display %}
+                            <strong class="ticket-link-opt-key">{{ other.key }}</strong>
+                            <span class="ticket-link-opt-title">{{ other.title }}</span>
+                            <span class="ticket-status-dot is-{{ other.status }}" title="{{ other.get_stage_display }}" aria-hidden="true"></span>
+                        </li>
+                        {% endfor %}
+                        <li class="ticket-link-empty ticket-muted" data-link-empty hidden>Kein passendes Ticket gefunden.</li>
+                    </ul>
+                </div>
                 <button class="ghost-button" type="submit">Verknüpfen</button>
             </form>
             {% endif %}
@@ -228,7 +283,15 @@
                 {% for item in attachments %}
                 <li class="ticket-attachment{% if item.is_image %} is-image{% endif %}">
                     {% if item.is_image %}
-                    <a class="ticket-attachment-preview" href="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}" target="_blank" rel="noopener">
+                    <a class="ticket-attachment-preview"
+                       href="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
+                       target="_blank"
+                       rel="noopener"
+                       data-lightbox-trigger
+                       data-lightbox-src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
+                       data-lightbox-download="{% url 'ticket_attachment' item.attachment.file_id 'download' %}"
+                       data-lightbox-name="{{ item.attachment.original_name }}"
+                       data-lightbox-meta="{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}">
                         <img src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}" alt="{{ item.attachment.original_name }}" loading="lazy">
                     </a>
                     {% else %}
@@ -546,4 +609,26 @@
     </form>
 </dialog>
 {% endif %}
+
+<dialog class="ticket-lightbox" id="ticket-lightbox" aria-labelledby="ticket-lightbox-name">
+    <div class="ticket-lightbox-shell">
+        <header class="ticket-lightbox-bar">
+            <div class="ticket-lightbox-info">
+                <strong id="ticket-lightbox-name" data-lightbox-title></strong>
+                <span class="ticket-muted" data-lightbox-meta-label></span>
+                <span class="ticket-muted" data-lightbox-counter hidden></span>
+            </div>
+            <div class="ticket-lightbox-actions">
+                <a class="ghost-button is-compact" href="#" download data-lightbox-download-link><i class="fa-solid fa-download" aria-hidden="true"></i> Herunterladen</a>
+                <a class="ghost-button is-compact" href="#" target="_blank" rel="noopener" data-lightbox-tab-link><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Neuer Tab</a>
+                <button class="icon-button" type="button" data-lightbox-close aria-label="Großansicht schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+        </header>
+        <div class="ticket-lightbox-stage" data-lightbox-stage>
+            <button class="ticket-lightbox-nav is-prev" type="button" data-lightbox-prev aria-label="Vorheriges Bild" hidden><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <img class="ticket-lightbox-img" src="" alt="" data-lightbox-image>
+            <button class="ticket-lightbox-nav is-next" type="button" data-lightbox-next aria-label="Nächstes Bild" hidden><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        </div>
+    </div>
+</dialog>
 {% endblock %}

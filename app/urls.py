@@ -83,6 +83,7 @@ urlpatterns = [
     path("tickets/archive/", view.tickets_home, {"view": "archive"}, name="tickets_archive"),
     path("tickets/timeline/", view.tickets_home, {"view": "timeline"}, name="tickets_timeline"),
     path("tickets/projects/", view.ticket_projects, name="tickets_projects"),
+    path("tickets/starred/", view.ticket_starred, name="tickets_starred"),
     path("tickets/sprints/<int:sprint_id>/", view.ticket_sprint_report, name="ticket_sprint_report"),
     path("tickets/<str:key>/", view.ticket_project, name="ticket_project"),
     path("tickets/<str:key>/<str:tab>/", view.ticket_project, name="ticket_project_tab"),

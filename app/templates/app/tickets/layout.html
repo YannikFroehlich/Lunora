@@ -8,7 +8,7 @@
 
 {% block content %}
 {# Board, backlog, inbox and the rest refresh in the background (initBackgroundRefresh in base.js). #}
-<div class="tickets-shell" data-background-refresh="10000">
+<div class="tickets-shell{% block shell_class %}{% endblock %}" data-background-refresh="10000">
     {% include "app/tickets/sidebar.html" %}
     <div class="tickets-main">
         {% block tickets_content %}{% endblock %}

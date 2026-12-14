@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket verknüpfen: eigenes, durchsuchbares ARIA-Combobox-Dropdown im Lunora-Design statt nativer `<datalist>` – zeigt Typ-Icon, Schlüssel einmalig, gekürzten Titel und Status-Punkt, sortiert eigenes Projekt zuerst und blendet archivierte Tickets aus (LUNORA-75).
+- Ticket-Anhänge: Bilder öffnen sich jetzt direkt in einer modalen Großansicht (Lightbox) mit Pfeil-/Tastatur-/Wischnavigation, Zoom, Download-Link und Fokus-Rückkehr statt in einem neuen Tab (LUNORA-74).
+- Ticketseite: Titel und Beschreibung lassen sich für Bearbeiter per Klick direkt vor Ort (Inline-Edit) bearbeiten und per Soft-Submit speichern, ohne den Umweg über den Bearbeiten-Dialog (LUNORA-73).
+- Ticket-Seitenleiste: Der Abschnitt „Projekte“ ist ein- und ausklappbar (Zustand wird gemerkt) und ein neuer Eintrag „Mit Stern markiert“ öffnet ein durchsuchbares Favoriten-Flyout für markierte Projekte und Tickets samt Übersichtsseite `/tickets/starred/` und Datenexport (LUNORA-72).
+- Kanban-Board (`/tickets/`): Am Desktop bleibt das Board in der Bildschirmhöhe und die Spalten scrollen in sich (inkl. Auto-Scroll beim Ziehen), die Backlog-Leiste sitzt jetzt unter dem Board (LUNORA-71).
+
 - Ticket-Beschreibungen und Kommentare rendern sicheres Markdown (Überschriften, Listen, Checklisten, Fettschrift, Kursiv, Codeblöcke, Links) und verlinken sichtbare Ticket-Schlüssel wie `LUNORA-12` automatisch auf `/browse/<key>/` (LUNORA-55).
 - Ticket-Bereich: Labels lassen sich über einen eigenen Dialog in der Seitenleiste und direkt auf der Ticket-Detailseite anlegen und löschen; Vorlagen lassen sich auf `/browse/<key>/` speichern und im „Ticket erstellen“-Dialog verwenden; Tickets haben einen „Duplizieren“-Button (mit oder ohne Unteraufgaben, LUNORA-54).
 - Zeitachse (`/tickets/timeline/`): archivierte Tickets werden ausgeblendet, die bekannte Filter- und Suchleiste (inkl. „Erledigte ausblenden“) steht bereit, Epics lassen sich ein- und ausklappen und Release- sowie Sprint-Grenzen erscheinen als ausblendbare Meilenstein-Linien (LUNORA-53).

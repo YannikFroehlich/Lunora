@@ -20,6 +20,7 @@ from app.models import (
     TaskTemplate,
     TicketEvent,
     TicketLink,
+    TicketStar,
     suggest_project_key,
 )
 from app.services.tasks import (
@@ -344,9 +345,9 @@ class TicketPageTests(TestCase):
         self.assertIn("anderen Projekt", str(list(response.wsgi_request._messages)))
         ticket.refresh_from_db()
         self.assertEqual(ticket.epic, self.epic)
-        change("title", "Gekapert")
+        change("task_list", str(other_project.pk))
         ticket.refresh_from_db()
-        self.assertEqual(ticket.title, "Inline")
+        self.assertEqual(ticket.task_list, self.project)
 
     def test_only_the_owner_changes_details_inline(self):
         bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
@@ -370,10 +371,11 @@ class TicketPageTests(TestCase):
         Task.objects.create(user=bob, title="Geheimes", task_list=hidden)
 
         page = self.client.get(f"/browse/{ticket.key}/")
-        self.assertContains(page, 'list="ticket-link-candidates"')
-        self.assertContains(page, f'<option value="{other.key}">{other.key} Vorschlag</option>', html=True)
-        self.assertNotContains(page, f'<option value="{ticket.key}">')
-        self.assertNotContains(page, f'<option value="{linked.key}">')
+        self.assertContains(page, 'aria-controls="ticket-link-listbox"')
+        self.assertContains(page, f'data-link-option="{other.key}"')
+        self.assertContains(page, "Vorschlag")
+        self.assertNotContains(page, f'data-link-option="{ticket.key}"')
+        self.assertNotContains(page, f'data-link-option="{linked.key}"')
         self.assertNotContains(page, "Geheimes")
 
     def test_ticket_page_regions_update_in_place(self):
@@ -1973,3 +1975,117 @@ class SprintAndArchiveTests(TestCase):
         self.assertIn(f'href="/browse/{visible_other.key}/"', html)
         self.assertNotIn(f'href="/browse/{secret_ticket.key}/"', html)
         self.assertIn(f"<code>code {visible_other.key}</code>", html)
+
+    def test_board_viewport_class_and_backlog_below_board(self):
+        Sprint.objects.create(owner=self.user, name="Sprint Aktiv", state=Sprint.STATE_ACTIVE)
+        Task.objects.create(user=self.user, title="Backlog-Punkt", task_list=self.project)
+        response = self.client.get("/tickets/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("tickets-shell is-board-viewport", html)
+        self.assertLess(html.index('class="ticket-board-scroll"'), html.index('id="board-backlog-region"'))
+
+    def test_sidebar_collapsible_projects_and_starred_flyout(self):
+        ticket = Task.objects.create(user=self.user, title="Wichtiges Ticket", task_list=self.project)
+        other_project = TaskList.objects.create(owner=self.bob, name="Geheim", key="HID")
+        secret_ticket = Task.objects.create(user=self.bob, title="Nicht sichtbar", task_list=other_project)
+
+        # Star own project and ticket.
+        res_proj = self._post(
+            form_name="ticket_star_toggle", project_id=self.project.pk, return_to="/tickets/"
+        )
+        self.assertRedirects(res_proj, "/tickets/", fetch_redirect_response=False)
+        self._post(form_name="ticket_star_toggle", task_id=ticket.pk, return_to=f"/browse/{ticket.key}/")
+        # Starring invisible items is ignored.
+        self._post(form_name="ticket_star_toggle", project_id=other_project.pk)
+        self._post(form_name="ticket_star_toggle", task_id=secret_ticket.pk)
+        self.assertEqual(TicketStar.objects.filter(user=self.user).count(), 2)
+
+        board = self.client.get("/tickets/")
+        self.assertContains(board, "sidebar-projects-disclosure")
+        self.assertContains(board, "sidebar-starred-menu")
+        self.assertContains(board, "Mit Stern markiert")
+        self.assertContains(board, ticket.key)
+
+        starred_page = self.client.get("/tickets/starred/")
+        self.assertEqual(starred_page.status_code, 200)
+        self.assertContains(starred_page, self.project.name)
+        self.assertContains(starred_page, ticket.title)
+
+        # Toggle off removes the star.
+        self._post(form_name="ticket_star_toggle", task_id=ticket.pk, return_to="/tickets/starred/")
+        self.assertEqual(TicketStar.objects.filter(user=self.user).count(), 1)
+
+    def test_ticket_inline_edit_title_and_description(self):
+        ticket = Task.objects.create(
+            user=self.user, title="Alter Titel", description="Alt", task_list=self.project
+        )
+        detail = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(detail, 'data-inline-edit="title"')
+        self.assertContains(detail, 'data-inline-edit="description"')
+
+        self._post(
+            form_name="ticket_field",
+            field="title",
+            task_id=ticket.pk,
+            title="Neuer Titel",
+            return_to=f"/browse/{ticket.key}/",
+        )
+        self._post(
+            form_name="ticket_field",
+            field="description",
+            task_id=ticket.pk,
+            description="Neue **Beschreibung**",
+            return_to=f"/browse/{ticket.key}/",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Neuer Titel")
+        self.assertEqual(ticket.description, "Neue **Beschreibung**")
+        self.assertTrue(ticket.events.filter(field="title", new_value="Neuer Titel").exists())
+        self.assertTrue(ticket.events.filter(field="description").exists())
+
+        # Empty title is rejected and keeps the existing title.
+        self._post(form_name="ticket_field", field="title", task_id=ticket.pk, title="   ")
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.title, "Neuer Titel")
+
+        # Shared viewer does not get inline edit controls.
+        TaskShare.objects.create(task=ticket, user=self.bob)
+        self.client.force_login(self.bob)
+        shared_view = self.client.get(f"/browse/{ticket.key}/")
+        self.assertNotContains(shared_view, 'data-inline-edit="title"')
+        self.assertNotContains(shared_view, 'data-inline-edit="description"')
+
+    def test_ticket_lightbox_and_link_combobox(self):
+        other_project = TaskList.objects.create(owner=self.user, name="Zweitprojekt", key="ZWEIT")
+        other_proj_ticket = Task.objects.create(
+            user=self.user, title="Anderes Projekt", task_list=other_project
+        )
+        same_proj_ticket = Task.objects.create(
+            user=self.user, title="Gleiches Projekt", task_list=self.project
+        )
+        archived_ticket = Task.objects.create(
+            user=self.user,
+            title="Archiviert",
+            task_list=self.project,
+            archived_at=timezone.now(),
+        )
+        ticket = Task.objects.create(user=self.user, title="Hauptticket", task_list=self.project)
+
+        detail = self.client.get(f"/browse/{ticket.key}/")
+        self.assertEqual(detail.status_code, 200)
+        html = detail.content.decode()
+        # Lightbox dialog present (LUNORA-74).
+        self.assertIn('id="ticket-lightbox"', html)
+        # Custom ARIA combobox instead of native <datalist> (LUNORA-75).
+        self.assertNotIn("<datalist", html)
+        self.assertIn('role="combobox"', html)
+        self.assertIn('id="ticket-link-listbox"', html)
+        self.assertIn(f'data-link-option="{same_proj_ticket.key}"', html)
+        self.assertIn(f'data-link-option="{other_proj_ticket.key}"', html)
+        self.assertNotIn(f'data-link-option="{archived_ticket.key}"', html)
+        # Same-project ticket appears before other-project ticket.
+        self.assertLess(
+            html.index(f'data-link-option="{same_proj_ticket.key}"'),
+            html.index(f'data-link-option="{other_proj_ticket.key}"'),
+        )

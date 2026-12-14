@@ -12,6 +12,13 @@
         <h1>{{ project.name }}</h1>
         <span class="tickets-head-meta">Übersicht · {{ project.key }}</span>
         <div class="tickets-head-actions">
+            <form method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_star_toggle">
+                <input type="hidden" name="project_id" value="{{ project.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button class="ghost-button ticket-star-button{% if project_is_starred %} is-starred{% endif %}" type="submit" aria-pressed="{% if project_is_starred %}true{% else %}false{% endif %}" aria-label="{% if project_is_starred %}{{ project.name }} aus Favoriten entfernen{% else %}{{ project.name }} mit Stern markieren{% endif %}" title="{% if project_is_starred %}Stern entfernen{% else %}Mit Stern markieren{% endif %}"><i class="{% if project_is_starred %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i></button>
+            </form>
             {% if project.owner_id == request.user.pk %}<button class="ghost-button" type="button" commandfor="project-edit" command="show-modal"><i class="fa-solid fa-gear" aria-hidden="true"></i> Projekt bearbeiten</button>{% endif %}
             {% include "app/tickets/partials/create_button.html" %}
         </div>

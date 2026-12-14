@@ -102,6 +102,7 @@ from .tickets_views import (
     ticket_project,
     ticket_projects,
     ticket_sprint_report,
+    ticket_starred,
     tickets_home,
 )
 from .tools_views import (
@@ -237,6 +238,7 @@ __all__ = [
     "ticket_attachment",
     "ticket_detail",
     "ticket_sprint_report",
+    "ticket_starred",
     "trash",
     "tools",
     "habits",

@@ -1032,3 +1032,453 @@ document.addEventListener("change", (event) => {
   document.addEventListener("lunora:soft-update", apply);
   apply();
 })();
+
+// Board drag auto-scroll (LUNORA-71): scroll inner column lists or the board container when
+// dragging a card near the top or bottom edge.
+(() => {
+  const EDGE = 48;
+  const STEP = 14;
+  document.addEventListener("dragover", (event) => {
+    const scroller =
+      event.target.closest?.(".ticket-column > .ticket-cards") || event.target.closest?.(".ticket-board-scroll");
+    if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return;
+    const rect = scroller.getBoundingClientRect();
+    if (event.clientY < rect.top + EDGE) {
+      scroller.scrollTop -= STEP;
+    } else if (event.clientY > rect.bottom - EDGE) {
+      scroller.scrollTop += STEP;
+    }
+  });
+})();
+
+// Sidebar: remember collapsed Projects section + Starred flyout search/close (LUNORA-72).
+(() => {
+  const storageKey = "lunora-sidebar-projects-open";
+  const applyProjects = () => {
+    const details = document.querySelector("[data-sidebar-projects]");
+    if (!details) return;
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved === "0") details.open = false;
+      else if (saved === "1") details.open = true;
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const details = event.target;
+      if (!details?.matches?.("[data-sidebar-projects]")) return;
+      try {
+        localStorage.setItem(storageKey, details.open ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+    },
+    true,
+  );
+  document.addEventListener("click", (event) => {
+    const closeBtn = event.target.closest?.("[data-starred-close]");
+    if (!closeBtn) return;
+    const menu = closeBtn.closest("details");
+    if (menu) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+  });
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!field?.matches?.("[data-starred-search]")) return;
+    const menu = field.closest(".tickets-starred-popover");
+    if (!menu) return;
+    const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    menu.querySelectorAll("[data-starred-item]").forEach((item) => {
+      const text = item.dataset.searchText || "";
+      const match = words.every((word) => text.includes(word));
+      item.hidden = !match;
+      if (match) shown += 1;
+    });
+    const empty = menu.querySelector("[data-starred-empty]");
+    if (empty) empty.hidden = shown > 0;
+  });
+  document.addEventListener("lunora:soft-update", applyProjects);
+  applyProjects();
+})();
+
+// Inline edit for ticket title and description on /browse/<key>/ (LUNORA-73).
+(() => {
+  const autogrow = (textarea) => {
+    textarea.style.height = "auto";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  };
+
+  const openEditor = (wrapper) => {
+    const trigger = wrapper.querySelector("[data-inline-trigger]");
+    const form = wrapper.querySelector("[data-inline-form]");
+    const input = wrapper.querySelector("[data-inline-input]");
+    if (!trigger || !form || !input) return;
+    wrapper.setAttribute("data-refresh-paused", "");
+    trigger.hidden = true;
+    form.hidden = false;
+    autogrow(input);
+    input.focus();
+    const len = input.value.length;
+    input.setSelectionRange(len, len);
+  };
+
+  const closeEditor = (wrapper, { restoreFocus = true } = {}) => {
+    const trigger = wrapper.querySelector("[data-inline-trigger]");
+    const form = wrapper.querySelector("[data-inline-form]");
+    const input = wrapper.querySelector("[data-inline-input]");
+    if (!trigger || !form || !input) return;
+    input.value = input.defaultValue;
+    form.hidden = true;
+    trigger.hidden = false;
+    wrapper.removeAttribute("data-refresh-paused");
+    if (restoreFocus) trigger.focus();
+  };
+
+  const commitOrClose = (wrapper) => {
+    const form = wrapper.querySelector("[data-inline-form]");
+    const input = wrapper.querySelector("[data-inline-input]");
+    if (!form || !input || form.hidden) return;
+    const isTitle = wrapper.dataset.inlineEdit === "title";
+    const value = isTitle ? input.value.trim() : input.value;
+    if ((isTitle && !value) || value === input.defaultValue) {
+      closeEditor(wrapper, { restoreFocus: false });
+      return;
+    }
+    if (isTitle) input.value = value;
+    wrapper.removeAttribute("data-refresh-paused");
+    form.requestSubmit();
+  };
+
+  document.addEventListener("click", (event) => {
+    const cancelBtn = event.target.closest?.("[data-inline-cancel]");
+    if (cancelBtn) {
+      const wrapper = cancelBtn.closest("[data-inline-edit]");
+      if (wrapper) closeEditor(wrapper);
+      return;
+    }
+    const trigger = event.target.closest?.("[data-inline-trigger]");
+    if (!trigger) return;
+    // Clicking a link inside the rendered description navigates instead of opening edit mode.
+    if (event.target.closest?.("a")) return;
+    const wrapper = trigger.closest("[data-inline-edit]");
+    if (wrapper) openEditor(wrapper);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const trigger = event.target.closest?.("[data-inline-trigger]");
+    if (trigger && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      const wrapper = trigger.closest("[data-inline-edit]");
+      if (wrapper) openEditor(wrapper);
+      return;
+    }
+    const input = event.target.closest?.("[data-inline-input]");
+    if (!input) return;
+    const wrapper = input.closest("[data-inline-edit]");
+    if (!wrapper) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeEditor(wrapper);
+      return;
+    }
+    if (wrapper.dataset.inlineEdit === "title" && event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      commitOrClose(wrapper);
+      return;
+    }
+    if (wrapper.dataset.inlineEdit === "description" && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      commitOrClose(wrapper);
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const input = event.target.closest?.("[data-inline-input]");
+    if (input) autogrow(input);
+  });
+
+  document.addEventListener("focusout", (event) => {
+    const input = event.target.closest?.("[data-inline-input]");
+    if (!input) return;
+    const wrapper = input.closest("[data-inline-edit]");
+    if (!wrapper || wrapper.dataset.inlineEdit !== "title") return;
+    commitOrClose(wrapper);
+  });
+})();
+
+// Ticket image attachment lightbox (LUNORA-74): modal <dialog> with keyboard/swipe navigation and zoom.
+(() => {
+  let items = [];
+  let current = 0;
+  let opener = null;
+  let touchStartX = null;
+
+  const dialog = () => document.getElementById("ticket-lightbox");
+
+  const render = () => {
+    const dlg = dialog();
+    if (!dlg || !items.length) return;
+    const item = items[current];
+    const img = dlg.querySelector("[data-lightbox-image]");
+    const title = dlg.querySelector("[data-lightbox-title]");
+    const meta = dlg.querySelector("[data-lightbox-meta-label]");
+    const counter = dlg.querySelector("[data-lightbox-counter]");
+    const dl = dlg.querySelector("[data-lightbox-download-link]");
+    const tab = dlg.querySelector("[data-lightbox-tab-link]");
+    const prev = dlg.querySelector("[data-lightbox-prev]");
+    const next = dlg.querySelector("[data-lightbox-next]");
+    if (img) {
+      img.classList.remove("is-zoomed");
+      img.src = item.src;
+      img.alt = item.name;
+    }
+    if (title) title.textContent = item.name;
+    if (meta) meta.textContent = item.meta;
+    if (dl) dl.href = item.download;
+    if (tab) tab.href = item.src;
+    const multiple = items.length > 1;
+    if (counter) {
+      counter.hidden = !multiple;
+      counter.textContent = multiple ? `${current + 1} / ${items.length}` : "";
+    }
+    if (prev) prev.hidden = !multiple;
+    if (next) next.hidden = !multiple;
+  };
+
+  const step = (delta) => {
+    if (items.length < 2) return;
+    current = (current + delta + items.length) % items.length;
+    render();
+  };
+
+  const close = () => {
+    const dlg = dialog();
+    if (dlg?.open) dlg.close();
+  };
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest?.("[data-lightbox-trigger]");
+    if (trigger && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+      const dlg = dialog();
+      if (!dlg || typeof dlg.showModal !== "function") return;
+      event.preventDefault();
+      const triggers = [...document.querySelectorAll("[data-lightbox-trigger]")];
+      items = triggers.map((el) => ({
+        src: el.dataset.lightboxSrc || el.href,
+        download: el.dataset.lightboxDownload || el.href,
+        name: el.dataset.lightboxName || "",
+        meta: el.dataset.lightboxMeta || "",
+      }));
+      current = Math.max(0, triggers.indexOf(trigger));
+      opener = trigger;
+      render();
+      dlg.showModal();
+      return;
+    }
+    if (event.target.closest?.("[data-lightbox-close]")) {
+      close();
+      return;
+    }
+    if (event.target.closest?.("[data-lightbox-prev]")) {
+      step(-1);
+      return;
+    }
+    if (event.target.closest?.("[data-lightbox-next]")) {
+      step(1);
+      return;
+    }
+    if (event.target.matches?.("[data-lightbox-image]")) {
+      event.target.classList.toggle("is-zoomed");
+      return;
+    }
+    const dlg = dialog();
+    if (dlg?.open && (event.target === dlg || event.target.matches?.("[data-lightbox-stage]"))) {
+      close();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const dlg = dialog();
+    if (!dlg?.open) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      step(1);
+    }
+  });
+
+  document.addEventListener("touchstart", (event) => {
+    const dlg = dialog();
+    if (!dlg?.open || event.touches.length !== 1) return;
+    touchStartX = event.touches[0].clientX;
+  });
+
+  document.addEventListener("touchend", (event) => {
+    const dlg = dialog();
+    if (!dlg?.open || touchStartX === null || !event.changedTouches.length) return;
+    const dx = event.changedTouches[0].clientX - touchStartX;
+    touchStartX = null;
+    if (Math.abs(dx) > 48) step(dx < 0 ? 1 : -1);
+  });
+
+  document.addEventListener(
+    "close",
+    (event) => {
+      if (event.target?.id === "ticket-lightbox" && opener?.isConnected) {
+        opener.focus();
+      }
+    },
+    true,
+  );
+})();
+
+// Custom ARIA combobox for ticket linking on /browse/<key>/ (LUNORA-75).
+(() => {
+  const norm = (value) =>
+    (value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
+  const visibleOptions = (box) => [...box.querySelectorAll("[data-link-option]")].filter((opt) => !opt.hidden);
+
+  const setActive = (box, option) => {
+    const input = box.querySelector("[data-link-combobox-input]");
+    box.querySelectorAll("[data-link-option]").forEach((opt) => {
+      opt.setAttribute("aria-selected", opt === option ? "true" : "false");
+    });
+    if (input) {
+      if (option) {
+        input.setAttribute("aria-activedescendant", option.id);
+        option.scrollIntoView({ block: "nearest" });
+      } else {
+        input.removeAttribute("aria-activedescendant");
+      }
+    }
+  };
+
+  const openBox = (box) => {
+    const input = box.querySelector("[data-link-combobox-input]");
+    const list = box.querySelector("[data-link-listbox]");
+    if (!input || !list) return;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    box.setAttribute("data-refresh-paused", "");
+  };
+
+  const closeBox = (box) => {
+    const input = box.querySelector("[data-link-combobox-input]");
+    const list = box.querySelector("[data-link-listbox]");
+    if (!input || !list) return;
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    box.removeAttribute("data-refresh-paused");
+    setActive(box, null);
+  };
+
+  const filterBox = (box) => {
+    const input = box.querySelector("[data-link-combobox-input]");
+    if (!input) return;
+    const words = norm(input.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    box.querySelectorAll("[data-link-option]").forEach((opt) => {
+      const hay = norm(opt.dataset.searchText);
+      const match = words.every((word) => hay.includes(word));
+      opt.hidden = !match;
+      if (match) shown += 1;
+    });
+    const empty = box.querySelector("[data-link-empty]");
+    if (empty) empty.hidden = shown > 0;
+    const current = box.querySelector('[data-link-option][aria-selected="true"]');
+    if (current && current.hidden) setActive(box, null);
+  };
+
+  const pickOption = (box, option) => {
+    const input = box.querySelector("[data-link-combobox-input]");
+    if (!input || !option) return;
+    input.value = option.dataset.linkOption || "";
+    closeBox(box);
+    input.focus();
+  };
+
+  document.addEventListener("focusin", (event) => {
+    const input = event.target.closest?.("[data-link-combobox-input]");
+    if (!input) return;
+    const box = input.closest("[data-link-combobox]");
+    if (!box) return;
+    filterBox(box);
+    openBox(box);
+  });
+
+  document.addEventListener("input", (event) => {
+    const input = event.target.closest?.("[data-link-combobox-input]");
+    if (!input) return;
+    const box = input.closest("[data-link-combobox]");
+    if (!box) return;
+    filterBox(box);
+    openBox(box);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const input = event.target.closest?.("[data-link-combobox-input]");
+    if (!input) return;
+    const box = input.closest("[data-link-combobox]");
+    const list = box?.querySelector("[data-link-listbox]");
+    if (!box || !list) return;
+    if (event.key === "Escape" && !list.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeBox(box);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) {
+        filterBox(box);
+        openBox(box);
+      }
+      const options = visibleOptions(box);
+      if (!options.length) return;
+      const current = box.querySelector('[data-link-option][aria-selected="true"]');
+      const idx = options.indexOf(current);
+      const next =
+        event.key === "ArrowDown"
+          ? options[(idx + 1) % options.length]
+          : options[(idx <= 0 ? options.length : idx) - 1];
+      setActive(box, next);
+      return;
+    }
+    if (event.key === "Enter" && !list.hidden) {
+      const current = box.querySelector('[data-link-option][aria-selected="true"]');
+      if (current) {
+        event.preventDefault();
+        pickOption(box, current);
+      }
+    }
+  });
+
+  document.addEventListener("mousedown", (event) => {
+    const option = event.target.closest?.("[data-link-option]");
+    if (option) {
+      event.preventDefault();
+      const box = option.closest("[data-link-combobox]");
+      if (box) pickOption(box, option);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    document.querySelectorAll("[data-link-combobox]").forEach((box) => {
+      if (!box.contains(event.target)) closeBox(box);
+    });
+  });
+})();
