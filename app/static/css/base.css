@@ -2225,3 +2225,17 @@ a.task-key-chip:hover {
 .task-key-chip.kind-story {
   color: var(--color-success);
 }
+
+/* YFComponents harmony: keep space for custom select chevrons and date/time picker triggers
+   even when legacy page rules set shorthand padding on bare select/input elements (YFSRV-2). */
+.yf-select-wrap > select.yf-select {
+  padding-right: 34px;
+}
+
+.yf-select-wrap > select.yf-select.is-sm {
+  padding-right: 30px;
+}
+
+:is(.yf-date-wrap, .yf-time-wrap, .yf-datetime-wrap) > input.yf-input {
+  padding-right: 40px;
+}

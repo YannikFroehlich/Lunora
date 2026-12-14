@@ -149,7 +149,7 @@
                     <input type="hidden" name="field" value="description">
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    <textarea class="ticket-inline-desc-input" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                    <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
                     <div class="ticket-inline-actions">
                         <button class="primary-button is-compact" type="submit">Speichern</button>
                         <button class="ghost-button is-compact" type="button" data-inline-cancel>Abbrechen</button>
