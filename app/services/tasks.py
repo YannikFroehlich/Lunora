@@ -11,6 +11,7 @@ from django.utils import timezone
 from app.models import (
     PROJECT_KEY_PATTERN,
     TASK_COLOR_CHOICES,
+    Sprint,
     Task,
     TaskComment,
     TaskLabel,
@@ -360,23 +361,90 @@ def save_task_template(user, task_id):
 
 
 @transaction.atomic
-def create_task_from_template(user, template_id, *, due_at=None):
+def create_task_from_template(user, template_id, *, due_at=None, task_list_id=None):
     """Create a fresh open task (and its checklist of subtasks) from one of the user's templates."""
     template = TaskTemplate.objects.filter(owner=user, pk=template_id).first()
     if template is None:
         return None
+    target_list = template.task_list
+    if target_list is None and str(task_list_id or "").isdigit():
+        target_list = TaskList.objects.filter(owner=user, pk=int(task_list_id)).first()
     task = Task.objects.create(
         user=user,
         title=template.title,
         priority=template.priority,
-        task_list=template.task_list,
+        task_list=target_list,
         due_at=due_at,
     )
     task.labels.set(template.labels.all())
+    record_ticket_created(task, user)
     # One at a time, so each subtask gets its own created_at and the checklist keeps its order.
     for title in template.subtask_titles:
-        Task.objects.create(user=user, parent=task, title=title)
+        subtask = Task.objects.create(user=user, parent=task, title=title)
+        record_ticket_created(subtask, user)
     return task
+
+
+@transaction.atomic
+def duplicate_ticket(user, task_id, *, include_subtasks=True):
+    """Clone an own ticket (title, description, priority, kind, labels, dates and optionally subtasks)
+    as a fresh open ticket."""
+    original = (
+        Task.objects.filter(user=user, pk=task_id if str(task_id or "").isdigit() else 0)
+        .select_related("task_list", "epic", "sprint", "release", "parent")
+        .prefetch_related("labels", "subtasks")
+        .first()
+    )
+    if original is None:
+        return None
+    suffix = " (Kopie)"
+    title = f"{original.title[: 180 - len(suffix)].rstrip()}{suffix}"
+    epic = original.epic if original.epic and original.epic.task_list_id == original.task_list_id else None
+    sprint = (
+        original.sprint
+        if original.sprint
+        and original.sprint.state in (Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)
+        and original.parent_id is None
+        and original.kind != Task.KIND_EPIC
+        else None
+    )
+    release = (
+        original.release
+        if original.release
+        and original.release.task_list_id == original.task_list_id
+        and original.parent_id is None
+        else None
+    )
+    clone = Task.objects.create(
+        user=user,
+        title=title,
+        description=original.description,
+        priority=original.priority,
+        kind=original.kind,
+        task_list=original.task_list,
+        epic=epic,
+        parent=original.parent,
+        start_date=original.start_date,
+        due_at=original.due_at,
+        sprint=sprint,
+        release=release,
+        stage=Task.STATUS_OPEN,
+    )
+    clone.labels.set(original.labels.all())
+    record_ticket_created(clone, user)
+    if include_subtasks and original.parent_id is None:
+        for sub in original.subtasks.order_by("created_at", "id"):
+            sub_clone = Task.objects.create(
+                user=user,
+                parent=clone,
+                task_list=clone.task_list,
+                title=sub.title,
+                description=sub.description,
+                priority=sub.priority,
+                stage=Task.STATUS_OPEN,
+            )
+            record_ticket_created(sub_clone, user)
+    return clone
 
 
 def delete_task_template(user, template_id):
@@ -1131,7 +1199,7 @@ def _timeline_window(scale, start, today):
     return first, columns[-1]["end"], columns, _add_months(first, -1), _add_months(first, 1)
 
 
-def project_timeline(user, projects, start=None, scale="months"):
+def project_timeline(user, projects, start=None, scale="months", *, ticket_qs=None, markers=None):
     """Jira's timeline over ``projects``: epics with their tickets as rows, each with a bar over the window.
 
     Epics without dates of their own span their tickets (shown as rolled up). scale is one of
@@ -1156,10 +1224,14 @@ def project_timeline(user, projects, start=None, scale="months"):
         column["width"] = round((column["end"] - column["start"]).days * 100 / window_days, 3)
 
     order = {project.pk: index for index, project in enumerate(projects)}
+    base_qs = ticket_qs if ticket_qs is not None else visible_tasks(user).select_related("task_list")
     tickets = sorted(
-        visible_tasks(user)
-        .filter(task_list__in=list(order), number__isnull=False, parent__isnull=True)
-        .select_related("task_list"),
+        base_qs.filter(
+            task_list__in=list(order),
+            number__isnull=False,
+            parent__isnull=True,
+            archived_at__isnull=True,
+        ),
         key=lambda t: (order[t.task_list_id], t.number),
     )
     spans = {ticket.pk: _ticket_span(ticket, user) for ticket in tickets}
@@ -1195,6 +1267,9 @@ def project_timeline(user, projects, start=None, scale="months"):
         return {
             **_ticket_row(ticket),
             "depth": depth,
+            "epic_id": ticket.epic_id,
+            "is_epic": ticket.kind == Task.KIND_EPIC,
+            "child_count": len(children.get(ticket.pk, [])),
             "start_label": format_user_date(span[0], user) if span else "",
             "end_label": format_user_date(span[1], user) if span else "",
             "rolled_up": rolled_up,
@@ -1215,9 +1290,25 @@ def project_timeline(user, projects, start=None, scale="months"):
         if ticket.kind != Task.KIND_EPIC and ticket.epic_id not in epic_ids
     )
 
+    positioned_markers = []
+    for item in markers or ():
+        day = item["date"]
+        if first <= day < window_end:
+            positioned_markers.append(
+                {
+                    "kind": item["kind"],
+                    "label": item["label"],
+                    "date": day,
+                    "date_label": format_user_date(day, user),
+                    "left": position(day),
+                }
+            )
+    positioned_markers.sort(key=lambda item: (item["date"], item["kind"], item["label"]))
+
     return {
         "rows": rows,
         "columns": columns,
+        "markers": positioned_markers,
         "window_days": window_days,
         "scale": scale,
         "scales": TIMELINE_SCALES,

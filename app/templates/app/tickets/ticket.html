@@ -28,6 +28,45 @@
             <button class="ghost-button" type="submit"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archivieren</button>
         </form>
         {% endif %}
+        {% if can_edit and ticket.number %}
+        {% if subtasks %}
+        <details class="details-menu ticket-duplicate-menu">
+            <summary class="ghost-button"><i class="fa-regular fa-copy" aria-hidden="true"></i> Duplizieren</summary>
+            <div class="ticket-duplicate-popover">
+                <form method="post" action="{% url 'tasks' %}" data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_duplicate">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="include_subtasks" value="1">
+                    <button type="submit"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Mit Unteraufgaben</button>
+                </form>
+                <form method="post" action="{% url 'tasks' %}" data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_duplicate">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="include_subtasks" value="0">
+                    <button type="submit"><i class="fa-regular fa-copy" aria-hidden="true"></i> Ohne Unteraufgaben</button>
+                </form>
+            </div>
+        </details>
+        {% else %}
+        <form method="post" action="{% url 'tasks' %}" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_duplicate">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <button class="ghost-button" type="submit"><i class="fa-regular fa-copy" aria-hidden="true"></i> Duplizieren</button>
+        </form>
+        {% endif %}
+        {% endif %}
+        {% if can_edit and not ticket.parent_id %}
+        <form method="post" action="{% url 'tasks' %}">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_template_save">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <button class="ghost-button" type="submit" title="Als Vorlage speichern"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Als Vorlage</button>
+        </form>
+        {% endif %}
         <button class="ghost-button" type="button" data-copy-link="{{ request.build_absolute_uri }}"><i class="fa-solid fa-link" aria-hidden="true"></i> <span data-copy-label>Link kopieren</span></button>
         {% if can_edit %}
         <form method="post" action="{% url 'tasks' %}" data-confirm="{{ ticket.key }} in den Papierkorb legen?" data-no-soft>
@@ -75,7 +114,7 @@
     <div class="ticket-page-main">
         <section class="tickets-panel" aria-labelledby="ticket-description-title" id="ticket-description" data-soft-region>
             <h2 id="ticket-description-title">Beschreibung</h2>
-            {% if ticket.description %}<div class="ticket-description">{{ ticket.description|linebreaks }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
+            {% if ticket.description %}<div class="ticket-description ticket-markdown">{{ description_html }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
         </section>
 
         {% if ticket.kind == "epic" %}
@@ -287,7 +326,7 @@
                     {% include "app/tickets/partials/avatar.html" with person=item.author %}
                     <div>
                         <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
-                        <div class="ticket-comment-body">{{ item.comment.body|linebreaks }}</div>
+                        <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
                         {% if item.is_own %}
                         <details class="ticket-comment-manage disclosure disclosure--compact">
                             <summary>Bearbeiten</summary>
@@ -435,10 +474,11 @@
             </dd>
             {% endif %}
             {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
-            {% if inline_form and inline_form.fields.labels.queryset %}
+            {% if inline_form %}
             <dt>Labels</dt>
             <dd class="ticket-labels">
                 {% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}
+                {% if inline_form.fields.labels.queryset %}
                 <details class="ticket-inline-labels details-menu">
                     <summary class="ghost-button is-compact" aria-label="Labels ändern"><i class="fa-solid fa-tag" aria-hidden="true"></i>{% if not labels %} Label{% endif %}</summary>
                     <form class="ticket-inline-labels-form" method="post" action="{% url 'tasks' %}" id="ticket-labels-form">
@@ -451,9 +491,15 @@
                             <legend class="visually-hidden">Labels</legend>
                             {% for label in inline_form.fields.labels.queryset %}<label class="ticket-inline-label"><input type="checkbox" name="labels" value="{{ label.pk }}" {% if label in labels %}checked{% endif %}> <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span></label>{% endfor %}
                         </fieldset>
-                        <button class="primary-button is-compact" type="submit">Übernehmen</button>
+                        <div class="ticket-inline-labels-actions">
+                            <button class="primary-button is-compact" type="submit">Übernehmen</button>
+                            <button class="ghost-button is-compact" type="button" commandfor="ticket-labels-manage" command="show-modal">Verwalten</button>
+                        </div>
                     </form>
                 </details>
+                {% else %}
+                <button class="ghost-button is-compact" type="button" commandfor="ticket-labels-manage" command="show-modal"><i class="fa-solid fa-tag" aria-hidden="true"></i> Label anlegen</button>
+                {% endif %}
             </dd>
             {% elif labels %}<dt>Labels</dt><dd class="ticket-labels">{% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</dd>{% endif %}
             {% if linked_note and feature_flags.notes %}<dt>Notiz</dt><dd><a class="ticket-note-link" href="{% url 'note_detail' linked_note.id %}"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> {{ linked_note.title }}</a></dd>{% endif %}

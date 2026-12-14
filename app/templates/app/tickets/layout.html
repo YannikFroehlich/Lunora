@@ -15,6 +15,7 @@
     </div>
 </div>
 {% if create_form %}{% include "app/tickets/partials/create_dialog.html" %}{% endif %}
+{% if ticket_label_form %}{% include "app/tickets/partials/labels_dialog.html" %}{% endif %}
 {% include "app/tickets/partials/shortcuts_dialog.html" %}
 {% endblock %}
 
