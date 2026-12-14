@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets zeigen bei Bearbeitern, Meldenden, Kommentaren und im Personenfilter das Profilbild statt nur der Initialen; die Fußzeile schmaler Board-Karten bricht um, statt über den Rand zu ragen (LUNORA-62).
 - Die Dev-Instanz lässt sich unter Einstellungen → App als eigene App „Lunora-Dev“ neben „Lunora“ installieren
   (LUNORA-61).
 - Handy: Das Profilmenü im aufgeklappten Menü ragt nicht mehr links aus dem Bildschirm, sondern nutzt wie die

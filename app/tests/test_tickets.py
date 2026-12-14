@@ -244,6 +244,20 @@ class TicketPageTests(TestCase):
         self.epic.save()
         self.assertNotContains(self.client.get("/browse/LUNORA-1/"), "Geheim")
 
+    def test_avatars_show_the_profile_picture_and_fall_back_to_initials(self):
+        page = self.client.get("/browse/LUNORA-1/")
+        self.assertContains(page, 'class="ticket-avatar" title="Ada" aria-label="Ada" role="img">A')
+        profile = self.user.profile
+        profile.profile_image = SimpleUploadedFile("ada.png", PNG_1X1_BYTES, content_type="image/png")
+        profile.save()
+        page = self.client.get("/browse/LUNORA-1/")
+        self.assertContains(
+            page,
+            'class="ticket-avatar is-image" title="Ada" aria-label="Ada" role="img">'
+            f'<img src="{profile.profile_image.url}" alt=""',
+        )
+        self.assertNotContains(page, 'role="img">A</span>')
+
     def test_ticket_page_regions_update_in_place(self):
         page = self.client.get("/browse/LUNORA-1/")
         for region in ("ticket-head-region", "ticket-description", "ticket-details", "ticket-edit-fields"):

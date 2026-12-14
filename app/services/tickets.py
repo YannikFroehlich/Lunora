@@ -175,7 +175,18 @@ PRIORITY_RANK = {Task.PRIORITY_HIGH: 0, Task.PRIORITY_MEDIUM: 1, Task.PRIORITY_L
 
 
 def _person(user):
-    return {"id": user.pk, "name": display_name(user), "initials": Conversation.initials_for_user(user)}
+    profile = getattr(user, "profile", None)
+    image = getattr(profile, "profile_image", None)
+    try:
+        avatar_url = image.url if image else ""
+    except ValueError:
+        avatar_url = ""
+    return {
+        "id": user.pk,
+        "name": display_name(user),
+        "initials": Conversation.initials_for_user(user),
+        "avatar_url": avatar_url,
+    }
 
 
 ASSISTANT_PERSON = {"id": None, "name": "Claude", "initials": "KI", "is_assistant": True}

@@ -630,6 +630,18 @@
   font-weight: 700;
 }
 
+/* A profile picture fills the circle instead of the initials. */
+.ticket-avatar.is-image {
+  overflow: hidden;
+  background: var(--surface-control);
+}
+
+.ticket-avatar.is-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .ticket-avatar.is-choice {
   width: 32px;
   height: 32px;
@@ -881,6 +893,7 @@
 
 .ticket-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: var(--text-xs);
