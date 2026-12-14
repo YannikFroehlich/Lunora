@@ -1869,15 +1869,11 @@
     padding: 10px 0;
   }
 
+  /* All five filters stay visible: they wrap onto a second line instead of scrolling out of sight. */
   .task-filters {
     width: 100%;
-    padding-bottom: 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .task-filters::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .task-filter {
