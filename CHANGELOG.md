@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Dashboard aktualisiert sich jetzt im Hintergrund (alle 15 Sekunden): Neue Aufgaben, Termine, Einkaufsartikel,
+  Benachrichtigungen usw. erscheinen in den Widgets ohne Neuladen, auch wenn sie über einen KI-Assistenten (MCP)
+  oder ein anderes Gerät entstanden sind. Eine Aktion in einem Widget (z. B. Aufgabe erledigen) aktualisiert
+  jetzt auch Statistik, Aktivität und die übrigen Widgets. Während das Dashboard angepasst wird, pausiert die
+  Aktualisierung; die gewählte Statistik-Ansicht (Woche/Monat) bleibt erhalten (LUNORA-30).
 - Einkaufszettel aktualisiert sich jetzt auch ohne Teilen im Hintergrund (alle 10 Sekunden, geteilte Zettel
   weiterhin alle 5): Was du auf einem anderen Gerät oder über einen KI-Assistenten (MCP) einträgst oder
   abhakst, erscheint ohne Neuladen. Der Eingang mit den Aufgaben tut das wie die Ticketseiten bereits (LUNORA-29).

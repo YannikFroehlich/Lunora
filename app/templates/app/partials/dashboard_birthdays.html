@@ -1,4 +1,5 @@
 {% url 'contacts' as contacts_url %}
+<div class="soft-contents" id="dashboard-body-birthdays" data-soft-region>
 {% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-cake-candles" title="Nächste Geburtstage" link_url=contacts_url link_label="Alle Kontakte öffnen" %}
 <ul class="widget-list">
     {% for birthday in dashboard_birthdays %}
@@ -14,3 +15,4 @@
     <li class="widget-empty"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> <span>Noch keine Geburtstage eingetragen. <a href="{{ contacts_url }}">Kontakte anlegen</a></span></li>
     {% endfor %}
 </ul>
+</div>

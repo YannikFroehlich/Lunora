@@ -1085,7 +1085,7 @@ function softFocusKey(element) {
   return [form.getAttribute("action") || "", ...fields, element.tagName, element.name || ""].join("&");
 }
 
-function swapSoftRegions(freshDocument) {
+function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
   const active = document.activeElement;
   const activeRegion = active?.closest?.(SOFT_REGION);
   const activeKey = activeRegion ? softFocusKey(active) : null;
@@ -1129,9 +1129,10 @@ function swapSoftRegions(freshDocument) {
   }
 
   const freshFlash = freshDocument.querySelector("[data-flash-stack]");
-  // Like a page load: the previous action's message goes, the new one (if any) comes.
-  document.querySelector("[data-flash-stack]")?.remove();
-  if (freshFlash) {
+  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
+  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
+  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
+  if (freshFlash && !keepFlash) {
     document.querySelector("main")?.prepend(freshFlash);
     initFlashMessages();
   }
@@ -1141,6 +1142,119 @@ function swapSoftRegions(freshDocument) {
 
 // For pages that reload their regions on their own, e.g. when a shared board changed elsewhere.
 window.lunoraSwapSoftRegions = swapSoftRegions;
+
+// Background refresh: on a page that carries `data-background-refresh` (its value: milliseconds
+// between rounds), things created or changed elsewhere (another tab or device, a shared project,
+// an assistant over MCP) show up without a reload. The page is fetched again and its soft regions
+// are swapped in place, only when their markup changed and nothing is going on here that a swap
+// would undo: typing, a ticked checkbox, an open menu or dialog, a drag, or an element marked
+// `data-refresh-paused` (the dashboard while it is being arranged). Fields inside
+// `[data-refresh-ignore]` (the dashboard's layout controls) don't count as edits.
+function initBackgroundRefresh() {
+  const marker = document.querySelector("[data-background-refresh]");
+  if (!marker) return;
+  const interval = Math.max(5000, Number(marker.dataset.backgroundRefresh) || 10000);
+  // The masked CSRF token differs on every render; it must not count as a change.
+  const CSRF_VALUE = /(name="csrfmiddlewaretoken" value=")[^"]*/g;
+  const signature = (root) =>
+    [...root.querySelectorAll("[data-soft-region][id]")]
+      .map((region) => region.outerHTML)
+      .join("\n")
+      .replace(CSRF_VALUE, "$1");
+
+  function isEdited(field) {
+    if (field.closest("[data-refresh-ignore]")) return false;
+    if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
+    if (field.tagName === "SELECT") {
+      const options = [...field.options];
+      if (field.multiple) return options.some((option) => option.selected !== option.defaultSelected);
+      // Without a selected attribute a single select starts on its first option.
+      return (
+        field.selectedIndex !==
+        Math.max(
+          0,
+          options.findIndex((option) => option.defaultSelected),
+        )
+      );
+    }
+    return field.type !== "hidden" && field.type !== "file" && field.value !== field.defaultValue;
+  }
+
+  function isBusy() {
+    const active = document.activeElement;
+    return (
+      document.visibilityState !== "visible" ||
+      Boolean(
+        document.querySelector(
+          "dialog[open], form[aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [data-refresh-paused]",
+        ),
+      ) ||
+      Boolean(
+        !active?.closest("[data-refresh-ignore]") &&
+        active?.matches("textarea, select, [contenteditable], input:not([type=checkbox], [type=radio])"),
+      ) ||
+      [...document.querySelectorAll("main :is(input, textarea, select)")].some(isEdited)
+    );
+  }
+
+  // Open and closed sections (board lanes, the backlog drawer) stay as the user left them, as long
+  // as the region still has the same number of them.
+  function rememberDisclosures() {
+    return [...document.querySelectorAll("[data-soft-region][id]")].map((region) => [
+      region.id,
+      [...region.querySelectorAll("details")].map((details) => details.open),
+    ]);
+  }
+
+  function restoreDisclosures(remembered) {
+    remembered.forEach(([id, states]) => {
+      const sections = document.getElementById(id)?.querySelectorAll("details") || [];
+      if (sections.length !== states.length) return;
+      sections.forEach((details, index) => {
+        details.open = states[index];
+      });
+    });
+  }
+
+  // What the regions showed when last taken from the server; null after the user's own changes,
+  // whose answer this script never sees, so the next round swaps once to be sure.
+  let known = signature(document);
+  let swapping = false;
+  let inFlight = false;
+  document.addEventListener("lunora:soft-update", () => {
+    if (!swapping) known = null;
+  });
+
+  async function refresh() {
+    if (inFlight || isBusy()) return;
+    inFlight = true;
+    try {
+      const answer = await fetch(window.location.href, { credentials: "same-origin", cache: "no-store" });
+      if (!answer.ok || answer.redirected) return;
+      const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
+      const next = signature(fresh);
+      if (next === known || isBusy()) return;
+      const disclosures = rememberDisclosures();
+      swapping = true;
+      try {
+        swapSoftRegions(fresh, { keepFlash: true });
+      } finally {
+        swapping = false;
+      }
+      restoreDisclosures(disclosures);
+      known = next;
+    } catch {
+      // Offline or a hiccup; the next round tries again.
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  setInterval(refresh, interval);
+  document.addEventListener("visibilitychange", refresh);
+}
+
+initBackgroundRefresh();
 
 // The normal, full-page submit; the submit button's name/value goes last, so it wins over a
 // hidden field of the same name exactly as when the button itself is pressed.

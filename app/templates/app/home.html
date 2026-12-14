@@ -8,12 +8,14 @@
 {% endblock %}
 
 {% block content %}
-<section class="page-shell dashboard-shell">
+{# The widgets' soft regions refresh in the background (initBackgroundRefresh in base.js). #}
+<section class="page-shell dashboard-shell" data-background-refresh="15000">
     {% if dashboard_customization_enabled %}
     {{ dashboard_layout|json_script:"dashboard-layout-data" }}
     {{ dashboard_default_layout|json_script:"dashboard-default-layout-data" }}
     {{ dashboard_presets|json_script:"dashboard-presets-data" }}
     <div class="dashboard-customizer"
+         data-refresh-ignore
          data-dashboard-customizer
          data-dashboard-layout-url="{% url 'dashboard_layout_update' %}">
         <div class="dashboard-customizer-bar">
@@ -85,7 +87,7 @@
                     <i class="fa-solid fa-gear" aria-hidden="true"></i>
                 </button>
             </div>
-            <div class="dashboard-widget-settings" id="dashboard-settings-{{ widget.id }}" data-dashboard-widget-settings hidden>
+            <div class="dashboard-widget-settings" id="dashboard-settings-{{ widget.id }}" data-dashboard-widget-settings data-refresh-ignore hidden>
                 <fieldset>
                     <legend>Größe</legend>
                     <div class="dashboard-segmented">

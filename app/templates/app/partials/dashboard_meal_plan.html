@@ -1,4 +1,5 @@
 {% url 'recipes' as recipes_url %}
+<div class="soft-contents" id="dashboard-body-meal-plan" data-soft-region>
 {% include "app/partials/dashboard_widget_head.html" with icon="fa-solid fa-utensils" title="Heute gibt’s" link_url=recipes_url link_label="Wochenplan öffnen" %}
 <ul class="widget-list">
     {% for meal in dashboard_meal_plan.today %}
@@ -22,3 +23,4 @@
     </li>
     {% endif %}
 </ul>
+</div>
