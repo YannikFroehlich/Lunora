@@ -17,11 +17,11 @@ const APP_SHELL_URLS = [
   "{% versioned_static 'css/offline.css' %}",
   "{% versioned_static 'js/offline.js' %}",
   "{% static 'img/lunora_logo.svg' %}?v=brand-4",
-  "{% static 'img/icon-192.png' %}?v=brand-4",
-  "{% static 'img/icon-512.png' %}?v=brand-4",
-  "{% static 'img/icon-maskable-512.png' %}?v=brand-4",
-  "{% static 'img/favicon-32.png' %}?v=brand-4",
-  "{% static 'img/apple-touch-icon.png' %}?v=brand-4",
+  "{% app_icon 'icon-192.png' %}?v=brand-4",
+  "{% app_icon 'icon-512.png' %}?v=brand-4",
+  "{% app_icon 'icon-maskable-512.png' %}?v=brand-4",
+  "{% app_icon 'favicon-32.png' %}?v=brand-4",
+  "{% app_icon 'apple-touch-icon.png' %}?v=brand-4",
 ];
 
 self.addEventListener("install", (event) => {
@@ -138,8 +138,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "Lunora";
   const options = {
     body: payload.body || "Du hast eine neue Benachrichtigung.",
-    icon: "{% static 'img/icon-192.png' %}?v=brand-4",
-    badge: "{% static 'img/favicon-32.png' %}?v=brand-4",
+    icon: "{% app_icon 'icon-192.png' %}?v=brand-4",
+    badge: "{% app_icon 'favicon-32.png' %}?v=brand-4",
     tag: payload.tag || "lunora-notification",
     data: {
       url: typeof payload.url === "string" && payload.url.startsWith("/")

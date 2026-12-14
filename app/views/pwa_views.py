@@ -7,11 +7,13 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.views.decorators.http import require_GET, require_POST
 
 from app.models import WishList
 from app.services.data_import import import_shared_note
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.templatetags.static_versioning import app_icon_url
 
 
 @require_GET
@@ -35,6 +37,10 @@ def web_manifest(request):
         (settings.BASE_DIR / "app" / "static" / "site.webmanifest").read_text(encoding="utf-8")
     )
     manifest["name"] = manifest["short_name"] = settings.LUNORA_APP_NAME
+    # The dev instance's icons carry a "DEV" badge (LUNORA_ICON_DIR).
+    for entry in [manifest, *manifest.get("shortcuts", [])]:
+        for icon in entry.get("icons", []):
+            icon["src"] = icon["src"].replace(static("img/"), app_icon_url(""), 1)
     response = JsonResponse(
         manifest, content_type="application/manifest+json", json_dumps_params={"ensure_ascii": False}
     )
