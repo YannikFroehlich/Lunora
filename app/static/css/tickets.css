@@ -3937,3 +3937,17 @@ a.tickets-project-card-head {
   border-color: var(--focus-border);
   box-shadow: var(--focus-ring);
 }
+
+/* Manual backlog order (LUNORA-56): a line shows where a dragged row lands. */
+.backlog-rank-hint {
+  margin: 4px 0 10px;
+  font-size: var(--text-sm);
+}
+
+.backlog-table tr.is-rank-before > * {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.backlog-table tr.is-rank-after > * {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}

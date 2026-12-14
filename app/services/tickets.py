@@ -906,6 +906,9 @@ BACKLOG_SORTS = {
     "key": "Nummer",
     "created": "Neueste",
     "updated": "Zuletzt geändert",
+    # Manual order (LUNORA-56): the owner's own ranking in Task.position, set by dragging rows
+    # or Alt+Arrow (`ticket_rank` in the tasks view, through move_task).
+    "rank": "Manuell (Rang)",
 }
 
 
@@ -918,6 +921,8 @@ def _backlog_order(sort):
         return lambda card: -card["task"].created_at.timestamp()
     if sort == "updated":
         return lambda card: -card["task"].updated_at.timestamp()
+    if sort == "rank":
+        return lambda card: (card["task"].position, card["task"].number or 0)
     return _board_order
 
 
