@@ -750,42 +750,7 @@
   color: var(--color-danger);
 }
 
-/* Base look for every field on the ticket pages; :where keeps it weaker than any specific rule. */
-.tickets-main
-  :where(
-    input:is(
-      [type="text"],
-      [type="search"],
-      [type="date"],
-      [type="datetime-local"],
-      [type="time"],
-      [type="number"],
-      [type="email"],
-      :not([type])
-    ),
-    select,
-    textarea
-  ) {
-  min-height: 38px;
-  padding: 7px 10px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
-  font-size: var(--text-md);
-  color: var(--color-text);
-}
-
-.tickets-main :where(input, select, textarea):focus-visible {
-  border-color: var(--focus-border);
-  outline: 0;
-  box-shadow: var(--focus-ring);
-}
-
-.tickets-main :where(input, textarea)::placeholder {
-  color: var(--color-muted);
-  opacity: 1;
-}
+/* Base field styling now comes from YFComponents (.yf-input / .yf-select / .yf-textarea). */
 
 .tickets-project-form {
   display: flex;
@@ -886,17 +851,8 @@
   box-shadow: none;
 }
 
-.tickets-filters select {
+.tickets-filters .yf-select-wrap {
   max-width: 220px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface-panel);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text);
 }
 
 .tickets-people {
@@ -1435,12 +1391,7 @@
 
 .ticket-column-add input[type="text"] {
   padding: 9px 10px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
 }
 
 .ticket-column.is-done {
@@ -2110,12 +2061,7 @@
   flex: 1;
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
   resize: vertical;
 }
 
@@ -2625,12 +2571,7 @@
 .ticket-bulk select {
   height: 36px;
   padding: 0 8px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
 }
 
 .ticket-bulk strong {
@@ -3152,12 +3093,7 @@ a.tickets-project-card-head {
 .ticket-subtask-add select {
   max-width: 190px;
   padding: 0 8px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
 }
 
 .ticket-link-label {
@@ -3268,12 +3204,7 @@ a.tickets-project-card-head {
 .ticket-inline-due input {
   max-width: 180px;
   padding: 4px 6px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
 }
 
 /* Labels in the details: a small popover of checkboxes, sent with "Übernehmen". */
@@ -3325,12 +3256,7 @@ a.tickets-project-card-head {
   width: 100%;
   max-width: 180px;
   padding: 4px 6px;
-  border: 1px solid var(--yf-line-2);
-  border-radius: var(--radius-xs);
-  background: var(--surface-panel-solid);
-  font: inherit;
   font-size: var(--text-sm);
-  color: var(--color-text);
 }
 
 /* AI assistant as worker */
@@ -4496,11 +4422,11 @@ a.tickets-project-card-head {
     flex: 1 1 100%;
     max-width: none;
     min-height: 38px;
-  }
+}
 
   .ticket-subtask-add input {
     flex: 1 1 60%;
-  }
+}
 
   .ticket-comment-form {
     flex-direction: column;

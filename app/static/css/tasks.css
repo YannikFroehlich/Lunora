@@ -224,10 +224,6 @@
   min-width: 0;
   height: 30px;
   padding: 0 8px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .task-list-manage-popover button,
@@ -291,10 +287,6 @@
 .task-inline-add-form input[type="text"] {
   height: 32px;
   padding: 0 9px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .task-inline-add-form button {
@@ -366,11 +358,6 @@
 .task-edit-field textarea {
   width: 100%;
   padding: 8px 12px;
-  color: var(--color-text);
-  font: inherit;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
   resize: vertical;
 }
 
@@ -378,10 +365,6 @@
 .task-add-more-field input[type="number"] {
   min-height: 36px;
   padding: 0 9px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .task-add-labels {
@@ -477,10 +460,6 @@
   min-width: 0;
   height: 46px;
   padding: 0 14px;
-  color: var(--color-text);
-  background: transparent;
-  border: 0;
-  outline: 0;
 }
 
 .task-title-field input[type="text"]::placeholder {
@@ -893,16 +872,6 @@
   min-width: 0;
   height: 34px;
   padding: 0 10px;
-  color: var(--color-text);
-  background: transparent;
-  border: 1px dashed var(--empty-border);
-  border-radius: var(--radius-xs);
-}
-
-.task-subtask-add-form input[type="text"]:focus-visible {
-  border-style: solid;
-  border-color: var(--focus-border);
-  outline: 0;
 }
 
 .task-subtask-add-form button {
@@ -1350,10 +1319,6 @@
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .task-edit-dialog-actions {
@@ -1708,12 +1673,7 @@
   width: 100%;
   min-width: 0;
   padding: 9px 11px;
-  color: var(--color-text);
-  font: inherit;
   font-weight: 400;
-  background: var(--surface-control-hover);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .time-add-row {
@@ -1940,7 +1900,7 @@
 
   .task-title-field input[type="text"] {
     height: 42px;
-  }
+}
 
   .task-add-button {
     grid-column: auto;
@@ -1955,7 +1915,7 @@
   .task-add-more-field input {
     width: 100%;
     min-width: 0;
-  }
+}
 
   .task-add-labels .task-inline-add-form {
     left: 0;
@@ -2142,7 +2102,7 @@
 
   .task-subtask-add-form input[type="text"] {
     height: 38px;
-  }
+}
 
   .task-subtask-add-form button {
     flex: 0 0 auto;

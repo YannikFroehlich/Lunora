@@ -164,9 +164,6 @@ body[data-page="notes"] {
   min-width: 0;
   min-height: 38px;
   padding: 0 10px;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
 }
 
@@ -584,15 +581,7 @@ body[data-page="notes"] {
   min-width: 0;
   flex: 1;
   padding: 3px 0;
-  color: var(--color-text);
   font-size: var(--text-xs);
-  background: transparent;
-  border: 0;
-}
-
-.note-tags-line input:focus-visible {
-  box-shadow: none;
-  outline: none;
 }
 
 .notes-tag-filter {
@@ -718,10 +707,6 @@ body[data-page="notes"] {
   min-width: 0;
   max-width: 118px;
   padding: 0;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  font: inherit;
   cursor: pointer;
 }
 
@@ -1105,9 +1090,6 @@ body[data-page="notes"] {
 .note-toolbar select {
   height: 34px;
   padding: 0 7px;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
   font-size: var(--text-xs);
 }
 
@@ -1159,19 +1141,9 @@ body[data-page="notes"] {
   min-height: 80px;
   margin-bottom: 12px;
   padding: 10px 12px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
   font-family: "Courier New", monospace;
   font-size: var(--text-md);
   resize: vertical;
-}
-
-.math-dialog-input:focus-visible {
-  outline: 0;
-  border-color: var(--focus-border);
-  box-shadow: var(--focus-ring);
 }
 
 .math-dialog-toggle {
@@ -1720,25 +1692,13 @@ body[data-page="notes"] {
   max-width: 100%;
   margin: 0 1px;
   padding: 0 4px;
-  color: inherit;
-  font: inherit;
   line-height: inherit;
-  background: #f0f0f0;
-  border: 0;
   border-bottom: 1px solid #8c8c8c;
-  border-radius: 0;
 }
 
 .note-form-field-input::placeholder {
   color: #808080;
   opacity: 1;
-}
-
-.note-form-field-input:focus-visible {
-  background: #e3e3e3;
-  border-bottom-color: #262626;
-  outline: 0;
-  box-shadow: inset 0 -1px 0 #262626;
 }
 
 .note-form-field-input:read-only {
@@ -2359,9 +2319,6 @@ body[data-page="notes"] {
 .notes-dialog select {
   min-height: 42px;
   padding: 0 12px;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 /* The file picker's pill button sits with the same inset on every side of the 42px field. */
@@ -2555,11 +2512,6 @@ body[data-page="notes"] {
   width: 100%;
   min-height: 38px;
   padding: 0 12px;
-  color: var(--color-text);
-  background: var(--surface-control-hover);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
-  outline: 0;
 }
 
 .comment-thread-actions {

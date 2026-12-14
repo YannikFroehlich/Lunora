@@ -115,13 +115,6 @@ a.tool-card:hover {
 .uml-create-field input {
   flex: 1;
   min-width: 0;
-  color: var(--color-text);
-  background: transparent;
-  border: 0;
-}
-
-.uml-create-field input:focus-visible {
-  box-shadow: none;
 }
 
 .uml-diagram-list {
@@ -225,19 +218,9 @@ a.tool-card:hover {
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
-  color: var(--color-heading);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   font-family: var(--font-display);
   font-size: var(--text-2xl);
   font-weight: 600;
-}
-
-.uml-title-field input:hover,
-.uml-title-field input:focus {
-  background: var(--surface-control);
-  border-color: var(--glass-border-soft);
 }
 
 .uml-save-status {
@@ -404,10 +387,6 @@ a.tool-card:hover {
   width: 100%;
   min-height: 36px;
   padding: 6px 10px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .uml-relation-select select {
@@ -979,10 +958,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   width: 100%;
   height: min(56vh, 520px);
   padding: 12px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
   font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -1087,10 +1062,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   width: 100%;
   min-height: 42px;
   padding: 8px 12px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .vocab-field textarea {
@@ -1293,13 +1264,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 
 .vocab-filter input {
   width: 160px;
-  color: var(--color-text);
-  background: transparent;
-  border: 0;
-}
-
-.vocab-filter input:focus-visible {
-  box-shadow: none;
 }
 
 .vocab-card-list {
@@ -2257,10 +2221,6 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 .habit-reminder input {
   min-height: 36px;
   padding: 0 8px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-xs);
 }
 
 .habit-card {
@@ -2594,11 +2554,7 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   width: 4.5em;
   min-height: 38px;
   padding: 6px 10px;
-  color: var(--color-text);
   text-align: right;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .recipe-ingredient-heading {
@@ -2932,11 +2888,7 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   width: 3.6em;
   min-height: 32px;
   padding: 2px 6px;
-  color: var(--color-text);
   text-align: right;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .meal-plan-add select {
@@ -2945,11 +2897,7 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   min-width: 0;
   min-height: 38px;
   padding: 6px 10px;
-  color: var(--color-text);
   text-overflow: ellipsis;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .meal-plan-add .icon-button {
@@ -3035,11 +2983,7 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   width: 7em;
   min-height: 38px;
   padding: 6px 10px;
-  color: var(--color-text);
   text-align: right;
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 /* The per-person fields and hints only matter for the split that uses them. */
@@ -3469,10 +3413,6 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .folder-share-members select {
   min-height: 38px;
   padding: 6px 10px;
-  color: var(--color-text);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .folder-share-form {
@@ -4338,12 +4278,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .retro-column-form select {
   min-width: 0;
   padding: 6px 8px;
-  color: var(--color-text);
-  font: inherit;
   font-size: var(--text-sm);
-  background: var(--surface-panel-solid);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-xs);
 }
 
 .retro-column-tools {
@@ -4395,12 +4330,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
-  color: var(--color-text);
-  font: inherit;
   font-size: var(--text-md);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .retro-add-form textarea {
@@ -5052,12 +4982,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   flex: 1 1 200px;
   min-width: 0;
   padding: 8px 10px;
-  color: var(--color-text);
-  font: inherit;
   font-size: var(--text-sm);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .retro-invite-row,
@@ -5079,11 +5004,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   flex: 1 1 220px;
   min-width: 0;
   padding: 8px 10px;
-  color: var(--color-text);
   font-size: var(--text-sm);
-  background: var(--surface-control);
-  border: 1px solid var(--glass-border-soft);
-  border-radius: var(--radius-sm);
 }
 
 .retro-danger {
