@@ -339,9 +339,9 @@
             <ol class="ticket-feed">
                 {% for item in history %}
                 <li>
-                    {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
+                    {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% elif item.via_github %}<span class="ticket-avatar is-ghost" aria-hidden="true"><i class="fa-brands fa-github"></i></span>{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
                     <div>
-                        <p><strong>{{ item.actor.name|default:"Jemand" }}</strong> {{ item.text }}{% if item.old or item.new %}: <span class="ticket-feed-old">{{ item.old }}</span> <i class="fa-solid fa-arrow-right" aria-label="zu"></i> <span>{{ item.new }}</span>{% endif %}</p>
+                        <p><strong>{% if item.via_github and not item.actor %}GitHub{% else %}{{ item.actor.name|default:"Jemand" }}{% endif %}</strong> {{ item.text }}{% if item.old or item.new %}: <span class="ticket-feed-old">{{ item.old }}</span> <i class="fa-solid fa-arrow-right" aria-label="zu"></i> <span>{{ item.new }}</span>{% endif %}</p>
                         <small class="ticket-muted">{{ item.time_label }}{% if item.via_assistant %} · über KI-Assistent{% endif %}</small>
                     </div>
                 </li>
@@ -564,6 +564,7 @@
             </dd>
             {% if time_total %}<dt>Zeit erfasst</dt><dd>{{ time_total }}</dd>{% endif %}
         </dl>
+        {% if dev.any or dev_repository %}{% include "app/tickets/partials/ticket_dev.html" %}{% endif %}
         <p class="ticket-muted ticket-details-foot">Erstellt {{ created_label }}<br>Geändert {{ updated_label }}</p>
     </section>
 </div>

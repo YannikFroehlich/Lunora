@@ -19,7 +19,8 @@ from app.forms import (
     TaskTimeEntryForm,
     task_form_data,
 )
-from app.models import Task, TaskLabel, TaskList
+from app.models import AuditLogEntry, ProjectRepository, Task, TaskLabel, TaskList
+from app.services import audit_log, github_integration
 from app.services.notes import display_name
 from app.services.notifications import (
     materialize_task_assignment_notifications,
@@ -543,6 +544,8 @@ def tasks(request):
         except TaskList.DoesNotExist:
             pass
         return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name in ("project_github_save", "project_github_secret", "project_github_remove"):
+        return _project_github_action(request, form_name)
     elif form_name == "task_label_add":
         label_form = TaskLabelForm(request.POST)
         if label_form.is_valid():
@@ -710,3 +713,50 @@ def _created_message(task, quick_add_result, user):
         details.append(f"Priorität {task.get_priority_display()}")
     details.extend(f"#{label.name}" for label in quick_add_result.labels)
     return f"Ticket „{task.title}“ erstellt – {' · '.join(details)}."
+
+
+def _project_github_action(request, form_name):
+    """Link, change or unlink a project's GitHub repository, or renew its webhook secret (LUNORA-102)."""
+    project_id = request.POST.get("task_list_id")
+    back = redirect(local_return_to(request) or request.get_full_path())
+    try:
+        if form_name == "project_github_save":
+            repository, created = github_integration.save_repository(
+                request.user,
+                project_id,
+                full_name=request.POST.get("full_name"),
+                auto_status=request.POST.get("auto_status") == "1",
+                test_branch=request.POST.get("test_branch"),
+                release_branch=request.POST.get("release_branch"),
+            )
+            summary = f"Projekt {repository.project.key} mit {repository.full_name} verknüpft"
+            django_messages.success(
+                request,
+                "Repository verknüpft. Lege jetzt den Webhook auf GitHub an."
+                if created
+                else "GitHub-Einstellungen gespeichert.",
+            )
+            if created:
+                audit_log.record(AuditLogEntry.ACTION_GITHUB_WEBHOOK, request, summary=summary)
+        elif form_name == "project_github_secret":
+            repository = github_integration.regenerate_secret(request.user, project_id)
+            audit_log.record(
+                AuditLogEntry.ACTION_GITHUB_WEBHOOK,
+                request,
+                summary=f"Webhook-Secret für {repository.project.key} neu erzeugt",
+            )
+            django_messages.success(request, "Neues Secret erzeugt. Trage es auch auf GitHub ein.")
+        else:
+            project = TaskList.objects.get(owner=request.user, pk=project_id)
+            if github_integration.remove_repository(request.user, project.pk):
+                audit_log.record(
+                    AuditLogEntry.ACTION_GITHUB_WEBHOOK,
+                    request,
+                    summary=f"GitHub-Verknüpfung von {project.key} gelöst",
+                )
+                django_messages.success(request, "GitHub-Verknüpfung gelöst.")
+    except (TaskList.DoesNotExist, ProjectRepository.DoesNotExist, ValueError):
+        pass
+    except ValidationError as error:
+        django_messages.error(request, " ".join(error.messages))
+    return back

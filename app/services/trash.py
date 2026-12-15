@@ -31,6 +31,7 @@ from app.models import (
     TaskShare,
     TaskTimeEntry,
     TicketAttachment,
+    TicketDevItem,
     TicketEvent,
     TicketLink,
     TrashedItem,
@@ -75,6 +76,7 @@ CHILDREN = {
     TaskTimeEntry: ("task_id", ("user_id",)),
     TicketEvent: ("task_id", ()),
     TicketAttachment: ("task_id", ()),
+    TicketDevItem: ("task_id", ()),
     CalendarEventAttendee: ("event_id", ("user_id",)),
     CalendarEventComment: ("event_id", ("author_id",)),
     HabitCheck: ("habit_id", ()),
@@ -131,6 +133,7 @@ def trash_task(user, task_id):
         *TicketEvent.objects.filter(task__in=tasks),
         *TicketLink.objects.filter(Q(from_task__in=tasks) | Q(to_task__in=tasks)),
         *TicketAttachment.objects.filter(task__in=tasks),
+        *TicketDevItem.objects.filter(task__in=tasks),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)

@@ -6,8 +6,17 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET
 
 from app.forms import TaskForm, TaskLabelForm, TaskListForm, inline_ticket_form
-from app.models import TASK_COLOR_CHOICES, Task, TaskLabel, TaskTemplate, TicketAttachment, TicketStar
+from app.models import (
+    TASK_COLOR_CHOICES,
+    ProjectRepository,
+    Task,
+    TaskLabel,
+    TaskTemplate,
+    TicketAttachment,
+    TicketStar,
+)
 from app.services.file_responses import attachment_response
+from app.services.github_integration import WEBHOOK_EVENTS
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview
 from app.services.ticket_files import (
@@ -37,6 +46,7 @@ from app.services.tickets import (
     ticket_sidebar,
     ticket_timeline,
 )
+from app.services.user_preferences import format_user_datetime
 
 PROJECT_TABS = ("overview", "releases")
 # A project's own board, backlog and timeline became the shared ones, filtered to it.
@@ -234,6 +244,18 @@ def ticket_project(request, key, tab="overview"):
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
     )
+    if project.owner_id == request.user.pk:
+        repository = ProjectRepository.objects.filter(project=project).first()
+        context["github"] = {
+            "repository": repository,
+            "webhook_url": request.build_absolute_uri(reverse("github_webhook", args=[repository.webhook_id]))
+            if repository
+            else "",
+            "events": WEBHOOK_EVENTS,
+            "last_delivery": format_user_datetime(repository.last_delivery_at, request.user)
+            if repository and repository.last_delivery_at
+            else "",
+        }
     return render(request, "app/tickets/overview.html", context)
 
 

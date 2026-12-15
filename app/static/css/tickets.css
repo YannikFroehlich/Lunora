@@ -2473,6 +2473,153 @@
   line-height: 1.6;
 }
 
+/* GitHub: the ticket's "Entwicklung" block and the project's webhook dialog (LUNORA-102) */
+.ticket-dev {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--yf-line);
+  font-size: var(--text-sm);
+}
+
+.ticket-dev h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: var(--text-md);
+}
+
+.ticket-dev > p {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.ticket-dev-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-dev-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ticket-dev-list a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ticket-dev-list small {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ticket-dev-list li.is-deleted a {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.ticket-dev-icon {
+  --dev-state: var(--color-muted);
+  color: var(--dev-state);
+}
+
+.ticket-dev-state {
+  --dev-state: var(--color-muted);
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--dev-state) 60%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--dev-state) 16%, transparent);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.ticket-dev-icon.is-open,
+.ticket-dev-state.is-open {
+  --dev-state: var(--color-success);
+}
+
+.ticket-dev-icon.is-merged,
+.ticket-dev-state.is-merged {
+  --dev-state: var(--status-in_review);
+}
+
+.ticket-dev-icon.is-closed,
+.ticket-dev-state.is-closed {
+  --dev-state: var(--color-danger);
+}
+
+.ticket-dev-commits summary {
+  font-size: var(--text-sm);
+}
+
+.ticket-dev-commits .ticket-dev-list {
+  margin-top: 8px;
+}
+
+.ticket-dev-commits .ticket-dev-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+}
+
+.ticket-dev-commits .ticket-dev-list small {
+  grid-column: 2;
+}
+
+.ticket-dev-sha {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-xs);
+}
+
+.ticket-dev-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-github-hook {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--yf-line);
+}
+
+.project-github-hook h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.project-github-hook p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.project-github-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.project-github-copy label {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+
+.project-github-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Create and edit dialogs */
 .ticket-dialog {
   width: min(680px, calc(100vw - 24px));

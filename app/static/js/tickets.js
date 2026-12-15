@@ -355,6 +355,7 @@ document.addEventListener("click", async (event) => {
   const button = event.target.closest?.("[data-copy-link]");
   if (!button) return;
   const label = button.querySelector("[data-copy-label]");
+  if (label && !label.dataset.copyIdle) label.dataset.copyIdle = label.textContent;
   try {
     await navigator.clipboard.writeText(button.dataset.copyLink);
     if (label) label.textContent = "Kopiert";
@@ -362,7 +363,7 @@ document.addEventListener("click", async (event) => {
     if (label) label.textContent = "Kopieren nicht möglich";
   }
   window.setTimeout(() => {
-    if (label) label.textContent = "Link kopieren";
+    if (label) label.textContent = label.dataset.copyIdle;
   }, 2000);
 });
 

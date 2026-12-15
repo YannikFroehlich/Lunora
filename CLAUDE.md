@@ -142,7 +142,7 @@ The persistent inbox is backed by `UserNotification`, which stores one durable r
 
 ### Tasks
 
-Details in [docs/architecture/tasks.md](docs/architecture/tasks.md). Domain logic is in `app/services/tasks.py`; the view only dispatches `form_name` branches. `visible_tasks(user)` (own + assigned + shared, via subquery so no duplicates) is the read/toggle scope; edit/delete/reorder stay filtered on `user=`. Every status change goes through `_apply_task_status`; any path that moves `due_at` later calls `rearm_task_reminders`. Recurrence advances on completion (one new sibling), not as a pre-built series.
+Details in [docs/architecture/tasks.md](docs/architecture/tasks.md). Domain logic is in `app/services/tasks.py`; the view only dispatches `form_name` branches. `visible_tasks(user)` (own + assigned + shared, via subquery so no duplicates) is the read/toggle scope; edit/delete/reorder stay filtered on `user=`. Every status change goes through `_apply_task_status`; any path that moves `due_at` later calls `rearm_task_reminders`. Recurrence advances on completion (one new sibling), not as a pre-built series. The GitHub webhook (`/integrations/github/<id>/`, LUNORA-102) is the one ticket endpoint without login: it must verify the project's HMAC signature before reading the body, and `ProjectRepository.webhook_secret` is a credential (owner-only dialog, never logged or exported).
 
 ### Trash
 
