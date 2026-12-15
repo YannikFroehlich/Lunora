@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Board: Der Backlog-Bereich unter dem Board hat keine eigene Scrollleiste mehr und wird so lang wie nötig. Bei vielen Tickets kommen zuerst 30, weitere laden beim Scrollen nach. Die Suche im Backlog durchsucht jetzt alle Tickets, nicht nur die geladenen (LUNORA-93).
+- Ticket-Bereich: Auf dem Handy stehen die Projekt-Filter nicht mehr als lange Chip-Reihe über Board, Backlog und Zeitachse, sondern in einem Auswahlmenü, dessen Knopf die aktuelle Auswahl zeigt (LUNORA-94).
 - Auswahlfelder: Alle Auswahlboxen in Lunora öffnen jetzt dasselbe eigene Dropdown wie die Ticket-Felder für Typ, Priorität und Status (aus YFComponents 0.4.0), mit Häkchen an der gewählten Option, Tastatursteuerung und ab 11 Einträgen einem Suchfeld (LUNORA-92).
 - Ticket-Kontextmenüs (Board und Backlog): „Priorität setzen“ zeigt die Prioritäten mit denselben farbigen Symbolen wie die Auswahlbox (LUNORA-91).
 - Ticket-Board: Ein Rechtsklick auf eine Karte öffnet ein eigenes Kontextmenü mit Öffnen, Status, Priorität, „Zurück ins Backlog“, Archivieren und Papierkorb; per Tastatur mit Shift+F10 oder der Kontextmenü-Taste (LUNORA-90).

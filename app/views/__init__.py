@@ -98,6 +98,7 @@ from .search_views import global_search, quick_search, saved_searches
 from .tasks_views import task_time_report, tasks
 from .tickets_views import (
     ticket_attachment,
+    ticket_board_backlog,
     ticket_detail,
     ticket_project,
     ticket_projects,
@@ -236,6 +237,7 @@ __all__ = [
     "tickets_home",
     "task_time_report",
     "ticket_attachment",
+    "ticket_board_backlog",
     "ticket_detail",
     "ticket_sprint_report",
     "ticket_starred",

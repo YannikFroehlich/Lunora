@@ -1103,10 +1103,119 @@
 }
 
 /* Project chips above the board, backlog and timeline */
-.ticket-scope {
+.ticket-scope,
+.ticket-scope-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* On phones the chips become one dropdown (LUNORA-94). */
+.ticket-scope-menu {
+  display: none;
+  position: relative;
+}
+
+.ticket-scope-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  max-width: 100%;
+  padding: 0 12px;
+}
+
+.ticket-scope-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ticket-scope-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-scope-menu-chevron {
+  font-size: var(--text-2xs);
+  color: var(--color-muted);
+  transition: transform 0.15s ease;
+}
+
+.ticket-scope-menu[open] .ticket-scope-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.ticket-scope-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--yf-shadow);
+}
+
+.ticket-scope-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ticket-scope-option:hover,
+.ticket-scope-option:focus-visible {
+  background: var(--surface-control-hover);
+}
+
+.ticket-scope-option-mark {
+  display: inline-grid;
+  flex: none;
+  width: 22px;
+  place-items: center;
+  color: var(--color-muted);
+}
+
+.ticket-scope-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-scope-option-check {
+  font-size: var(--text-xs);
+  opacity: 0;
+}
+
+.ticket-scope-option[aria-current] .ticket-scope-option-check {
+  opacity: 1;
+}
+
+@media (max-width: 700px) {
+  .ticket-scope-chips {
+    display: none;
+  }
+
+  .ticket-scope-menu {
+    display: block;
+  }
 }
 
 .ticket-scope-chip {
@@ -4001,8 +4110,18 @@ a.tickets-project-card-head {
   margin: 0;
   padding: 0 12px 12px;
   list-style: none;
-  max-height: 260px;
-  overflow-y: auto;
+}
+
+.board-backlog-list[aria-busy="true"] {
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+
+/* The next page of the drawer (LUNORA-93): loaded by tickets.js once it scrolls into view. */
+.board-backlog-more {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 2px;
 }
 
 .board-backlog-item {

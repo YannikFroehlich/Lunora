@@ -17,6 +17,10 @@ from app.services.ticket_files import (
     ticket_attachments,
 )
 from app.services.tickets import (
+    BACKLOG_PAGE_SIZE,
+    board_active_sprint,
+    board_backlog_page,
+    board_filters,
     find_sprint,
     project_overview_extras,
     project_releases,
@@ -108,10 +112,61 @@ def tickets_home(request, view="board"):
         toggled["group"] = "project"
     context.update(
         board=ticket_board(request.user, projects, request.GET, grouped=grouped),
+        board_return=request.get_full_path(),
+        backlog_url=reverse("ticket_board_backlog") + (f"?{request.GET.urlencode()}" if request.GET else ""),
         grouped=grouped,
         group_url=f"?{toggled.urlencode()}",
     )
     return render(request, "app/tickets/board.html", context)
+
+
+# Query parameters of the drawer's own requests, left out of the board URL its forms return to.
+BACKLOG_DRAWER_PARAMS = ("offset", "limit", "search")
+
+
+@login_required
+@require_GET
+def ticket_board_backlog(request):
+    """/tickets/board/backlog/: more rows of the board's backlog drawer (LUNORA-93) as an HTML fragment,
+    for the board's filters plus ``offset``, ``limit`` and the drawer's ``search``. tickets.js fetches
+    it while the drawer is scrolled and when its search changes; it changes nothing (soft-page
+    prefetching may call it)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    scope = ticket_scope(request.user, request.GET)
+    projects = scope["shown"]
+    active_sprint, _active = board_active_sprint(request.user, request.GET)
+    filters = board_filters(request.user, projects, request.GET)
+
+    def number(name, default):
+        value = request.GET.get(name) or ""
+        return int(value) if value.isdigit() else default
+
+    backlog = board_backlog_page(
+        request.user,
+        projects,
+        filters,
+        offset=number("offset", 0),
+        limit=number("limit", BACKLOG_PAGE_SIZE),
+        search=(request.GET.get("search") or "")[:100],
+    )
+    board_params = request.GET.copy()
+    for name in BACKLOG_DRAWER_PARAMS:
+        board_params.pop(name, None)
+    board_query = board_params.urlencode()
+    response = render(
+        request,
+        "app/tickets/partials/board_backlog_items.html",
+        {
+            "backlog": backlog,
+            "active_sprint": active_sprint,
+            "show_project": scope["single"] is None,
+            "board_return": reverse("tickets_home") + (f"?{board_query}" if board_query else ""),
+            "backlog_url": reverse("ticket_board_backlog") + (f"?{board_query}" if board_query else ""),
+        },
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required

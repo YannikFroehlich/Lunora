@@ -32,6 +32,7 @@ from app.services.tasks import (
     set_task_status,
 )
 from app.services.tickets import (
+    BACKLOG_PAGE_SIZE,
     complete_sprint,
     project_releases,
     save_sprint,
@@ -1056,6 +1057,13 @@ class OneBoardTests(TestCase):
         self.assertContains(response, 'class="ticket-card-project"')
         self.assertContains(response, 'href="?project=LUNORA"')
         self.assertContains(response, '<select class="yf-select" name="task_list" required')
+        # On phones the chips sit in a dropdown whose button names the pick (LUNORA-94).
+        self.assertContains(response, 'aria-label="Projekte: Alle Projekte"')
+        self.assertEqual(
+            self.client.get("/tickets/?project=LUNORA&project=HAUS").context["scope_chips"]["label"],
+            "Lunora +1",
+        )
+        self.assertEqual(self.client.get("/tickets/?project=HAUS").context["scope_chips"]["label"], "Haus")
 
         response = self.client.get("/tickets/?project=haus&project=GEHEIM")
         self.assertEqual(self.cards(response), {self.roof})
@@ -1116,15 +1124,55 @@ class OneBoardTests(TestCase):
         response = self.client.get("/tickets/")
         self.assertEqual(len(response.context["board"]["backlog_cards"]), 7)
         self.assertContains(response, 'id="board-backlog-search"')
-        self.assertContains(response, f'data-search-text="{bug.key.lower()} backlog-bug"')
-        # The scrolling list carries an id, so soft updates keep its scroll position (LUNORA-83).
         self.assertContains(response, 'id="board-backlog-list"')
+        self.assertContains(response, 'data-backlog-url="/tickets/board/backlog/"')
+        # The drawer's search asks the server (LUNORA-93): every word in the key or title.
+        found = self.client.get("/tickets/board/backlog/?search=" + bug.key.lower())
+        self.assertContains(found, f'data-backlog-card="{bug.pk}"')
+        self.assertNotContains(found, "Idee")
+        found = self.client.get("/tickets/board/backlog/?search=idee 3")
+        self.assertContains(found, "Idee 3")
+        self.assertNotContains(found, "Idee 2")
 
         response = self.client.get("/tickets/?kind=bug")
         self.assertEqual([card["task"] for card in response.context["board"]["backlog_cards"]], [bug])
         self.assertNotContains(response, 'id="board-backlog-search"')
         response = self.client.get("/tickets/?kind=epic&q=nichts")
         self.assertContains(response, "Kein Backlog-Ticket passt zu den Filtern.")
+
+    def test_a_long_backlog_drawer_comes_in_pages(self):
+        # LUNORA-93: the board renders the first page in board order, the rest is fetched by offset.
+        for number in range(BACKLOG_PAGE_SIZE + 5):
+            Task.objects.create(user=self.user, title=f"Ticket {number:02d}", task_list=self.lunora)
+        urgent = Task.objects.create(
+            user=self.user, title="Dringend", task_list=self.lunora, priority=Task.PRIORITY_HIGH
+        )
+        total = BACKLOG_PAGE_SIZE + 6
+        response = self.client.get("/tickets/?project=LUNORA")
+        board = response.context["board"]
+        self.assertEqual(board["backlog_total"], total)
+        self.assertEqual(len(board["backlog_cards"]), BACKLOG_PAGE_SIZE)
+        self.assertEqual(board["backlog_cards"][0]["task"], urgent)
+        self.assertContains(response, f'<span class="ticket-column-count">{total}</span>', html=True)
+        self.assertContains(
+            response,
+            f'data-backlog-more="/tickets/board/backlog/?project=LUNORA&amp;offset={BACKLOG_PAGE_SIZE}"',
+        )
+        self.assertContains(response, "6 weitere laden")
+
+        more = self.client.get(f"/tickets/board/backlog/?project=LUNORA&offset={BACKLOG_PAGE_SIZE}")
+        self.assertEqual(more.status_code, 200)
+        self.assertEqual(more["Cache-Control"], "private, no-store")
+        self.assertEqual(more.content.decode().count("data-backlog-card="), 6)
+        self.assertNotContains(more, "data-backlog-more=")
+        # Its "Ins Board" forms return to the board, not to the fragment.
+        self.assertContains(more, 'name="return_to" value="/tickets/?project=LUNORA"')
+        self.assertContains(more, f'name="sprint_id" value="{self.sprint.pk}"')
+
+        # After a swap tickets.js fetches back as many rows as were shown, in one request.
+        everything = self.client.get(f"/tickets/board/backlog/?project=LUNORA&limit={total}")
+        self.assertEqual(everything.content.decode().count("data-backlog-card="), total)
+        self.assertEqual(self.client.post("/tickets/board/backlog/").status_code, 405)
 
     def test_backlog_and_timeline_span_projects_and_the_sidebar_counts_all(self):
         response = self.client.get("/tickets/backlog/")
