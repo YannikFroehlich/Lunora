@@ -1,4 +1,5 @@
 {% extends 'app/tickets/layout.html' %}
+{% load ticket_icons %}
 
 {% block title %}Backlog{% if scope.single %} · {{ scope.single.name }}{% endif %} • Lunora{% endblock %}
 
@@ -32,8 +33,8 @@
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
     <strong data-bulk-count aria-live="polite">Auswahl</strong>
     <label class="visually-hidden" for="bulk-status">Status setzen</label>
-    <select class="yf-select is-sm is-auto" id="bulk-status" name="bulk_status">
-        {% for value, name in backlog.status_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+    <select class="yf-select is-sm is-auto" id="bulk-status" name="bulk_status" data-icon-select="status" data-yf-native>
+        {% for value, name in backlog.status_choices %}<option value="{{ value }}" {% icon_option "status" value %}>{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="status">Status setzen</button>
     {% if backlog.assignable_sprints %}
@@ -45,14 +46,14 @@
     <button class="ghost-button" type="submit" name="bulk_action" value="sprint">Sprint setzen</button>
     {% endif %}
     <label class="visually-hidden" for="bulk-priority">Priorität setzen</label>
-    <select class="yf-select is-sm is-auto" id="bulk-priority" name="bulk_priority">
-        {% for value, name in backlog.priority_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+    <select class="yf-select is-sm is-auto" id="bulk-priority" name="bulk_priority" data-icon-select="priority" data-yf-native>
+        {% for value, name in backlog.priority_choices %}<option value="{{ value }}" {% icon_option "priority" value %}>{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="priority">Priorität setzen</button>
     {% if backlog.labels %}
     <label class="visually-hidden" for="bulk-label">Label</label>
-    <select class="yf-select is-sm is-auto" id="bulk-label" name="bulk_label">
-        {% for label in backlog.labels %}<option value="{{ label.pk }}">{{ label.name }}</option>{% endfor %}
+    <select class="yf-select is-sm is-auto" id="bulk-label" name="bulk_label" data-icon-select="tone" data-yf-native>
+        {% for label in backlog.labels %}<option value="{{ label.pk }}" {% icon_option "tone" label.color %}>{{ label.name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="label_add" title="Label hinzufügen" aria-label="Label hinzufügen"><i class="fa-solid fa-tag" aria-hidden="true"></i> +</button>
     <button class="ghost-button" type="submit" name="bulk_action" value="label_remove" title="Label entfernen" aria-label="Label entfernen"><i class="fa-solid fa-tag" aria-hidden="true"></i> −</button>

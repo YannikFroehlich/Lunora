@@ -1,4 +1,4 @@
-{# Search and filter bar of the board and backlog: GET form, submitted on change by tickets.js. #}
+{% load ticket_icons %}{# Search and filter bar of the board and backlog: GET form, submitted on change by tickets.js. #}
 <form class="tickets-filters" method="get" role="search" aria-label="{{ label }} filtern" data-ticket-filters>
     <label class="tickets-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -29,19 +29,19 @@
         {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ">
+    <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ" data-icon-select="kind" data-yf-native>
         <option value="">Alle Typen</option>
-        {% for value, name in filters.kinds %}<option value="{{ value }}" {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% for value, name in filters.kinds %}<option value="{{ value }}" {% icon_option "kind" value %} {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% if show_status %}
-    <select class="yf-select is-sm is-auto" name="status" aria-label="Status">
+    <select class="yf-select is-sm is-auto" name="status" aria-label="Status" data-icon-select="status" data-yf-native>
         <option value="">Alle Status</option>
-        {% for value, name in filters.statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% for value, name in filters.statuses %}<option value="{{ value }}" {% icon_option "status" value %} {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität">
+    <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität" data-icon-select="priority" data-yf-native>
         <option value="">Alle Prioritäten</option>
-        {% for value, name in filters.priorities %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% for value, name in filters.priorities %}<option value="{{ value }}" {% icon_option "priority" value %} {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% if filters.releases %}
     <select class="yf-select is-sm is-auto" name="release" aria-label="Release">
@@ -51,9 +51,9 @@
     </select>
     {% endif %}
     {% if filters.labels %}
-    <select class="yf-select is-sm is-auto" name="label" aria-label="Label">
+    <select class="yf-select is-sm is-auto" name="label" aria-label="Label" data-icon-select="tone" data-yf-native>
         <option value="">Alle Labels</option>
-        {% for label in filters.labels %}<option value="{{ label.pk }}" {% if filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
+        {% for label in filters.labels %}<option value="{{ label.pk }}" {% icon_option "tone" label.color %} {% if filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
     </select>
     {% endif %}
     {% if sorts %}

@@ -1,4 +1,4 @@
-{# A TaskForm laid out like the mockup's create dialog. Every field is rendered (the rarer ones under #}
+{% load ticket_icons %}{# A TaskForm laid out like the mockup's create dialog. Every field is rendered (the rarer ones under #}
 {# "Weitere Felder"): the tasks view saves the whole form, so a missing field would be cleared. #}
 {% if form.non_field_errors %}<div class="ticket-form-errors">{{ form.non_field_errors }}</div>{% endif %}
 <fieldset class="ticket-type-picker">
@@ -16,8 +16,8 @@
     <label class="is-wide">Beschreibung {{ form.description }}</label>
     {% if stage_choices %}
     <label>Status
-        <select class="yf-select" name="stage">
-            {% for value, name in stage_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+        <select class="yf-select" name="stage" data-icon-select="status" data-yf-native>
+            {% for value, name in stage_choices %}<option value="{{ value }}" {% icon_option "status" value %}>{{ name }}</option>{% endfor %}
         </select>
     </label>
     {% endif %}

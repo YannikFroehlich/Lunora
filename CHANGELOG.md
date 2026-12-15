@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Seitenleiste: Projekte ohne eigenes Bild zeigen wieder ihr kleines Farbquadrat statt eines breiten Farbbalkens (LUNORA-85).
+- Ticket-Kommentare: Aufzählungen mit Inline-Code werden wieder als normale Liste dargestellt, statt in schmale Spalten zu zerfallen (LUNORA-84).
+- Tickets: Die Auswahlfelder für Typ, Priorität, Status und Label (Filterleisten, Sammelaktionen im Backlog, Ticket-Details und Erstellen-Dialog) sind jetzt eigene Dropdowns, die das farbige Typ-/Prioritäts-Icon, den Status-Punkt bzw. die Label-Farbe in jeder Option und im geschlossenen Feld zeigen – voll per Tastatur bedienbar (LUNORA-82).
+- Board: Die Backlog-Leiste unter dem Kanban-Board behält ihre Scroll-Position, wenn ein Ticket ins Board gezogen wird oder sich das Backlog im Hintergrund aktualisiert, statt nach oben zu springen (LUNORA-83).
+- Ticket-Anhänge: In der Großansicht lassen sich Bilder jetzt gezielt zoomen – mit +/−, „Einpassen“ und „100 %“, per Mausrad, Pinch-Geste oder Doppelklick – und vergrößert per Ziehen verschieben; beim Bildwechsel und Schließen wird der Zoom zurückgesetzt (LUNORA-81).
 - Ticket-Board: Optionale WIP-Limits pro offener Spalte (über den „WIP-Limits“-Dialog am Board konfigurierbar, pro Konto gespeichert und im Datenexport enthalten) zeigen den Stand als `Anzahl / Limit` und heben überschrittene Spalten farblich hervor (LUNORA-57).
 - Personenauswahl: Eigenes, durchsuchbares ARIA-Dropdown (`PersonSelect`) mit Profilbild/Initialen, Anzeigename und `@Benutzername` statt nativem `<select>` in Ticket-Details, Aufgabenformularen und Ausgaben (LUNORA-76).
 - Sprint abschließen: Im Abschluss-Dialog (und über das MCP-Tool `sprint_complete`) lässt sich direkt ein neuer Sprint anlegen, optional sofort starten und alle offenen Tickets atomar mitnehmen (LUNORA-77).

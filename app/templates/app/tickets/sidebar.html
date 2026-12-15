@@ -76,7 +76,7 @@
                     {% for item in sidebar.projects %}
                     <div class="tickets-project-row{% if project and item.pk == project.pk %} is-current{% endif %}{% if item.is_starred %} is-starred{% endif %}">
                         <a href="{{ sidebar.base_url }}?project={{ item.key }}" title="{{ item.name }} zeigen" {% if project and item.pk == project.pk %}class="is-current"{% endif %}>
-                            {% if item.image %}<img class="tickets-project-dot is-image" src="{{ item.image.url }}" alt="" width="18" height="18" loading="lazy">{% else %}<span class="tickets-project-dot tone-{{ item.color }}" aria-hidden="true"></span>{% endif %}<span>{{ item.name }}</span><small>{{ item.open_count }}</small>
+                            {% if item.image %}<img class="tickets-project-dot is-image" src="{{ item.image.url }}" alt="" width="18" height="18" loading="lazy">{% else %}<span class="tickets-project-dot tone-{{ item.color }}" aria-hidden="true"></span>{% endif %}<span class="tickets-project-name">{{ item.name }}</span><small>{{ item.open_count }}</small>
                         </a>
                         <form class="tickets-project-star-form" method="post" action="{% url 'tasks' %}">
                             {% csrf_token %}

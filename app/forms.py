@@ -48,7 +48,7 @@ from app.models import (
     WishList,
     WishListItem,
 )
-from app.services import audit_log, oidc
+from app.services import audit_log, oidc, ticket_icons
 from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
@@ -130,6 +130,25 @@ class _PersonSelectMixin:
 
 class PersonSelect(_PersonSelectMixin, forms.Select):
     pass
+
+
+class IconSelect(forms.Select):
+    """A <select> whose options carry a ticket icon or color mark (LUNORA-82); base.js turns it
+    into a listbox dropdown showing them. icon_kind is one of ticket_icons.ICON_KINDS."""
+
+    def __init__(self, icon_kind, attrs=None, choices=()):
+        if icon_kind not in ticket_icons.ICON_KINDS:
+            raise ValueError(f"Unknown icon kind: {icon_kind}")
+        self.icon_kind = icon_kind
+        merged = {"data-icon-select": icon_kind, "data-yf-native": ""}
+        if attrs:
+            merged.update(attrs)
+        super().__init__(attrs=merged, choices=choices)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex=subindex, attrs=attrs)
+        option["attrs"].update(ticket_icons.option_icon_attrs(self.icon_kind, value))
+        return option
 
 
 class PersonSelectMultiple(_PersonSelectMixin, forms.SelectMultiple):
@@ -1050,7 +1069,13 @@ class TaskForm(forms.ModelForm):
         required=False,
         empty_label="Eingang (kein Projekt)",
     )
-    kind = forms.ChoiceField(label="Typ", choices=Task.KIND_CHOICES, required=False, initial=Task.KIND_TASK)
+    kind = forms.ChoiceField(
+        label="Typ",
+        choices=Task.KIND_CHOICES,
+        required=False,
+        initial=Task.KIND_TASK,
+        widget=IconSelect("kind"),
+    )
     epic = forms.ModelChoiceField(
         label="Epic",
         queryset=Task.objects.none(),
@@ -1092,7 +1117,11 @@ class TaskForm(forms.ModelForm):
     # Declared explicitly (rather than left to ModelForm auto-generation) so Django doesn't
     # prepend its own blank "---------" choice alongside the model's own "Keine" option.
     priority = forms.ChoiceField(
-        label="Priorität", choices=Task.PRIORITY_CHOICES, required=False, initial=Task.PRIORITY_NONE
+        label="Priorität",
+        choices=Task.PRIORITY_CHOICES,
+        required=False,
+        initial=Task.PRIORITY_NONE,
+        widget=IconSelect("priority"),
     )
     recurrence_rule = forms.ChoiceField(
         label="Wiederholung", choices=Task.RECURRENCE_CHOICES, required=False, initial=Task.RECURRENCE_NONE

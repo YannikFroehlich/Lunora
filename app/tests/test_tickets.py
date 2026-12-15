@@ -302,7 +302,9 @@ class TicketPageTests(TestCase):
         page = self.client.get(f"/browse/{ticket.key}/")
         self.assertContains(page, 'id="ticket-priority-form"')
         self.assertContains(
-            page, 'name="priority" class="yf-select" aria-label="Priorität" data-submit-on-change'
+            page,
+            'name="priority" data-icon-select="priority" data-yf-native="" class="yf-select" '
+            'aria-label="Priorität" data-submit-on-change',
         )
         self.assertContains(page, 'value="2026-12-24T14:30"')
         inline_epics = page.content.decode().split('id="id_inline_epic"')[1].split("</select>")[0]
@@ -634,7 +636,11 @@ class ProjectBoardTests(TestCase):
         self.assertContains(page, 'name="blocked" value="1" checked')
         self.assertContains(page, f'<option value="{release.pk}" >1.0</option>', html=False)
         backlog = self.client.get("/tickets/backlog/?project=LUNORA&status=in_review%2Cin_test")
-        self.assertContains(backlog, '<option value="in_review,in_test" selected>Review &amp; Test</option>')
+        self.assertContains(
+            backlog,
+            '<option value="in_review,in_test" data-icon-wrap="ticket-status-dot is-in_review" selected>'
+            "Review &amp; Test</option>",
+        )
         self.assertContains(backlog, claude.title)
         self.assertNotContains(backlog, urgent.title)
 
@@ -1034,6 +1040,8 @@ class OneBoardTests(TestCase):
         self.assertEqual(len(response.context["board"]["backlog_cards"]), 7)
         self.assertContains(response, 'id="board-backlog-search"')
         self.assertContains(response, f'data-search-text="{bug.key.lower()} backlog-bug"')
+        # The scrolling list carries an id, so soft updates keep its scroll position (LUNORA-83).
+        self.assertContains(response, 'id="board-backlog-list"')
 
         response = self.client.get("/tickets/?kind=bug")
         self.assertEqual([card["task"] for card in response.context["board"]["backlog_cards"]], [bug])
@@ -2052,6 +2060,32 @@ class SprintAndArchiveTests(TestCase):
         self.assertNotContains(shared_view, 'data-inline-edit="title"')
         self.assertNotContains(shared_view, 'data-inline-edit="description"')
 
+    def test_type_priority_status_and_label_choices_are_icon_dropdowns(self):
+        """LUNORA-82: these selects carry each option's mark for the icon dropdown in base.js."""
+        sprint = Sprint.objects.create(
+            owner=self.user, name="S1", state=Sprint.STATE_ACTIVE, is_infinite=True
+        )
+        label = TaskLabel.objects.create(owner=self.user, name="UI", color="violet")
+        ticket = Task.objects.create(user=self.user, title="Mit Icons", task_list=self.project, sprint=sprint)
+        ticket.labels.add(label)
+
+        board = self.client.get("/tickets/").content.decode()
+        self.assertIn('data-icon-select="kind"', board)
+        self.assertIn('data-icon-wrap="ticket-kind-icon kind-bug" data-icon="fa-solid fa-bug"', board)
+        self.assertIn('data-icon-wrap="ticket-priority is-high" data-icon="fa-solid fa-angles-up"', board)
+        self.assertIn('data-icon-wrap="icon-select-swatch tone-violet"', board)
+        # "Alle …" entries have no mark.
+        self.assertIn('<option value="">Alle Typen</option>', board)
+
+        backlog = self.client.get("/tickets/backlog/").content.decode()
+        self.assertIn('data-icon-select="status"', backlog)
+        self.assertIn('data-icon-wrap="ticket-status-dot is-in_review"', backlog)
+
+        detail = self.client.get(f"/browse/{ticket.key}/").content.decode()
+        self.assertIn('data-icon-select="priority"', detail)
+        self.assertIn('data-icon-wrap="ticket-priority is-none" data-icon="fa-solid fa-minus"', detail)
+        self.assertIn('data-icon-wrap="ticket-kind-icon kind-story"', detail)
+
     def test_ticket_lightbox_and_link_combobox(self):
         other_project = TaskList.objects.create(owner=self.user, name="Zweitprojekt", key="ZWEIT")
         other_proj_ticket = Task.objects.create(
@@ -2073,6 +2107,10 @@ class SprintAndArchiveTests(TestCase):
         html = detail.content.decode()
         # Lightbox dialog present (LUNORA-74).
         self.assertIn('id="ticket-lightbox"', html)
+        # Zoom controls in the lightbox (LUNORA-81).
+        for action in ("out", "in", "fit", "actual"):
+            self.assertIn(f'data-lightbox-zoom="{action}"', html)
+        self.assertIn("data-lightbox-zoom-level", html)
         # Custom ARIA combobox instead of native <datalist> (LUNORA-75).
         self.assertNotIn("<datalist", html)
         self.assertIn('role="combobox"', html)

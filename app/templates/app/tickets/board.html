@@ -182,7 +182,7 @@
     </label>
     {% endif %}
     <p class="ticket-muted board-backlog-empty" data-backlog-search-empty hidden>Kein Backlog-Ticket passt zur Suche.</p>
-    <ul class="board-backlog-list">
+    <ul class="board-backlog-list" id="board-backlog-list">
         {% for card in board.backlog_cards %}
         <li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-search-text="{{ card.key|lower }} {{ card.title|lower }}">
             <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
