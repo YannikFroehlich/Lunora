@@ -254,6 +254,25 @@
 
 .tickets-project-star-form {
   flex: none;
+  margin-right: 4px;
+}
+
+/* A small, quiet icon in the project row instead of the round 38px icon button (LUNORA-89). */
+.tickets-project-star-form .ticket-star-button {
+  width: 26px;
+  height: 26px;
+  font-size: var(--text-xs);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+  transform: none;
+}
+
+.tickets-project-star-form .ticket-star-button:hover {
+  color: var(--color-text);
+  background: var(--surface-control-hover);
+  transform: none;
 }
 
 .ticket-star-button.is-starred,
