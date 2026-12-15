@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -27,7 +29,11 @@ from app.services.ticket_files import (
     find_visible_attachment,
     ticket_attachments,
 )
-from app.services.ticket_markdown import render_ticket_markdown, visible_ticket_map
+from app.services.ticket_markdown import (
+    render_ticket_markdown,
+    toggle_checklist_item,
+    visible_ticket_map,
+)
 from app.services.tickets import (
     BACKLOG_PAGE_SIZE,
     board_active_sprint,
@@ -167,6 +173,62 @@ def ticket_markdown_preview(request):
     text = (request.POST.get("text") or "")[:MARKDOWN_PREVIEW_LIMIT]
     html = render_ticket_markdown(text, ticket_map=visible_ticket_map(request.user, [text]))
     response = JsonResponse({"html": str(html)})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@require_POST
+def ticket_checklist_toggle(request, key):
+    """/browse/<key>/checklist/: toggle one Markdown checklist item in a ticket's description (LUNORA-133)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks", json_response=True)
+    task = find_ticket(request.user, key)
+    if task is None:
+        return JsonResponse({"error": "Ticket nicht gefunden."}, status=404)
+    if task.user_id != request.user.pk:
+        return JsonResponse({"error": "Keine Berechtigung."}, status=403)
+    payload = {}
+    if request.content_type and "application/json" in request.content_type:
+        try:
+            payload = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"error": "Ungültiges JSON."}, status=400)
+        if not isinstance(payload, dict):
+            return JsonResponse({"error": "Ungültiges JSON."}, status=400)
+    else:
+        payload = request.POST
+    raw_index = payload.get("index")
+    try:
+        item_index = int(raw_index)
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Ungültiger Checklisten-Index."}, status=400)
+    raw_checked = payload.get("checked")
+    if isinstance(raw_checked, bool):
+        checked = raw_checked
+    elif isinstance(raw_checked, str) and raw_checked.lower() in ("true", "false", "1", "0"):
+        checked = raw_checked.lower() in ("true", "1")
+    else:
+        checked = None
+    try:
+        new_text, new_checked, done, total = toggle_checklist_item(
+            task.description, item_index, checked=checked
+        )
+    except IndexError:
+        return JsonResponse({"error": "Checklisten-Eintrag nicht gefunden."}, status=404)
+    if new_text != task.description:
+        task.description = new_text
+        task.save(update_fields=["description"])
+    response = JsonResponse(
+        {
+            "ok": True,
+            "index": item_index,
+            "checked": new_checked,
+            "done": done,
+            "total": total,
+            "description": new_text,
+        }
+    )
     response["Cache-Control"] = "no-store"
     return response
 

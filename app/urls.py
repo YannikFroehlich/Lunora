@@ -78,6 +78,7 @@ urlpatterns = [
         view.ticket_attachment,
         name="ticket_attachment",
     ),
+    path("browse/<str:key>/checklist/", view.ticket_checklist_toggle, name="ticket_checklist_toggle"),
     path("browse/<str:key>/", view.ticket_detail, name="ticket_detail"),
     path("tickets/", view.tickets_home, name="tickets_home"),
     path("tickets/backlog/", view.tickets_home, {"view": "backlog"}, name="tickets_backlog"),

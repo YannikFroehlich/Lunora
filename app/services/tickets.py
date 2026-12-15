@@ -40,7 +40,12 @@ from app.services.tasks import (
     ticket_context,
     visible_tasks,
 )
-from app.services.ticket_markdown import render_ticket_markdown, visible_mention_map, visible_ticket_map
+from app.services.ticket_markdown import (
+    checklist_progress,
+    render_ticket_markdown,
+    visible_mention_map,
+    visible_ticket_map,
+)
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
@@ -533,6 +538,8 @@ def ticket_card(ticket, user, now):
         # Counts annotated by board_annotations (only the board's query has them).
         "subtask_total": getattr(ticket, "subtask_total", 0),
         "subtask_done": getattr(ticket, "subtask_done", 0),
+        "checklist_done": (check_counts := checklist_progress(ticket.description))[0],
+        "checklist_total": check_counts[1],
         "comment_count": getattr(ticket, "comment_count", 0),
     }
 
@@ -1393,10 +1400,16 @@ def ticket_page_context(user, task, *, activity="comments"):
     ticket_map = visible_ticket_map(user, [task.description, *(comment.body for comment in comments)])
     mention_map = visible_mention_map(task, user)
     mention_candidates = ticket_mention_candidates(task)
+    checklist_done, checklist_total = checklist_progress(task.description)
     context.update(
         description_html=render_ticket_markdown(
-            task.description, ticket_map=ticket_map, mention_map=mention_map
+            task.description,
+            ticket_map=ticket_map,
+            mention_map=mention_map,
+            interactive_checks=context["can_edit"],
         ),
+        checklist_done=checklist_done,
+        checklist_total=checklist_total,
         mention_candidates=mention_candidates,
         is_starred=TicketStar.objects.filter(user=user, task=task).exists(),
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,

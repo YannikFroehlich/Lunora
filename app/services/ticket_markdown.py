@@ -27,6 +27,7 @@ FENCE_RE = re.compile(r"^\s*```([A-Za-z0-9_+-]*)\s*$")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*$")
 HR_RE = re.compile(r"^\s*(?:---+|\*\*\*+)\s*$")
 UL_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
+UL_CHECK_LINE_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+.*)$")
 CHECK_RE = re.compile(r"^\[([ xX])\]\s+(.*)$")
 OL_RE = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 QUOTE_RE = re.compile(r"^\s*>\s?(.*)$")
@@ -309,7 +310,66 @@ def _render_code(code, lang):
     )
 
 
-def render_ticket_markdown(text, *, ticket_map=None, mention_map=None):
+def checklist_progress(text):
+    """Return ``(done, total)`` for Markdown checklist items outside fenced code blocks."""
+    if not text or "[" not in text:
+        return 0, 0
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    done = total = 0
+    in_fence = False
+    for line in lines:
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = UL_CHECK_LINE_RE.match(line)
+        if match:
+            total += 1
+            if match.group(2).lower() == "x":
+                done += 1
+    return done, total
+
+
+def toggle_checklist_item(text, item_index, *, checked=None):
+    """Toggle the ``item_index``-th Markdown checklist item (0-based, outside code fences).
+
+    Returns ``(new_text, new_checked, done, total)`` or raises ``IndexError`` when out of range.
+    """
+    if item_index < 0:
+        raise IndexError("Checklist index out of range")
+    newline = "\r\n" if "\r\n" in (text or "") else "\n"
+    lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    in_fence = False
+    seen = 0
+    toggled = False
+    new_checked = False
+    done = 0
+    for idx, line in enumerate(lines):
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = UL_CHECK_LINE_RE.match(line)
+        if not match:
+            continue
+        currently_checked = match.group(2).lower() == "x"
+        if seen == item_index:
+            new_checked = (not currently_checked) if checked is None else bool(checked)
+            lines[idx] = f"{match.group(1)}{'x' if new_checked else ' '}{match.group(3)}"
+            toggled = True
+            if new_checked:
+                done += 1
+        elif currently_checked:
+            done += 1
+        seen += 1
+    if not toggled:
+        raise IndexError("Checklist index out of range")
+    return newline.join(lines), new_checked, done, seen
+
+
+def render_ticket_markdown(text, *, ticket_map=None, mention_map=None, interactive_checks=False):
     """Render ``text`` as safe HTML with Markdown formatting, ticket-key links and @mentions."""
     if not text:
         return mark_safe("")
@@ -319,6 +379,7 @@ def render_ticket_markdown(text, *, ticket_map=None, mention_map=None):
     blocks = []
     index = 0
     total = len(lines)
+    check_index = 0
 
     while index < total:
         line = lines[index]
@@ -389,12 +450,24 @@ def render_ticket_markdown(text, *, ticket_map=None, mention_map=None):
                     state_cls = " is-checked" if checked else ""
                     sr_label = "Erledigt: " if checked else "Offen: "
                     icon = '<i class="fa-solid fa-check" aria-hidden="true"></i>' if checked else ""
-                    items.append(
-                        f'<li class="md-check{state_cls}">'
-                        f'<span class="md-checkbox{state_cls}" aria-hidden="true">{icon}</span>'
-                        f'<span class="visually-hidden">{sr_label}</span>'
-                        f"<span>{_render_inline(cmatch.group(2), ticket_map, mention_map)}</span></li>"
-                    )
+                    if interactive_checks:
+                        pressed = "true" if checked else "false"
+                        btn_label = "Abhaken rückgängig machen" if checked else "Als erledigt abhaken"
+                        items.append(
+                            f'<li class="md-check{state_cls}">'
+                            f'<button type="button" class="md-checkbox md-checkbox-btn{state_cls}"'
+                            f' data-check-index="{check_index}" aria-pressed="{pressed}"'
+                            f' aria-label="{btn_label}">{icon}</button>'
+                            f"<span>{_render_inline(cmatch.group(2), ticket_map, mention_map)}</span></li>"
+                        )
+                    else:
+                        items.append(
+                            f'<li class="md-check{state_cls}">'
+                            f'<span class="md-checkbox{state_cls}" aria-hidden="true">{icon}</span>'
+                            f'<span class="visually-hidden">{sr_label}</span>'
+                            f"<span>{_render_inline(cmatch.group(2), ticket_map, mention_map)}</span></li>"
+                        )
+                    check_index += 1
                 else:
                     items.append(f"<li>{_render_inline(body, ticket_map, mention_map)}</li>")
                 index += 1

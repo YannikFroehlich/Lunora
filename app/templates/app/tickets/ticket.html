@@ -136,8 +136,14 @@
 
 <div class="ticket-page-grid">
     <div class="ticket-page-main">
-        <section class="tickets-panel" aria-labelledby="ticket-description-title" id="ticket-description" data-soft-region>
-            <h2 id="ticket-description-title">Beschreibung</h2>
+        <section class="tickets-panel" aria-labelledby="ticket-description-title" id="ticket-description" data-soft-region{% if can_edit and ticket.key %} data-checklist-url="{% url 'ticket_checklist_toggle' ticket.key %}"{% endif %}>
+            <div class="ticket-panel-head">
+                <h2 id="ticket-description-title">Beschreibung</h2>
+                {% if checklist_total %}
+                <span class="ticket-muted" data-checklist-count>{{ checklist_done }} von {{ checklist_total }}</span>
+                <progress class="ticket-progress" value="{{ checklist_done }}" max="{{ checklist_total }}" aria-label="Fortschritt der Checkliste" data-checklist-progress></progress>
+                {% endif %}
+            </div>
             {% if can_edit %}
             <div class="ticket-inline-editable" data-inline-edit="description">
                 <div class="ticket-inline-display{% if not ticket.description %} is-empty{% endif %}" tabindex="0" role="button" aria-label="Beschreibung bearbeiten" data-inline-trigger>
