@@ -3468,9 +3468,16 @@ a.tickets-project-card-head {
 }
 
 /* Links */
-.ticket-subtask-add select {
+/* The link kind picker (YFComponents' dropdown) matches the key field and button beside it (LUNORA-115). */
+.ticket-subtask-add .yf-select-wrap {
+  flex: none;
   max-width: 190px;
-  padding: 0 8px;
+}
+
+.ticket-subtask-add .yf-select-wrap .yf-select-trigger {
+  height: 100%;
+  min-height: 44px;
+  padding-left: 12px;
   font-size: var(--text-sm);
 }
 
@@ -4834,11 +4841,18 @@ a.tickets-project-card-head {
     flex-wrap: wrap;
   }
 
-  .ticket-subtask-add select {
+  .ticket-subtask-add .yf-select-wrap {
     flex: 1 1 100%;
     max-width: none;
-    min-height: 38px;
-}
+  }
+
+  .ticket-subtask-add .yf-select-wrap .yf-select-trigger {
+    width: 100%;
+  }
+
+  .ticket-subtask-add .ticket-link-combobox {
+    flex: 1 1 60%;
+  }
 
   .ticket-subtask-add input {
     flex: 1 1 60%;

@@ -250,7 +250,7 @@
                 <input type="hidden" name="form_name" value="ticket_link_add">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <select class="yf-select is-sm is-auto" name="link_kind" aria-label="Art der Verknüpfung">
+                <select class="yf-select is-auto" name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
                 <div class="ticket-link-combobox" data-link-combobox>
