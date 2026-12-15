@@ -187,11 +187,16 @@
   text-decoration: underline;
 }
 
+/* LUNORA-80: the toggle is only as wide as its label and chevron, so its hover background never
+   reaches the absolutely placed "Verwalten" link on the right; max-width keeps a gap even when
+   the label would grow. */
 .tickets-projects-disclosure > summary.tickets-nav-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 68px 4px 10px;
+  width: fit-content;
+  max-width: calc(100% - 84px);
+  padding: 4px 10px;
   cursor: pointer;
 }
 
@@ -1135,7 +1140,9 @@
 }
 
 /* LUNORA-71: On desktop, keep the Kanban board within the viewport so columns scroll internally
-   and the backlog bar stays visible below. Expanding the backlog drawer or burndown lets the page grow. */
+   and the backlog bar stays visible below. LUNORA-79: tickets.js measures the board's height with
+   the backlog drawer and burndown collapsed and pins it (.is-board-pinned), so expanding either
+   lets the page grow while the columns keep their height instead of jumping. */
 @media (min-width: 901px) {
   .tickets-shell.is-board-viewport {
     height: calc(100dvh - 116px);
@@ -1188,12 +1195,34 @@
     padding-bottom: 4px;
   }
 
-  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) {
+  .tickets-shell.is-board-viewport.is-board-pinned {
     height: auto;
   }
 
-  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) .ticket-column {
-    max-height: 68dvh;
+  .tickets-shell.is-board-viewport.is-board-pinned > .tickets-sidebar {
+    max-height: var(--board-shell-height);
+  }
+
+  .tickets-shell.is-board-viewport.is-board-pinned .ticket-board-scroll {
+    flex: none;
+    height: var(--board-scroll-height);
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown) {
+    height: auto !important;
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown) > :not(summary) {
+    display: none;
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown)::details-content {
+    transition: none;
+  }
+
+  .tickets-shell.is-board-measuring .sprint-banner-row > .sprint-burndown[open] {
+    order: 0;
+    flex-basis: auto;
   }
 }
 

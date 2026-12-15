@@ -63,6 +63,16 @@ Recent commits use short, imperative summaries, for example `Add notification au
 
 Add a bullet under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md) for any user-facing change (new feature, behavior change, notable fix); skip it for pure refactors, tests, or internal tooling. When cutting a dated entry, rename `Unreleased` to the date and start a fresh empty `Unreleased` section above it.
 
+### Lunora Ticket & Release Hygiene (MCP)
+
+When working on tickets tracked in Lunora (via the `lunora` MCP server):
+
+- Move tickets to `in_progress` when starting work, and to `in_test` with a concise summary comment (changed files, commit hash, test results) once pushed to `develop`.
+- When releasing (`develop` -> `main` PR merged, or setting tickets to `done` after a live release), **always**:
+  1. Ensure a dated Lunora Release (`YYYY-MM-DD`, matching the release/merge date, e.g. `2026-12-15`) exists and is marked `released=true` via `release_save`.
+  2. Assign every released ticket to that release via `task_update(..., release="YYYY-MM-DD")`.
+  3. Set the ticket status to `done` via `task_set_status` and leave a brief closing/release comment when helpful.
+
 ## Security & Configuration Tips
 
 Local configuration is loaded from `.env` in `lunora/settings.py`; `.env.example` documents every supported variable. Real environment variables take precedence over `.env`. With `DJANGO_DEBUG=false`, a missing `DJANGO_SECRET_KEY` or `DJANGO_ALLOWED_HOSTS` raises `ImproperlyConfigured` and the HTTPS, HSTS, and secure-cookie settings default to enabled.
