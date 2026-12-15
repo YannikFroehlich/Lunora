@@ -256,6 +256,7 @@ cards, sending task_bulk for the one card; data-soft swaps the board from the an
     <input type="hidden" name="form_name" value="task_bulk">
     <input type="hidden" name="bulk_action" value="">
     <input type="hidden" name="bulk_status" value="">
+    <input type="hidden" name="bulk_resolution" value="">
     <input type="hidden" name="bulk_sprint" value="">
     <input type="hidden" name="bulk_priority" value="">
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
@@ -276,6 +277,12 @@ cards, sending task_bulk for the one card; data-soft swaps the board from the an
                 <span>{{ name }}</span>
             </button>
             {% endfor %}
+            {% for value, name in resolution_choices %}{% if value != "done" %}
+            <button type="button" role="menuitem" data-context-action="resolution" data-context-value="{{ value }}">
+                <span class="ticket-status-dot is-done" aria-hidden="true"></span>
+                <span>Erledigt: {{ name }}</span>
+            </button>
+            {% endif %}{% endfor %}
         </div>
     </details>
     <details class="tickets-context-sub" data-context-own>

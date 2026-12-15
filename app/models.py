@@ -1066,6 +1066,8 @@ class Task(models.Model):
     # One of STATUS_CHOICES. is_done and is_in_progress follow it (save keeps them in step), so code
     # that only knows open/in progress/done keeps working.
     stage = models.CharField(max_length=12, default="open")
+    # Why a done ticket is done (LUNORA-99): "" means plainly done; cleared when it reopens.
+    resolution = models.CharField(max_length=20, blank=True, default="")
     # True in every stage between open and done ("In Arbeit", "In Review", "In Test").
     is_in_progress = models.BooleanField(default=False)
     # When the task was last ticked off; None while it isn't done. Set by _apply_task_status.
@@ -1088,6 +1090,18 @@ class Task(models.Model):
         (STATUS_DONE, "Erledigt"),
     ]
     WORKING_STAGES = {STATUS_IN_PROGRESS, STATUS_IN_REVIEW, STATUS_IN_TEST}
+    RESOLUTION_DONE = "done"
+    RESOLUTION_DUPLICATE = "duplicate"
+    RESOLUTION_WONT_DO = "wont_do"
+    RESOLUTION_CANNOT_REPRODUCE = "cannot_reproduce"
+    RESOLUTION_CHOICES = [
+        (RESOLUTION_DONE, "Erledigt"),
+        (RESOLUTION_DUPLICATE, "Duplikat"),
+        (RESOLUTION_WONT_DO, "Wird nicht gemacht"),
+        (RESOLUTION_CANNOT_REPRODUCE, "Nicht reproduzierbar"),
+    ]
+    # Done without being done: left out of velocity and the release notes' groups.
+    UNDONE_RESOLUTIONS = {RESOLUTION_DUPLICATE, RESOLUTION_WONT_DO, RESOLUTION_CANNOT_REPRODUCE}
 
     class Meta:
         ordering = ["is_done", "-created_at"]
@@ -1121,6 +1135,17 @@ class Task(models.Model):
     @property
     def is_archived(self):
         return self.archived_at is not None
+
+    @property
+    def resolution_label(self):
+        """The resolution as shown ("Duplikat"); a done ticket without one is plainly "Erledigt"."""
+        if not self.is_done:
+            return ""
+        return dict(self.RESOLUTION_CHOICES).get(self.resolution or self.RESOLUTION_DONE, "Erledigt")
+
+    @property
+    def is_undone_resolution(self):
+        return self.is_done and self.resolution in self.UNDONE_RESOLUTIONS
 
     @property
     def kind_label(self):

@@ -420,6 +420,21 @@
     <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title" id="ticket-details" data-soft-region>
         <h2 id="ticket-details-title">Details</h2>
         <dl>
+            {% if ticket.is_done %}
+            <dt>Lösung</dt>
+            <dd>
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-resolution-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="task_bulk">
+                    <input type="hidden" name="bulk_action" value="resolution">
+                    <input type="hidden" name="task_ids" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <select class="yf-select is-sm is-auto" name="bulk_resolution" aria-label="Lösung" data-auto-submit>
+                        {% for value, name in resolution_choices %}<option value="{{ value }}" {% if value == ticket.resolution or value == "done" and not ticket.resolution %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                    </select>
+                </form>
+            </dd>
+            {% endif %}
             <dt>Bearbeiter</dt>
             <dd>
                 {% if inline_form and not ticket.parent_id %}

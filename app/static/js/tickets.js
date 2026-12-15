@@ -695,7 +695,15 @@ const BULK_CONFIRM_FROM = 10;
       return;
     }
     form.elements.bulk_action.value = action;
-    ["bulk_status", "bulk_sprint", "bulk_priority", "bulk_epic", "bulk_release", "bulk_label"].forEach((name) => {
+    [
+      "bulk_status",
+      "bulk_resolution",
+      "bulk_sprint",
+      "bulk_priority",
+      "bulk_epic",
+      "bulk_release",
+      "bulk_label",
+    ].forEach((name) => {
       if (form.elements[name]) form.elements[name].value = "";
     });
     const fieldName = `bulk_${button.dataset.contextField || action}`;

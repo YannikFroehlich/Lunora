@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from app.models import (
@@ -2387,3 +2388,80 @@ class SprintAndArchiveTests(TestCase):
         )
         ticket.refresh_from_db()
         self.assertEqual(ticket.assignee_id, self.bob.pk)
+
+
+class ResolutionTests(TestCase):
+    """LUNORA-99: why a done ticket is done."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        self.ticket = Task.objects.create(
+            user=self.user, task_list=self.project, title="Doppelt", sprint=self.sprint
+        )
+        self.real = Task.objects.create(
+            user=self.user, task_list=self.project, title="Echt", sprint=self.sprint
+        )
+        self.client.force_login(self.user)
+
+    def bulk(self, ids, value):
+        return self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_bulk",
+                "bulk_action": "resolution",
+                "bulk_resolution": value,
+                "task_ids": ids,
+            },
+        )
+
+    def test_a_resolution_closes_the_ticket_and_reopening_clears_it(self):
+        self.bulk([self.ticket.pk], "duplicate")
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.stage, self.ticket.resolution), ("done", "duplicate"))
+        self.assertEqual(self.ticket.resolution_label, "Duplikat")
+        fields = list(TicketEvent.objects.filter(task=self.ticket).values_list("field", "new_value"))
+        self.assertIn(("status", "Erledigt"), fields)
+        self.assertIn(("resolution", "Duplikat"), fields)
+        set_task_status(self.user, self.ticket.pk, "open")
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.resolution, "")
+        self.assertEqual(self.bulk([self.ticket.pk], "made_up").status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertFalse(self.ticket.is_done)
+
+    def test_pages_show_it_and_the_backlog_filters_by_it(self):
+        self.bulk([self.ticket.pk], "wont_do")
+        set_task_status(self.user, self.real.pk, "done")
+        page = self.client.get(reverse("ticket_detail", args=["LUNORA-1"]))
+        self.assertContains(page, 'name="bulk_resolution"')
+        self.assertContains(page, '<option value="wont_do" selected>Wird nicht gemacht</option>', html=True)
+        board = self.client.get("/tickets/")
+        self.assertContains(board, "Erledigt: Nicht reproduzierbar")
+        self.assertContains(
+            board, 'class="ticket-status-chip is-done is-undone">Wird nicht gemacht<', html=False
+        )
+        done = self.client.get("/tickets/backlog/", {"view": "done", "resolution": "wont_do"})
+        self.assertContains(done, "Doppelt")
+        self.assertNotContains(done, ">Echt<")
+        plain = self.client.get("/tickets/backlog/", {"view": "done", "resolution": "done"})
+        self.assertContains(plain, ">Echt<")
+        self.assertNotContains(plain, "Doppelt")
+
+    def test_velocity_and_release_notes_leave_out_undone_tickets(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        Task.objects.filter(pk__in=[self.ticket.pk, self.real.pk]).update(release=release)
+        self.bulk([self.ticket.pk], "duplicate")
+        set_task_status(self.user, self.real.pk, "done")
+        complete_sprint(self.user, self.sprint.pk)
+        self.sprint.refresh_from_db()
+        report = sprint_report(self.user, self.sprint)
+        self.assertEqual(report["velocity"][-1]["done"], 1)
+        notes = self.client.get(
+            reverse("ticket_project_tab", args=["LUNORA", "releases"]), {"notes": release.pk}
+        )
+        text = notes.content.decode()
+        self.assertIn("- LUNORA-2: Echt", text)
+        self.assertIn("### Nicht umgesetzt", text)
+        self.assertIn("- LUNORA-1: Doppelt (Duplikat)", text)

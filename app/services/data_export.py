@@ -567,6 +567,7 @@ def _tasks(user, archive=None):
                 "is_done": task.is_done,
                 "is_in_progress": task.is_in_progress,
                 "status": task.status,
+                "resolution": task.resolution,
                 "completed_at": task.completed_at,
                 "archived_at": task.archived_at,
                 "sprint_id": task.sprint_id,

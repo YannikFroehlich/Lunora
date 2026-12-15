@@ -55,7 +55,7 @@
             {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
             <a class="backlog-key" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
             <a class="overview-list-title backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
-            <span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span>
+            <span class="ticket-status-chip is-{{ card.status }}{% if card.resolution %} is-undone{% endif %}">{{ card.resolution|default:card.status_name }}</span>
             <span class="overview-list-due {% if card.is_overdue %}is-alert{% else %}ticket-muted{% endif %}">{{ card.relative|default:card.due_label|default:"–" }}</span>
         </li>
         {% endfor %}

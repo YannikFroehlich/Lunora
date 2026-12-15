@@ -39,6 +39,12 @@
         {% for value, name in filters.statuses %}<option value="{{ value }}" {% icon_option "status" value %} {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% endif %}
+    {% if show_status and request.GET.view == "done" %}
+    <select class="yf-select is-sm is-auto" name="resolution" aria-label="Lösung">
+        <option value="">Alle Lösungen</option>
+        {% for value, name in filters.resolutions %}<option value="{{ value }}" {% if filters.resolution == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
     <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität" data-icon-select="priority">
         <option value="">Alle Prioritäten</option>
         {% for value, name in filters.priorities %}<option value="{{ value }}" {% icon_option "priority" value %} {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}

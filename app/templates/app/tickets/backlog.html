@@ -107,6 +107,7 @@
         <input type="hidden" name="form_name" value="task_bulk">
         <input type="hidden" name="bulk_action" value="">
         <input type="hidden" name="bulk_status" value="">
+        <input type="hidden" name="bulk_resolution" value="">
         <input type="hidden" name="bulk_sprint" value="">
         <input type="hidden" name="bulk_priority" value="">
         <input type="hidden" name="bulk_epic" value="">
@@ -175,7 +176,7 @@
                         <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
                         <td><span class="backlog-key">{% if card.task.user_id == request.user.pk %}<i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>{% endif %}{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
                         <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
-                        <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                        <td><span class="ticket-status-chip is-{{ card.status }}{% if card.resolution %} is-undone{% endif %}">{{ card.resolution|default:card.status_name }}</span></td>
                         <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                         <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
                         <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
@@ -245,7 +246,7 @@
                             <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
                             <td><span class="backlog-key">{% if card.task.user_id == request.user.pk %}<i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>{% endif %}{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
                             <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
-                            <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                            <td><span class="ticket-status-chip is-{{ card.status }}{% if card.resolution %} is-undone{% endif %}">{{ card.resolution|default:card.status_name }}</span></td>
                             <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                             <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
                             <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
@@ -338,7 +339,7 @@
                         <td class="is-check"><input type="checkbox" name="task_ids" value="{{ card.task.pk }}" form="backlog-bulk" aria-label="{{ card.key }} auswählen" data-bulk-item></td>
                         <td><span class="backlog-key">{% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}{% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}<a href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a></span></td>
                         <th scope="row"><a class="backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>{% if card.sprint %} <span class="sprint-pill">{{ card.sprint.name }}</span>{% endif %}{% for label in card.labels %} <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}</th>
-                        <td><span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span></td>
+                        <td><span class="ticket-status-chip is-{{ card.status }}{% if card.resolution %} is-undone{% endif %}">{{ card.resolution|default:card.status_name }}</span></td>
                         <td>{% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
                         <td><span class="backlog-person">{% include "app/tickets/partials/avatar.html" with person=card.person %} {{ card.person.name }}</span></td>
                         <td class="{% if card.is_overdue %}is-alert{% endif %}">{% if card.due_label %}{{ card.due_label }}{% else %}<span class="ticket-muted">–</span>{% endif %}</td>
@@ -385,6 +386,12 @@
                 <span>{{ name }}</span>
             </button>
             {% endfor %}
+            {% for value, name in resolution_choices %}{% if value != "done" %}
+            <button type="button" role="menuitem" data-context-action="resolution" data-context-value="{{ value }}">
+                <span class="ticket-status-dot is-done" aria-hidden="true"></span>
+                <span>Erledigt: {{ name }}</span>
+            </button>
+            {% endif %}{% endfor %}
         </div>
     </details>
     {% if backlog.labels %}

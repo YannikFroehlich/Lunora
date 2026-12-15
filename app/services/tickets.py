@@ -330,6 +330,8 @@ def ticket_card(ticket, user, now):
         "kind_label": ticket.kind_label,
         "status": ticket.status,
         "status_name": dict(Task.STATUS_CHOICES)[ticket.status],
+        # Set only when a done ticket wasn't really done ("Duplikat", LUNORA-99).
+        "resolution": ticket.resolution_label if ticket.is_undone_resolution else "",
         "priority": ticket.priority if ticket.priority != Task.PRIORITY_NONE else "",
         "priority_label": ticket.get_priority_display(),
         "epic": ticket.epic,
@@ -371,6 +373,7 @@ FILTER_KEYS = (
     "priority",
     "status",
     "release",
+    "resolution",
     "blocked",
     "hide_done",
 )
@@ -393,6 +396,10 @@ def board_filters(user, projects, params):
         "priority": params.get("priority") if params.get("priority") in dict(Task.PRIORITY_CHOICES) else "",
         "status": status if status in STATUS_FILTERS else "",
         "release": params.get("release") or "",
+        "resolution": params.get("resolution")
+        if params.get("resolution") in dict(Task.RESOLUTION_CHOICES)
+        else "",
+        "resolutions": Task.RESOLUTION_CHOICES,
         "blocked": "1" if params.get("blocked") == "1" else "",
         "hide_done": "1" if params.get("hide_done") == "1" else "",
         "people": [_person(person) for person in people.values()],
@@ -444,6 +451,10 @@ def filter_tickets(tickets, filters):
         tickets = tickets.filter(release__isnull=True)
     elif filters["release"].isdigit():
         tickets = tickets.filter(release_id=int(filters["release"]))
+    if filters.get("resolution") == Task.RESOLUTION_DONE:
+        tickets = tickets.filter(is_done=True, resolution__in=("", Task.RESOLUTION_DONE))
+    elif filters.get("resolution"):
+        tickets = tickets.filter(is_done=True, resolution=filters["resolution"])
     if filters["blocked"]:
         tickets = tickets.filter(
             pk__in=TicketLink.objects.filter(kind=TicketLink.KIND_BLOCKS, from_task__is_done=False).values(
@@ -1070,6 +1081,7 @@ def sprint_report(user, sprint, *, now=None):
     done_counts = dict(
         Task.objects.filter(sprint__in=completed, parent__isnull=True, is_done=True)
         .exclude(kind=Task.KIND_EPIC)
+        .exclude(resolution__in=Task.UNDONE_RESOLUTIONS)
         .order_by()
         .values_list("sprint_id")
         .annotate(Count("pk"))
@@ -1465,6 +1477,10 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
     ids = [int(pk) for pk in ticket_ids if str(pk).isdigit()][:200]
     if action == "status":
         return sum(1 for pk in ids if set_task_status(user, pk, value) is not None)
+    if action == "resolution":
+        from app.services.tasks import set_task_resolution
+
+        return sum(1 for pk in ids if set_task_resolution(user, pk, value) is not None)
     own = Task.objects.filter(user=user, pk__in=ids, number__isnull=False).select_related("task_list", "epic")
     if action == "delete":
         return sum(1 for task in list(own) if trash_task(user, task.pk))
@@ -1871,13 +1887,19 @@ def release_notes_markdown(item):
     if release.release_date:
         heading += f" ({release.release_date.isoformat()})"
     lines = [heading]
-    done = [card for card in item["cards"] if card["task"].is_done]
+    done = [card for card in item["cards"] if card["task"].is_done and not card["task"].is_undone_resolution]
     for kind, label in RELEASE_NOTE_GROUPS:
         rows = [card for card in done if card["kind"] == kind]
         if rows:
             lines += ["", f"### {label}", ""] + [
                 f"- {card['key']}: {_markdown_line(card['title'])}" for card in rows
             ]
+    dropped = [card for card in item["cards"] if card["task"].is_undone_resolution]
+    if dropped:
+        lines += ["", "### Nicht umgesetzt", ""] + [
+            f"- {card['key']}: {_markdown_line(card['title'])} ({card['task'].resolution_label})"
+            for card in dropped
+        ]
     still_open = [card for card in item["cards"] if not card["task"].is_done]
     if still_open:
         lines += ["", "### Noch offen", ""] + [

@@ -57,7 +57,7 @@
             {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
             <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
             <a class="sprint-report-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
-            {% if card.moved_to %}<span class="sprint-pill" title="Beim Abschluss verschoben nach">→ {{ card.moved_to }}</span>{% else %}<span class="ticket-status-chip is-{{ card.status }}">{{ card.status_name }}</span>{% endif %}
+            {% if card.moved_to %}<span class="sprint-pill" title="Beim Abschluss verschoben nach">→ {{ card.moved_to }}</span>{% else %}<span class="ticket-status-chip is-{{ card.status }}{% if card.resolution %} is-undone{% endif %}">{{ card.resolution|default:card.status_name }}</span>{% endif %}
             {% include "app/tickets/partials/avatar.html" with person=card.person %}
         </li>
         {% endfor %}

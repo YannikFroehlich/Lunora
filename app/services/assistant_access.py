@@ -71,6 +71,7 @@ from app.services.tasks import (
     record_ticket_created,
     rename_task_list,
     reschedule_task,
+    set_task_resolution,
     set_task_status,
     ticket_context,
     ticket_snapshot,
@@ -550,6 +551,14 @@ TOOLS += [
                     "description": (
                         "done = erledigt (Standard), in_progress = in Arbeit, in_review = in Review, "
                         "in_test = in Test, open = wieder offen"
+                    ),
+                },
+                "resolution": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.RESOLUTION_CHOICES],
+                    "description": (
+                        "Nur mit status done: warum erledigt. done = erledigt (Standard), duplicate = "
+                        "Duplikat, wont_do = wird nicht gemacht, cannot_reproduce = nicht reproduzierbar"
                     ),
                 },
             },
@@ -1959,10 +1968,20 @@ def _task_set_status(user, arguments):
     before = visible_tasks(user).filter(pk=task_id).first()
     if before is None:
         raise ToolError("Diese Aufgabe gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    resolution = arguments.get("resolution") or ""
+    if resolution and (status != Task.STATUS_DONE or resolution not in dict(Task.RESOLUTION_CHOICES)):
+        raise ToolError(
+            "resolution geht nur mit status done: done, duplicate, wont_do oder cannot_reproduce."
+        )
     started = timezone.now()
-    task = set_task_status(user, task_id, status, via_assistant=True)
+    if resolution:
+        task = set_task_resolution(user, task_id, resolution, via_assistant=True)
+    else:
+        task = set_task_status(user, task_id, status, via_assistant=True)
     name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
     text = f"{name} ist jetzt {dict(Task.STATUS_CHOICES)[status]}."
+    if task.is_undone_resolution:
+        text = f"{name} ist jetzt erledigt ({task.resolution_label})."
     if status == Task.STATUS_DONE and not before.is_done and task.recurrence_rule != Task.RECURRENCE_NONE:
         following = (
             Task.objects.filter(
@@ -1996,7 +2015,7 @@ def _ticket_get(user, arguments):
     context = ticket_context(user, task)
     lines = [
         f"{task.key} ({task.kind_label}, task_id {task.pk}): {task.title}",
-        f"Status: {context['status_name']}",
+        f"Status: {context['status_name']}" + (f" ({task.resolution_label})" if task.resolution else ""),
         f"Projekt: {task.task_list.name} ({task.task_list.key})",
     ]
     if task.sprint_id:

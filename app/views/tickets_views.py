@@ -75,6 +75,7 @@ def ticket_shell_context(request, project, active, base_url=""):
         "create_form": create_form,
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
+        "resolution_choices": Task.RESOLUTION_CHOICES,
         "project_color_choices": TASK_COLOR_CHOICES,
         "ticket_labels": list(TaskLabel.objects.filter(owner=request.user)),
         "ticket_label_form": TaskLabelForm(auto_id="id_ticket_label_%s"),
