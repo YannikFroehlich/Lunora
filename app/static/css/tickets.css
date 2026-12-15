@@ -1694,6 +1694,11 @@
   line-height: 1.6;
 }
 
+/* Inside the comment feed (an <ol>) a list would otherwise count as nested and get circles. */
+.ticket-markdown ul {
+  list-style-type: disc;
+}
+
 .ticket-markdown ul.md-checklist {
   padding-left: 0;
   list-style: none;
@@ -2214,12 +2219,13 @@
   list-style: none;
 }
 
-.ticket-feed li {
+/* Only the feed's own entries: Markdown lists inside a comment are plain lists (LUNORA-84). */
+.ticket-feed > li {
   display: flex;
   gap: 10px;
 }
 
-.ticket-feed li > div {
+.ticket-feed > li > div {
   flex: 1;
   min-width: 0;
 }
