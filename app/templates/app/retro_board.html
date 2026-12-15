@@ -134,7 +134,13 @@
         {% include 'app/partials/retro_actions.html' %}
     </div>
     {% else %}
+    {% if board.icebreaker %}
+    {% include 'app/partials/retro_icebreaker.html' %}
+    {% endif %}
     <div class="retro-body{% if board.phase == 'discuss' or previous_actions is not None %} has-side{% endif %}">
+        {% if is_canvas %}
+        {% include 'app/partials/retro_canvas.html' %}
+        {% else %}
         <div class="retro-columns" style="--retro-columns: {{ columns|length }}">
             {% for column in columns %}
             <section class="retro-column glass-panel tone-{{ column.tone }}" aria-labelledby="retro-column-{{ column.id }}-title">
@@ -162,6 +168,7 @@
             </section>
             {% endfor %}
         </div>
+        {% endif %}
         {% if board.phase == 'discuss' %}
         {% include 'app/partials/retro_actions.html' %}
         {% elif previous_actions is not None %}
@@ -211,6 +218,103 @@
 </div>
 </section>
 
+{% if is_canvas %}
+<dialog class="retro-settings retro-canvas-add-dialog" id="retro-canvas-add-dialog" aria-labelledby="retro-canvas-add-title">
+    <form method="post" class="glass-panel retro-settings-panel" data-retro-add data-soft>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="retro_card_add">
+        <input type="hidden" name="pos_x" value="" data-canvas-add-x>
+        <input type="hidden" name="pos_y" value="" data-canvas-add-y>
+        <header class="retro-settings-head">
+            <h2 id="retro-canvas-add-title">Neue Haftnotiz</h2>
+            <button type="button" class="icon-button" data-canvas-add-close aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <label class="vocab-field">
+            <span>Text</span>
+            <textarea class="yf-textarea" name="text" rows="3" maxlength="{{ card_max_length }}" placeholder="Dein Gedanke …" required data-canvas-add-text></textarea>
+        </label>
+        {% if canvas_zones|length > 1 %}
+        <label class="vocab-field">
+            <span>Bereich</span>
+            <select class="yf-select" name="column_id" data-canvas-add-zone>
+                <option value="">Automatisch nach Position</option>
+                {% for zone in canvas_zones %}
+                <option value="{{ zone.id }}">{{ zone.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <fieldset class="retro-tone-picker">
+            <legend>Farbe</legend>
+            {% for tone_key, tone_label in tone_choices %}
+            <label class="retro-tone-choice tone-{{ tone_key }}">
+                <input type="radio" name="tone" value="{{ tone_key }}"{% if forloop.first %} checked{% endif %}>
+                <span>{{ tone_label }}</span>
+            </label>
+            {% endfor %}
+        </fieldset>
+        <div class="retro-settings-actions">
+            <button type="button" class="ghost-button" data-canvas-add-close>Abbrechen</button>
+            <button type="submit" class="primary-button">Hinzufügen</button>
+        </div>
+    </form>
+</dialog>
+{% if is_owner and canvas_templates %}
+<dialog class="retro-settings retro-canvas-design-dialog" id="retro-canvas-design-dialog" aria-labelledby="retro-canvas-design-title">
+    <div class="glass-panel retro-settings-panel">
+        <header class="retro-settings-head">
+            <h2 id="retro-canvas-design-title">Fläche &amp; Bereiche gestalten</h2>
+            <button type="button" class="icon-button" data-canvas-design-close aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <form method="post" class="retro-canvas-design-form" data-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="retro_canvas_template">
+            <fieldset class="retro-canvas-templates">
+                <legend>Vorlage wechseln</legend>
+                <div class="retro-canvas-template-grid">
+                    {% for tpl in canvas_templates %}
+                    <label class="retro-canvas-template-option">
+                        <input type="radio" name="canvas_template" value="{{ tpl.key }}"{% if board.canvas_template == tpl.key %} checked{% endif %}>
+                        <span class="retro-canvas-template-copy">
+                            <strong>{{ tpl.label }}</strong>
+                            <small>{{ tpl.description }}</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <div class="retro-settings-actions">
+                <button type="submit" class="primary-button is-compact">Vorlage übernehmen</button>
+            </div>
+        </form>
+        <section class="retro-invite" aria-labelledby="retro-canvas-zones-title">
+            <h3 id="retro-canvas-zones-title">Bereiche umbenennen &amp; einfärben</h3>
+            <div class="soft-contents" id="retro-canvas-zones-editor" data-soft-region>
+                <ul class="retro-canvas-design-zones">
+                    {% for zone in canvas_zones %}
+                    <li>
+                        <form method="post" class="retro-canvas-zone-edit-form" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_column_edit">
+                            <input type="hidden" name="column_id" value="{{ zone.id }}">
+                            <input class="yf-input" type="text" name="title" value="{{ zone.title }}" maxlength="{{ column_max_length }}" required aria-label="Name für Bereich {{ zone.title }}">
+                            <select class="yf-select is-sm" name="tone" aria-label="Farbe für Bereich {{ zone.title }}">
+                                {% for tone_key, tone_label in tone_choices %}
+                                <option value="{{ tone_key }}"{% if zone.tone == tone_key %} selected{% endif %}>{{ tone_label }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="ghost-button is-compact">Speichern</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+    </div>
+</dialog>
+{% endif %}
+{% endif %}
+
 {% if is_owner %}
 <dialog class="retro-settings" id="retro-settings-dialog" aria-labelledby="retro-settings-title">
     <div class="glass-panel retro-settings-panel">
@@ -222,6 +326,13 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_settings">
             <label class="vocab-field"><span>{{ settings_form.title.label }}</span>{{ settings_form.title }}</label>
+            <label class="vocab-field">
+                <span>{{ settings_form.icebreaker.label }}</span>
+                <input class="yf-input" type="text" name="icebreaker" id="{{ settings_form.icebreaker.id_for_label }}" value="{{ settings_form.icebreaker.value|default:'' }}" maxlength="{{ icebreaker_max_length }}" list="retro-settings-icebreaker-presets" placeholder="Optionale Einstiegsfrage …" autocomplete="off">
+            </label>
+            <datalist id="retro-settings-icebreaker-presets">
+                {% for preset in icebreaker_presets %}<option value="{{ preset }}">{% endfor %}
+            </datalist>
             <label class="vocab-field"><span>{{ settings_form.previous.label }}</span>{{ settings_form.previous }}</label>
             <fieldset class="retro-settings-limits">
                 <legend>Grenzen <small>(Karten 0 = unbegrenzt)</small></legend>

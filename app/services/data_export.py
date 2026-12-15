@@ -330,6 +330,9 @@ def _retros(user):
         retros.append(
             {
                 "title": board.title,
+                "icebreaker": board.icebreaker,
+                "mode": board.mode,
+                "canvas_template": board.canvas_template,
                 "phase": board.get_phase_display(),
                 "created_at": board.created_at,
                 "columns": list(columns.values()),
@@ -340,6 +343,15 @@ def _retros(user):
                         "grouped": topic["children"],
                         "votes": topic["votes"],
                         "discussed": topic["discussed"],
+                        **(
+                            {
+                                "pos_x": topic["pos_x"],
+                                "pos_y": topic["pos_y"],
+                                "tone": topic["tone"],
+                            }
+                            if board.mode == RetroBoard.MODE_CANVAS
+                            else {}
+                        ),
                     }
                     for topic in ranked_topics(board)
                 ],

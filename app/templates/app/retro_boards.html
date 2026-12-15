@@ -19,34 +19,100 @@
     </header>
 
     <section class="glass-panel uml-create-panel">
-        <form class="uml-create-form retro-create-form" method="post">
+        <form class="retro-create-form" method="post" data-retro-create-form>
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_create">
-            <label class="uml-create-field">
-                <span class="visually-hidden">Titel der neuen Retro</span>
-                <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                <input class="yf-input" type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Sprint 47 Retro“" required>
-            </label>
-            <label class="uml-relation-select whiteboard-template-select">
-                <span class="visually-hidden">Vorlage</span>
-                <select class="yf-select" name="template" title="Vorlage">
-                    {% for template in templates %}
-                    <option value="{{ template.key }}">{{ template.label }}{% if template.key == 'four_l' %}: {{ template.columns|join:" / " }}{% endif %}</option>
+            <div class="retro-create-top">
+                <label class="uml-create-field">
+                    <span class="visually-hidden">Titel der neuen Retro</span>
+                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                    <input class="yf-input" type="text" name="title" maxlength="{{ title_max_length }}" placeholder="Titel, z. B. „Sprint 47 Retro“" required>
+                </label>
+                {% if previous_choices %}
+                <label class="uml-relation-select whiteboard-template-select">
+                    <span class="visually-hidden">Actions aus Retro</span>
+                    <select class="yf-select" name="previous_id" title="Actions aus Retro">
+                        {% for choice in previous_choices %}
+                        <option value="{{ choice.id }}"{% if forloop.first %} selected{% endif %}>Actions aus „{{ choice.title|truncatechars:30 }}“</option>
+                        {% endfor %}
+                        <option value="">Ohne letzte Actions</option>
+                    </select>
+                </label>
+                {% endif %}
+                <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Retro</button>
+            </div>
+
+            <fieldset class="retro-mode-picker">
+                <legend>Modus</legend>
+                <label class="retro-mode-option">
+                    <input type="radio" name="mode" value="columns" checked>
+                    <span class="retro-mode-preview is-columns" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </span>
+                    <span class="retro-mode-copy">
+                        <strong>Spalten</strong>
+                        <small>Feste Spalten, klassische Karten</small>
+                    </span>
+                </label>
+                <label class="retro-mode-option">
+                    <input type="radio" name="mode" value="canvas">
+                    <span class="retro-mode-preview is-canvas" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </span>
+                    <span class="retro-mode-copy">
+                        <strong>Freie Fläche</strong>
+                        <small>Haftnotizen auf Bildvorlage (Metro-Retro-Stil)</small>
+                    </span>
+                </label>
+            </fieldset>
+
+            <div class="retro-template-panel" data-retro-mode-panel="columns">
+                <label class="retro-template-select-label">
+                    <span>Spalten-Vorlage</span>
+                    <select class="yf-select" name="template" title="Spalten-Vorlage">
+                        {% for template in templates %}
+                        <option value="{{ template.key }}">{{ template.label }}{% if template.key == 'four_l' %}: {{ template.columns|join:" / " }}{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+
+            <fieldset class="retro-canvas-templates" data-retro-mode-panel="canvas" hidden>
+                <legend>Flächen-Vorlage</legend>
+                <div class="retro-canvas-template-grid">
+                    {% for tpl in canvas_templates %}
+                    <label class="retro-canvas-template-option">
+                        <input type="radio" name="canvas_template" value="{{ tpl.key }}"{% if forloop.first %} checked{% endif %}>
+                        <span class="retro-canvas-thumb" aria-hidden="true">
+                            {% if tpl.key == 'sailboat' %}
+                            <svg viewBox="0 0 80 50" fill="none"><rect width="80" height="28" fill="#38bdf8" opacity=".16"/><rect y="28" width="80" height="22" fill="#0ea5e9" opacity=".22"/><circle cx="67" cy="11" r="6" fill="#f59e0b" opacity=".75"/><path d="M24 31 L54 31 L48 38 L30 38 Z" fill="#b45309" opacity=".75"/><path d="M39 9 L39 30 L52 27 Z" fill="currentColor" opacity=".7"/><path d="M38 14 L27 29 L38 29 Z" fill="currentColor" opacity=".45"/><path d="M8 16 Q16 13 24 16" stroke="#22c55e" stroke-width="1.8" stroke-linecap="round"/></svg>
+                            {% elif tpl.key == 'balloon' %}
+                            <svg viewBox="0 0 80 50" fill="none"><rect width="80" height="50" fill="#60a5fa" opacity=".14"/><ellipse cx="40" cy="19" rx="13" ry="15" fill="#f97316" opacity=".68"/><path d="M40 4 Q35 19 37 33 M40 4 Q45 19 43 33" stroke="#fff" stroke-width="1" opacity=".5"/><rect x="36" y="37" width="8" height="6" rx="1.5" fill="#b45309" opacity=".8"/><line x1="37" y1="33" x2="37" y2="37" stroke="#78350f" stroke-width="1.2"/><line x1="43" y1="33" x2="43" y2="37" stroke="#78350f" stroke-width="1.2"/><ellipse cx="64" cy="14" rx="8" ry="4" fill="#8b5cf6" opacity=".45"/></svg>
+                            {% elif tpl.key == 'starfish' %}
+                            <svg viewBox="0 0 80 50" fill="none"><circle cx="40" cy="25" r="21" fill="#14b8a6" opacity=".14"/><polygon points="40,5 45,19 60,19 48,28 52,43 40,34 28,43 32,28 20,19 35,19" fill="#14b8a6" opacity=".55" stroke="#0d9488" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                            {% elif tpl.key == 'mad_sad_glad' %}
+                            <svg viewBox="0 0 80 50" fill="none"><rect x="4" y="6" width="22" height="38" rx="4" fill="#ef4444" opacity=".28" stroke="#ef4444" stroke-opacity=".5"/><rect x="29" y="6" width="22" height="38" rx="4" fill="#3b82f6" opacity=".28" stroke="#3b82f6" stroke-opacity=".5"/><rect x="54" y="6" width="22" height="38" rx="4" fill="#22c55e" opacity=".28" stroke="#22c55e" stroke-opacity=".5"/></svg>
+                            {% else %}
+                            <svg viewBox="0 0 80 50" fill="none"><rect x="6" y="6" width="68" height="38" rx="5" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" opacity=".45"/><rect x="15" y="13" width="18" height="13" rx="2.5" fill="#f59e0b" opacity=".55"/><rect x="44" y="21" width="18" height="13" rx="2.5" fill="#3b82f6" opacity=".55"/></svg>
+                            {% endif %}
+                        </span>
+                        <span class="retro-canvas-template-copy">
+                            <strong>{{ tpl.label }}</strong>
+                            <small>{{ tpl.description }}</small>
+                        </span>
+                    </label>
                     {% endfor %}
-                </select>
-            </label>
-            {% if previous_choices %}
-            <label class="uml-relation-select whiteboard-template-select">
-                <span class="visually-hidden">Actions aus Retro</span>
-                <select class="yf-select" name="previous_id" title="Actions aus Retro">
-                    {% for choice in previous_choices %}
-                    <option value="{{ choice.id }}"{% if forloop.first %} selected{% endif %}>Actions aus „{{ choice.title|truncatechars:30 }}“</option>
-                    {% endfor %}
-                    <option value="">Ohne letzte Actions</option>
-                </select>
-            </label>
-            {% endif %}
-            <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Retro</button>
+                </div>
+            </fieldset>
+            <div class="retro-icebreaker-create">
+                <label class="retro-template-select-label is-wide">
+                    <span>Icebreaker (optional)</span>
+                    <input class="yf-input" type="text" name="icebreaker" maxlength="{{ icebreaker_max_length }}" list="retro-icebreaker-presets" placeholder="Optionale Einstiegsfrage, z. B. „Wenn dieser Sprint ein Wetter wäre …“" autocomplete="off">
+                </label>
+                <datalist id="retro-icebreaker-presets">
+                    {% for preset in icebreaker_presets %}<option value="{{ preset }}">{% endfor %}
+                </datalist>
+            </div>
         </form>
     </section>
 
@@ -65,7 +131,7 @@
             <a class="uml-diagram-link" href="{% url 'retro_board' board.id %}">
                 <span class="tool-card-icon" aria-hidden="true"><i class="fa-solid {% if board.is_done %}fa-circle-check{% else %}fa-clock-rotate-left{% endif %}"></i></span>
                 <span>
-                    <strong>{{ board.title }}</strong>
+                    <strong>{{ board.title }}{% if board.is_canvas %} <span class="retro-mode-badge">{{ board.canvas_template_label|default:"Fläche" }}</span>{% endif %}</strong>
                     <small>{{ board.phase }} · {{ board.card_count }} Karte(n) · {{ board.participant_count }} dabei · geändert {{ board.updated_label }}{% if not board.is_own %} · von {{ board.owner_name }}{% endif %}</small>
                 </span>
             </a>
@@ -86,4 +152,8 @@
     </div>
     {% endif %}
 </section>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% versioned_static 'js/retro.js' %}"></script>
 {% endblock %}

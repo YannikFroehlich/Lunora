@@ -18,12 +18,14 @@ from app.services.user_preferences import format_user_datetime
 from app.views.navigation import posted_id
 
 TITLE_MAX_LENGTH = RetroBoard._meta.get_field("title").max_length
+ICEBREAKER_MAX_LENGTH = RetroBoard._meta.get_field("icebreaker").max_length
 CARD_MAX_LENGTH = RetroCard._meta.get_field("text").max_length
 COLUMN_MAX_LENGTH = RetroColumn._meta.get_field("title").max_length
 ACTION_MAX_LENGTH = RetroAction._meta.get_field("title").max_length
 ACTION_DESCRIPTION_MAX_LENGTH = RetroAction._meta.get_field("description").max_length
 # Per participant and minute; generous for clicking votes, tight enough to stop a script.
 ACTIONS_PER_MINUTE = 120
+CURSORS_PER_MINUTE = 180
 JOINS_PER_HOUR = 30
 OWNER_FORMS = {
     "retro_phase",
@@ -37,6 +39,7 @@ OWNER_FORMS = {
     "retro_column_edit",
     "retro_column_move",
     "retro_column_delete",
+    "retro_canvas_template",
     "retro_participants_remove",
     "retro_hand_over",
     "retro_link_renew",
@@ -83,8 +86,24 @@ def retro_boards(request):
         if not title:
             django_messages.error(request, "Der Titel darf nicht leer sein.")
             return redirect("retro_boards")
+        mode = request.POST.get("mode", RetroBoard.MODE_COLUMNS)
+        if mode not in dict(RetroBoard.MODE_CHOICES):
+            django_messages.error(request, "Bitte wähle einen gültigen Modus.")
+            return redirect("retro_boards")
+        canvas_template = request.POST.get("canvas_template", "")
+        if mode == RetroBoard.MODE_CANVAS and canvas_template not in retro.CANVAS_TEMPLATES:
+            django_messages.error(request, "Bitte wähle eine gültige Flächen-Vorlage.")
+            return redirect("retro_boards")
         previous = retro.previous_choices(request.user).filter(pk=posted_id(request, "previous_id")).first()
-        board = retro.create_retro(request.user, title, request.POST.get("template", ""), previous)
+        board = retro.create_retro(
+            request.user,
+            title,
+            request.POST.get("template", ""),
+            previous,
+            mode=mode,
+            canvas_template=canvas_template,
+            icebreaker=_text(request, "icebreaker", ICEBREAKER_MAX_LENGTH),
+        )
         return redirect("retro_board", board_id=board.pk)
 
     boards = (
@@ -98,6 +117,10 @@ def retro_boards(request):
         {
             "id": board.pk,
             "title": board.title,
+            "mode": board.mode,
+            "mode_label": board.get_mode_display(),
+            "is_canvas": board.mode == RetroBoard.MODE_CANVAS,
+            "canvas_template_label": board.get_canvas_template_display() if board.canvas_template else "",
             "phase": board.get_phase_display(),
             "is_done": board.phase == RetroBoard.PHASE_DONE,
             "card_count": board.card_count,
@@ -132,7 +155,18 @@ def retro_boards(request):
                 {"key": key, "label": label, "columns": [name for name, _tone in columns]}
                 for key, (label, columns) in retro.TEMPLATES.items()
             ],
+            "canvas_templates": [
+                {
+                    "key": key,
+                    "label": spec["label"],
+                    "description": spec["description"],
+                    "zones": [zone["title"] for zone in spec["zones"]],
+                }
+                for key, spec in retro.CANVAS_TEMPLATES.items()
+            ],
             "title_max_length": TITLE_MAX_LENGTH,
+            "icebreaker_max_length": ICEBREAKER_MAX_LENGTH,
+            "icebreaker_presets": retro.ICEBREAKER_PRESETS,
             # Preselects the newest, since retros usually follow up on the last one.
             "previous_choices": list(retro.previous_choices(request.user).values("id", "title")),
         },
@@ -218,6 +252,8 @@ def _handle_owner(request, board, form_name):
             if form_name == "retro_column_add":
                 return retro.add_column(board, column, title, tone)
             retro.edit_column(column, title, tone)
+    elif form_name == "retro_canvas_template":
+        return retro.set_canvas_template(board, request.POST.get("canvas_template", ""))
     elif form_name == "retro_participants_remove":
         ids = [int(value) for value in request.POST.getlist("participant_id") if value.isdigit()]
         removed = retro.remove_participants(board, ids)
@@ -251,11 +287,19 @@ def _handle_owner(request, board, form_name):
 
 
 def _handle_participant(request, board, participant, form_name):
-    """Returns an error text or None."""
+    """Returns an error text, a response (e.g. JsonResponse) or None."""
     if form_name == "retro_card_add":
-        column = get_object_or_404(board.columns, pk=posted_id(request, "column_id"))
+        column_id = posted_id(request, "column_id")
+        column = board.columns.filter(pk=column_id).first() if column_id else None
+        if board.mode != RetroBoard.MODE_CANVAS and column is None:
+            raise Http404
         text = _text(request, "text", CARD_MAX_LENGTH)
-        return retro.add_card(board, participant, column, text) if text else "Die Karte ist leer."
+        if not text:
+            return "Die Karte ist leer."
+        pos_x = request.POST.get("pos_x") if request.POST.get("pos_x") not in (None, "") else None
+        pos_y = request.POST.get("pos_y") if request.POST.get("pos_y") not in (None, "") else None
+        tone = request.POST.get("tone", "")
+        return retro.add_card(board, participant, column, text, pos_x=pos_x, pos_y=pos_y, tone=tone)
     if form_name == "retro_action_add":
         title, description, assignee = _action_fields(request, board)
         if not title:
@@ -264,6 +308,10 @@ def _handle_participant(request, board, participant, form_name):
         return None
     if form_name == "retro_rate":
         return retro.rate(board, participant, posted_id(request, "score"))
+    if form_name == "retro_icebreaker_answer":
+        return retro.set_icebreaker_answer(
+            board, participant, _text(request, "answer", ICEBREAKER_MAX_LENGTH)
+        )
     if form_name == "retro_action_done":
         action = get_object_or_404(retro.reviewable_actions(board), pk=posted_id(request, "action_id"))
         return retro.set_action_done(action, request.POST.get("done") == "1")
@@ -287,6 +335,46 @@ def _handle_participant(request, board, participant, form_name):
     card = get_object_or_404(board.cards.select_related("group"), pk=posted_id(request, "card_id"))
     if form_name == "retro_vote":
         return retro.vote(board, participant, card, -1 if request.POST.get("direction") == "down" else 1)
+    if form_name == "retro_card_move":
+        column_id = posted_id(request, "column_id")
+        target_col = board.columns.filter(pk=column_id).first() if column_id else None
+        raw_x = request.POST.get("pos_x")
+        raw_y = request.POST.get("pos_y")
+        if (raw_x in (None, "") or raw_y in (None, "")) and target_col is not None:
+            pos_x, pos_y = retro.default_position_for_column(board, target_col)
+        else:
+            pos_x, pos_y = raw_x, raw_y
+        error = retro.move_card(board, participant, card, pos_x, pos_y, column=target_col)
+        if "application/json" in request.headers.get("Accept", ""):
+            if error:
+                return JsonResponse({"ok": False, "error": error}, status=400)
+            retro.touch_board(board)
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "version": retro.board_version(board),
+                    "card_id": card.pk,
+                    "pos_x": card.pos_x,
+                    "pos_y": card.pos_y,
+                    "column_id": card.column_id,
+                }
+            )
+        return error
+    if form_name == "retro_card_tone":
+        error = retro.set_card_tone(board, participant, card, request.POST.get("tone", ""))
+        if "application/json" in request.headers.get("Accept", ""):
+            if error:
+                return JsonResponse({"ok": False, "error": error}, status=400)
+            retro.touch_board(board)
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "version": retro.board_version(board),
+                    "card_id": card.pk,
+                    "tone": card.tone,
+                }
+            )
+        return error
     # Phases are checked here, not just hidden in the template: a stale page or a hand-made POST
     # must not move votes between groups or change a card people already voted on.
     if form_name in {"retro_group", "retro_ungroup"}:
@@ -328,9 +416,19 @@ def retro_board(request, board_id):
         raise Http404
     if request.method == "GET" and "version" in request.GET:
         return JsonResponse({"version": retro.board_version(board)}, headers={"Cache-Control": "no-store"})
+    if request.method == "GET" and "canvas_state" in request.GET:
+        return JsonResponse(
+            retro.canvas_live_state(board, participant), headers={"Cache-Control": "no-store"}
+        )
 
     if request.method == "POST":
         form_name = request.POST.get("form_name", "")
+        if form_name == "retro_cursor":
+            if count_hit(f"retro-cursor:{participant.pk}", 60) <= CURSORS_PER_MINUTE:
+                retro.update_canvas_cursor(
+                    board, participant, request.POST.get("pos_x"), request.POST.get("pos_y")
+                )
+            return JsonResponse({"ok": True})
         if count_hit(f"retro-post:{participant.pk}", 60) > ACTIONS_PER_MINUTE:
             django_messages.error(request, "Zu viele Aktionen. Bitte warte kurz.")
             return redirect("retro_board", board_id=board.pk)
@@ -359,6 +457,8 @@ def retro_board(request, board_id):
             "tone_choices": RetroColumn.TONE_CHOICES,
             "action_max_length": ACTION_MAX_LENGTH,
             "action_description_max_length": ACTION_DESCRIPTION_MAX_LENGTH,
+            "icebreaker_max_length": ICEBREAKER_MAX_LENGTH,
+            "icebreaker_presets": retro.ICEBREAKER_PRESETS,
             "is_guest": participant.user_id is None,
         }
     )
@@ -367,4 +467,13 @@ def retro_board(request, board_id):
         context["join_url"] = request.build_absolute_uri(reverse("retro_join", args=[board.join_token]))
         context["next_title"] = retro.next_title(board.title)
         context["title_max_length"] = TITLE_MAX_LENGTH
+        if board.mode == RetroBoard.MODE_CANVAS:
+            context["canvas_templates"] = [
+                {
+                    "key": key,
+                    "label": spec["label"],
+                    "description": spec["description"],
+                }
+                for key, spec in retro.CANVAS_TEMPLATES.items()
+            ]
     return _private(render(request, "app/retro_board.html", context))

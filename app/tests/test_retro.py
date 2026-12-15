@@ -643,3 +643,445 @@ class RetroTests(TestCase):
         self.assertIn("Exportiert", content)
         self.assertNotIn(self.board.join_token, content)
         self.assertEqual(json.loads(content)[0]["title"], "Sprint 47")
+
+
+class RetroCanvasModelTests(TestCase):
+    """LUNORA-105: canvas mode, card positions, template zones, duplicate and export."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="lea", email="lea@example.com", password="secret-12345"
+        )
+        self.other = User.objects.create_user(
+            username="ben", email="ben@example.com", password="secret-12345"
+        )
+
+    def test_create_canvas_board_clamps_positions_derives_zones_duplicates_and_exports(self):
+        from app.services.retro import (
+            CANVAS_CARD_HEIGHT,
+            CANVAS_CARD_WIDTH,
+            CANVAS_HEIGHT,
+            CANVAS_WIDTH,
+            add_card,
+            clamp_canvas_position,
+            duplicate_retro,
+            move_card,
+            set_card_tone,
+            set_phase,
+        )
+
+        board = create_retro(
+            self.owner,
+            "Sprint 12 Segelboot",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        self.assertEqual(board.mode, RetroBoard.MODE_CANVAS)
+        self.assertEqual(board.canvas_template, RetroBoard.CANVAS_SAILBOAT)
+        self.assertEqual(
+            list(board.columns.values_list("title", flat=True)),
+            ["Rückenwind", "Insel / Ziel", "Anker", "Riffe / Risiken"],
+        )
+
+        # Coordinates clamp to the valid canvas area.
+        self.assertEqual(clamp_canvas_position(-50, 9999), (0, CANVAS_HEIGHT - CANVAS_CARD_HEIGHT))
+        self.assertEqual(clamp_canvas_position(9999, -10), (CANVAS_WIDTH - CANVAS_CARD_WIDTH, 0))
+
+        owner_p = board.participants.get(user=self.owner)
+        # Adding a card in bottom-right derives "Riffe / Risiken" zone and clamps out-of-bounds coords.
+        error = add_card(board, owner_p, None, "API-Timeout", pos_x=9999, pos_y=9999, tone="red")
+        self.assertIsNone(error)
+        card = board.cards.get()
+        self.assertEqual(
+            (card.pos_x, card.pos_y, card.tone, card.column.title),
+            (CANVAS_WIDTH - CANVAS_CARD_WIDTH, CANVAS_HEIGHT - CANVAS_CARD_HEIGHT, "red", "Riffe / Risiken"),
+        )
+
+        # Moving the card to top-left updates its zone column to "Rückenwind".
+        self.assertIsNone(move_card(board, owner_p, card, 40, 40))
+        card.refresh_from_db()
+        self.assertEqual((card.pos_x, card.pos_y, card.column.title), (40, 40, "Rückenwind"))
+
+        # Changing sticky note tone works in collect/group, rejected in vote.
+        self.assertIsNone(set_card_tone(board, owner_p, card, "blue"))
+        card.refresh_from_db()
+        self.assertEqual(card.tone, "blue")
+        set_phase(board, RetroBoard.PHASE_VOTE)
+        self.assertIsNotNone(move_card(board, owner_p, card, 100, 100))
+        self.assertIsNotNone(set_card_tone(board, owner_p, card, "green"))
+
+        # Follow-up retro preserves mode, canvas_template and zones.
+        follow_up = duplicate_retro(board, "Sprint 13 Segelboot")
+        self.assertEqual(follow_up.mode, RetroBoard.MODE_CANVAS)
+        self.assertEqual(follow_up.canvas_template, RetroBoard.CANVAS_SAILBOAT)
+        self.assertEqual(
+            list(follow_up.columns.values_list("title", flat=True)),
+            ["Rückenwind", "Insel / Ziel", "Anker", "Riffe / Risiken"],
+        )
+
+        # Data export includes mode, canvas_template and card coordinates/tone.
+        buffer = BytesIO()
+        write_user_export(self.owner, buffer)
+        exported = json.loads(zipfile.ZipFile(buffer).read("retros.json").decode())
+        first = next(row for row in exported if row["title"] == "Sprint 12 Segelboot")
+        self.assertEqual(first["mode"], "canvas")
+        self.assertEqual(first["canvas_template"], "sailboat")
+        self.assertEqual(first["topics"][0]["pos_x"], 40)
+        self.assertEqual(first["topics"][0]["pos_y"], 40)
+        self.assertEqual(first["topics"][0]["tone"], "blue")
+
+    def test_create_dialog_supports_mode_and_canvas_template_validation(self):
+        self.client.login(username="lea", password="secret-12345")
+        page = self.client.get("/tools/retro/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'name="mode"')
+        self.assertContains(page, 'value="canvas"')
+        self.assertContains(page, "Segelboot")
+        self.assertContains(page, "Heißluftballon")
+        self.assertContains(page, "Seestern")
+
+        # Invalid mode is rejected.
+        bad_mode = self.client.post(
+            "/tools/retro/",
+            {"form_name": "retro_create", "title": "Ungültig", "mode": "bogus"},
+        )
+        self.assertEqual(bad_mode.status_code, 302)
+        self.assertFalse(RetroBoard.objects.filter(title="Ungültig").exists())
+
+        # Invalid canvas template is rejected.
+        bad_tpl = self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Fehlende Vorlage",
+                "mode": "canvas",
+                "canvas_template": "unknown",
+            },
+        )
+        self.assertEqual(bad_tpl.status_code, 302)
+        self.assertFalse(RetroBoard.objects.filter(title="Fehlende Vorlage").exists())
+
+        # Valid canvas creation redirects to the new board and shows badge on list.
+        resp = self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Ballon-Retro",
+                "mode": "canvas",
+                "canvas_template": "balloon",
+            },
+        )
+        board = RetroBoard.objects.get(title="Ballon-Retro")
+        self.assertRedirects(resp, f"/tools/retro/{board.pk}/", fetch_redirect_response=False)
+        self.assertEqual((board.mode, board.canvas_template), ("canvas", "balloon"))
+        list_page = self.client.get("/tools/retro/")
+        self.assertContains(list_page, "Heißluftballon")
+
+    def test_canvas_view_renders_svg_stickies_and_handles_move_and_tone_posts(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Segelboot-Test",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        url = f"/tools/retro/{board.pk}/"
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "data-retro-canvas-stage")
+        self.assertContains(page, "Rückenwind")
+        self.assertContains(page, "retro-canvas-add-dialog")
+
+        # Add a sticky note at coordinates via POST.
+        self.client.post(
+            url,
+            {
+                "form_name": "retro_card_add",
+                "text": "Gute Doku",
+                "pos_x": "120",
+                "pos_y": "140",
+                "tone": "green",
+            },
+        )
+        card = board.cards.get()
+        self.assertEqual(
+            (card.pos_x, card.pos_y, card.tone, card.column.title), (120, 140, "green", "Rückenwind")
+        )
+
+        # Move via JSON POST (pointer drag).
+        move_resp = self.client.post(
+            url,
+            {
+                "form_name": "retro_card_move",
+                "card_id": card.pk,
+                "pos_x": "1100",
+                "pos_y": "700",
+            },
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(move_resp.status_code, 200)
+        payload = move_resp.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual((payload["pos_x"], payload["pos_y"]), (1100, 700))
+        card.refresh_from_db()
+        self.assertEqual(card.column.title, "Riffe / Risiken")
+
+        # Change sticky note color via JSON POST (optimistic canvas path).
+        tone_resp = self.client.post(
+            url,
+            {"form_name": "retro_card_tone", "card_id": card.pk, "tone": "violet"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(tone_resp.status_code, 200)
+        self.assertEqual(tone_resp.json()["tone"], "violet")
+        card.refresh_from_db()
+        self.assertEqual(card.tone, "violet")
+
+    def test_canvas_live_state_and_participant_cursors(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Live-Fläche",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_BALLOON,
+        )
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        url = f"/tools/retro/{board.pk}/"
+
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Schneller Build", "pos_x": "200", "pos_y": "180"}
+        )
+        card = board.cards.get()
+
+        # Guest sends a cursor position; owner sees Kim's cursor, guest does not see their own.
+        cursor_resp = guest.post(
+            url,
+            {"form_name": "retro_cursor", "pos_x": "640", "pos_y": "320"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(cursor_resp.status_code, 200)
+
+        owner_state = self.client.get(f"{url}?canvas_state=1").json()
+        self.assertEqual(owner_state["phase"], "collect")
+        self.assertEqual(owner_state["positions"][0]["id"], card.pk)
+        self.assertEqual((owner_state["positions"][0]["x"], owner_state["positions"][0]["y"]), (200, 180))
+        self.assertEqual(len(owner_state["cursors"]), 1)
+        self.assertEqual(owner_state["cursors"][0]["name"], "Kim")
+        self.assertEqual((owner_state["cursors"][0]["x"], owner_state["cursors"][0]["y"]), (640, 320))
+
+        guest_state = guest.get(f"{url}?canvas_state=1").json()
+        self.assertEqual(guest_state["cursors"], [])
+
+    def test_canvas_phases_hidden_cards_grouping_voting_presenting_and_guards(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Phasen-Fläche",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+            hide_cards=True,
+            hide_votes=True,
+        )
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        url = f"/tools/retro/{board.pk}/"
+
+        # Collect: guest adds a card; owner does NOT receive guest's text while hide_cards is on.
+        guest.post(
+            url, {"form_name": "retro_card_add", "text": "Geheimer Gasttext", "pos_x": "100", "pos_y": "120"}
+        )
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Eigener Text", "pos_x": "900", "pos_y": "120"}
+        )
+        guest_card = board.cards.get(text="Geheimer Gasttext")
+        owner_card = board.cards.get(text="Eigener Text")
+
+        owner_collect = self.client.get(url)
+        self.assertNotContains(owner_collect, "Geheimer Gasttext")
+        self.assertContains(owner_collect, "verdeckt")
+        self.assertContains(owner_collect, "Eigener Text")
+
+        # Grouping rejected during collect.
+        self.client.post(
+            url, {"form_name": "retro_group", "card_id": guest_card.pk, "target_id": owner_card.pk}
+        )
+        guest_card.refresh_from_db()
+        self.assertIsNone(guest_card.group_id)
+
+        # Group phase: cards revealed, grouping & ungrouping work.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "group"})
+        owner_group = self.client.get(url)
+        self.assertContains(owner_group, "Geheimer Gasttext")
+        self.client.post(
+            url, {"form_name": "retro_group", "card_id": guest_card.pk, "target_id": owner_card.pk}
+        )
+        guest_card.refresh_from_db()
+        self.assertEqual(guest_card.group_id, owner_card.pk)
+
+        # Vote phase: voting works, hide_votes hides guest's votes from owner, move/tone rejected.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "vote"})
+        guest.post(url, {"form_name": "retro_vote", "card_id": owner_card.pk})
+        move_blocked = self.client.post(
+            url,
+            {"form_name": "retro_card_move", "card_id": owner_card.pk, "pos_x": "300", "pos_y": "300"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(move_blocked.status_code, 400)
+        owner_vote_ctx = self.client.get(url).context["canvas_cards"][0]
+        self.assertIsNone(owner_vote_ctx["votes"])
+
+        # Discuss phase: votes shown, presenting and discussed work.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "discuss"})
+        self.client.post(url, {"form_name": "retro_present", "card_id": owner_card.pk})
+        discuss_page = self.client.get(url)
+        self.assertIsNotNone(discuss_page.context["presented"])
+        self.assertEqual(discuss_page.context["presented"]["votes"], 1)
+        self.client.post(url, {"form_name": "retro_discussed", "card_id": owner_card.pk, "discussed": "1"})
+        owner_card.refresh_from_db()
+        self.assertTrue(owner_card.discussed)
+
+    def test_canvas_actions_previous_actions_rating_summary_note_and_guest_access(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Sprint 14 Segelboot",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        url = f"/tools/retro/{board.pk}/"
+
+        # Non-participant gets 404.
+        stranger = Client()
+        stranger.login(username="ben", password="secret-12345")
+        self.assertEqual(stranger.get(url).status_code, 404)
+
+        # Guest joins via invite link, adds a card in "Riffe / Risiken", owner adds one in "Rückenwind".
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Gutes Pairing", "pos_x": "100", "pos_y": "100"}
+        )
+        guest.post(
+            url, {"form_name": "retro_card_add", "text": "Flaky Tests", "pos_x": "1100", "pos_y": "700"}
+        )
+
+        # Discuss phase shows Actions sidebar; guest adds an action.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "discuss"})
+        discuss = guest.get(url)
+        self.assertContains(discuss, "Actions")
+        guest.post(url, {"form_name": "retro_action_add", "title": "CI stabilisieren"})
+
+        # Done phase: rating, summary, and save_as_note groups cards by template zones.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "done"})
+        self.client.post(url, {"form_name": "retro_rate", "score": "5"})
+        guest.post(url, {"form_name": "retro_rate", "score": "4"})
+        done_page = self.client.get(url)
+        self.assertContains(done_page, "Zusammenfassung")
+        self.assertContains(done_page, "CI stabilisieren")
+
+        self.client.post(url, {"form_name": "retro_note"})
+        note = Note.objects.get()
+        self.assertIn("Rückenwind", note.plain_text)
+        self.assertIn("Gutes Pairing", note.plain_text)
+        self.assertIn("Riffe / Risiken", note.plain_text)
+        self.assertIn("Flaky Tests", note.plain_text)
+        self.assertIn("CI stabilisieren", note.plain_text)
+
+        # Follow-up canvas retro preserves mode/template and shows previous actions during collect.
+        self.client.post(url, {"form_name": "retro_duplicate", "title": "Sprint 15 Segelboot"})
+        follow_up = RetroBoard.objects.get(title="Sprint 15 Segelboot")
+        self.assertEqual((follow_up.mode, follow_up.canvas_template), ("canvas", "sailboat"))
+        follow_page = self.client.get(f"/tools/retro/{follow_up.pk}/")
+        self.assertContains(follow_page, "CI stabilisieren")
+
+        # Owner can switch canvas preset live while keeping existing cards, and customize zone names.
+        self.client.post(
+            url, {"form_name": "retro_canvas_template", "canvas_template": RetroBoard.CANVAS_STARFISH}
+        )
+        board.refresh_from_db()
+        self.assertEqual(board.canvas_template, RetroBoard.CANVAS_STARFISH)
+        self.assertEqual(board.columns.count(), 5)
+        self.assertEqual(board.cards.count(), 2)
+
+        first_zone = board.columns.first()
+        self.client.post(
+            url,
+            {
+                "form_name": "retro_column_edit",
+                "column_id": first_zone.pk,
+                "title": "Mehr Automatisierung",
+                "tone": "violet",
+            },
+        )
+        first_zone.refresh_from_db()
+        self.assertEqual((first_zone.title, first_zone.tone), ("Mehr Automatisierung", "violet"))
+
+    def test_icebreaker_works_in_column_and_canvas_modes(self):
+        self.client.login(username="lea", password="secret-12345")
+
+        # Create column retro with an icebreaker.
+        self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Spalten-Icebreaker",
+                "mode": "columns",
+                "template": "start_stop",
+                "icebreaker": "Welches Wetter war der Sprint?",
+            },
+        )
+        col_board = RetroBoard.objects.get(title="Spalten-Icebreaker")
+        self.assertEqual(col_board.icebreaker, "Welches Wetter war der Sprint?")
+        col_url = f"/tools/retro/{col_board.pk}/"
+        self.assertContains(self.client.get(col_url), "Welches Wetter war der Sprint?")
+
+        # Owner and guest answer the icebreaker.
+        guest = Client()
+        guest.post(f"/retro/join/{col_board.join_token}/", {"name": "Kim"})
+        self.client.post(col_url, {"form_name": "retro_icebreaker_answer", "answer": "Sonnig mit Böen"})
+        guest.post(col_url, {"form_name": "retro_icebreaker_answer", "answer": "Heiter"})
+        page = self.client.get(col_url)
+        self.assertContains(page, "Sonnig mit Böen")
+        self.assertContains(page, "Heiter")
+
+        # Note export includes icebreaker and answers.
+        self.client.post(col_url, {"form_name": "retro_phase", "phase": "done"})
+        self.client.post(col_url, {"form_name": "retro_note"})
+        note = Note.objects.get()
+        self.assertIn("Welches Wetter war der Sprint?", note.plain_text)
+        self.assertIn("Sonnig mit Böen", note.plain_text)
+
+        # Canvas retro with icebreaker set via settings dialog.
+        canvas_board = create_retro(
+            self.owner,
+            "Canvas-Icebreaker",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        canvas_url = f"/tools/retro/{canvas_board.pk}/"
+        self.client.post(
+            canvas_url,
+            {
+                "form_name": "retro_settings",
+                "title": canvas_board.title,
+                "icebreaker": "Ein Wort für heute?",
+                "max_cards": 5,
+                "votes_per_person": 5,
+                "votes_per_card": 3,
+                "timer_minutes": 5,
+                "anonymous": "on",
+                "hide_cards": "on",
+                "hide_votes": "on",
+                "join_enabled": "on",
+            },
+        )
+        canvas_board.refresh_from_db()
+        self.assertEqual(canvas_board.icebreaker, "Ein Wort für heute?")
+        self.assertContains(self.client.get(canvas_url), "Ein Wort für heute?")

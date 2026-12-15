@@ -5,9 +5,11 @@ session (``retro_guests``), which is what identifies them on later requests."""
 
 import re
 import secrets
+import time
 from collections import defaultdict
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -29,7 +31,84 @@ TEMPLATES = {
     ),
     "blank": ("Leer", [("Notizen", "sand")]),
 }
+CANVAS_WIDTH = 1600
+CANVAS_HEIGHT = 1000
+CANVAS_CARD_WIDTH = 220
+CANVAS_CARD_HEIGHT = 140
+CANVAS_TEMPLATES = {
+    RetroBoard.CANVAS_SAILBOAT: {
+        "label": "Segelboot",
+        "description": "Rückenwind, Insel, Anker und Riffe",
+        "zones": [
+            {"key": "wind", "title": "Rückenwind", "tone": "green", "x": 0, "y": 0, "w": 800, "h": 500},
+            {"key": "island", "title": "Insel / Ziel", "tone": "blue", "x": 800, "y": 0, "w": 800, "h": 500},
+            {"key": "anchor", "title": "Anker", "tone": "sand", "x": 0, "y": 500, "w": 800, "h": 500},
+            {
+                "key": "reefs",
+                "title": "Riffe / Risiken",
+                "tone": "red",
+                "x": 800,
+                "y": 500,
+                "w": 800,
+                "h": 500,
+            },
+        ],
+    },
+    RetroBoard.CANVAS_BALLOON: {
+        "label": "Heißluftballon",
+        "description": "Auftrieb, Wolken, Sandsäcke und Ziel",
+        "zones": [
+            {"key": "hot_air", "title": "Auftrieb", "tone": "green", "x": 0, "y": 0, "w": 800, "h": 500},
+            {
+                "key": "clouds",
+                "title": "Sturm / Wolken",
+                "tone": "violet",
+                "x": 800,
+                "y": 0,
+                "w": 800,
+                "h": 500,
+            },
+            {"key": "sandbags", "title": "Sandsäcke", "tone": "red", "x": 0, "y": 500, "w": 800, "h": 500},
+            {"key": "goal", "title": "Ziel", "tone": "blue", "x": 800, "y": 500, "w": 800, "h": 500},
+        ],
+    },
+    RetroBoard.CANVAS_STARFISH: {
+        "label": "Seestern",
+        "description": "Mehr, Beibehalten, Anfangen, Weniger und Aufhören",
+        "zones": [
+            {"key": "more", "title": "Mehr davon", "tone": "blue", "x": 0, "y": 0, "w": 533, "h": 500},
+            {"key": "keep", "title": "Beibehalten", "tone": "green", "x": 533, "y": 0, "w": 534, "h": 500},
+            {"key": "start", "title": "Anfangen", "tone": "violet", "x": 1067, "y": 0, "w": 533, "h": 500},
+            {"key": "less", "title": "Weniger davon", "tone": "sand", "x": 0, "y": 500, "w": 800, "h": 500},
+            {"key": "stop", "title": "Aufhören", "tone": "red", "x": 800, "y": 500, "w": 800, "h": 500},
+        ],
+    },
+    RetroBoard.CANVAS_MAD_SAD_GLAD: {
+        "label": "Wütend / Traurig / Froh",
+        "description": "Drei offene Flächen für Stimmungen",
+        "zones": [
+            {"key": "mad", "title": "Wütend", "tone": "red", "x": 0, "y": 0, "w": 533, "h": 1000},
+            {"key": "sad", "title": "Traurig", "tone": "blue", "x": 533, "y": 0, "w": 534, "h": 1000},
+            {"key": "glad", "title": "Froh", "tone": "green", "x": 1067, "y": 0, "w": 533, "h": 1000},
+        ],
+    },
+    RetroBoard.CANVAS_BLANK: {
+        "label": "Freie Fläche (leer)",
+        "description": "Offene Fläche mit Punktraster",
+        "zones": [
+            {"key": "notes", "title": "Notizen", "tone": "sand", "x": 0, "y": 0, "w": 1600, "h": 1000},
+        ],
+    },
+}
 PHASES = [key for key, _label in RetroBoard.PHASE_CHOICES]
+ICEBREAKER_PRESETS = (
+    "Wenn dieser Sprint ein Wetter wäre – welches und warum?",
+    "Welches Lied beschreibt deinen aktuellen Sprint am besten?",
+    "Was war dein kleines Highlight diese Woche?",
+    "Ein Wort oder Emoji für deine Energie heute?",
+    "Welche Superkraft hättest du gern für den nächsten Sprint?",
+    "Kaffee, Tee oder was ganz anderes – womit bist du heute gestartet?",
+)
 MAX_PARTICIPANTS = 50
 MAX_COLUMNS = 6
 GUEST_NAME_MAX_LENGTH = 40
@@ -61,13 +140,90 @@ def previous_choices(user, exclude=None):
     return boards.exclude(pk=exclude.pk) if exclude else boards
 
 
+def canvas_template_spec(template_key):
+    return CANVAS_TEMPLATES.get(template_key, CANVAS_TEMPLATES[RetroBoard.CANVAS_SAILBOAT])
+
+
+def clamp_canvas_position(pos_x, pos_y):
+    """Clamp arbitrary numeric coordinates into the valid logical canvas area."""
+    max_x = CANVAS_WIDTH - CANVAS_CARD_WIDTH
+    max_y = CANVAS_HEIGHT - CANVAS_CARD_HEIGHT
+    try:
+        x = int(round(float(pos_x)))
+    except (TypeError, ValueError):
+        x = 60
+    try:
+        y = int(round(float(pos_y)))
+    except (TypeError, ValueError):
+        y = 80
+    return max(0, min(x, max_x)), max(0, min(y, max_y))
+
+
+def zone_column_for_position(board, pos_x, pos_y):
+    """Return the board's RetroColumn whose template zone contains the card's center."""
+    columns = list(board.columns.all())
+    if not columns:
+        return None
+    if board.mode != RetroBoard.MODE_CANVAS:
+        return columns[0]
+    zones = canvas_template_spec(board.canvas_template)["zones"]
+    cx = pos_x + CANVAS_CARD_WIDTH // 2
+    cy = pos_y + CANVAS_CARD_HEIGHT // 2
+    for index, zone in enumerate(zones):
+        if (
+            zone["x"] <= cx <= zone["x"] + zone["w"]
+            and zone["y"] <= cy <= zone["y"] + zone["h"]
+            and index < len(columns)
+        ):
+            return columns[index]
+    return columns[0]
+
+
+def default_position_for_column(board, column):
+    """Pick a deterministic, slightly staggered position inside ``column``'s canvas zone."""
+    columns = list(board.columns.all())
+    zones = canvas_template_spec(board.canvas_template)["zones"]
+    index = next((i for i, col in enumerate(columns) if col.pk == column.pk), 0)
+    zone = zones[index] if index < len(zones) else zones[0]
+    existing = board.cards.filter(column=column).count()
+    cols_in_zone = max(1, (zone["w"] - 40) // (CANVAS_CARD_WIDTH + 20))
+    row, col = divmod(existing, cols_in_zone)
+    x = zone["x"] + 28 + col * (CANVAS_CARD_WIDTH + 20)
+    y = zone["y"] + 68 + (row % 4) * (CANVAS_CARD_HEIGHT + 16)
+    return clamp_canvas_position(x, y)
+
+
 @transaction.atomic
-def create_retro(user, title, template, previous=None, columns=None, **settings):
+def create_retro(
+    user,
+    title,
+    template,
+    previous=None,
+    columns=None,
+    *,
+    mode=RetroBoard.MODE_COLUMNS,
+    canvas_template="",
+    icebreaker="",
+    **settings,
+):
     """A new board with the template's columns, or ``columns`` as (title, tone) pairs."""
-    if columns is None:
+    clean_mode = mode if mode in dict(RetroBoard.MODE_CHOICES) else RetroBoard.MODE_COLUMNS
+    clean_canvas = ""
+    if clean_mode == RetroBoard.MODE_CANVAS:
+        clean_canvas = canvas_template if canvas_template in CANVAS_TEMPLATES else RetroBoard.CANVAS_SAILBOAT
+        if columns is None:
+            columns = [(zone["title"], zone["tone"]) for zone in CANVAS_TEMPLATES[clean_canvas]["zones"]]
+    elif columns is None:
         _label, columns = TEMPLATES.get(template, TEMPLATES["start_stop"])
     board = RetroBoard.objects.create(
-        owner=user, title=title, join_token=new_join_token(), previous=previous, **settings
+        owner=user,
+        title=title,
+        icebreaker=(icebreaker or "").strip()[: RetroBoard._meta.get_field("icebreaker").max_length],
+        mode=clean_mode,
+        canvas_template=clean_canvas,
+        join_token=new_join_token(),
+        previous=previous,
+        **settings,
     )
     RetroColumn.objects.bulk_create(
         RetroColumn(board=board, title=name, tone=tone, position=index)
@@ -79,6 +235,8 @@ def create_retro(user, title, template, previous=None, columns=None, **settings)
 
 # What a follow-up retro takes over; cards, votes, actions and participants stay behind.
 COPIED_SETTINGS = [
+    "mode",
+    "canvas_template",
     "max_cards",
     "votes_per_person",
     "votes_per_card",
@@ -196,13 +354,126 @@ def cards_left(board, participant):
     return max(board.max_cards - board.cards.filter(author=participant).count(), 0)
 
 
-def add_card(board, participant, column, text):
+def add_card(board, participant, column, text, *, pos_x=None, pos_y=None, tone=""):
     if board.phase != RetroBoard.PHASE_COLLECT:
         return "Karten kommen nur beim Sammeln dazu."
     if cards_left(board, participant) == 0:
         return "Du hast alle deine Karten geschrieben."
-    RetroCard.objects.create(board=board, column=column, author=participant, text=text)
+    clean_x = None
+    clean_y = None
+    clean_tone = ""
+    if board.mode == RetroBoard.MODE_CANVAS:
+        if pos_x is not None and pos_y is not None:
+            clean_x, clean_y = clamp_canvas_position(pos_x, pos_y)
+            if column is None:
+                column = zone_column_for_position(board, clean_x, clean_y)
+        else:
+            column = column or board.columns.first()
+            clean_x, clean_y = default_position_for_column(board, column)
+        clean_tone = _tone(tone) if tone else column.tone
+    RetroCard.objects.create(
+        board=board,
+        column=column,
+        author=participant,
+        text=text,
+        pos_x=clean_x,
+        pos_y=clean_y,
+        tone=clean_tone,
+    )
     return None
+
+
+def move_card(board, participant, card, pos_x, pos_y, *, column=None):
+    """Move a card on a canvas board and update its zone column."""
+    if board.mode != RetroBoard.MODE_CANVAS:
+        return "Verschieben ist nur im Flächenmodus möglich."
+    if board.phase not in {RetroBoard.PHASE_COLLECT, RetroBoard.PHASE_GROUP}:
+        return "Karten lassen sich nur beim Sammeln und Gruppieren verschieben."
+    if board.phase == RetroBoard.PHASE_COLLECT and not can_change_card(board, participant, card):
+        return "Du darfst diese Karte nicht verschieben."
+    clean_x, clean_y = clamp_canvas_position(pos_x, pos_y)
+    target_column = column or zone_column_for_position(board, clean_x, clean_y) or card.column
+    card.pos_x = clean_x
+    card.pos_y = clean_y
+    card.column = target_column
+    card.save(update_fields=["pos_x", "pos_y", "column"])
+    return None
+
+
+def set_card_tone(board, participant, card, tone):
+    if board.mode != RetroBoard.MODE_CANVAS:
+        return "Farben lassen sich nur im Flächenmodus wählen."
+    if board.phase not in {RetroBoard.PHASE_COLLECT, RetroBoard.PHASE_GROUP}:
+        return "Farben lassen sich nur beim Sammeln und Gruppieren ändern."
+    if not can_change_card(board, participant, card):
+        return "Du darfst diese Karte nicht ändern."
+    card.tone = _tone(tone)
+    card.save(update_fields=["tone"])
+    return None
+
+
+CURSOR_TTL_SECONDS = 12
+
+
+def _cursor_cache_key(board_id):
+    return f"retro-canvas-cursors:{board_id}"
+
+
+def update_canvas_cursor(board, participant, pos_x, pos_y):
+    """Store a participant's latest canvas cursor position in cache (no DB write)."""
+    if board.mode != RetroBoard.MODE_CANVAS:
+        return
+    try:
+        x = max(0, min(int(round(float(pos_x))), CANVAS_WIDTH))
+        y = max(0, min(int(round(float(pos_y))), CANVAS_HEIGHT))
+    except (TypeError, ValueError):
+        return
+    now = time.time()
+    key = _cursor_cache_key(board.pk)
+    cursors = cache.get(key) or {}
+    fresh = {pid: data for pid, data in cursors.items() if now - data.get("ts", 0) <= CURSOR_TTL_SECONDS}
+    name = participant_name(participant)
+    fresh[str(participant.pk)] = {
+        "name": name,
+        "initials": initials(name),
+        "x": x,
+        "y": y,
+        "ts": now,
+    }
+    cache.set(key, fresh, timeout=CURSOR_TTL_SECONDS * 2)
+
+
+def canvas_live_state(board, participant):
+    """Lightweight JSON snapshot for canvas live sync: card positions and active participant cursors."""
+    now = time.time()
+    cursors_raw = cache.get(_cursor_cache_key(board.pk)) or {}
+    cursors = [
+        {
+            "id": pid,
+            "name": data["name"],
+            "initials": data["initials"],
+            "x": data["x"],
+            "y": data["y"],
+        }
+        for pid, data in cursors_raw.items()
+        if pid != str(participant.pk) and now - data.get("ts", 0) <= CURSOR_TTL_SECONDS
+    ]
+    positions = [
+        {
+            "id": card.pk,
+            "x": card.pos_x if card.pos_x is not None else 60,
+            "y": card.pos_y if card.pos_y is not None else 80,
+            "tone": card.tone or card.column.tone,
+            "column_id": card.column_id,
+        }
+        for card in board.cards.filter(group__isnull=True).select_related("column")
+    ]
+    return {
+        "version": board_version(board),
+        "phase": board.phase,
+        "positions": positions,
+        "cursors": cursors,
+    }
 
 
 def can_change_card(board, participant, card):
@@ -359,6 +630,42 @@ def delete_column(board, column):
     return None
 
 
+@transaction.atomic
+def set_canvas_template(board, template_key):
+    """Switch a canvas board's visual template while keeping all existing cards intact."""
+    if board.mode != RetroBoard.MODE_CANVAS or template_key not in CANVAS_TEMPLATES:
+        return "Ungültige Flächen-Vorlage."
+    zones = CANVAS_TEMPLATES[template_key]["zones"]
+    existing = list(board.columns.order_by("position", "id"))
+    for index, zone in enumerate(zones):
+        if index < len(existing):
+            col = existing[index]
+            col.title = zone["title"]
+            col.tone = zone["tone"]
+            col.position = index
+            col.save(update_fields=["title", "tone", "position"])
+        else:
+            existing.append(
+                RetroColumn.objects.create(
+                    board=board, title=zone["title"], tone=zone["tone"], position=index
+                )
+            )
+    if len(existing) > len(zones):
+        extras = existing[len(zones) :]
+        fallback = existing[0]
+        RetroCard.objects.filter(column__in=extras).update(column=fallback)
+        RetroColumn.objects.filter(pk__in=[col.pk for col in extras]).delete()
+    board.canvas_template = template_key
+    board.save(update_fields=["canvas_template", "updated_at"])
+    # Re-map card columns to the new template's zones by position.
+    for card in board.cards.filter(pos_x__isnull=False, pos_y__isnull=False):
+        target = zone_column_for_position(board, card.pos_x, card.pos_y)
+        if target and card.column_id != target.pk:
+            card.column = target
+            card.save(update_fields=["column"])
+    return None
+
+
 def renew_join_token(board):
     board.join_token = new_join_token()
     board.save(update_fields=["join_token", "updated_at"])
@@ -373,6 +680,16 @@ RATINGS = {
     4: "Gut investiert",
     5: "Sehr wertvoll",
 }
+
+
+def set_icebreaker_answer(board, participant, text):
+    if not board.icebreaker:
+        return "Diese Retro hat keinen Icebreaker."
+    if board.phase == RetroBoard.PHASE_DONE:
+        return "Der Icebreaker lässt sich nach Abschluss nicht mehr ändern."
+    participant.icebreaker_answer = text
+    participant.save(update_fields=["icebreaker_answer"])
+    return None
 
 
 def rate(board, participant, score):
@@ -435,6 +752,16 @@ def action_done(action):
 def save_as_note(board, user):
     topics = ranked_topics(board)
     lines = [f"# Retro: {board.title}", ""]
+    if board.icebreaker:
+        lines.append(f"**Icebreaker:** {board.icebreaker}")
+        answers = [
+            f"- {participant_name(person)}: {person.icebreaker_answer}"
+            for person in board.participants.select_related("user__profile")
+            if person.icebreaker_answer
+        ]
+        if answers:
+            lines.extend(answers)
+        lines.append("")
     for column in board.columns.all():
         lines.append(f"## {column.title}")
         for topic in (topic for topic in topics if topic["column_id"] == column.pk):
@@ -475,6 +802,9 @@ def ranked_topics(board):
             "votes": card.vote_count,
             "column_id": card.column_id,
             "discussed": card.discussed,
+            "pos_x": card.pos_x,
+            "pos_y": card.pos_y,
+            "tone": card.tone,
         }
         for card in cards
         if not card.group_id
@@ -531,6 +861,9 @@ def board_context(board, participant):
             "children": [card_item(child) for child in children[card.pk]],
             "column_id": card.column_id,
             "discussed": card.discussed,
+            "pos_x": card.pos_x,
+            "pos_y": card.pos_y,
+            "tone": card.tone,
         }
 
     tops = [card_item(card) for card in cards if not card.group_id]
@@ -613,9 +946,62 @@ def board_context(board, participant):
         }
     left_cards = cards_left(board, participant)
     left_votes = votes_left(board, participant)
+    canvas_zones = []
+    canvas_cards = []
+    if board.mode == RetroBoard.MODE_CANVAS:
+        spec = canvas_template_spec(board.canvas_template)
+        db_columns = list(board.columns.all())
+        col_by_id = {col.pk: col for col in db_columns}
+        for index, col_dict in enumerate(columns):
+            zone = spec["zones"][index] if index < len(spec["zones"]) else spec["zones"][0]
+            canvas_zones.append(
+                {
+                    "id": col_dict["id"],
+                    "key": zone["key"],
+                    "title": col_dict["title"],
+                    "tone": col_dict["tone"],
+                    "count": len(col_dict["cards"]),
+                    "x": zone["x"],
+                    "y": zone["y"],
+                    "w": zone["w"],
+                    "h": zone["h"],
+                }
+            )
+            for card_dict in col_dict["cards"]:
+                card_dict["tone"] = card_dict.get("tone") or col_dict["tone"]
+                card_dict["column_id"] = col_dict["id"]
+                card_dict["column_title"] = col_dict["title"]
+                if card_dict.get("pos_x") is None or card_dict.get("pos_y") is None:
+                    card_dict["pos_x"], card_dict["pos_y"] = default_position_for_column(
+                        board, col_by_id[col_dict["id"]]
+                    )
+                card_dict["can_move"] = (phase == RetroBoard.PHASE_COLLECT and card_dict["can_change"]) or (
+                    phase == RetroBoard.PHASE_GROUP
+                )
+                card_dict["can_color"] = (
+                    phase in {RetroBoard.PHASE_COLLECT, RetroBoard.PHASE_GROUP} and card_dict["can_change"]
+                )
+                canvas_cards.append(card_dict)
+
     return {
         "board": board,
         "is_owner": is_owner,
+        "is_canvas": board.mode == RetroBoard.MODE_CANVAS,
+        "canvas_width": CANVAS_WIDTH,
+        "canvas_height": CANVAS_HEIGHT,
+        "canvas_zones": canvas_zones,
+        "canvas_cards": canvas_cards,
+        "icebreaker_answers": [
+            {
+                "id": person.pk,
+                "name": names[person.pk],
+                "initials": initials(names[person.pk]),
+                "answer": person.icebreaker_answer,
+                "is_me": person.pk == participant.pk,
+            }
+            for person in participants
+            if person.icebreaker_answer
+        ],
         "me": participant,
         "phases": [
             {
