@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Board: Ein Rechtsklick auf eine Karte öffnet ein eigenes Kontextmenü mit Öffnen, Status, Priorität, „Zurück ins Backlog“, Archivieren und Papierkorb; per Tastatur mit Shift+F10 oder der Kontextmenü-Taste (LUNORA-90).
 - Ticket-Seitenleiste: Der „Mit Stern markieren“-Button neben einem Projekt ist jetzt ein kleines, dezentes Symbol statt eines großen runden Knopfs (LUNORA-89).
 - Tickets: Seiten im Ticketbereich werden schon geladen, während die Maus auf einem Link ruht oder er angetippt wird, und der angeklickte Eintrag in Seitenleiste oder Tabs ist sofort markiert. Seitenwechsel fühlen sich dadurch deutlich schneller an (LUNORA-88).
 - Tickets: Filter, Projekt-Chips, Tabs, Sortierung und die Links in der Seitenleiste wechseln die Ansicht ohne komplettes Neuladen der Seite. Board, Backlog, Zeitachse, Archiv, Projektseiten und Tickets tauschen nur den Inhalt, Zurück/Vor und die Scroll-Position funktionieren weiter, und bei langsamer Verbindung zeigt ein Balken oben den Ladestand (LUNORA-87).

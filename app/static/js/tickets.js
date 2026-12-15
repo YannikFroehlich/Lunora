@@ -600,15 +600,19 @@ const BULK_CONFIRM_FROM = 10;
   };
 
   const resolveRows = (clickedRow) => {
+    // A board card (LUNORA-90) acts on itself; the board has no checkboxes.
+    if (clickedRow?.matches("[data-ticket-card]")) return [clickedRow];
     const checkedBoxes = Array.from(document.querySelectorAll("[data-bulk-item]:checked"));
     if (checkedBoxes.length > 0) {
       return checkedBoxes.map((box) => box.closest("tr[data-backlog-row]")).filter(Boolean);
     }
     return clickedRow ? [clickedRow] : [];
   };
+  const rowId = (row) => row.dataset.backlogRow || row.dataset.ticketCard;
 
   document.addEventListener("contextmenu", (event) => {
-    const row = event.target.closest?.("tr[data-backlog-row]");
+    // Backlog rows, and the cards of the board (not those in its backlog drawer).
+    const row = event.target.closest?.("tr[data-backlog-row], [data-ticket-board] [data-ticket-card]");
     const inBacklogArea = row || event.target.closest?.("[data-sprint-board]");
     if (!inBacklogArea) return;
     const checkedAny = document.querySelector("[data-bulk-item]:checked");
@@ -637,7 +641,21 @@ const BULK_CONFIRM_FROM = 10;
     if (backlogBtn) {
       backlogBtn.hidden = !rows.some((item) => Boolean(item.dataset.ticketSprint));
     }
-    positionMenu(menu, event.clientX, event.clientY);
+    // Actions only the owner may take stay out for someone else's ticket (data-ticket-own="0").
+    const allOwn = rows.every((item) => item.dataset.ticketOwn !== "0");
+    menu.querySelectorAll("[data-context-own]").forEach((node) => {
+      // Archive and "Zurück ins Backlog" keep their own condition from above.
+      if (!allOwn) node.hidden = true;
+      else if (node !== archiveBtn && node !== backlogBtn) node.hidden = false;
+    });
+    // The context-menu key or Shift+F10 reports no pointer position: open at the card instead.
+    let { clientX: x, clientY: y } = event;
+    if (!x && !y) {
+      const box = (row || event.target).getBoundingClientRect();
+      x = box.left + 16;
+      y = box.top + 16;
+    }
+    positionMenu(menu, x, y);
   });
 
   document.addEventListener("click", (event) => {
@@ -652,7 +670,7 @@ const BULK_CONFIRM_FROM = 10;
     if (!button) return;
     const action = button.dataset.contextAction;
     const value = button.dataset.contextValue ?? "";
-    const ids = activeRows.map((row) => row.dataset.backlogRow).filter(Boolean);
+    const ids = activeRows.map(rowId).filter(Boolean);
     if (!ids.length) {
       closeMenu();
       return;

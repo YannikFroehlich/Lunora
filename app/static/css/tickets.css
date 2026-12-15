@@ -4243,6 +4243,12 @@ a.tickets-project-card-head {
   background: color-mix(in srgb, var(--color-accent) 14%, var(--surface-control));
 }
 
+/* The board card whose context menu is open (LUNORA-90). */
+.ticket-card.has-context-menu {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
 .tickets-context-menu {
   position: fixed;
   z-index: 10050;

@@ -407,6 +407,55 @@ class TicketBoardTests(TestCase):
         self.assertContains(response, 'href="/tickets/?project=LUNORA"')
         self.assertContains(response, 'href="/browse/LUNORA-1/"')
 
+    def test_board_cards_carry_what_the_context_menu_needs(self):
+        # LUNORA-90: tickets.js reads these attributes on right-click; owner-only actions are hidden
+        # for someone else's ticket (data-ticket-own="0"), the menu posts task_bulk softly.
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        mine = Task.objects.create(
+            user=self.user, title="Fertig", task_list=project, sprint=sprint, is_done=True
+        )
+        bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        other_project = TaskList.objects.create(owner=bob, name="Haus", key="HAUS")
+        theirs = Task.objects.create(
+            user=bob, title="Dach", task_list=other_project, sprint=sprint, assignee=self.user
+        )
+
+        response = self.client.get("/tickets/")
+        self.assertContains(
+            response,
+            f'data-ticket-card="{mine.pk}" data-ticket-key="LUNORA-1" data-ticket-url="/browse/LUNORA-1/" '
+            f'data-ticket-status="done" data-ticket-done="1" data-ticket-sprint="{sprint.pk}">',
+        )
+        self.assertContains(response, f'data-ticket-card="{theirs.pk}" data-ticket-key="HAUS-1"')
+        self.assertContains(response, 'data-ticket-own="0"', count=1)
+        self.assertContains(response, 'id="board-context-menu" role="menu"')
+        self.assertContains(response, "hidden data-soft data-backlog-context-form")
+        self.assertContains(response, 'data-context-action="delete" data-context-own')
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_bulk",
+                "bulk_action": "status",
+                "bulk_status": Task.STATUS_IN_REVIEW,
+                "task_ids": [theirs.pk],
+                "return_to": "/tickets/",
+            },
+        )
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.stage, Task.STATUS_IN_REVIEW)
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_bulk",
+                "bulk_action": "delete",
+                "task_ids": [theirs.pk],
+                "return_to": "/tickets/",
+            },
+        )
+        self.assertTrue(Task.objects.filter(pk=theirs.pk).exists())
+
     def test_old_kanban_links_land_on_the_tasks(self):
         self.assertRedirects(self.client.get("/tools/kanban/7/"), "/tasks/", status_code=301)
 
