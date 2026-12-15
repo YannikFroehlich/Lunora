@@ -188,12 +188,10 @@
 }
 
 .tickets-projects-disclosure > summary.tickets-nav-title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0;
-  padding: 4px 10px;
-  border-radius: var(--radius-xs);
+  padding: 4px 68px 4px 10px;
   cursor: pointer;
 }
 
