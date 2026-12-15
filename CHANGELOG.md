@@ -6,7 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
-- Ticket-Releases: Die Release-Seite eines Projekts und die Release-Auswahl am Ticket zeigen die neuesten Releases oben (noch nicht datierte zuerst), statt dass man zum neuesten ganz nach unten scrollen muss.
+- Ticket-Releases: Die Release-Seite eines Projekts und die Release-Auswahl am Ticket zeigen die neuesten Releases oben (noch nicht datierte zuerst), statt dass man zum neuesten ganz nach unten scrollen muss (LUNORA-86).
 - Ticket-Seitenleiste: Projekte ohne eigenes Bild zeigen wieder ihr kleines Farbquadrat statt eines breiten Farbbalkens (LUNORA-85).
 - Ticket-Kommentare: Aufzählungen mit Inline-Code werden wieder als normale Liste dargestellt, statt in schmale Spalten zu zerfallen (LUNORA-84).
 - Tickets: Die Auswahlfelder für Typ, Priorität, Status und Label (Filterleisten, Sammelaktionen im Backlog, Ticket-Details und Erstellen-Dialog) sind jetzt eigene Dropdowns, die das farbige Typ-/Prioritäts-Icon, den Status-Punkt bzw. die Label-Farbe in jeder Option und im geschlossenen Feld zeigen – voll per Tastatur bedienbar (LUNORA-82).
