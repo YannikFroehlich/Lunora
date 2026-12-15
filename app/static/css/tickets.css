@@ -1017,6 +1017,10 @@
   color: var(--priority-medium);
 }
 
+.ticket-priority.is-none {
+  color: var(--color-muted);
+}
+
 .ticket-due.is-overdue {
   color: var(--color-danger);
   font-weight: 700;
@@ -3349,6 +3353,16 @@ a.tickets-project-card-head {
 .ticket-inline-select select {
   width: 100%;
   max-width: 180px;
+  padding: 4px 6px;
+  font-size: var(--text-sm);
+}
+
+.ticket-inline-select .icon-select {
+  max-width: 180px;
+}
+
+.ticket-inline-select .icon-select-trigger {
+  height: auto;
   padding: 4px 6px;
   font-size: var(--text-sm);
 }

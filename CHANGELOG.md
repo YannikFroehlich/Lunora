@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Die Auswahlfelder für Typ, Priorität, Status und Label (Filterleisten, Sammelaktionen im Backlog, Ticket-Details und Erstellen-Dialog) sind jetzt eigene Dropdowns, die das farbige Typ-/Prioritäts-Icon, den Status-Punkt bzw. die Label-Farbe in jeder Option und im geschlossenen Feld zeigen – voll per Tastatur bedienbar (LUNORA-82).
 - Board: Die Backlog-Leiste unter dem Kanban-Board behält ihre Scroll-Position, wenn ein Ticket ins Board gezogen wird oder sich das Backlog im Hintergrund aktualisiert, statt nach oben zu springen (LUNORA-83).
 - Ticket-Anhänge: In der Großansicht lassen sich Bilder jetzt gezielt zoomen – mit +/−, „Einpassen“ und „100 %“, per Mausrad, Pinch-Geste oder Doppelklick – und vergrößert per Ziehen verschieben; beim Bildwechsel und Schließen wird der Zoom zurückgesetzt (LUNORA-81).
 - Ticket-Board: Optionale WIP-Limits pro offener Spalte (über den „WIP-Limits“-Dialog am Board konfigurierbar, pro Konto gespeichert und im Datenexport enthalten) zeigen den Stand als `Anzahl / Limit` und heben überschrittene Spalten farblich hervor (LUNORA-57).

@@ -438,7 +438,7 @@
             <dd>{% include "app/tickets/partials/avatar.html" with person=reporter %} {{ reporter.name }}</dd>
             <dt>Priorität</dt>
             <dd>
-                {% if card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}{% endif %}
+                {% if card.priority and not inline_form %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}{% endif %}
                 {% if inline_form %}
                 <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-priority-form">
                     {% csrf_token %}
