@@ -104,6 +104,15 @@
                     {% endfor %}
                 </div>
             </fieldset>
+            <div class="retro-icebreaker-create">
+                <label class="retro-template-select-label is-wide">
+                    <span>Icebreaker (optional)</span>
+                    <input class="yf-input" type="text" name="icebreaker" maxlength="{{ icebreaker_max_length }}" list="retro-icebreaker-presets" placeholder="Optionale Einstiegsfrage, z. B. „Wenn dieser Sprint ein Wetter wäre …“" autocomplete="off">
+                </label>
+                <datalist id="retro-icebreaker-presets">
+                    {% for preset in icebreaker_presets %}<option value="{{ preset }}">{% endfor %}
+                </datalist>
+            </div>
         </form>
     </section>
 

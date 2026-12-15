@@ -330,6 +330,7 @@ def _retros(user):
         retros.append(
             {
                 "title": board.title,
+                "icebreaker": board.icebreaker,
                 "mode": board.mode,
                 "canvas_template": board.canvas_template,
                 "phase": board.get_phase_display(),

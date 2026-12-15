@@ -1703,6 +1703,7 @@ class RetroBoard(models.Model):
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="retro_boards")
     title = models.CharField(max_length=120)
+    icebreaker = models.CharField(max_length=240, blank=True, default="")
     mode = models.CharField(max_length=10, choices=MODE_CHOICES, default=MODE_COLUMNS)
     canvas_template = models.CharField(max_length=20, choices=CANVAS_TEMPLATE_CHOICES, blank=True, default="")
     phase = models.CharField(max_length=10, choices=PHASE_CHOICES, default=PHASE_COLLECT)
@@ -1748,6 +1749,7 @@ class RetroParticipant(models.Model):
         related_name="retro_participations",
     )
     guest_name = models.CharField(max_length=48, blank=True)
+    icebreaker_answer = models.CharField(max_length=240, blank=True, default="")
     # "Return on time invested", 1–5, given at the end; shown only as totals, never by name.
     rating = models.PositiveSmallIntegerField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

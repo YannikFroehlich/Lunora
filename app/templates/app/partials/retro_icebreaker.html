@@ -1,0 +1,29 @@
+{# Optional Icebreaker bar shown above both column and canvas retro boards. #}
+<details class="glass-panel retro-icebreaker" id="retro-icebreaker" open>
+    <summary class="retro-icebreaker-summary">
+        <span class="retro-icebreaker-icon" aria-hidden="true"><i class="fa-regular fa-snowflake"></i></span>
+        <span class="retro-icebreaker-prompt"><strong>Icebreaker:</strong> {{ board.icebreaker }}</span>
+        <span class="retro-icebreaker-count">{{ icebreaker_answers|length }} / {{ participants|length }}</span>
+    </summary>
+    <div class="retro-icebreaker-body">
+        <form method="post" class="retro-icebreaker-form">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="retro_icebreaker_answer">
+            <input class="yf-input" type="text" name="answer" value="{{ me.icebreaker_answer }}" maxlength="{{ icebreaker_max_length }}" placeholder="Deine Antwort zum Einstieg …" aria-label="Antwort auf den Icebreaker" autocomplete="off">
+            <button type="submit" class="ghost-button is-compact">{% if me.icebreaker_answer %}Ändern{% else %}Antworten{% endif %}</button>
+        </form>
+        {% if icebreaker_answers %}
+        <ul class="retro-icebreaker-answers" aria-label="Icebreaker-Antworten">
+            {% for entry in icebreaker_answers %}
+            <li class="retro-icebreaker-chip{% if entry.is_me %} is-me{% endif %}">
+                <span class="retro-avatar{% if entry.is_me %} is-me{% endif %}" aria-hidden="true">{{ entry.initials }}</span>
+                <span class="retro-icebreaker-chip-copy">
+                    <strong>{{ entry.name }}</strong>
+                    <span>{{ entry.answer }}</span>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+</details>

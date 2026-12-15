@@ -101,6 +101,14 @@ CANVAS_TEMPLATES = {
     },
 }
 PHASES = [key for key, _label in RetroBoard.PHASE_CHOICES]
+ICEBREAKER_PRESETS = (
+    "Wenn dieser Sprint ein Wetter wäre – welches und warum?",
+    "Welches Lied beschreibt deinen aktuellen Sprint am besten?",
+    "Was war dein kleines Highlight diese Woche?",
+    "Ein Wort oder Emoji für deine Energie heute?",
+    "Welche Superkraft hättest du gern für den nächsten Sprint?",
+    "Kaffee, Tee oder was ganz anderes – womit bist du heute gestartet?",
+)
 MAX_PARTICIPANTS = 50
 MAX_COLUMNS = 6
 GUEST_NAME_MAX_LENGTH = 40
@@ -195,6 +203,7 @@ def create_retro(
     *,
     mode=RetroBoard.MODE_COLUMNS,
     canvas_template="",
+    icebreaker="",
     **settings,
 ):
     """A new board with the template's columns, or ``columns`` as (title, tone) pairs."""
@@ -209,6 +218,7 @@ def create_retro(
     board = RetroBoard.objects.create(
         owner=user,
         title=title,
+        icebreaker=(icebreaker or "").strip()[: RetroBoard._meta.get_field("icebreaker").max_length],
         mode=clean_mode,
         canvas_template=clean_canvas,
         join_token=new_join_token(),
@@ -672,6 +682,16 @@ RATINGS = {
 }
 
 
+def set_icebreaker_answer(board, participant, text):
+    if not board.icebreaker:
+        return "Diese Retro hat keinen Icebreaker."
+    if board.phase == RetroBoard.PHASE_DONE:
+        return "Der Icebreaker lässt sich nach Abschluss nicht mehr ändern."
+    participant.icebreaker_answer = text
+    participant.save(update_fields=["icebreaker_answer"])
+    return None
+
+
 def rate(board, participant, score):
     if board.phase != RetroBoard.PHASE_DONE:
         return "Bewerten geht erst zum Abschluss."
@@ -732,6 +752,16 @@ def action_done(action):
 def save_as_note(board, user):
     topics = ranked_topics(board)
     lines = [f"# Retro: {board.title}", ""]
+    if board.icebreaker:
+        lines.append(f"**Icebreaker:** {board.icebreaker}")
+        answers = [
+            f"- {participant_name(person)}: {person.icebreaker_answer}"
+            for person in board.participants.select_related("user__profile")
+            if person.icebreaker_answer
+        ]
+        if answers:
+            lines.extend(answers)
+        lines.append("")
     for column in board.columns.all():
         lines.append(f"## {column.title}")
         for topic in (topic for topic in topics if topic["column_id"] == column.pk):
@@ -961,6 +991,17 @@ def board_context(board, participant):
         "canvas_height": CANVAS_HEIGHT,
         "canvas_zones": canvas_zones,
         "canvas_cards": canvas_cards,
+        "icebreaker_answers": [
+            {
+                "id": person.pk,
+                "name": names[person.pk],
+                "initials": initials(names[person.pk]),
+                "answer": person.icebreaker_answer,
+                "is_me": person.pk == participant.pk,
+            }
+            for person in participants
+            if person.icebreaker_answer
+        ],
         "me": participant,
         "phases": [
             {

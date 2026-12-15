@@ -18,6 +18,7 @@ from app.services.user_preferences import format_user_datetime
 from app.views.navigation import posted_id
 
 TITLE_MAX_LENGTH = RetroBoard._meta.get_field("title").max_length
+ICEBREAKER_MAX_LENGTH = RetroBoard._meta.get_field("icebreaker").max_length
 CARD_MAX_LENGTH = RetroCard._meta.get_field("text").max_length
 COLUMN_MAX_LENGTH = RetroColumn._meta.get_field("title").max_length
 ACTION_MAX_LENGTH = RetroAction._meta.get_field("title").max_length
@@ -101,6 +102,7 @@ def retro_boards(request):
             previous,
             mode=mode,
             canvas_template=canvas_template,
+            icebreaker=_text(request, "icebreaker", ICEBREAKER_MAX_LENGTH),
         )
         return redirect("retro_board", board_id=board.pk)
 
@@ -163,6 +165,8 @@ def retro_boards(request):
                 for key, spec in retro.CANVAS_TEMPLATES.items()
             ],
             "title_max_length": TITLE_MAX_LENGTH,
+            "icebreaker_max_length": ICEBREAKER_MAX_LENGTH,
+            "icebreaker_presets": retro.ICEBREAKER_PRESETS,
             # Preselects the newest, since retros usually follow up on the last one.
             "previous_choices": list(retro.previous_choices(request.user).values("id", "title")),
         },
@@ -304,6 +308,10 @@ def _handle_participant(request, board, participant, form_name):
         return None
     if form_name == "retro_rate":
         return retro.rate(board, participant, posted_id(request, "score"))
+    if form_name == "retro_icebreaker_answer":
+        return retro.set_icebreaker_answer(
+            board, participant, _text(request, "answer", ICEBREAKER_MAX_LENGTH)
+        )
     if form_name == "retro_action_done":
         action = get_object_or_404(retro.reviewable_actions(board), pk=posted_id(request, "action_id"))
         return retro.set_action_done(action, request.POST.get("done") == "1")
@@ -449,6 +457,8 @@ def retro_board(request, board_id):
             "tone_choices": RetroColumn.TONE_CHOICES,
             "action_max_length": ACTION_MAX_LENGTH,
             "action_description_max_length": ACTION_DESCRIPTION_MAX_LENGTH,
+            "icebreaker_max_length": ICEBREAKER_MAX_LENGTH,
+            "icebreaker_presets": retro.ICEBREAKER_PRESETS,
             "is_guest": participant.user_id is None,
         }
     )

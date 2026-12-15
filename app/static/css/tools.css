@@ -5255,6 +5255,119 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   font-weight: 700;
 }
 
+.retro-template-select-label.is-wide {
+  max-width: 620px;
+}
+
+/* ---- Retro Icebreaker bar (both column and canvas modes) ------------------------------------- */
+.retro-icebreaker {
+  padding: 10px 14px;
+}
+
+.retro-icebreaker-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.retro-icebreaker-summary::-webkit-details-marker {
+  display: none;
+}
+
+.retro-icebreaker-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  color: var(--color-accent-strong);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+}
+
+.retro-icebreaker-prompt {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.retro-icebreaker-count {
+  padding: 2px 8px;
+  color: var(--color-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  background: var(--surface-control);
+  border-radius: var(--radius-pill);
+}
+
+.retro-icebreaker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--glass-border-soft);
+}
+
+.retro-icebreaker-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retro-icebreaker-form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.retro-icebreaker-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.retro-icebreaker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 5px 10px 5px 6px;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+}
+
+.retro-icebreaker-chip.is-me {
+  border-color: color-mix(in srgb, var(--color-accent-strong) 45%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--surface-control));
+}
+
+.retro-icebreaker-chip .retro-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: var(--text-2xs);
+}
+
+.retro-icebreaker-chip-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.retro-icebreaker-chip-copy strong {
+  color: var(--color-heading);
+}
+
 .retro-canvas-template-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));

@@ -2399,6 +2399,7 @@ class RetroSettingsForm(forms.ModelForm):
         model = RetroBoard
         fields = [
             "title",
+            "icebreaker",
             "max_cards",
             "votes_per_person",
             "votes_per_card",
@@ -2412,6 +2413,7 @@ class RetroSettingsForm(forms.ModelForm):
         labels = {
             "previous": "Actions aus Retro",
             "title": "Titel",
+            "icebreaker": "Icebreaker (optional)",
             "max_cards": "Karten pro Person",
             "votes_per_person": "Stimmen pro Person",
             "votes_per_card": "Stimmen pro Karte",

@@ -1021,3 +1021,67 @@ class RetroCanvasModelTests(TestCase):
         )
         first_zone.refresh_from_db()
         self.assertEqual((first_zone.title, first_zone.tone), ("Mehr Automatisierung", "violet"))
+
+    def test_icebreaker_works_in_column_and_canvas_modes(self):
+        self.client.login(username="lea", password="secret-12345")
+
+        # Create column retro with an icebreaker.
+        self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Spalten-Icebreaker",
+                "mode": "columns",
+                "template": "start_stop",
+                "icebreaker": "Welches Wetter war der Sprint?",
+            },
+        )
+        col_board = RetroBoard.objects.get(title="Spalten-Icebreaker")
+        self.assertEqual(col_board.icebreaker, "Welches Wetter war der Sprint?")
+        col_url = f"/tools/retro/{col_board.pk}/"
+        self.assertContains(self.client.get(col_url), "Welches Wetter war der Sprint?")
+
+        # Owner and guest answer the icebreaker.
+        guest = Client()
+        guest.post(f"/retro/join/{col_board.join_token}/", {"name": "Kim"})
+        self.client.post(col_url, {"form_name": "retro_icebreaker_answer", "answer": "Sonnig mit Böen"})
+        guest.post(col_url, {"form_name": "retro_icebreaker_answer", "answer": "Heiter"})
+        page = self.client.get(col_url)
+        self.assertContains(page, "Sonnig mit Böen")
+        self.assertContains(page, "Heiter")
+
+        # Note export includes icebreaker and answers.
+        self.client.post(col_url, {"form_name": "retro_phase", "phase": "done"})
+        self.client.post(col_url, {"form_name": "retro_note"})
+        note = Note.objects.get()
+        self.assertIn("Welches Wetter war der Sprint?", note.plain_text)
+        self.assertIn("Sonnig mit Böen", note.plain_text)
+
+        # Canvas retro with icebreaker set via settings dialog.
+        canvas_board = create_retro(
+            self.owner,
+            "Canvas-Icebreaker",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        canvas_url = f"/tools/retro/{canvas_board.pk}/"
+        self.client.post(
+            canvas_url,
+            {
+                "form_name": "retro_settings",
+                "title": canvas_board.title,
+                "icebreaker": "Ein Wort für heute?",
+                "max_cards": 5,
+                "votes_per_person": 5,
+                "votes_per_card": 3,
+                "timer_minutes": 5,
+                "anonymous": "on",
+                "hide_cards": "on",
+                "hide_votes": "on",
+                "join_enabled": "on",
+            },
+        )
+        canvas_board.refresh_from_db()
+        self.assertEqual(canvas_board.icebreaker, "Ein Wort für heute?")
+        self.assertContains(self.client.get(canvas_url), "Ein Wort für heute?")

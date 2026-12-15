@@ -134,6 +134,9 @@
         {% include 'app/partials/retro_actions.html' %}
     </div>
     {% else %}
+    {% if board.icebreaker %}
+    {% include 'app/partials/retro_icebreaker.html' %}
+    {% endif %}
     <div class="retro-body{% if board.phase == 'discuss' or previous_actions is not None %} has-side{% endif %}">
         {% if is_canvas %}
         {% include 'app/partials/retro_canvas.html' %}
@@ -323,6 +326,13 @@
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_settings">
             <label class="vocab-field"><span>{{ settings_form.title.label }}</span>{{ settings_form.title }}</label>
+            <label class="vocab-field">
+                <span>{{ settings_form.icebreaker.label }}</span>
+                <input class="yf-input" type="text" name="icebreaker" id="{{ settings_form.icebreaker.id_for_label }}" value="{{ settings_form.icebreaker.value|default:'' }}" maxlength="{{ icebreaker_max_length }}" list="retro-settings-icebreaker-presets" placeholder="Optionale Einstiegsfrage …" autocomplete="off">
+            </label>
+            <datalist id="retro-settings-icebreaker-presets">
+                {% for preset in icebreaker_presets %}<option value="{{ preset }}">{% endfor %}
+            </datalist>
             <label class="vocab-field"><span>{{ settings_form.previous.label }}</span>{{ settings_form.previous }}</label>
             <fieldset class="retro-settings-limits">
                 <legend>Grenzen <small>(Karten 0 = unbegrenzt)</small></legend>
