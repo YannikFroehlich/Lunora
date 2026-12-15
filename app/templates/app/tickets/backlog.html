@@ -33,7 +33,7 @@
     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
     <strong data-bulk-count aria-live="polite">Auswahl</strong>
     <label class="visually-hidden" for="bulk-status">Status setzen</label>
-    <select class="yf-select is-sm is-auto" id="bulk-status" name="bulk_status" data-icon-select="status" data-yf-native>
+    <select class="yf-select is-sm is-auto" id="bulk-status" name="bulk_status" data-icon-select="status">
         {% for value, name in backlog.status_choices %}<option value="{{ value }}" {% icon_option "status" value %}>{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="status">Status setzen</button>
@@ -46,13 +46,13 @@
     <button class="ghost-button" type="submit" name="bulk_action" value="sprint">Sprint setzen</button>
     {% endif %}
     <label class="visually-hidden" for="bulk-priority">Priorität setzen</label>
-    <select class="yf-select is-sm is-auto" id="bulk-priority" name="bulk_priority" data-icon-select="priority" data-yf-native>
+    <select class="yf-select is-sm is-auto" id="bulk-priority" name="bulk_priority" data-icon-select="priority">
         {% for value, name in backlog.priority_choices %}<option value="{{ value }}" {% icon_option "priority" value %}>{{ name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="priority">Priorität setzen</button>
     {% if backlog.labels %}
     <label class="visually-hidden" for="bulk-label">Label</label>
-    <select class="yf-select is-sm is-auto" id="bulk-label" name="bulk_label" data-icon-select="tone" data-yf-native>
+    <select class="yf-select is-sm is-auto" id="bulk-label" name="bulk_label" data-icon-select="tone">
         {% for label in backlog.labels %}<option value="{{ label.pk }}" {% icon_option "tone" label.color %}>{{ label.name }}</option>{% endfor %}
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="label_add" title="Label hinzufügen" aria-label="Label hinzufügen"><i class="fa-solid fa-tag" aria-hidden="true"></i> +</button>
@@ -408,10 +408,10 @@
     <details class="tickets-context-sub">
         <summary><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Priorität setzen</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
         <div class="tickets-context-sub-list">
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="high"><i class="fa-solid fa-angles-up" aria-hidden="true"></i><span>Hoch</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="medium"><i class="fa-solid fa-equals" aria-hidden="true"></i><span>Mittel</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="low"><i class="fa-solid fa-angle-down" aria-hidden="true"></i><span>Niedrig</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="none"><i class="fa-solid fa-minus" aria-hidden="true"></i><span>Keine</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="high"><span class="ticket-priority is-high" aria-hidden="true"><i class="fa-solid {{ "high"|priority_icon }}"></i></span><span>Hoch</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="medium"><span class="ticket-priority is-medium" aria-hidden="true"><i class="fa-solid {{ "medium"|priority_icon }}"></i></span><span>Mittel</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="low"><span class="ticket-priority is-low" aria-hidden="true"><i class="fa-solid {{ "low"|priority_icon }}"></i></span><span>Niedrig</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="none"><span class="ticket-priority is-none" aria-hidden="true"><i class="fa-solid {{ "none"|priority_icon }}"></i></span><span>Keine</span></button>
         </div>
     </details>
     {% if backlog.epics %}

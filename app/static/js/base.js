@@ -1077,6 +1077,11 @@ function isSoftForm(form) {
 // Identifies a control across a swap even without an id: the same action, the same item ids
 // and the same field, e.g. the checkbox of task 12 after its row was re-rendered.
 function softFocusKey(element) {
+  // A YFComponents dropdown's button is rebuilt; it is known by the hidden select behind it.
+  if (element.matches(".yf-select-trigger")) {
+    const select = element.previousElementSibling;
+    return select?.matches("select") ? `yfselect&${softFocusKey(select)}` : null;
+  }
   const form = element.form || element.closest("form");
   // A link outside a form is known by where it leads (a board card's title, say).
   if (!form) return element.matches("a[href]") ? `a&${element.getAttribute("href")}` : null;
@@ -1115,8 +1120,21 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
     });
   });
 
-  // Focus was on something that is gone now: move it to the same control in the new markup, or
-  // at least into the region, so keyboard users don't restart at the top of the page.
+  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
+  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
+  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
+  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
+  if (freshFlash && !keepFlash) {
+    document.querySelector("main")?.prepend(freshFlash);
+    initFlashMessages();
+  }
+
+  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+  window.YFComponents?.init();
+
+  // Focus was on something that is gone now: move it to the same control in the new markup (after
+  // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
+  // restart at the top of the page.
   if (activeRegion && !active.isConnected) {
     let target = active.id ? document.getElementById(active.id) : null;
     if (activeKey) {
@@ -1130,18 +1148,6 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
     }
     target?.focus({ preventScroll: true });
   }
-
-  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
-  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
-  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
-  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
-  if (freshFlash && !keepFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
-
-  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
-  window.YFComponents?.init();
 }
 
 // For pages that reload their regions on their own, e.g. when a shared board changed elsewhere.
@@ -1190,7 +1196,7 @@ function initBackgroundRefresh() {
       document.visibilityState !== "visible" ||
       Boolean(
         document.querySelector(
-          "dialog[open], form[aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [data-refresh-paused]",
+          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], .yf-select-wrap.is-open, [data-refresh-paused]",
         ),
       ) ||
       Boolean(
@@ -1232,13 +1238,17 @@ function initBackgroundRefresh() {
   async function refresh() {
     if (inFlight || isBusy()) return;
     inFlight = true;
+    const asked = window.location.href;
     try {
-      const answer = await fetch(window.location.href, { credentials: "same-origin", cache: "no-store" });
+      const answer = await fetch(asked, { credentials: "same-origin", cache: "no-store" });
       if (!answer.ok || answer.redirected) return;
       const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
       const next = signature(fresh);
-      if (next === known || isBusy()) return;
+      // A soft page navigation (LUNORA-87) went elsewhere meanwhile: this answer is for the old page.
+      if (next === known || isBusy() || window.location.href !== asked) return;
       const disclosures = rememberDisclosures();
+      // Something changed elsewhere: pages fetched ahead may predate it (LUNORA-88).
+      clearSoftPagePrefetches();
       swapping = true;
       try {
         swapSoftRegions(fresh, { keepFlash: true });
@@ -1273,6 +1283,8 @@ function nativeSubmit(form, submitter) {
 }
 
 async function softSubmit(form, submitter) {
+  // Pages fetched ahead may not show this change yet (LUNORA-88).
+  clearSoftPagePrefetches();
   const body = new FormData(form, submitter);
   const sequence = ++softSequence;
   const inRegion = Boolean(form.closest(SOFT_REGION));
@@ -1393,7 +1405,332 @@ document.addEventListener("click", (event) => {
 window.addEventListener("popstate", () => {
   const current = `${window.location.pathname}${window.location.search}`;
   // A step that only moved the #hash leaves the page as it is.
-  if (current !== shownLocation) softNavigate(window.location.href, false);
+  if (current === shownLocation) return;
+  if (softPageAllows(new URL(window.location.href))) {
+    softPageNavigate(window.location.href, { push: false });
+  } else if (window.location.pathname === new URL(shownLocation, window.location.origin).pathname) {
+    softNavigate(window.location.href, false);
+  } else {
+    window.location.reload();
+  }
+});
+
+// Soft pages (LUNORA-87): an element carrying data-soft-page (the ticket area's layout) holds a
+// whole family of pages that share their stylesheets and scripts. A link or a GET form (filters,
+// project chips, tabs, sorting, the sidebar) leading to another page of that family is fetched in
+// the background and only that element, the title and the flash messages are swapped, so header,
+// scripts and styles stay and nothing flashes. data-soft-page-paths lists the path prefixes of the
+// family, data-soft-page-skip the ones inside that are no pages (attachment files). The address bar
+// follows, Back/Forward swap the same way and restore the scroll position, a slow answer shows a
+// progress bar, an older answer than the last click is dropped, and anything unexpected (another
+// family, other scripts or styles, an error, no network) navigates normally. Page scripts redo
+// their setup on "lunora:soft-update"; "lunora:soft-page" tells them that a new page came in.
+const SOFT_PAGE = "[data-soft-page]";
+let softPageSequence = 0;
+let softPageController = null;
+let softPageEntry = 0;
+const softPageScroll = new Map();
+
+function softPageAllows(url) {
+  const page = document.querySelector(SOFT_PAGE);
+  if (!page || url.origin !== window.location.origin) return false;
+  const words = (name) => (page.getAttribute(name) || "").split(/\s+/).filter(Boolean);
+  return (
+    words("data-soft-page-paths").some((prefix) => url.pathname.startsWith(prefix)) &&
+    !words("data-soft-page-skip").some((prefix) => url.pathname.startsWith(prefix))
+  );
+}
+
+// The stylesheets and scripts a page loads; a page with others needs a real page load.
+function softPageAssets(root) {
+  // A parsed answer reads <noscript> content as elements, the live page as text: left out.
+  return [...root.querySelectorAll("link[rel=stylesheet][href], script[src]")]
+    .filter((node) => !node.closest("noscript"))
+    .map((node) => node.getAttribute("href") || node.getAttribute("src"))
+    .join("\n");
+}
+
+// Finds a control again in the new markup: by id, else by its form and name (a filter field), or
+// by where a link leads.
+function softPageFocusKey(element) {
+  // A YFComponents dropdown's button may be rebuilt with a new id; it is known by its select.
+  if (element.matches(".yf-select-trigger")) {
+    const select = element.previousElementSibling;
+    const key = select?.matches("select") ? softPageFocusKey(select) : null;
+    return key ? `yfselect&${key}` : null;
+  }
+  if (element.id) return `#${element.id}`;
+  if (element.matches("a[href]")) return `a&${element.getAttribute("href")}`;
+  const form = element.form || element.closest("form");
+  if (!form || !element.name) return null;
+  const checkable = element.type === "checkbox" || element.type === "radio";
+  return [
+    form.getAttribute("aria-label") || form.getAttribute("action") || "",
+    element.tagName,
+    element.name,
+    checkable ? element.value : "",
+  ].join("&");
+}
+
+function findSoftPageFocus(page, key) {
+  if (!key) return null;
+  if (key.startsWith("yfselect&")) {
+    const select = findSoftPageFocus(page, key.slice(9));
+    const trigger = select?.nextElementSibling;
+    return trigger?.matches(".yf-select-trigger") ? trigger : null;
+  }
+  if (key.startsWith("#")) return document.getElementById(key.slice(1));
+  return [...page.querySelectorAll("input, select, textarea, button, a[href]")].find(
+    (candidate) => softPageFocusKey(candidate) === key,
+  );
+}
+
+function announceSoftPage(text) {
+  let status = document.getElementById("soft-page-status");
+  if (!status) {
+    status = Object.assign(document.createElement("div"), { id: "soft-page-status", className: "visually-hidden" });
+    status.setAttribute("aria-live", "polite");
+    document.body.append(status);
+  }
+  status.textContent = "";
+  window.setTimeout(() => {
+    status.textContent = text;
+  }, 50);
+}
+
+function rememberSoftPageScroll() {
+  softPageScroll.set(softPageEntry, window.scrollY);
+}
+
+// The answer as plain data, so a prefetched one can be used later and by one caller only.
+async function loadSoftPage(href, signal) {
+  const answer = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" }, signal });
+  return {
+    ok: answer.ok,
+    url: answer.url,
+    redirected: answer.redirected,
+    type: answer.headers.get("Content-Type") || "",
+    html: await answer.text(),
+  };
+}
+
+// Prefetch (LUNORA-88): a link inside a soft page is fetched while the pointer rests on it or as
+// soon as it is pressed, so the page is often there by the time the click lands. Only a few,
+// short-lived entries are kept, each used once, and every change made on the page (a soft submit,
+// a background refresh that found news) drops them, so a prefetched page is never staler than the
+// moment of the hover. Not with the browser's data saver on.
+const SOFT_PAGE_PREFETCH_TTL = 10000;
+const SOFT_PAGE_PREFETCH_MAX = 6;
+const softPagePrefetches = new Map();
+
+function softPagePrefetchKey(href) {
+  const url = new URL(href);
+  url.hash = "";
+  return url.href;
+}
+
+function takeSoftPagePrefetch(href) {
+  const key = softPagePrefetchKey(href);
+  const entry = softPagePrefetches.get(key);
+  softPagePrefetches.delete(key);
+  return entry && Date.now() - entry.at < SOFT_PAGE_PREFETCH_TTL ? entry.promise : null;
+}
+
+function prefetchSoftPage(href) {
+  const key = softPagePrefetchKey(href);
+  // The page on screen is fresh enough; a click on it fetches anew.
+  if (navigator.connection?.saveData || key === softPagePrefetchKey(window.location.href)) return;
+  const entry = softPagePrefetches.get(key);
+  if (entry && Date.now() - entry.at < SOFT_PAGE_PREFETCH_TTL) return;
+  const promise = loadSoftPage(key);
+  // A failed prefetch is forgotten; the click then fetches on its own.
+  promise.catch(() => {
+    if (softPagePrefetches.get(key)?.promise === promise) softPagePrefetches.delete(key);
+  });
+  softPagePrefetches.set(key, { promise, at: Date.now() });
+  while (softPagePrefetches.size > SOFT_PAGE_PREFETCH_MAX) {
+    softPagePrefetches.delete(softPagePrefetches.keys().next().value);
+  }
+}
+
+function clearSoftPagePrefetches() {
+  softPagePrefetches.clear();
+}
+
+// The link a click on this element would follow softly, if any.
+function softPageLink(element) {
+  const link = element?.closest?.("a[href]");
+  if (!link?.closest(SOFT_PAGE) || link.target || link.hasAttribute("download")) return null;
+  if (link.hasAttribute("data-no-soft") || link.hasAttribute("data-soft-link")) return null;
+  const url = new URL(link.href);
+  if (!softPageAllows(url)) return null;
+  // Only the #hash changes: the browser jumps there on its own.
+  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return null;
+  return link;
+}
+
+let softPageHover = null;
+document.addEventListener("mouseover", (event) => {
+  const link = softPageLink(event.target);
+  if (!link || softPageHover?.link === link) return;
+  window.clearTimeout(softPageHover?.timer);
+  softPageHover = { link, timer: window.setTimeout(() => prefetchSoftPage(link.href), 65) };
+});
+document.addEventListener("mouseout", (event) => {
+  if (!softPageHover || softPageHover.link.contains(event.relatedTarget)) return;
+  window.clearTimeout(softPageHover.timer);
+  softPageHover = null;
+});
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.button !== 0) return;
+    // Pressed: the hover's own prefetch would only come late and twice.
+    window.clearTimeout(softPageHover?.timer);
+    const link = softPageLink(event.target);
+    if (link) prefetchSoftPage(link.href);
+  },
+  { passive: true },
+);
+
+// Instant feedback (LUNORA-88): in a navigation that marks its current page (the sidebar, tabs),
+// the clicked link is marked at once instead of when the answer arrives.
+function markSoftPagePending(link) {
+  const group = link.closest("nav, [role=tablist]");
+  const current = group?.querySelector('a[aria-current="page"]');
+  if (!current || current === link) return;
+  current.removeAttribute("aria-current");
+  link.setAttribute("aria-current", "page");
+}
+
+async function softPageNavigate(url, { push }) {
+  const page = document.querySelector(SOFT_PAGE);
+  if (!page) {
+    window.location.assign(url);
+    return;
+  }
+  const sequence = ++softPageSequence;
+  softPageController?.abort();
+  softPageController = new AbortController();
+  const target = new URL(url);
+  // The entry being left keeps its scroll position for Back/Forward.
+  rememberSoftPageScroll();
+  const loading = window.setTimeout(() => document.documentElement.classList.add("is-soft-loading"), 150);
+  page.setAttribute("aria-busy", "true");
+  let response;
+  try {
+    // A page fetched ahead (hover, pointerdown; LUNORA-88) is used once, even if still on its way.
+    const ahead = takeSoftPagePrefetch(target.href);
+    response = await (ahead || loadSoftPage(target.href, softPageController.signal));
+  } catch (error) {
+    if (error.name !== "AbortError") window.location.assign(target.href);
+    return;
+  } finally {
+    if (sequence === softPageSequence) {
+      window.clearTimeout(loading);
+      document.documentElement.classList.remove("is-soft-loading");
+      page.removeAttribute("aria-busy");
+    }
+  }
+  if (sequence !== softPageSequence) return;
+  const finalUrl = new URL(response.url);
+  finalUrl.hash = target.hash;
+  const fresh =
+    response.ok && response.type.includes("text/html")
+      ? new DOMParser().parseFromString(response.html, "text/html")
+      : null;
+  const freshPage = fresh?.querySelector(SOFT_PAGE);
+  if (!freshPage || freshPage.id !== page.id || softPageAssets(fresh) !== softPageAssets(document)) {
+    window.location.assign(target.href);
+    return;
+  }
+
+  // Compared with the page on screen: after Back/Forward the address bar already shows the new one.
+  const samePath = finalUrl.pathname === new URL(shownLocation, window.location.origin).pathname;
+  if (push) {
+    softPageEntry = Date.now();
+    window.history.pushState({ softPage: softPageEntry }, "", finalUrl.href);
+  } else {
+    softPageEntry = window.history.state?.softPage || 0;
+    if (response.redirected) window.history.replaceState(window.history.state, "", finalUrl.href);
+  }
+  if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+  shownLocation = `${finalUrl.pathname}${finalUrl.search}`;
+
+  const active = document.activeElement;
+  const focusKey = active && page.contains(active) ? softPageFocusKey(active) : null;
+  // On the same page (a filter, a tab) open sections and scrolled lists stay as they were.
+  const openDetails = samePath ? [...page.querySelectorAll("details[open][id]")].map((node) => node.id) : [];
+  const scrolled = samePath
+    ? [...page.querySelectorAll("[id]")]
+        .filter((node) => node.scrollTop || node.scrollLeft)
+        .map((node) => [node.id, node.scrollTop, node.scrollLeft])
+    : [];
+
+  [...page.attributes].forEach(({ name }) => {
+    if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
+  });
+  [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
+  page.replaceChildren(...freshPage.childNodes);
+  document.title = fresh.title;
+  openDetails.forEach((id) => {
+    const details = document.getElementById(id);
+    if (details) details.open = true;
+  });
+  scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
+
+  document.querySelector("[data-flash-stack]")?.remove();
+  const freshFlash = fresh.querySelector("[data-flash-stack]");
+  if (freshFlash) {
+    document.querySelector("main")?.prepend(freshFlash);
+    initFlashMessages();
+  }
+
+  if (!push) {
+    window.scrollTo(0, softPageScroll.get(softPageEntry) ?? 0);
+  } else if (finalUrl.hash) {
+    document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
+  } else if (!samePath) {
+    window.scrollTo(0, 0);
+  }
+
+  // Page scripts and YFComponents first: they rebuild controls (dropdowns) that may get the focus back.
+  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+  document.dispatchEvent(new CustomEvent("lunora:soft-page"));
+  window.YFComponents?.init();
+
+  let focusTarget = findSoftPageFocus(page, focusKey);
+  if (!focusTarget && !samePath) {
+    focusTarget = page.querySelector("h1");
+    if (focusTarget) focusTarget.tabIndex = -1;
+  }
+  focusTarget?.focus({ preventScroll: true });
+  if (!samePath) announceSoftPage(document.title);
+}
+
+// On the window, so page scripts that handle a click themselves (a lightbox, a menu) and call
+// preventDefault() on the document come first.
+window.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = softPageLink(event.target);
+  if (!link) return;
+  event.preventDefault();
+  markSoftPagePending(link);
+  softPageNavigate(link.href, { push: true });
+});
+
+window.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== "get") return;
+  if (!form.closest(SOFT_PAGE) || form.target || form.hasAttribute("data-no-soft")) return;
+  const url = new URL(form.action, window.location.href);
+  if (!softPageAllows(url)) return;
+  const fields = [...new FormData(form, event.submitter)].filter(([, value]) => typeof value === "string");
+  url.search = new URLSearchParams(fields).toString();
+  url.hash = "";
+  event.preventDefault();
+  softPageNavigate(url.href, { push: true });
 });
 
 // Filters and checkboxes that submit their form as soon as they change. Delegated, because the
@@ -1402,7 +1739,8 @@ window.addEventListener("popstate", () => {
 document.addEventListener("change", (event) => {
   const form = event.target.matches?.("[data-auto-submit]") && event.target.form;
   if (!form) return;
-  if (isSoftForm(form)) form.requestSubmit();
+  // A GET form on a soft page (filters) is fetched as well, which needs the submit event too.
+  if (isSoftForm(form) || (form.method === "get" && form.closest(SOFT_PAGE))) form.requestSubmit();
   else form.submit();
 });
 
@@ -2065,314 +2403,5 @@ initScrollHints();
     document.addEventListener("DOMContentLoaded", initPersonPickers);
   } else {
     initPersonPickers();
-  }
-})();
-
-// Icon dropdowns (LUNORA-82): progressively enhance select[data-icon-select] (ticket type,
-// priority, status, label color) into a select-only ARIA combobox whose options and closed
-// control show each option's colored mark (data-icon-wrap/data-icon, app/services/ticket_icons.py).
-// The <select> stays the form field: choosing sets its value and fires "change", so filter forms
-// and data-submit-on-change keep submitting themselves.
-(() => {
-  let seq = 0;
-  // The select whose choice a soft update may re-render: its new control gets the focus back.
-  let refocusId = "";
-
-  function labelFor(select) {
-    const aria = select.getAttribute("aria-label");
-    if (aria) return aria;
-    if (select.id) {
-      const explicit = document.querySelector(`label[for="${CSS.escape(select.id)}"]`);
-      if (explicit) return explicit.textContent.trim();
-    }
-    const parentLabel = select.closest("label");
-    if (parentLabel) {
-      const clone = parentLabel.cloneNode(true);
-      clone.querySelectorAll("select, .icon-select").forEach((el) => el.remove());
-      const text = clone.textContent.trim();
-      if (text) return text;
-    }
-    return "Auswahl";
-  }
-
-  function buildMark(option, withPlaceholder) {
-    const mark = document.createElement("span");
-    mark.className = "icon-select-mark";
-    mark.setAttribute("aria-hidden", "true");
-    const wrapClass = option?.dataset.iconWrap;
-    if (wrapClass) {
-      const wrap = document.createElement("span");
-      wrap.className = wrapClass;
-      if (option.dataset.icon) {
-        const icon = document.createElement("i");
-        icon.className = option.dataset.icon;
-        wrap.append(icon);
-      }
-      mark.append(wrap);
-    } else if (!withPlaceholder) {
-      return null;
-    }
-    return mark;
-  }
-
-  function enhance(select) {
-    if (select.dataset.iconSelectReady === "1" || select.multiple) return;
-    select.dataset.iconSelectReady = "1";
-    const uid = `icon-select-${++seq}`;
-    const hasMarks = [...select.options].some((option) => option.dataset.iconWrap);
-
-    const root = document.createElement("div");
-    root.className = "icon-select";
-    if (select.classList.contains("is-auto")) root.classList.add("is-auto");
-
-    const trigger = document.createElement("button");
-    trigger.type = "button";
-    trigger.id = select.id ? `${select.id}-control` : `${uid}-control`;
-    trigger.className = "icon-select-trigger";
-    ["yf-select", "is-sm"].forEach((name) => {
-      if (select.classList.contains(name)) trigger.classList.add(name);
-    });
-    trigger.setAttribute("role", "combobox");
-    trigger.setAttribute("aria-haspopup", "listbox");
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.setAttribute("aria-controls", `${uid}-list`);
-    trigger.setAttribute("aria-label", labelFor(select));
-    trigger.disabled = select.disabled;
-    const value = document.createElement("span");
-    value.className = "icon-select-value";
-    const chevron = document.createElement("i");
-    chevron.className = "fa-solid fa-chevron-down icon-select-chevron";
-    chevron.setAttribute("aria-hidden", "true");
-    trigger.append(value, chevron);
-
-    const list = document.createElement("ul");
-    list.id = `${uid}-list`;
-    list.className = "icon-select-menu";
-    list.setAttribute("role", "listbox");
-    list.setAttribute("aria-label", labelFor(select));
-    list.tabIndex = -1;
-    list.hidden = true;
-
-    root.append(trigger, list);
-    select.insertAdjacentElement("afterend", root);
-    select.classList.add("visually-hidden");
-    select.tabIndex = -1;
-    select.setAttribute("aria-hidden", "true");
-
-    let active = -1;
-    let typed = "";
-    let typedAt = 0;
-
-    const options = () => [...select.options];
-    const items = () => [...list.children];
-
-    function renderValue() {
-      const current = select.selectedOptions[0] || select.options[0];
-      value.replaceChildren();
-      const mark = buildMark(current, false);
-      if (mark) value.append(mark);
-      const text = document.createElement("span");
-      text.className = "icon-select-text";
-      text.textContent = current ? current.textContent.trim() : "";
-      value.append(text);
-      trigger.disabled = select.disabled;
-    }
-
-    function renderList() {
-      list.replaceChildren(
-        ...options().map((option, index) => {
-          const item = document.createElement("li");
-          item.id = `${uid}-opt-${index}`;
-          item.className = "icon-select-option";
-          item.setAttribute("role", "option");
-          item.setAttribute("aria-selected", option.selected ? "true" : "false");
-          if (option.disabled) item.setAttribute("aria-disabled", "true");
-          const mark = buildMark(option, hasMarks);
-          if (mark) item.append(mark);
-          const text = document.createElement("span");
-          text.className = "icon-select-text";
-          text.textContent = option.textContent.trim();
-          const check = document.createElement("i");
-          check.className = "fa-solid fa-check icon-select-check";
-          check.setAttribute("aria-hidden", "true");
-          item.append(text, check);
-          return item;
-        }),
-      );
-    }
-
-    function setActive(index) {
-      const all = items();
-      if (!all.length) return;
-      active = Math.max(0, Math.min(all.length - 1, index));
-      all.forEach((item, i) => item.classList.toggle("is-active", i === active));
-      trigger.setAttribute("aria-activedescendant", all[active].id);
-      all[active].scrollIntoView({ block: "nearest" });
-    }
-
-    function place() {
-      root.classList.remove("is-above", "is-end");
-      const rect = trigger.getBoundingClientRect();
-      const menu = list.getBoundingClientRect();
-      if (rect.bottom + menu.height + 8 > window.innerHeight && rect.top > menu.height + 8) {
-        root.classList.add("is-above");
-      }
-      if (rect.left + menu.width > window.innerWidth - 8) root.classList.add("is-end");
-    }
-
-    function open() {
-      if (!list.hidden || trigger.disabled) return;
-      document.dispatchEvent(new CustomEvent("icon-select:close-others", { detail: root }));
-      renderList();
-      list.hidden = false;
-      root.classList.add("is-open");
-      root.dataset.refreshPaused = "";
-      trigger.setAttribute("aria-expanded", "true");
-      place();
-      setActive(Math.max(0, select.selectedIndex));
-    }
-
-    function close() {
-      if (list.hidden) return;
-      list.hidden = true;
-      root.classList.remove("is-open");
-      delete root.dataset.refreshPaused;
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.removeAttribute("aria-activedescendant");
-      active = -1;
-    }
-
-    function choose(index) {
-      const option = options()[index];
-      if (!option || option.disabled) return;
-      close();
-      trigger.focus();
-      if (select.selectedIndex === index) return;
-      select.selectedIndex = index;
-      renderValue();
-      refocusId = trigger.id;
-      select.dispatchEvent(new Event("input", { bubbles: true }));
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    // First option starting with the typed letters, searching on from the active one.
-    function typeahead(key) {
-      const now = Date.now();
-      typed = now - typedAt > 700 ? key : typed + key;
-      typedAt = now;
-      const needle = normalizeCommandText(typed);
-      const all = options();
-      const start = typed.length === 1 ? active + 1 : Math.max(active, 0);
-      for (let step = 0; step < all.length; step += 1) {
-        const index = (start + step) % all.length;
-        if (normalizeCommandText(all[index].textContent.trim()).startsWith(needle)) return index;
-      }
-      return -1;
-    }
-
-    trigger.addEventListener("click", () => {
-      if (list.hidden) open();
-      else close();
-    });
-
-    trigger.addEventListener("keydown", (event) => {
-      const isOpen = !list.hidden;
-      const count = select.options.length;
-      if (!isOpen) {
-        if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
-          event.preventDefault();
-          open();
-        } else if (event.key === "Home" || event.key === "End") {
-          event.preventDefault();
-          open();
-          setActive(event.key === "Home" ? 0 : count - 1);
-        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-          const match = typeahead(event.key);
-          if (match >= 0) {
-            event.preventDefault();
-            open();
-            setActive(match);
-          }
-        }
-        return;
-      }
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActive(active + 1);
-      } else if (event.key === "ArrowUp" && event.altKey) {
-        event.preventDefault();
-        choose(active);
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActive(active - 1);
-      } else if (event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        setActive(event.key === "Home" ? 0 : count - 1);
-      } else if (event.key === "PageDown" || event.key === "PageUp") {
-        event.preventDefault();
-        setActive(active + (event.key === "PageDown" ? 10 : -10));
-      } else if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        choose(active);
-      } else if (event.key === "Escape") {
-        // Only the listbox closes, not a dialog around it.
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      } else if (event.key === "Tab") {
-        close();
-      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const match = typeahead(event.key);
-        if (match >= 0) setActive(match);
-      }
-    });
-
-    trigger.addEventListener("blur", () => close());
-    // Keep the focus on the control while an option is clicked.
-    list.addEventListener("mousedown", (event) => event.preventDefault());
-    list.addEventListener("click", (event) => {
-      const item = event.target.closest('[role="option"]');
-      if (item) choose(items().indexOf(item));
-    });
-
-    // A label around or for the select focuses the control instead of the hidden select.
-    const label =
-      select.closest("label") || (select.id ? document.querySelector(`label[for="${CSS.escape(select.id)}"]`) : null);
-    label?.addEventListener("click", (event) => {
-      if (root.contains(event.target)) return;
-      event.preventDefault();
-      trigger.focus();
-    });
-
-    // Scripts and form resets that change the select directly.
-    select.addEventListener("change", renderValue);
-    select.form?.addEventListener("reset", () => setTimeout(renderValue, 0));
-    document.addEventListener("icon-select:close-others", (event) => {
-      if (event.detail !== root) close();
-    });
-
-    renderValue();
-  }
-
-  function init() {
-    document.querySelectorAll("select[data-icon-select]").forEach(enhance);
-    if (refocusId) {
-      const control = document.getElementById(refocusId);
-      const lost =
-        !document.activeElement ||
-        document.activeElement === document.body ||
-        document.activeElement.matches("[data-soft-region]");
-      if (control && lost) control.focus({ preventScroll: true });
-    }
-  }
-
-  document.addEventListener("lunora:soft-update", () => {
-    init();
-    refocusId = "";
-  });
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
   }
 })();

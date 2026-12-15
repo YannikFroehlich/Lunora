@@ -133,14 +133,14 @@ class PersonSelect(_PersonSelectMixin, forms.Select):
 
 
 class IconSelect(forms.Select):
-    """A <select> whose options carry a ticket icon or color mark (LUNORA-82); base.js turns it
-    into a listbox dropdown showing them. icon_kind is one of ticket_icons.ICON_KINDS."""
+    """A <select> whose options carry a ticket icon or color mark (LUNORA-82); YFComponents' select
+    dropdown shows them (LUNORA-92). icon_kind is one of ticket_icons.ICON_KINDS."""
 
     def __init__(self, icon_kind, attrs=None, choices=()):
         if icon_kind not in ticket_icons.ICON_KINDS:
             raise ValueError(f"Unknown icon kind: {icon_kind}")
         self.icon_kind = icon_kind
-        merged = {"data-icon-select": icon_kind, "data-yf-native": ""}
+        merged = {"data-icon-select": icon_kind}
         if attrs:
             merged.update(attrs)
         super().__init__(attrs=merged, choices=choices)

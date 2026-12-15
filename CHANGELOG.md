@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Auswahlfelder: Alle Auswahlboxen in Lunora öffnen jetzt dasselbe eigene Dropdown wie die Ticket-Felder für Typ, Priorität und Status (aus YFComponents 0.4.0), mit Häkchen an der gewählten Option, Tastatursteuerung und ab 11 Einträgen einem Suchfeld (LUNORA-92).
+- Ticket-Kontextmenüs (Board und Backlog): „Priorität setzen“ zeigt die Prioritäten mit denselben farbigen Symbolen wie die Auswahlbox (LUNORA-91).
+- Ticket-Board: Ein Rechtsklick auf eine Karte öffnet ein eigenes Kontextmenü mit Öffnen, Status, Priorität, „Zurück ins Backlog“, Archivieren und Papierkorb; per Tastatur mit Shift+F10 oder der Kontextmenü-Taste (LUNORA-90).
+- Ticket-Seitenleiste: Der „Mit Stern markieren“-Button neben einem Projekt ist jetzt ein kleines, dezentes Symbol statt eines großen runden Knopfs (LUNORA-89).
+- Tickets: Seiten im Ticketbereich werden schon geladen, während die Maus auf einem Link ruht oder er angetippt wird, und der angeklickte Eintrag in Seitenleiste oder Tabs ist sofort markiert. Seitenwechsel fühlen sich dadurch deutlich schneller an (LUNORA-88).
+- Tickets: Filter, Projekt-Chips, Tabs, Sortierung und die Links in der Seitenleiste wechseln die Ansicht ohne komplettes Neuladen der Seite. Board, Backlog, Zeitachse, Archiv, Projektseiten und Tickets tauschen nur den Inhalt, Zurück/Vor und die Scroll-Position funktionieren weiter, und bei langsamer Verbindung zeigt ein Balken oben den Ladestand (LUNORA-87).
 - Ticket-Releases: Die Release-Seite eines Projekts und die Release-Auswahl am Ticket zeigen die neuesten Releases oben (noch nicht datierte zuerst), statt dass man zum neuesten ganz nach unten scrollen muss (LUNORA-86).
 - Ticket-Seitenleiste: Projekte ohne eigenes Bild zeigen wieder ihr kleines Farbquadrat statt eines breiten Farbbalkens (LUNORA-85).
 - Ticket-Kommentare: Aufzählungen mit Inline-Code werden wieder als normale Liste dargestellt, statt in schmale Spalten zu zerfallen (LUNORA-84).

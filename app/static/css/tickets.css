@@ -254,6 +254,27 @@
 
 .tickets-project-star-form {
   flex: none;
+  margin-right: 4px;
+}
+
+/* A small, quiet icon in the project row instead of the round 38px icon button (LUNORA-89). */
+.tickets-project-star-form .ticket-star-button {
+  width: 26px;
+  height: 26px;
+  /* The inherited 6px side padding left less room than the star is wide: it sat off-center. */
+  padding: 0;
+  font-size: var(--text-xs);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+  transform: none;
+}
+
+.tickets-project-star-form .ticket-star-button:hover {
+  color: var(--color-text);
+  background: var(--surface-control-hover);
+  transform: none;
 }
 
 .ticket-star-button.is-starred,
@@ -3360,13 +3381,13 @@ a.tickets-project-card-head {
   font-size: var(--text-sm);
 }
 
-.ticket-inline-select .icon-select {
+.ticket-inline-select .yf-select-wrap {
   max-width: 180px;
 }
 
-.ticket-inline-select .icon-select-trigger {
+.ticket-inline-select .yf-select-trigger {
   height: auto;
-  padding: 4px 6px;
+  padding: 4px 28px 4px 6px;
   font-size: var(--text-sm);
 }
 
@@ -4224,6 +4245,12 @@ a.tickets-project-card-head {
   background: color-mix(in srgb, var(--color-accent) 14%, var(--surface-control));
 }
 
+/* The board card whose context menu is open (LUNORA-90). */
+.ticket-card.has-context-menu {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
 .tickets-context-menu {
   position: fixed;
   z-index: 10050;
@@ -4309,6 +4336,18 @@ a.tickets-project-card-head {
 .tickets-context-sub > summary:hover > i:first-child,
 .tickets-context-sub > summary:focus-visible > i:first-child {
   color: var(--color-accent-strong);
+}
+
+/* Priorities keep their colors, as in the icon dropdown and on the cards (LUNORA-91). */
+.tickets-context-menu .ticket-priority {
+  width: 16px;
+  flex: 0 0 auto;
+  text-align: center;
+}
+
+.tickets-context-menu button .ticket-priority i {
+  width: auto;
+  color: inherit;
 }
 
 .tickets-context-chevron {

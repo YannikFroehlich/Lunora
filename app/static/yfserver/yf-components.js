@@ -2138,8 +2138,482 @@
     });
   };
 
+
+  // Eigenes Dropdown für <select class="yf-select"> (YFCOMP-1): select-only ARIA-Combobox im
+  // Design der Icon-Dropdowns. Das <select> bleibt das Formularfeld (versteckt), eine Auswahl
+  // setzt seinen Wert und löst bubbelnde "input"- und "change"-Events aus.
+  let selectSeq = 0;
+  let openSelect = null;
+  const selectInstances = new WeakMap();
+  const SELECT_SEARCH_MIN = 11;
+  const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const indexDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+
+  const selectLabelText = (select) => {
+    const aria = select.getAttribute('aria-label');
+    if (aria) return aria;
+    const labelledBy = select.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      const text = labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent.trim() || '')
+        .join(' ')
+        .trim();
+      if (text) return text;
+    }
+    if (select.id) {
+      const explicit = document.querySelector(`label[for="${CSS.escape(select.id)}"]`);
+      if (explicit?.textContent.trim()) return explicit.textContent.trim();
+    }
+    const parentLabel = select.closest('label');
+    if (parentLabel) {
+      const clone = parentLabel.cloneNode(true);
+      clone.querySelectorAll('select, .yf-select-trigger').forEach((el) => el.remove());
+      const text = clone.textContent.trim();
+      if (text) return text;
+    }
+    return select.title || 'Auswahl';
+  };
+
+  const buildSelectMark = (option, withPlaceholder) => {
+    const wrapClass = option?.dataset.iconWrap;
+    const iconClass = option?.dataset.icon;
+    if (!wrapClass && !iconClass && !withPlaceholder) return null;
+    const mark = document.createElement('span');
+    mark.className = 'yf-select-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    if (wrapClass || iconClass) {
+      const icon = iconClass ? document.createElement('i') : null;
+      if (icon) icon.className = iconClass;
+      if (wrapClass) {
+        const wrap = document.createElement('span');
+        wrap.className = wrapClass;
+        if (icon) wrap.append(icon);
+        mark.append(wrap);
+      } else {
+        mark.append(icon);
+      }
+    }
+    return mark;
+  };
+
+  const closeOpenSelect = () => openSelect?.close();
+
+  const enhanceSelect = (select) => {
+    const wrap = select.parentElement;
+    // Kopiertes Markup (z. B. per innerHTML) bringt einen toten Trigger mit: neu aufbauen.
+    wrap.querySelectorAll(':scope > .yf-select-trigger').forEach((el) => el.remove());
+    const uid = `yf-select-${++selectSeq}`;
+    select.dataset.yfSelectReady = '1';
+    wrap.classList.add('is-custom');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.id = select.id ? `${select.id}-control` : `${uid}-control`;
+    trigger.className = 'yf-select yf-select-trigger';
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    const value = document.createElement('span');
+    value.className = 'yf-select-value';
+    trigger.append(value);
+
+    select.insertAdjacentElement('afterend', trigger);
+    select.classList.add('yf-select-native');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+
+    let menu = null;
+    let list = null;
+    let search = null;
+    let shown = [];
+    let active = -1;
+    let typed = '';
+    let typedAt = 0;
+
+    const options = () => [...select.options];
+    const hasMarks = () => options().some((o) => o.dataset.iconWrap || o.dataset.icon);
+    const wantsSearch = () => {
+      const mode = select.dataset.yfSearch;
+      if (mode === 'off' || mode === 'false') return false;
+      if (mode !== undefined && mode !== '') return options().length >= Number(mode || SELECT_SEARCH_MIN);
+      if (mode === '') return true;
+      return options().length >= SELECT_SEARCH_MIN;
+    };
+
+    const syncState = () => {
+      trigger.disabled = select.disabled;
+      ['is-sm', 'is-invalid'].forEach((name) => trigger.classList.toggle(name, select.classList.contains(name)));
+      if (select.hasAttribute('aria-invalid')) trigger.setAttribute('aria-invalid', select.getAttribute('aria-invalid'));
+      else trigger.removeAttribute('aria-invalid');
+      if (select.required) trigger.setAttribute('aria-required', 'true');
+      else trigger.removeAttribute('aria-required');
+      const describedBy = select.getAttribute('aria-describedby');
+      if (describedBy) trigger.setAttribute('aria-describedby', describedBy);
+      else trigger.removeAttribute('aria-describedby');
+      trigger.setAttribute('aria-label', selectLabelText(select));
+      wrap.classList.toggle('is-disabled', select.disabled);
+    };
+
+    const renderValue = () => {
+      const current = select.selectedOptions[0] || null;
+      value.replaceChildren();
+      const mark = buildSelectMark(current, false);
+      if (mark) value.append(mark);
+      const text = document.createElement('span');
+      text.className = 'yf-select-text';
+      text.textContent = current ? current.textContent.trim() : '';
+      if (current && current.value === '' && current.dataset.placeholder !== undefined) {
+        text.classList.add('is-placeholder');
+      }
+      value.append(text);
+      syncState();
+    };
+
+    // Programmatische Wertänderungen (select.value = …, selectedIndex = …) zeigt der Trigger sofort.
+    Object.defineProperty(select, 'value', {
+      configurable: true,
+      get() {
+        return valueDesc.get.call(this);
+      },
+      set(next) {
+        valueDesc.set.call(this, next);
+        renderValue();
+      },
+    });
+    Object.defineProperty(select, 'selectedIndex', {
+      configurable: true,
+      get() {
+        return indexDesc.get.call(this);
+      },
+      set(next) {
+        indexDesc.set.call(this, next);
+        renderValue();
+      },
+    });
+
+    const setActive = (index) => {
+      const items = [...list.children].filter((el) => el.getAttribute('role') === 'option');
+      const owner = search || trigger;
+      if (!items.length) {
+        active = -1;
+        owner.removeAttribute('aria-activedescendant');
+        return;
+      }
+      active = Math.max(0, Math.min(items.length - 1, index));
+      items.forEach((item, i) => item.classList.toggle('is-active', i === active));
+      owner.setAttribute('aria-activedescendant', items[active].id);
+      items[active].scrollIntoView({ block: 'nearest' });
+    };
+
+    const renderList = () => {
+      const needle = search ? normSearch(search.value.trim()) : '';
+      const marks = hasMarks();
+      const all = options();
+      shown = all
+        .map((option, index) => ({ option, index }))
+        .filter(({ option }) => !option.hidden && (!needle || normSearch(option.textContent).includes(needle)));
+      const groups = new Map();
+      const children = [];
+      shown.forEach(({ option, index }) => {
+        const group = option.parentElement?.tagName === 'OPTGROUP' ? option.parentElement : null;
+        if (group && !groups.has(group)) {
+          groups.set(group, true);
+          const head = document.createElement('li');
+          head.className = 'yf-select-group';
+          head.setAttribute('role', 'presentation');
+          head.textContent = group.label;
+          children.push(head);
+        }
+        const item = document.createElement('li');
+        item.id = `${uid}-opt-${index}`;
+        item.className = 'yf-select-option';
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+        if (option.disabled || group?.disabled) item.setAttribute('aria-disabled', 'true');
+        const mark = buildSelectMark(option, marks);
+        if (mark) item.append(mark);
+        const text = document.createElement('span');
+        text.className = 'yf-select-text';
+        text.textContent = option.textContent.trim();
+        const check = document.createElement('span');
+        check.className = 'yf-select-check';
+        check.setAttribute('aria-hidden', 'true');
+        item.append(text, check);
+        children.push(item);
+      });
+      if (!shown.length) {
+        const empty = document.createElement('li');
+        empty.className = 'yf-select-empty';
+        empty.setAttribute('role', 'presentation');
+        empty.textContent = 'Keine Treffer';
+        children.push(empty);
+      }
+      list.replaceChildren(...children);
+    };
+
+    const position = () => {
+      if (!menu) return;
+      const rect = trigger.getBoundingClientRect();
+      menu.style.minWidth = `${rect.width}px`;
+      menu.style.maxWidth = `${Math.max(rect.width, window.innerWidth - 16)}px`;
+      const mw = menu.offsetWidth;
+      const mh = menu.offsetHeight;
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const above = spaceBelow < mh + 6 && rect.top - 8 > spaceBelow;
+      let left = rect.left;
+      const end = left + mw > window.innerWidth - 8;
+      if (end) left = rect.right - mw;
+      left = Math.max(8, Math.min(left, window.innerWidth - mw - 8));
+      const top = above ? Math.max(8, rect.top - mh - 6) : Math.min(rect.bottom + 6, window.innerHeight - mh - 8);
+      menu.classList.toggle('is-above', above);
+      menu.classList.toggle('is-end', end);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${Math.max(8, top)}px`;
+    };
+
+    const indexOfShown = (optionIndex) => shown.findIndex((entry) => entry.index === optionIndex);
+    const isDisabled = (option) => option.disabled || option.parentElement?.disabled;
+
+    const onOutside = (event) => {
+      if (menu?.contains(event.target) || wrap.contains(event.target)) return;
+      close();
+    };
+    const onScroll = (event) => {
+      if (menu?.contains(event.target)) return;
+      position();
+    };
+
+    function open() {
+      if (menu || trigger.disabled) return;
+      closeOpenSelect();
+      menu = document.createElement('div');
+      menu.className = 'yf-select-menu';
+      if (wantsSearch()) {
+        const field = document.createElement('div');
+        field.className = 'yf-select-search';
+        search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'yf-select-search-input';
+        search.placeholder = 'Suchen …';
+        search.autocomplete = 'off';
+        search.spellcheck = false;
+        search.setAttribute('role', 'combobox');
+        search.setAttribute('aria-expanded', 'true');
+        search.setAttribute('aria-autocomplete', 'list');
+        search.setAttribute('aria-controls', `${uid}-list`);
+        search.setAttribute('aria-label', `${selectLabelText(select)} durchsuchen`);
+        field.append(search);
+        menu.append(field);
+        search.addEventListener('input', () => {
+          renderList();
+          const selected = indexOfShown(select.selectedIndex);
+          setActive(search.value.trim() ? 0 : Math.max(0, selected));
+        });
+        search.addEventListener('keydown', onKeydown);
+        search.addEventListener('blur', onBlur);
+      }
+      list = document.createElement('ul');
+      list.id = `${uid}-list`;
+      list.className = 'yf-select-list';
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', selectLabelText(select));
+      list.tabIndex = -1;
+      list.addEventListener('mousedown', (event) => event.preventDefault());
+      list.addEventListener('click', (event) => {
+        const item = event.target.closest('[role="option"]');
+        if (!item) return;
+        const entry = shown.find(({ index }) => item.id === `${uid}-opt-${index}`);
+        if (entry) choose(entry.index);
+      });
+      menu.append(list);
+      renderList();
+      pickerHost(wrap).append(menu);
+      wrap.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      trigger.setAttribute('aria-controls', list.id);
+      position();
+      setActive(Math.max(0, indexOfShown(select.selectedIndex)));
+      search?.focus({ preventScroll: true });
+      openSelect = instance;
+      document.addEventListener('pointerdown', onOutside, true);
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', onScroll, true);
+    }
+
+    function close(refocus = false) {
+      if (!menu) return;
+      const el = menu;
+      const hadFocus = el.contains(document.activeElement);
+      // Erst abmelden, dann entfernen: das Entfernen löst "blur" im Suchfeld aus.
+      menu = null;
+      if (hadFocus) trigger.focus({ preventScroll: true });
+      el.remove();
+      list = null;
+      search = null;
+      shown = [];
+      active = -1;
+      wrap.classList.remove('is-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.removeAttribute('aria-activedescendant');
+      trigger.removeAttribute('aria-controls');
+      if (openSelect === instance) openSelect = null;
+      document.removeEventListener('pointerdown', onOutside, true);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', onScroll, true);
+      if (refocus && !hadFocus) trigger.focus({ preventScroll: true });
+    }
+
+    function choose(optionIndex) {
+      const option = options()[optionIndex];
+      if (!option || isDisabled(option)) return;
+      close(true);
+      if (select.selectedIndex === optionIndex) return;
+      indexDesc.set.call(select, optionIndex);
+      renderValue();
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // Erste Option, die mit den getippten Buchstaben beginnt, ab der aktiven weitergesucht.
+    const typeahead = (key) => {
+      const now = Date.now();
+      typed = now - typedAt > 700 ? key : typed + key;
+      typedAt = now;
+      const needle = normSearch(typed);
+      const all = options();
+      const from = menu ? shown[active]?.index ?? -1 : select.selectedIndex;
+      const start = typed.length === 1 ? from + 1 : Math.max(from, 0);
+      for (let step = 0; step < all.length; step += 1) {
+        const index = (start + step) % all.length;
+        if (!all[index].hidden && normSearch(all[index].textContent.trim()).startsWith(needle)) return index;
+      }
+      return -1;
+    };
+
+    const isPrintable = (event) => event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+
+    function onKeydown(event) {
+      const inSearch = event.target === search;
+      if (!menu) {
+        if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+          event.preventDefault();
+          open();
+        } else if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          open();
+          setActive(event.key === 'Home' ? 0 : shown.length - 1);
+        } else if (isPrintable(event)) {
+          event.preventDefault();
+          const match = typeahead(event.key);
+          open();
+          if (search) {
+            search.value = event.key;
+            search.dispatchEvent(new Event('input'));
+          } else if (match >= 0) {
+            setActive(indexOfShown(match));
+          }
+        }
+        return;
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActive(active + 1);
+      } else if (event.key === 'ArrowUp' && event.altKey) {
+        event.preventDefault();
+        if (shown[active]) choose(shown[active].index);
+        else close(true);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActive(active - 1);
+      } else if ((event.key === 'Home' || event.key === 'End') && !inSearch) {
+        event.preventDefault();
+        setActive(event.key === 'Home' ? 0 : shown.length - 1);
+      } else if (event.key === 'PageDown' || event.key === 'PageUp') {
+        event.preventDefault();
+        setActive(active + (event.key === 'PageDown' ? 10 : -10));
+      } else if (event.key === 'Enter' || (event.key === ' ' && !inSearch)) {
+        event.preventDefault();
+        if (shown[active]) choose(shown[active].index);
+      } else if (event.key === 'Escape') {
+        // Nur die Liste schließt, nicht ein Dialog oder Modal drumherum.
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+      } else if (event.key === 'Tab') {
+        close();
+      } else if (!inSearch && isPrintable(event)) {
+        const match = typeahead(event.key);
+        if (match >= 0) setActive(indexOfShown(match));
+      }
+    }
+
+    function onBlur(event) {
+      const next = event.relatedTarget;
+      if (next && (next === trigger || menu?.contains(next))) return;
+      close();
+    }
+
+    trigger.addEventListener('click', () => {
+      if (menu) close(true);
+      else open();
+    });
+    trigger.addEventListener('keydown', onKeydown);
+    trigger.addEventListener('blur', onBlur);
+
+    // Ein <label> um oder für das Select fokussiert den Trigger statt des versteckten Selects.
+    const onLabelClick = (event) => {
+      if (wrap.contains(event.target) && event.target !== select) return;
+      event.preventDefault();
+      if (!trigger.disabled) trigger.focus();
+    };
+    select.closest('label')?.addEventListener('click', onLabelClick);
+    if (select.id) {
+      document.querySelectorAll(`label[for="${CSS.escape(select.id)}"]`).forEach((label) => {
+        label.addEventListener('click', onLabelClick);
+      });
+    }
+
+    // Skripte, die das versteckte Select fokussieren (z. B. Fehlerfelder), landen auf dem Trigger.
+    select.addEventListener('focus', () => {
+      if (!trigger.disabled) trigger.focus();
+    });
+
+    // Skripte und Formular-Resets, die das Select direkt ändern.
+    select.addEventListener('change', renderValue);
+    select.form?.addEventListener('reset', () => setTimeout(renderValue, 0));
+    new MutationObserver(() => {
+      renderValue();
+      if (menu) {
+        if (select.disabled) close();
+        else {
+          renderList();
+          setActive(Math.max(0, indexOfShown(select.selectedIndex)));
+        }
+      }
+    }).observe(select, {
+      attributes: true,
+      attributeFilter: ['disabled', 'class', 'aria-invalid', 'aria-label', 'required'],
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    const instance = { close, open, render: renderValue, trigger };
+    selectInstances.set(select, instance);
+    renderValue();
+  };
+
+  const initSelects = (root = document) => {
+    selectSelfAndAll(root, '.yf-select-wrap > select.yf-select:not([multiple]):not([data-yf-native])').forEach((select) => {
+      if (selectInstances.has(select)) return;
+      enhanceSelect(select);
+    });
+  };
+
   const initComponents = (root = document) => {
     if (activePicker && !activePicker.input?.isConnected) closeActivePicker();
+    if (openSelect && !openSelect.trigger.isConnected) openSelect.close();
     initFloatingLabels(root);
     initAutoResize(root);
     initSelectWraps(root);
@@ -2158,6 +2632,7 @@
     initTableFilters(root);
     initModals(root);
     initNativeDialogs(root);
+    initSelects(root);
   };
 
   if (document.readyState === 'loading') {

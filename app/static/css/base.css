@@ -1277,6 +1277,56 @@ form[aria-busy="true"] {
   display: contents;
 }
 
+/* Soft pages (LUNORA-87, softPageNavigate in base.js): while a slow answer is on its way a thin
+   bar runs along the top and the content dims; the heading that takes the focus after a page
+   change shows no ring, it only gives screen readers a starting point. */
+html.is-soft-loading::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1000;
+  height: 3px;
+  background: var(--color-accent);
+  transform-origin: left;
+  animation: soft-page-loading 1.4s ease-out infinite;
+  pointer-events: none;
+}
+
+html.is-soft-loading [data-soft-page-main] {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+@keyframes soft-page-loading {
+  from {
+    transform: scaleX(0);
+  }
+  70% {
+    transform: scaleX(0.85);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.is-soft-loading::before {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  html.is-soft-loading [data-soft-page-main] {
+    transition: none;
+  }
+}
+
+[data-soft-page] h1[tabindex="-1"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 html:has(dialog:modal) {
   overflow: hidden;
 }
@@ -2497,135 +2547,11 @@ a.task-key-chip:hover {
   color: var(--color-text);
 }
 
-/* Icon dropdowns (LUNORA-82): select-only comboboxes built by base.js from
-   select[data-icon-select]; the trigger keeps the select's yf-select size classes. */
-.icon-select {
-  position: relative;
-  display: block;
-  min-width: 0;
-}
-
-.icon-select.is-auto {
-  display: inline-block;
-}
-
-.icon-select-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding-right: 11px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.icon-select.is-auto .icon-select-trigger {
-  width: auto;
-}
-
-.icon-select-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
-
-.icon-select-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.icon-select-chevron {
-  flex: none;
-  margin-left: 2px;
-  font-size: var(--text-2xs);
-  color: var(--color-muted);
-  transition: transform 0.15s ease;
-}
-
-.icon-select.is-open .icon-select-chevron {
-  transform: rotate(180deg);
-}
-
-/* One fixed-width slot, so kind squares, priority arrows and dots line up. */
-.icon-select-mark {
-  display: inline-grid;
-  flex: none;
-  width: 18px;
-  place-items: center;
-}
-
+/* Color dots of label options in YFComponents' select dropdowns (data-icon-wrap from
+   app/services/ticket_icons.py; the dropdown itself comes from yf-components, LUNORA-92). */
 .icon-select-swatch {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--tone, var(--color-muted));
-}
-
-.icon-select-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  min-width: 100%;
-  max-height: 280px;
-  margin: 0;
-  padding: 4px;
-  overflow-y: auto;
-  list-style: none;
-  border: 1px solid var(--yf-line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-panel-solid);
-  box-shadow: var(--yf-shadow);
-}
-
-.icon-select.is-above .icon-select-menu {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-.icon-select.is-end .icon-select-menu {
-  left: auto;
-  right: 0;
-}
-
-.icon-select-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--radius-xs);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.icon-select-option.is-active {
-  background: var(--surface-control-hover);
-}
-
-.icon-select-option[aria-selected="true"] {
-  font-weight: 600;
-}
-
-.icon-select-option[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.icon-select-option .icon-select-text {
-  flex: 1;
-}
-
-.icon-select-check {
-  margin-left: 8px;
-  font-size: var(--text-xs);
-  opacity: 0;
-}
-
-.icon-select-option[aria-selected="true"] .icon-select-check {
-  opacity: 1;
 }

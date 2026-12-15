@@ -1,5 +1,5 @@
 {# One board card; show_project adds its project's badge and name on top (when several projects are shown together). #}
-<li class="ticket-card" draggable="true" data-ticket-card="{{ card.task.pk }}">
+<li class="ticket-card" draggable="true" data-ticket-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.is_done %} data-ticket-done="1"{% endif %}{% if card.task.sprint_id %} data-ticket-sprint="{{ card.task.sprint_id }}"{% endif %}{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}>
     {% if show_project %}<span class="ticket-card-project">{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{{ card.task.task_list.name }}</span>{% endif %}
     <a class="ticket-card-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
     {% if card.epic %}<span class="ticket-epic-tag" title="Epic {{ card.epic.key }}">{{ card.epic.title }}</span>{% endif %}

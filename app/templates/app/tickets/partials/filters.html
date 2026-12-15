@@ -29,17 +29,17 @@
         {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ" data-icon-select="kind" data-yf-native>
+    <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ" data-icon-select="kind">
         <option value="">Alle Typen</option>
         {% for value, name in filters.kinds %}<option value="{{ value }}" {% icon_option "kind" value %} {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% if show_status %}
-    <select class="yf-select is-sm is-auto" name="status" aria-label="Status" data-icon-select="status" data-yf-native>
+    <select class="yf-select is-sm is-auto" name="status" aria-label="Status" data-icon-select="status">
         <option value="">Alle Status</option>
         {% for value, name in filters.statuses %}<option value="{{ value }}" {% icon_option "status" value %} {% if filters.status == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
     {% endif %}
-    <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität" data-icon-select="priority" data-yf-native>
+    <select class="yf-select is-sm is-auto" name="priority" aria-label="Priorität" data-icon-select="priority">
         <option value="">Alle Prioritäten</option>
         {% for value, name in filters.priorities %}<option value="{{ value }}" {% icon_option "priority" value %} {% if filters.priority == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select>
@@ -51,7 +51,7 @@
     </select>
     {% endif %}
     {% if filters.labels %}
-    <select class="yf-select is-sm is-auto" name="label" aria-label="Label" data-icon-select="tone" data-yf-native>
+    <select class="yf-select is-sm is-auto" name="label" aria-label="Label" data-icon-select="tone">
         <option value="">Alle Labels</option>
         {% for label in filters.labels %}<option value="{{ label.pk }}" {% icon_option "tone" label.color %} {% if filters.label == label.pk|stringformat:"d" %}selected{% endif %}>{{ label.name }}</option>{% endfor %}
     </select>
