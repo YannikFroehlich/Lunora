@@ -97,6 +97,7 @@ from .pwa_views import offline, service_worker, share_note, share_target, web_ma
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
 from .tasks_views import task_time_report, tasks
+from .ticket_csv_views import ticket_export_csv, ticket_import
 from .tickets_views import (
     ticket_attachment,
     ticket_board_backlog,
@@ -241,6 +242,8 @@ __all__ = [
     "ticket_attachment",
     "ticket_board_backlog",
     "ticket_detail",
+    "ticket_export_csv",
+    "ticket_import",
     "ticket_sprint_report",
     "ticket_starred",
     "trash",

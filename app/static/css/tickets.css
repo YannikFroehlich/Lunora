@@ -5300,41 +5300,109 @@ a.tickets-project-card-head {
 
 /* Project components (LUNORA-100) */
 .project-components {
-    display: grid;
-    gap: 8px;
-    margin: 0 0 12px;
-    padding: 0;
-    list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
 }
 
 .project-component {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 
 .project-component-form {
-    display: flex;
-    flex: 1 1 420px;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .project-component-form > .yf-input {
-    flex: 1 1 180px;
-    min-width: 0;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .project-component-form .yf-select-wrap,
 .project-component-form > select {
-    flex: 0 1 250px;
-    min-width: 0;
+  flex: 0 1 250px;
+  min-width: 0;
 }
 
 .project-component-count {
-    color: var(--color-muted);
-    font-size: var(--text-sm);
-    white-space: nowrap;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* CSV export and import (LUNORA-103) */
+.backlog-csv-menu {
+  position: relative;
+}
+
+.backlog-csv-menu > summary {
+  list-style: none;
+}
+
+.backlog-csv-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.backlog-csv-menu .ticket-card-menu-list {
+  min-width: 200px;
+}
+
+.backlog-csv-menu .ticket-card-menu-list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.backlog-csv-menu .ticket-card-menu-list a:hover {
+  background: var(--surface-control-hover);
+}
+
+.ticket-import-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.ticket-import-upload > label {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 6px;
+}
+
+.ticket-import-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.ticket-import-mapping > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ticket-import-table tr.is-invalid > * {
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+
+.ticket-import-check .ticket-dialog-foot {
+  margin-top: 16px;
 }

@@ -1,0 +1,80 @@
+{% extends 'app/tickets/layout.html' %}
+
+{% block title %}Tickets importieren • Lunora{% endblock %}
+
+{% block tickets_content %}
+{% comment %}
+CSV import (LUNORA-103): upload, map the columns, check every row, then create all rows or none.
+After the upload the file travels as text in a hidden field, so nothing is stored between the steps.
+{% endcomment %}
+<header class="tickets-head">
+    <nav class="tickets-crumbs" aria-label="Pfad"><a href="{% url 'tickets_backlog' %}">Backlog</a></nav>
+    <div class="tickets-head-row">
+        <h1>Tickets importieren</h1>
+    </div>
+</header>
+
+<section class="tickets-panel" aria-labelledby="import-upload-title">
+    <h2 id="import-upload-title">CSV-Datei</h2>
+    <p class="ticket-muted">Eine Zeile pro Ticket mit Kopfzeile, getrennt durch Semikolon oder Komma, höchstens {{ max_rows }} Zeilen und {{ max_kb }} KB. Der CSV-Export aus dem Backlog passt direkt. Bearbeiter, Labels, Epics, Komponenten und Releases müssen schon existieren; was nicht passt, wird als Fehler gezeigt, und dann wird nichts importiert.</p>
+    {% if import_projects %}
+    <form method="post" enctype="multipart/form-data" class="ticket-import-upload" data-no-soft>
+        {% csrf_token %}
+        <input type="hidden" name="step" value="preview">
+        <label>Projekt
+            <select class="yf-select" name="project" required>
+                {% for item in import_projects %}<option value="{{ item.pk }}" {% if item.pk == import_project.pk %}selected{% endif %}>{{ item.key }} · {{ item.name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Datei <input class="yf-file" type="file" name="file" accept=".csv,text/csv" required></label>
+        <button class="primary-button" type="submit"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Prüfen</button>
+    </form>
+    {% else %}
+    <p class="ticket-muted">Du hast noch kein eigenes Projekt. <a href="{% url 'tickets_projects' %}">Projekt anlegen</a></p>
+    {% endif %}
+</section>
+
+{% if columns %}
+<form method="post" class="tickets-panel ticket-import-check" aria-labelledby="import-map-title" data-no-soft>
+    {% csrf_token %}
+    <input type="hidden" name="project" value="{{ import_project.pk }}">
+    <textarea name="csv_text" hidden aria-label="CSV-Inhalt">{{ csv_text }}</textarea>
+    <h2 id="import-map-title">Spalten zuordnen <small class="ticket-muted">{{ row_count }} Zeile{{ row_count|pluralize:"n" }} nach {{ import_project.key }}</small></h2>
+    <div class="ticket-import-mapping">
+        {% for column in columns %}
+        <label>{{ column.heading }}
+            <select class="yf-select is-sm" name="map_{{ column.index }}">
+                {% for value, name in import_fields.items %}<option value="{{ value }}" {% if value == column.field %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+        </label>
+        {% endfor %}
+    </div>
+    {% for problem in problems %}<p class="is-alert">{{ problem }}</p>{% endfor %}
+
+    {% if preview %}
+    <h3 id="import-preview-title">Vorschau {% if error_count %}<small class="is-alert">{{ error_count }} Zeile{{ error_count|pluralize:"n" }} mit Fehlern – es wird nichts importiert, bis alle passen</small>{% else %}<small class="ticket-muted">alle Zeilen in Ordnung</small>{% endif %}</h3>
+    <div class="backlog-scroll is-flat">
+        <table class="backlog-table ticket-import-table" aria-labelledby="import-preview-title">
+            <thead>
+                <tr><th scope="col">Zeile</th>{% for name in shown_fields %}<th scope="col">{{ name }}</th>{% endfor %}<th scope="col">Prüfung</th></tr>
+            </thead>
+            <tbody>
+                {% for item in preview %}
+                <tr{% if item.errors %} class="is-invalid"{% endif %}>
+                    <th scope="row">{{ item.line }}</th>
+                    {% for cell in item.cells %}<td>{{ cell|truncatechars:80 }}</td>{% endfor %}
+                    <td>{% if item.errors %}<span class="is-alert">{{ item.errors|join:" " }}</span>{% else %}<i class="fa-solid fa-check" aria-hidden="true"></i><span class="visually-hidden">In Ordnung</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    <div class="ticket-dialog-foot">
+        <button class="ghost-button" type="submit" name="step" value="preview"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Erneut prüfen</button>
+        <button class="primary-button" type="submit" name="step" value="import" {% if problems or error_count %}disabled{% endif %}><i class="fa-solid fa-file-import" aria-hidden="true"></i> {{ row_count }} Ticket{{ row_count|pluralize:"s" }} importieren</button>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

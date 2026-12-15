@@ -1184,6 +1184,9 @@ class TaskForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"rows": 3, "placeholder": "Details, Links, Notizen …"}),
         }
 
+    # Off for imported rows (LUNORA-103): their titles are taken as they are.
+    parse_quick_add = True
+
     # Where a new ticket can start (the create dialog, a board column); done needs _apply_task_status.
     STAGE_CHOICES = [(value, name) for value, name in Task.STATUS_CHOICES if value != Task.STATUS_DONE]
 
@@ -1271,7 +1274,12 @@ class TaskForm(forms.ModelForm):
                 # A new ticket goes to the component's default assignee unless someone was picked.
                 cleaned_data["assignee"] = component.default_assignee
         # Only new tasks read their title as quick-add text; editing keeps the title as typed.
-        if self.instance.pk is None and self.user is not None and cleaned_data.get("title"):
+        if (
+            self.parse_quick_add
+            and self.instance.pk is None
+            and self.user is not None
+            and cleaned_data.get("title")
+        ):
             self._apply_quick_add(cleaned_data)
         return cleaned_data
 
