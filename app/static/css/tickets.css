@@ -1135,7 +1135,9 @@
 }
 
 /* LUNORA-71: On desktop, keep the Kanban board within the viewport so columns scroll internally
-   and the backlog bar stays visible below. Expanding the backlog drawer or burndown lets the page grow. */
+   and the backlog bar stays visible below. LUNORA-79: tickets.js measures the board's height with
+   the backlog drawer and burndown collapsed and pins it (.is-board-pinned), so expanding either
+   lets the page grow while the columns keep their height instead of jumping. */
 @media (min-width: 901px) {
   .tickets-shell.is-board-viewport {
     height: calc(100dvh - 116px);
@@ -1188,12 +1190,34 @@
     padding-bottom: 4px;
   }
 
-  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) {
+  .tickets-shell.is-board-viewport.is-board-pinned {
     height: auto;
   }
 
-  .tickets-shell.is-board-viewport:has(.board-backlog[open], .sprint-burndown[open]) .ticket-column {
-    max-height: 68dvh;
+  .tickets-shell.is-board-viewport.is-board-pinned > .tickets-sidebar {
+    max-height: var(--board-shell-height);
+  }
+
+  .tickets-shell.is-board-viewport.is-board-pinned .ticket-board-scroll {
+    flex: none;
+    height: var(--board-scroll-height);
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown) {
+    height: auto !important;
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown) > :not(summary) {
+    display: none;
+  }
+
+  .tickets-shell.is-board-measuring :is(.board-backlog, .sprint-burndown)::details-content {
+    transition: none;
+  }
+
+  .tickets-shell.is-board-measuring .sprint-banner-row > .sprint-burndown[open] {
+    order: 0;
+    flex-basis: auto;
   }
 }
 

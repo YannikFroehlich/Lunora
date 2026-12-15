@@ -1532,3 +1532,51 @@ document.addEventListener("change", (event) => {
     });
   });
 })();
+
+// LUNORA-79: on desktop the board fills the viewport (LUNORA-71). Its height is measured with the
+// backlog drawer and burndown collapsed and pinned, so opening or closing either one only grows or
+// shrinks the page below/above the board instead of resizing the columns.
+(() => {
+  const desktop = window.matchMedia("(min-width: 901px)");
+
+  function pinBoardHeight() {
+    const shell = document.querySelector(".tickets-shell.is-board-viewport");
+    if (!shell) return;
+    const scroll = shell.querySelector(".ticket-board-scroll");
+    if (!scroll || !desktop.matches) {
+      shell.classList.remove("is-board-pinned");
+      return;
+    }
+    shell.classList.remove("is-board-pinned");
+    shell.classList.add("is-board-measuring");
+    const shellHeight = shell.getBoundingClientRect().height;
+    const scrollHeight = scroll.getBoundingClientRect().height;
+    shell.classList.remove("is-board-measuring");
+    shell.style.setProperty("--board-shell-height", `${Math.round(shellHeight)}px`);
+    shell.style.setProperty("--board-scroll-height", `${Math.round(scrollHeight)}px`);
+    shell.classList.add("is-board-pinned");
+  }
+
+  // Whatever sits above or below the board can still change size after the first measurement
+  // (late stylesheet, fonts, wrapping chips, a re-rendered region), so every sibling is observed.
+  const observer = "ResizeObserver" in window ? new ResizeObserver(() => pinBoardHeight()) : null;
+
+  function observeSiblings() {
+    if (!observer) return;
+    observer.disconnect();
+    const main = document.querySelector(".tickets-shell.is-board-viewport > .tickets-main");
+    if (!main) return;
+    for (const child of main.children) {
+      if (!child.matches(".ticket-board-scroll")) observer.observe(child);
+    }
+  }
+
+  pinBoardHeight();
+  observeSiblings();
+  desktop.addEventListener("change", pinBoardHeight);
+  window.addEventListener("resize", pinBoardHeight);
+  document.addEventListener("lunora:soft-update", () => {
+    pinBoardHeight();
+    observeSiblings();
+  });
+})();
