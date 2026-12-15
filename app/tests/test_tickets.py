@@ -1034,6 +1034,8 @@ class OneBoardTests(TestCase):
         self.assertEqual(len(response.context["board"]["backlog_cards"]), 7)
         self.assertContains(response, 'id="board-backlog-search"')
         self.assertContains(response, f'data-search-text="{bug.key.lower()} backlog-bug"')
+        # The scrolling list carries an id, so soft updates keep its scroll position (LUNORA-83).
+        self.assertContains(response, 'id="board-backlog-list"')
 
         response = self.client.get("/tickets/?kind=bug")
         self.assertEqual([card["task"] for card in response.context["board"]["backlog_cards"]], [bug])

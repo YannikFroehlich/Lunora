@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Board: Die Backlog-Leiste unter dem Kanban-Board behält ihre Scroll-Position, wenn ein Ticket ins Board gezogen wird oder sich das Backlog im Hintergrund aktualisiert, statt nach oben zu springen (LUNORA-83).
 - Ticket-Anhänge: In der Großansicht lassen sich Bilder jetzt gezielt zoomen – mit +/−, „Einpassen“ und „100 %“, per Mausrad, Pinch-Geste oder Doppelklick – und vergrößert per Ziehen verschieben; beim Bildwechsel und Schließen wird der Zoom zurückgesetzt (LUNORA-81).
 - Ticket-Board: Optionale WIP-Limits pro offener Spalte (über den „WIP-Limits“-Dialog am Board konfigurierbar, pro Konto gespeichert und im Datenexport enthalten) zeigen den Stand als `Anzahl / Limit` und heben überschrittene Spalten farblich hervor (LUNORA-57).
 - Personenauswahl: Eigenes, durchsuchbares ARIA-Dropdown (`PersonSelect`) mit Profilbild/Initialen, Anzeigename und `@Benutzername` statt nativem `<select>` in Ticket-Details, Aufgabenformularen und Ausgaben (LUNORA-76).
