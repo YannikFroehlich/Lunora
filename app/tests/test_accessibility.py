@@ -239,6 +239,21 @@ class PageAccessibilityMarkupTests(TestCase):
             retro.save()
             retro.actions.create(title="Mehr testen", description="Mit Beschreibung", assignee=owner)
             self.retros.append(retro)
+        for phase in ["collect", "group", "discuss", "done"]:
+            canvas = create_retro(
+                self.mira,
+                f"Canvas {phase}",
+                "",
+                mode="canvas",
+                canvas_template="sailboat",
+            )
+            owner = canvas.participants.get()
+            add_retro_card(canvas, owner, None, "Rückenwind-Notiz", pos_x=120, pos_y=120, tone="green")
+            add_retro_card(canvas, owner, None, "Anker-Notiz", pos_x=120, pos_y=620, tone="sand")
+            canvas.phase = phase
+            canvas.save()
+            canvas.actions.create(title="Canvas-Action", assignee=owner)
+            self.retros.append(canvas)
         self.vocabulary = VocabularyList.objects.create(owner=self.mira, title="Englisch")
         VocabularyCard.objects.create(vocabulary_list=self.vocabulary, term="Haus", translation="house")
         MealPlanEntry.objects.create(owner=self.mira, recipe=self.recipe, date=date(2099, 3, 10))

@@ -938,3 +938,58 @@ class RetroCanvasModelTests(TestCase):
         self.client.post(url, {"form_name": "retro_discussed", "card_id": owner_card.pk, "discussed": "1"})
         owner_card.refresh_from_db()
         self.assertTrue(owner_card.discussed)
+
+    def test_canvas_actions_previous_actions_rating_summary_note_and_guest_access(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Sprint 14 Segelboot",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        url = f"/tools/retro/{board.pk}/"
+
+        # Non-participant gets 404.
+        stranger = Client()
+        stranger.login(username="ben", password="secret-12345")
+        self.assertEqual(stranger.get(url).status_code, 404)
+
+        # Guest joins via invite link, adds a card in "Riffe / Risiken", owner adds one in "Rückenwind".
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Gutes Pairing", "pos_x": "100", "pos_y": "100"}
+        )
+        guest.post(
+            url, {"form_name": "retro_card_add", "text": "Flaky Tests", "pos_x": "1100", "pos_y": "700"}
+        )
+
+        # Discuss phase shows Actions sidebar; guest adds an action.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "discuss"})
+        discuss = guest.get(url)
+        self.assertContains(discuss, "Actions")
+        guest.post(url, {"form_name": "retro_action_add", "title": "CI stabilisieren"})
+
+        # Done phase: rating, summary, and save_as_note groups cards by template zones.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "done"})
+        self.client.post(url, {"form_name": "retro_rate", "score": "5"})
+        guest.post(url, {"form_name": "retro_rate", "score": "4"})
+        done_page = self.client.get(url)
+        self.assertContains(done_page, "Zusammenfassung")
+        self.assertContains(done_page, "CI stabilisieren")
+
+        self.client.post(url, {"form_name": "retro_note"})
+        note = Note.objects.get()
+        self.assertIn("Rückenwind", note.plain_text)
+        self.assertIn("Gutes Pairing", note.plain_text)
+        self.assertIn("Riffe / Risiken", note.plain_text)
+        self.assertIn("Flaky Tests", note.plain_text)
+        self.assertIn("CI stabilisieren", note.plain_text)
+
+        # Follow-up canvas retro preserves mode/template and shows previous actions during collect.
+        self.client.post(url, {"form_name": "retro_duplicate", "title": "Sprint 15 Segelboot"})
+        follow_up = RetroBoard.objects.get(title="Sprint 15 Segelboot")
+        self.assertEqual((follow_up.mode, follow_up.canvas_template), ("canvas", "sailboat"))
+        follow_page = self.client.get(f"/tools/retro/{follow_up.pk}/")
+        self.assertContains(follow_page, "CI stabilisieren")
