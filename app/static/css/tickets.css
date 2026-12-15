@@ -187,11 +187,16 @@
   text-decoration: underline;
 }
 
+/* LUNORA-80: the toggle is only as wide as its label and chevron, so its hover background never
+   reaches the absolutely placed "Verwalten" link on the right; max-width keeps a gap even when
+   the label would grow. */
 .tickets-projects-disclosure > summary.tickets-nav-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 68px 4px 10px;
+  width: fit-content;
+  max-width: calc(100% - 84px);
+  padding: 4px 10px;
   cursor: pointer;
 }
 
