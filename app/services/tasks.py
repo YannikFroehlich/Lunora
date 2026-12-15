@@ -129,7 +129,6 @@ TRACKED_FIELDS = {
     "kind": "Typ",
     "priority": "Priorität",
     "assignee": "Bearbeiter",
-    "assistant": "KI-Bearbeiter",
     "epic": "Epic",
     "release": "Release",
     "sprint": "Sprint",
@@ -149,7 +148,6 @@ def ticket_snapshot(task):
         "kind": task.kind_label,
         "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
         "assignee": display_name(task.assignee) if task.assignee_id else "",
-        "assistant": "Claude" if task.assistant_assigned else "",
         "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
         "release": task.release.name if task.release_id else "",
         "sprint": task.sprint.name if task.sprint_id else "Backlog",
@@ -332,7 +330,7 @@ def delete_task_comment(user, comment_id):
 
 def return_task(user, task_id):
     """The assignee declines or hands back an assigned task; it becomes the owner's alone again."""
-    task = Task.objects.filter(assignee=user, pk=task_id).select_related("user").first()
+    task = Task.objects.filter(assignee=user, pk=task_id).exclude(user=user).select_related("user").first()
     if task is None:
         return None
     task.assignee = None

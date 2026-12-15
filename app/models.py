@@ -146,6 +146,8 @@ class Profile(models.Model):
     analytics_enabled = models.BooleanField(default=True)
     usage_data_enabled = models.BooleanField(default=False)
     note_shortcuts = models.JSONField(default=dict, blank=True)
+    # Per-column WIP limits for the ticket board: {"open": 5, "in_progress": 3, ...}.
+    ticket_wip_limits = models.JSONField(default=dict, blank=True)
     dashboard_layout = models.JSONField(default=default_dashboard_layout, blank=True)
     weather_default_city = models.CharField(max_length=120, blank=True, default="Bünde,de")
     # Secret for the public iCal subscription URL; null until the user creates a link.
@@ -940,6 +942,16 @@ class Sprint(models.Model):
             models.UniqueConstraint(fields=["owner", "name"], name="unique_sprint_name_per_owner"),
         ]
 
+    @property
+    def next_name(self):
+        """Suggest the next sprint name by incrementing a trailing number (e.g. 'Sprint 1' -> 'Sprint 2')."""
+        match = re.search(r"(\d+)\s*$", self.name or "")
+        if match:
+            prefix = self.name[: match.start(1)]
+            suffix = self.name[match.end(1) :]
+            return f"{prefix}{int(match.group(1)) + 1}{suffix}"[:80]
+        return f"{self.name} 2"[:80]
+
     def __str__(self):
         return self.name
 
@@ -1018,9 +1030,6 @@ class Task(models.Model):
     epic = models.ForeignKey(
         "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="epic_items"
     )
-    # Handed to the user's AI assistant (Claude): it finds the ticket through tickets_list and
-    # shows as its worker. The person fields stay as they are.
-    assistant_assigned = models.BooleanField(default=False)
     # The project release the ticket is planned for (same project; set_ticket_release checks).
     release = models.ForeignKey(
         Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"

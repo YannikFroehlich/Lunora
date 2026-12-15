@@ -1676,3 +1676,394 @@ function initScrollHints() {
 }
 
 initScrollHints();
+
+// Custom person-picker dropdown (LUNORA-76): progressively enhances select[data-person-select]
+// into a searchable ARIA combobox/listbox with avatars, display names and @handles.
+(() => {
+  let pickerSeq = 0;
+
+  function buildAvatar(data) {
+    if (data.avatar) {
+      const img = document.createElement("img");
+      img.className = "person-picker-avatar";
+      img.src = data.avatar;
+      img.alt = "";
+      return img;
+    }
+    const badge = document.createElement("span");
+    badge.className = "person-picker-avatar is-initials";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = data.initials || "?";
+    return badge;
+  }
+
+  function optionMeta(option) {
+    return {
+      value: option.value,
+      name: option.dataset.personName || option.textContent.trim(),
+      initials: option.dataset.personInitials || "",
+      avatar: option.dataset.personAvatar || "",
+      subtitle: option.dataset.personSubtitle || "",
+      isEmpty: option.value === "",
+    };
+  }
+
+  function accessibleLabelFor(select) {
+    const aria = select.getAttribute("aria-label");
+    if (aria) return aria;
+    if (select.id) {
+      const explicit = document.querySelector(`label[for="${CSS.escape(select.id)}"]`);
+      if (explicit) return explicit.textContent.trim();
+    }
+    const parentLabel = select.closest("label");
+    if (parentLabel) {
+      const clone = parentLabel.cloneNode(true);
+      clone.querySelectorAll("select, input, textarea, .person-picker").forEach((el) => el.remove());
+      const text = clone.textContent.trim();
+      if (text) return text;
+    }
+    return "Person auswählen";
+  }
+
+  function enhancePersonSelect(select) {
+    if (select.dataset.personPickerReady === "1") return;
+    select.dataset.personPickerReady = "1";
+    select.classList.add("visually-hidden");
+    select.tabIndex = -1;
+    select.setAttribute("aria-hidden", "true");
+
+    const isMultiple = select.multiple;
+    const emptyOption = Array.from(select.options).find((opt) => opt.value === "");
+    const uid = `person-picker-${++pickerSeq}`;
+    const listboxId = `${uid}-list`;
+
+    const root = document.createElement("div");
+    root.className = "person-picker";
+    if (isMultiple) root.classList.add("is-multiple");
+
+    const control = document.createElement("div");
+    control.className = "person-picker-control";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "person-picker-trigger";
+    trigger.setAttribute("role", "combobox");
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", listboxId);
+    trigger.setAttribute("aria-label", accessibleLabelFor(select));
+
+    const triggerContent = document.createElement("span");
+    triggerContent.className = "person-picker-value";
+
+    const chevron = document.createElement("i");
+    chevron.className = "fa-solid fa-chevron-down person-picker-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    trigger.append(triggerContent, chevron);
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "person-picker-clear";
+    clearBtn.setAttribute("aria-label", "Auswahl aufheben");
+    clearBtn.title = "Auswahl aufheben";
+    clearBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+    clearBtn.hidden = true;
+
+    control.append(trigger, clearBtn);
+
+    const menu = document.createElement("div");
+    menu.className = "person-picker-menu";
+    menu.hidden = true;
+
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "person-picker-search-wrap";
+    const searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.className = "yf-input is-sm person-picker-search";
+    searchInput.placeholder = "Person suchen …";
+    searchInput.setAttribute("aria-label", "Person suchen");
+    searchInput.autocomplete = "off";
+    searchWrap.append(searchInput);
+
+    const selfId = select.dataset.personSelf || "";
+    const selfBtn = document.createElement("button");
+    selfBtn.type = "button";
+    selfBtn.className = "person-picker-self";
+    selfBtn.hidden = true;
+    selfBtn.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      if (selfId) chooseValue(selfId);
+    });
+
+    const list = document.createElement("ul");
+    list.id = listboxId;
+    list.className = "person-picker-list";
+    list.setAttribute("role", "listbox");
+    if (isMultiple) list.setAttribute("aria-multiselectable", "true");
+
+    const emptyNotice = document.createElement("p");
+    emptyNotice.className = "person-picker-empty";
+    emptyNotice.textContent = "Keine Person gefunden.";
+    emptyNotice.hidden = true;
+
+    menu.append(searchWrap, selfBtn, list, emptyNotice);
+    root.append(control, menu);
+    select.insertAdjacentElement("afterend", root);
+
+    let activeIndex = -1;
+
+    function visibleItems() {
+      return Array.from(list.querySelectorAll('[role="option"]:not([hidden])'));
+    }
+
+    function setActive(index) {
+      const items = visibleItems();
+      items.forEach((item) => item.classList.remove("is-active"));
+      if (!items.length || index < 0) {
+        activeIndex = -1;
+        trigger.removeAttribute("aria-activedescendant");
+        return;
+      }
+      activeIndex = (index + items.length) % items.length;
+      const target = items[activeIndex];
+      target.classList.add("is-active");
+      trigger.setAttribute("aria-activedescendant", target.id);
+      target.scrollIntoView({ block: "nearest" });
+    }
+
+    function renderOptions() {
+      list.innerHTML = "";
+      Array.from(select.options).forEach((opt, idx) => {
+        const meta = optionMeta(opt);
+        const li = document.createElement("li");
+        li.id = `${uid}-opt-${idx}`;
+        li.className = "person-picker-option";
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", opt.selected ? "true" : "false");
+        li.dataset.value = meta.value;
+        li.dataset.search = normalizeCommandText(`${meta.name} ${meta.subtitle}`);
+
+        if (meta.isEmpty) {
+          const icon = document.createElement("span");
+          icon.className = "person-picker-avatar is-empty";
+          icon.setAttribute("aria-hidden", "true");
+          icon.innerHTML = '<i class="fa-solid fa-user-slash"></i>';
+          const copy = document.createElement("span");
+          copy.className = "person-picker-copy";
+          const title = document.createElement("strong");
+          title.textContent = meta.name || "Nicht zugewiesen";
+          copy.append(title);
+          li.append(icon, copy);
+        } else {
+          const copy = document.createElement("span");
+          copy.className = "person-picker-copy";
+          const title = document.createElement("strong");
+          title.textContent = meta.name;
+          copy.append(title);
+          if (meta.subtitle) {
+            const sub = document.createElement("small");
+            sub.textContent = meta.subtitle;
+            copy.append(sub);
+          }
+          li.append(buildAvatar(meta), copy);
+        }
+
+        const check = document.createElement("i");
+        check.className = "fa-solid fa-check person-picker-check";
+        check.setAttribute("aria-hidden", "true");
+        li.append(check);
+
+        li.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          chooseValue(meta.value);
+        });
+        list.append(li);
+      });
+    }
+
+    function renderTrigger() {
+      triggerContent.innerHTML = "";
+      const selected = Array.from(select.selectedOptions);
+      if (isMultiple) {
+        const people = selected.filter((opt) => opt.value !== "");
+        if (!people.length) {
+          const placeholder = document.createElement("span");
+          placeholder.className = "person-picker-placeholder";
+          placeholder.textContent = emptyOption?.textContent.trim() || "Personen wählen …";
+          triggerContent.append(placeholder);
+        } else {
+          people.forEach((opt) => {
+            const meta = optionMeta(opt);
+            const chip = document.createElement("span");
+            chip.className = "person-picker-chip";
+            const label = document.createElement("span");
+            label.textContent = meta.name;
+            const rm = document.createElement("button");
+            rm.type = "button";
+            rm.className = "person-picker-chip-remove";
+            rm.setAttribute("aria-label", `${meta.name} entfernen`);
+            rm.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+            rm.addEventListener("click", (event) => {
+              event.stopPropagation();
+              opt.selected = false;
+              select.dispatchEvent(new Event("change", { bubbles: true }));
+              renderTrigger();
+              renderOptions();
+            });
+            chip.append(buildAvatar(meta), label, rm);
+            triggerContent.append(chip);
+          });
+        }
+        clearBtn.hidden = true;
+      } else {
+        const current = selected[0] || select.options[0];
+        if (!current || current.value === "") {
+          const placeholder = document.createElement("span");
+          placeholder.className = "person-picker-placeholder";
+          placeholder.textContent = current?.textContent.trim() || "Nicht zugewiesen";
+          triggerContent.append(placeholder);
+          clearBtn.hidden = true;
+        } else {
+          const meta = optionMeta(current);
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "person-picker-name";
+          nameSpan.textContent = meta.name;
+          triggerContent.append(buildAvatar(meta), nameSpan);
+          clearBtn.hidden = !emptyOption;
+        }
+      }
+    }
+
+    function filterOptions(query) {
+      const needle = normalizeCommandText(query.trim());
+      let shown = 0;
+      list.querySelectorAll('[role="option"]').forEach((li) => {
+        const matches = !needle || (li.dataset.search || "").includes(needle);
+        li.hidden = !matches;
+        if (matches) shown += 1;
+      });
+      emptyNotice.hidden = shown > 0;
+      setActive(shown > 0 ? 0 : -1);
+    }
+
+    function renderSelfShortcut() {
+      const selfOpt = selfId ? Array.from(select.options).find((opt) => opt.value === selfId) : null;
+      if (!selfOpt || selfOpt.selected || isMultiple) {
+        selfBtn.hidden = true;
+        return;
+      }
+      const meta = optionMeta(selfOpt);
+      selfBtn.innerHTML = "";
+      const text = document.createElement("span");
+      text.textContent = "Mir zuweisen";
+      selfBtn.append(buildAvatar(meta), text);
+      selfBtn.hidden = false;
+    }
+
+    function openMenu() {
+      if (!menu.hidden) return;
+      document.querySelectorAll(".person-picker.is-open").forEach((other) => {
+        if (other !== root) other.dispatchEvent(new CustomEvent("person-picker:close"));
+      });
+      renderOptions();
+      renderSelfShortcut();
+      searchInput.value = "";
+      filterOptions("");
+      menu.hidden = false;
+      root.classList.add("is-open");
+      root.dataset.refreshPaused = "";
+      trigger.setAttribute("aria-expanded", "true");
+      window.requestAnimationFrame(() => searchInput.focus());
+    }
+
+    function closeMenu(returnFocus = false) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      root.classList.remove("is-open");
+      delete root.dataset.refreshPaused;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-activedescendant");
+      activeIndex = -1;
+      if (returnFocus) trigger.focus();
+    }
+
+    function chooseValue(value) {
+      if (isMultiple) {
+        const opt = Array.from(select.options).find((item) => item.value === value);
+        if (opt) opt.selected = !opt.selected;
+        renderTrigger();
+        renderOptions();
+        filterOptions(searchInput.value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        const changed = select.value !== value;
+        select.value = value;
+        renderTrigger();
+        closeMenu(true);
+        if (changed) {
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+    }
+
+    root.addEventListener("person-picker:close", () => closeMenu(false));
+
+    trigger.addEventListener("click", () => {
+      if (menu.hidden) openMenu();
+      else closeMenu(false);
+    });
+
+    trigger.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openMenu();
+      }
+    });
+
+    clearBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!emptyOption) return;
+      chooseValue("");
+    });
+
+    searchInput.addEventListener("input", () => filterOptions(searchInput.value));
+
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActive(activeIndex + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive(activeIndex - 1);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const items = visibleItems();
+        if (items[activeIndex]) chooseValue(items[activeIndex].dataset.value);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu(true);
+      }
+    });
+
+    renderTrigger();
+  }
+
+  function initPersonPickers() {
+    document.querySelectorAll("select[data-person-select]").forEach(enhancePersonSelect);
+  }
+
+  document.addEventListener("click", (event) => {
+    document.querySelectorAll(".person-picker.is-open").forEach((picker) => {
+      if (!picker.contains(event.target)) {
+        picker.dispatchEvent(new CustomEvent("person-picker:close"));
+      }
+    });
+  });
+
+  document.addEventListener("lunora:soft-update", initPersonPickers);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initPersonPickers);
+  } else {
+    initPersonPickers();
+  }
+})();

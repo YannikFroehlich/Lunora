@@ -1246,6 +1246,27 @@
   color: var(--color-muted);
 }
 
+.ticket-column.is-wip-exceeded {
+  background: color-mix(in srgb, var(--color-danger) 7%, var(--surface-control));
+  box-shadow: inset 0 2px 0 var(--color-danger);
+}
+
+.ticket-lane-heads h2.is-wip-exceeded {
+  box-shadow: inset 0 2px 0 var(--color-danger);
+}
+
+.ticket-column-count.is-wip-exceeded,
+.ticket-column-jump small.is-wip-exceeded {
+  background: color-mix(in srgb, var(--color-danger) 18%, transparent);
+  color: var(--color-danger);
+  font-weight: 800;
+}
+
+.sprint-complete-new {
+  padding-top: 8px;
+  border-top: 1px solid var(--yf-line);
+}
+
 .ticket-cards {
   display: flex;
   flex-direction: column;

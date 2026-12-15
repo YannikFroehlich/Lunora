@@ -8,12 +8,14 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
+from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.urls import reverse
 from django.utils import timezone
 
 from app.models import (
     Conversation,
+    Profile,
     Release,
     Sprint,
     Task,
@@ -257,7 +259,42 @@ def ticket_projects_context(user):
 
 
 BOARD_STAGES = list(Task.STATUS_CHOICES)
+WIP_STAGES = [(value, name) for value, name in BOARD_STAGES if value != Task.STATUS_DONE]
+WIP_STAGE_KEYS = {value for value, _name in WIP_STAGES}
 PRIORITY_RANK = {Task.PRIORITY_HIGH: 0, Task.PRIORITY_MEDIUM: 1, Task.PRIORITY_LOW: 2, Task.PRIORITY_NONE: 3}
+
+
+def user_wip_limits(user):
+    """Return the user's configured positive per-column WIP limits for open board stages."""
+    profile = getattr(user, "profile", None)
+    raw = getattr(profile, "ticket_wip_limits", None)
+    if not isinstance(raw, dict):
+        return {}
+    limits = {}
+    for stage in WIP_STAGE_KEYS:
+        val = raw.get(stage)
+        if isinstance(val, int) and not isinstance(val, bool) and 1 <= val <= 99:
+            limits[stage] = val
+    return limits
+
+
+def save_wip_limits(user, raw_limits):
+    """Validate and persist per-column WIP limits (1..99; empty or 0 removes the limit)."""
+    cleaned = {}
+    for stage, _name in WIP_STAGES:
+        raw = str(raw_limits.get(stage, "") or "").strip()
+        if not raw or raw == "0":
+            continue
+        if not raw.isdigit():
+            return None, "WIP-Limits müssen ganze Zahlen zwischen 1 und 99 sein."
+        number = int(raw)
+        if number < 1 or number > 99:
+            return None, "WIP-Limits müssen zwischen 1 und 99 liegen."
+        cleaned[stage] = number
+    profile, _created = Profile.objects.get_or_create(user=user)
+    profile.ticket_wip_limits = cleaned
+    profile.save(update_fields=["ticket_wip_limits"])
+    return cleaned, None
 
 
 def _person(user):
@@ -273,9 +310,6 @@ def _person(user):
         "initials": Conversation.initials_for_user(user),
         "avatar_url": avatar_url,
     }
-
-
-ASSISTANT_PERSON = {"id": None, "name": "Claude", "initials": "KI", "is_assistant": True}
 
 
 def ticket_card(ticket, user, now):
@@ -297,7 +331,7 @@ def ticket_card(ticket, user, now):
         "archived_label": format_user_date(ticket.archived_at, user) if ticket.archived_at else "",
         "due_label": format_user_date(ticket.due_at, user) if ticket.due_at else "",
         "is_overdue": bool(ticket.due_at and not ticket.is_done and ticket.due_at < now),
-        "person": ASSISTANT_PERSON if ticket.assistant_assigned else _person(worker),
+        "person": _person(worker),
         "labels": list(ticket.labels.all()),
         # Counts annotated by board_annotations (only the board's query has them).
         "subtask_total": getattr(ticket, "subtask_total", 0),
@@ -883,12 +917,32 @@ def ticket_board(user, projects, params, *, grouped=False):
         for sprint in planned_sprints
     ]
 
+    wip_limits = user_wip_limits(user)
+    board_columns = []
+    for value, name in BOARD_STAGES:
+        cards_for_stage = columns[value]
+        limit = wip_limits.get(value)
+        board_columns.append(
+            {
+                "status": value,
+                "name": name,
+                "cards": cards_for_stage,
+                "wip_limit": limit,
+                "wip_exceeded": bool(limit and len(cards_for_stage) > limit),
+            }
+        )
+    wip_stage_fields = [
+        {"status": value, "name": name, "limit": wip_limits.get(value, "")} for value, name in WIP_STAGES
+    ]
+
     return {
         "filters": filters,
         "lanes": lanes,
         "status_choices": Task.STATUS_CHOICES,
         "is_filtered": is_filtered(filters),
-        "columns": [{"status": value, "name": name, "cards": columns[value]} for value, name in BOARD_STAGES],
+        "columns": board_columns,
+        "wip_limits": wip_limits,
+        "wip_stage_fields": wip_stage_fields,
         "open_count": open_count,
         "overdue_count": overdue_count,
         "done_count": done_count,
@@ -991,7 +1045,14 @@ def find_sprint(user, sprint_id):
     return visible_sprints(user).filter(pk=sprint_id).first()
 
 
-EVENT_NAMES = {**TRACKED_FIELDS, "link": "Verknüpfungen", "labels": "Labels", "attachment": "Anhänge"}
+EVENT_NAMES = {
+    **TRACKED_FIELDS,
+    # Kept so historical TicketEvent rows from before LUNORA-78 remain readable.
+    "assistant": "KI-Bearbeiter",
+    "link": "Verknüpfungen",
+    "labels": "Labels",
+    "attachment": "Anhänge",
+}
 
 
 def _event_line(event):
@@ -1040,9 +1101,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         activity=activity if activity in ("comments", "history", "time") else "comments",
         card=ticket_card(task, user, now),
         reporter=_person(task.user),
-        worker=ASSISTANT_PERSON
-        if task.assistant_assigned
-        else (_person(task.assignee) if task.assignee_id else None),
+        worker=_person(task.assignee) if task.assignee_id else None,
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
         can_comment=task.parent_id is None,
@@ -1791,24 +1850,6 @@ def own_release(user, release_id):
     ).first()
 
 
-def set_ticket_assistant(user, task_id, assigned, *, via_assistant=False):
-    """Hand the user's own open ticket to their AI assistant, or take it back. True when it changed."""
-    from app.services.tasks import record_ticket_changes, ticket_snapshot
-
-    task = (
-        Task.objects.filter(user=user, pk=task_id if str(task_id).isdigit() else 0, number__isnull=False)
-        .select_related("task_list", "epic__task_list", "release", "assignee")
-        .first()
-    )
-    if task is None or task.assistant_assigned == assigned:
-        return False
-    before = ticket_snapshot(task)
-    task.assistant_assigned = assigned
-    task.save(update_fields=["assistant_assigned", "updated_at"])
-    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("assistant",))
-    return True
-
-
 def _set_sprint(task, sprint, actor, *, via_assistant=False):
     from app.services.tasks import record_ticket_changes, ticket_snapshot
 
@@ -1936,16 +1977,32 @@ def start_sprint(user, sprint_id, *, name=None, goal=None, start_date=None, end_
     return sprint, ""
 
 
-def complete_sprint(user, sprint_id, *, target_sprint_id="", via_assistant=False):
-    """Complete an active sprint owned by ``user``, moving open tickets to Backlog or ``target_sprint_id``.
+@transaction.atomic
+def complete_sprint(user, sprint_id, *, target_sprint_id="", new_sprint=None, via_assistant=False):
+    """Complete an active sprint owned by ``user``, moving open tickets to Backlog,
+    ``target_sprint_id`` or a newly created follow-up sprint (``new_sprint`` dict, LUNORA-77).
 
-    Returns ``(moved_count, done_count, error)``.
+    Returns ``(moved_count, done_count, error)`` — if ``new_sprint`` validation fails, nothing is
+    completed or moved.
     """
     sprint = own_sprint(user, sprint_id)
     if sprint is None or sprint.state != Sprint.STATE_ACTIVE:
         return 0, 0, "Aktiver Sprint nicht gefunden."
     target = None
-    if target_sprint_id:
+    if new_sprint is not None:
+        created, error = save_sprint(
+            user,
+            new_sprint.get("name"),
+            goal=new_sprint.get("goal") or "",
+            start_date=new_sprint.get("start_date"),
+            end_date=new_sprint.get("end_date"),
+            is_infinite=bool(new_sprint.get("is_infinite")),
+            start_now=bool(new_sprint.get("start_now", True)),
+        )
+        if error:
+            return 0, 0, error
+        target = created
+    elif target_sprint_id:
         target = (
             Sprint.objects.filter(
                 owner=user,

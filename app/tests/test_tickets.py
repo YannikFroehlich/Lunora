@@ -606,7 +606,7 @@ class ProjectBoardTests(TestCase):
     def test_more_filters_narrow_the_board(self):
         release = Release.objects.create(task_list=self.project, name="1.0")
         urgent = self._ticket("Dringend", priority=Task.PRIORITY_HIGH, release=release, epic=self.epic)
-        claude = self._ticket("Für Claude", assistant_assigned=True, stage=Task.STATUS_IN_TEST)
+        claude = self._ticket("Im Test", stage=Task.STATUS_IN_TEST)
         blocker = self._ticket("Blocker", stage=Task.STATUS_IN_REVIEW, epic=self.epic)
         TicketLink.objects.create(from_task=blocker, to_task=claude, kind=TicketLink.KIND_BLOCKS)
 
@@ -1423,21 +1423,15 @@ class AssistantAndTimelineDragTests(TestCase):
         self.client.force_login(self.user)
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
 
-    def test_give_a_ticket_to_claude(self):
-        sprint = Sprint.objects.create(
-            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+    def test_historical_assistant_event_still_renders_without_button(self):
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project)
+        TicketEvent.objects.create(
+            task=ticket, actor=self.user, field="assistant", old_value="", new_value="Claude"
         )
-        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project, sprint=sprint)
-        self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk, "assigned": "on"})
-        ticket.refresh_from_db()
-        self.assertTrue(ticket.assistant_assigned)
-        self.assertEqual(ticket.events.get(field="assistant").new_value, "Claude")
-        board = ticket_board(self.user, [self.project], {})
-        self.assertEqual(board["columns"][0]["cards"][0]["person"]["name"], "Claude")
-        self.assertContains(self.client.get("/browse/LUNORA-1/"), "Claude zurücknehmen")
-        self.client.post("/tasks/", {"form_name": "ticket_assistant", "task_id": ticket.pk})
-        ticket.refresh_from_db()
-        self.assertFalse(ticket.assistant_assigned)
+        page = self.client.get("/browse/LUNORA-1/?activity=history")
+        self.assertNotContains(page, "An Claude geben")
+        self.assertNotContains(page, "ticket_assistant")
+        self.assertContains(page, "KI-Bearbeiter")
 
     def test_drag_moves_and_stretches_ticket_dates(self):
         due = timezone.make_aware(datetime(2026, 12, 10, 14, 30))
@@ -2091,3 +2085,123 @@ class SprintAndArchiveTests(TestCase):
             html.index(f'data-link-option="{same_proj_ticket.key}"'),
             html.index(f'data-link-option="{other_proj_ticket.key}"'),
         )
+
+    def test_complete_sprint_creates_new_sprint_and_moves_open_tickets(self):
+        sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        open_ticket = Task.objects.create(
+            user=self.user, title="Offen", task_list=self.project, sprint=sprint
+        )
+        done_ticket = Task.objects.create(
+            user=self.user,
+            title="Erledigt",
+            task_list=self.project,
+            sprint=sprint,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+        )
+
+        # Duplicate name aborts atomically without completing the old sprint.
+        self._post(
+            form_name="sprint_complete",
+            sprint_id=sprint.pk,
+            target_sprint_id="__new__",
+            new_sprint_name="Sprint 1",
+            new_sprint_start_now="on",
+        )
+        sprint.refresh_from_db()
+        open_ticket.refresh_from_db()
+        self.assertEqual(sprint.state, Sprint.STATE_ACTIVE)
+        self.assertEqual(open_ticket.sprint_id, sprint.pk)
+
+        # Valid new sprint completes the old one, starts the new one, and moves only open tickets.
+        self._post(
+            form_name="sprint_complete",
+            sprint_id=sprint.pk,
+            target_sprint_id="__new__",
+            new_sprint_name="Sprint 2",
+            new_sprint_goal="Nächstes Ziel",
+            new_sprint_is_infinite="on",
+            new_sprint_start_now="on",
+        )
+        sprint.refresh_from_db()
+        open_ticket.refresh_from_db()
+        done_ticket.refresh_from_db()
+        new_sprint = Sprint.objects.get(owner=self.user, name="Sprint 2")
+        self.assertEqual(sprint.state, Sprint.STATE_COMPLETED)
+        self.assertEqual(new_sprint.state, Sprint.STATE_ACTIVE)
+        self.assertTrue(new_sprint.is_infinite)
+        self.assertEqual(new_sprint.goal, "Nächstes Ziel")
+        self.assertEqual(open_ticket.sprint_id, new_sprint.pk)
+        self.assertEqual(done_ticket.sprint_id, sprint.pk)
+
+    def test_board_wip_limits_display_and_highlight(self):
+        sprint = Sprint.objects.create(
+            owner=self.user, name="WIP Sprint", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        Task.objects.create(user=self.user, title="T1", task_list=self.project, sprint=sprint)
+        Task.objects.create(user=self.user, title="T2", task_list=self.project, sprint=sprint)
+        Task.objects.create(
+            user=self.user,
+            title="T3",
+            task_list=self.project,
+            sprint=sprint,
+            stage=Task.STATUS_IN_PROGRESS,
+            is_in_progress=True,
+        )
+
+        self._post(form_name="ticket_wip_limits", wip_open="1", wip_in_progress="3")
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.ticket_wip_limits, {"open": 1, "in_progress": 3})
+
+        board = self.client.get("/tickets/")
+        self.assertEqual(board.status_code, 200)
+        html = board.content.decode()
+        self.assertIn("2 / 1", html)
+        self.assertIn("1 / 3", html)
+        self.assertIn('class="ticket-column is-wip-exceeded"', html)
+
+        # Clearing limits removes them.
+        self._post(form_name="ticket_wip_limits", wip_open="", wip_in_progress="")
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.ticket_wip_limits, {})
+
+    def test_person_select_renders_metadata_and_submits(self):
+        Profile.objects.update_or_create(
+            user=self.user, defaults={"display_name": "Alice Admin", "profile_image": "profiles/alice.png"}
+        )
+        Profile.objects.update_or_create(user=self.bob, defaults={"display_name": "Bob Beispiel"})
+        ticket = Task.objects.create(user=self.user, title="Zuweisen", task_list=self.project)
+
+        detail = self.client.get(f"/browse/{ticket.key}/")
+        self.assertEqual(detail.status_code, 200)
+        html = detail.content.decode()
+        self.assertIn("data-person-select", html)
+        self.assertIn("data-yf-native", html)
+        self.assertIn(f'data-person-self="{self.user.pk}"', html)
+        self.assertIn('data-person-name="Alice Admin"', html)
+        self.assertIn('data-person-avatar="/media/profiles/alice.png"', html)
+        self.assertIn('data-person-name="Bob Beispiel"', html)
+        self.assertIn(f'data-person-subtitle="@{self.bob.username}"', html)
+
+        # Assigning to oneself works without generating a self-notification.
+        self._post(
+            form_name="ticket_field",
+            field="assignee",
+            task_id=ticket.pk,
+            assignee=self.user.pk,
+            return_to=f"/browse/{ticket.key}/",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.assignee_id, self.user.pk)
+
+        self._post(
+            form_name="ticket_field",
+            field="assignee",
+            task_id=ticket.pk,
+            assignee=self.bob.pk,
+            return_to=f"/browse/{ticket.key}/",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.assignee_id, self.bob.pk)

@@ -235,7 +235,7 @@
 
   const syncInfinite = (form, checked) => {
     const wrap = form?.querySelector("[data-sprint-end-wrap]");
-    const input = wrap?.querySelector('input[name="end_date"]');
+    const input = wrap?.querySelector('input[name="end_date"], input[name="new_sprint_end_date"]');
     if (wrap && input) {
       wrap.hidden = checked;
       input.disabled = checked;
@@ -247,7 +247,49 @@
     });
   };
 
+  const syncCompleteTarget = (select) => {
+    const form = select?.closest("[data-sprint-complete-form]");
+    if (!form) return;
+    const isNew = select.value === "__new__";
+    const newWrap = form.querySelector("[data-sprint-complete-new]");
+    const nameInput = form.querySelector("[data-sprint-new-name]");
+    if (newWrap) {
+      newWrap.hidden = !isNew;
+      newWrap.querySelectorAll("input, textarea, select").forEach((field) => {
+        field.disabled = !isNew;
+      });
+    }
+    if (nameInput) nameInput.required = isNew;
+    if (isNew) {
+      const infiniteToggle = form.querySelector("[data-sprint-infinite-toggle]");
+      if (infiniteToggle) syncInfinite(form, infiniteToggle.checked);
+    }
+    const hint = form.querySelector("[data-sprint-complete-hint]");
+    if (hint) {
+      const count = Number(form.dataset.openCount || 0);
+      const countHtml = `<strong>${count}</strong> offene${count === 1 ? "s" : ""} Ticket${count === 1 ? "" : "s"} ${count === 1 ? "wird" : "werden"}`;
+      if (!select.value) {
+        hint.innerHTML = `${countHtml} ins Backlog verschoben.`;
+      } else if (isNew) {
+        const label = nameInput?.value.trim() || "dem neuen Sprint";
+        const span = document.createElement("span");
+        span.textContent = label;
+        hint.innerHTML = `${countHtml} in den neuen Sprint „${span.innerHTML}“ übernommen.`;
+      } else {
+        const optionText = select.selectedOptions?.[0]?.textContent?.trim() || "den gewählten Sprint";
+        const span = document.createElement("span");
+        span.textContent = optionText;
+        hint.innerHTML = `${countHtml} nach „${span.innerHTML}“ verschoben.`;
+      }
+    }
+  };
+
   document.addEventListener("change", (event) => {
+    const targetSelect = event.target.closest?.("[data-sprint-complete-target]");
+    if (targetSelect) {
+      syncCompleteTarget(targetSelect);
+      return;
+    }
     const box = event.target.closest?.("[data-sprint-infinite-toggle]");
     if (box) {
       syncInfinite(box.closest("[data-sprint-form]"), box.checked);
@@ -259,6 +301,14 @@
         ?.querySelectorAll("[data-sprint-preset]")
         .forEach((chip) => chip.classList.remove("is-active"));
     }
+  });
+
+  document.addEventListener("input", (event) => {
+    const nameInput = event.target.closest?.("[data-sprint-new-name]");
+    if (!nameInput) return;
+    const form = nameInput.closest("[data-sprint-complete-form]");
+    const select = form?.querySelector("[data-sprint-complete-target]");
+    if (select) syncCompleteTarget(select);
   });
 
   document.addEventListener("click", (event) => {
@@ -276,8 +326,8 @@
       if (!Number.isFinite(days)) return;
       if (toggle) toggle.checked = false;
       syncInfinite(form, false);
-      const startInput = form.querySelector('input[name="start_date"]');
-      const endInput = form.querySelector('input[name="end_date"]');
+      const startInput = form.querySelector('input[name="start_date"], input[name="new_sprint_start_date"]');
+      const endInput = form.querySelector('input[name="end_date"], input[name="new_sprint_end_date"]');
       const base = startInput?.value ? new Date(`${startInput.value}T00:00:00`) : new Date();
       if (startInput && !startInput.value) startInput.value = formatIsoDate(base);
       const end = new Date(base.getTime());

@@ -10,6 +10,7 @@
         <span class="tickets-head-meta" id="board-meta" data-soft-region>{% if scope.single %}{{ scope.single.name }}{% elif scope.picked %}{{ scope.picked|length }} von {{ scope.projects|length }} Projekten{% else %}Alle Projekte{% endif %}{% if board.active_sprint %} · {{ board.open_count }} offene{{ board.open_count|pluralize:"s," }} · {{ board.done_count }} erledigt{% if board.overdue_count %} · <span class="is-alert">{{ board.overdue_count }} überfällig</span>{% endif %}{% else %} · Kein aktiver Sprint{% endif %}</span>
         <div class="tickets-head-actions">
             <button class="ghost-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Sprint erstellen</button>
+            {% if board.active_sprint %}<button class="ghost-button" type="button" commandfor="board-wip-limits" command="show-modal"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> WIP-Limits</button>{% endif %}
             {% if board.active_sprint and scope.shown|length > 1 %}<a class="ghost-button" href="{{ group_url }}" {% if grouped %}aria-current="true"{% endif %}><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {% if grouped %}Gruppierung aufheben{% else %}Nach Projekt gruppieren{% endif %}</a>{% endif %}
             <button class="ghost-button" type="button" commandfor="ticket-shortcuts" command="show-modal" aria-label="Tastaturkürzel" title="Tastaturkürzel (?)"><i class="fa-regular fa-keyboard" aria-hidden="true"></i></button>
             {% include "app/tickets/partials/create_button.html" %}
@@ -70,7 +71,7 @@
 {# Phones: the board shows one column per swipe, these jump straight to one (tickets.js). #}
 <nav class="ticket-column-jump" id="board-column-jump" aria-label="Spalte zeigen" data-soft-region>
     {% for column in board.columns %}
-    <button type="button" data-column-jump="{{ column.status }}" aria-controls="column-{{ column.status }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }} <small>{{ column.cards|length }}</small></button>
+    <button type="button" data-column-jump="{{ column.status }}" aria-controls="column-{{ column.status }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }} <small{% if column.wip_exceeded %} class="is-wip-exceeded"{% endif %}>{{ column.cards|length }}{% if column.wip_limit %} / {{ column.wip_limit }}{% endif %}</small></button>
     {% endfor %}
 </nav>
 {% endif %}
@@ -87,7 +88,7 @@
         </form>
         <div class="ticket-lane-heads">
             {% for column in board.columns %}
-            <h2{% if column.status == "done" %} class="is-done"{% endif %} data-ticket-column="{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
+            <h2 class="{% if column.status == 'done' %}is-done{% endif %}{% if column.wip_exceeded %} is-wip-exceeded{% endif %}" data-ticket-column="{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count{% if column.wip_exceeded %} is-wip-exceeded{% endif %}"{% if column.wip_exceeded %} title="WIP-Limit ({{ column.wip_limit }}) überschritten"{% elif column.wip_limit %} title="WIP-Limit: {{ column.wip_limit }}"{% endif %}>{{ column.cards|length }}{% if column.wip_limit %} / {{ column.wip_limit }}{% endif %}</span></h2>
             {% endfor %}
         </div>
         {% for lane in board.lanes %}
@@ -135,8 +136,8 @@
             <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
         </form>
         {% for column in board.columns %}
-        <section class="ticket-column{% if column.status == 'done' %} is-done{% endif %}" aria-labelledby="column-{{ column.status }}" data-ticket-column="{{ column.status }}">
-            <h2 id="column-{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count">{{ column.cards|length }}</span></h2>
+        <section class="ticket-column{% if column.status == 'done' %} is-done{% endif %}{% if column.wip_exceeded %} is-wip-exceeded{% endif %}" aria-labelledby="column-{{ column.status }}" data-ticket-column="{{ column.status }}">
+            <h2 id="column-{{ column.status }}"><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }}<span class="ticket-column-count{% if column.wip_exceeded %} is-wip-exceeded{% endif %}"{% if column.wip_exceeded %} title="WIP-Limit ({{ column.wip_limit }}) überschritten"{% elif column.wip_limit %} title="WIP-Limit: {{ column.wip_limit }}"{% endif %}>{{ column.cards|length }}{% if column.wip_limit %} / {{ column.wip_limit }}{% endif %}</span></h2>
             {% if column.status == "done" and board.own_done_count %}
             <div class="ticket-done-tools">
                 <form method="post" action="{% url 'tasks' %}" data-confirm="Alle {{ board.own_done_count }} erledigten Tickets dieses Sprints archivieren?">
@@ -237,6 +238,32 @@
 {% endif %}
 
 {% include "app/tickets/partials/sprint_create_dialog.html" with default_start_now=True %}
+{% if board.active_sprint %}
+<dialog class="ticket-dialog" id="board-wip-limits" aria-labelledby="board-wip-limits-title">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_wip_limits">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <header class="ticket-dialog-head">
+            <h2 id="board-wip-limits-title">WIP-Limits pro Spalte</h2>
+            <button class="icon-button" type="button" commandfor="board-wip-limits" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="ticket-form-grid">
+            <p class="is-wide ticket-muted">Begrenzt, wie viele Tickets gleichzeitig in einer Spalte liegen sollten. Bei Überschreitung wird die Spalte hervorgehoben. Leer lassen für kein Limit.</p>
+            {% for stage in board.wip_stage_fields %}
+            <label>
+                <span><span class="ticket-status-dot is-{{ stage.status }}" aria-hidden="true"></span> {{ stage.name }}</span>
+                <input class="yf-input" id="id_wip_{{ stage.status }}" type="number" name="wip_{{ stage.status }}" min="1" max="99" step="1" inputmode="numeric" value="{{ stage.limit }}" placeholder="Kein Limit">
+            </label>
+            {% endfor %}
+        </div>
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="board-wip-limits" command="close">Abbrechen</button>
+            <button class="primary-button" type="submit">Speichern</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
 {% if board.active_sprint_is_owner %}
 {% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=board.active_sprint prefix="sprint-edit" mode="edit" %}
 {% include "app/tickets/partials/sprint_complete_dialog.html" with sprint=board.active_sprint done_count=board.done_count open_count=board.open_count targets=board.complete_targets %}

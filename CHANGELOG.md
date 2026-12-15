@@ -6,6 +6,11 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Board: Optionale WIP-Limits pro offener Spalte (über den „WIP-Limits“-Dialog am Board konfigurierbar, pro Konto gespeichert und im Datenexport enthalten) zeigen den Stand als `Anzahl / Limit` und heben überschrittene Spalten farblich hervor (LUNORA-57).
+- Personenauswahl: Eigenes, durchsuchbares ARIA-Dropdown (`PersonSelect`) mit Profilbild/Initialen, Anzeigename und `@Benutzername` statt nativem `<select>` in Ticket-Details, Aufgabenformularen und Ausgaben (LUNORA-76).
+- Sprint abschließen: Im Abschluss-Dialog (und über das MCP-Tool `sprint_complete`) lässt sich direkt ein neuer Sprint anlegen, optional sofort starten und alle offenen Tickets atomar mitnehmen (LUNORA-77).
+- Ticket-Details & MCP: Die Option „An Claude geben“ (`Task.assistant_assigned` und `assigned=claude`) wurde entfernt; historische Verlaufseinträge bleiben lesbar (LUNORA-78).
+
 - Gemeinsame Formular- und UI-Komponenten (`YFComponents v0.3.0`) unter `app/static/yfserver/` synchronisiert, in `base.html` und im Service Worker eingebunden und an `lunora:soft-update` gekoppelt (YFSRV-2).
 
 - Ticket verknüpfen: eigenes, durchsuchbares ARIA-Combobox-Dropdown im Lunora-Design statt nativer `<datalist>` – zeigt Typ-Icon, Schlüssel einmalig, gekürzten Titel und Status-Punkt, sortiert eigenes Projekt zuerst und blendet archivierte Tickets aus (LUNORA-75).

@@ -90,7 +90,6 @@ from app.services.tickets import (
     project_overview_extras,
     save_release,
     save_sprint,
-    set_ticket_assistant,
     set_ticket_release,
     set_ticket_sprint,
     start_sprint,
@@ -446,10 +445,6 @@ _TASK_EXTRA_PROPERTIES = {
             "fürs Backlog"
         ),
     },
-    "claude": {
-        "type": "boolean",
-        "description": "true gibt das Ticket dir (dem KI-Assistenten) als Bearbeiter, false nimmt es zurück",
-    },
 }
 _TASK_KEY_PROPERTY = {
     "type": "string",
@@ -690,8 +685,7 @@ TOOLS += [
             "Listet Tickets (Projekt-Aufgaben mit Schlüssel) mit Status, Typ, Priorität, Bearbeiter, "
             "Fälligkeit, Epic, Release, Sprint und Blockierung. Filtert u. a. nach sprint "
             "(active = aktueller Sprint / Board, backlog = ohne Sprint, oder Sprint-Name/-ID), "
-            "archived (exclude/only/all), kind, priority, label, release, epic und query. "
-            "assigned=claude zeigt die Tickets, die der Nutzer dir (dem KI-Assistenten) gegeben hat."
+            "archived (exclude/only/all), kind, priority, label, release, epic und query."
         ),
         "inputSchema": {
             "type": "object",
@@ -707,8 +701,8 @@ TOOLS += [
                 },
                 "assigned": {
                     "type": "string",
-                    "enum": ["any", "me", "claude"],
-                    "description": "me = dem Nutzer zugewiesen oder eigene ohne Bearbeiter, claude = dir gegeben",
+                    "enum": ["any", "me"],
+                    "description": "me = dem Nutzer zugewiesen oder eigene ohne Bearbeiter",
                 },
                 "sprint": {
                     "type": "string",
@@ -1042,6 +1036,25 @@ TOOLS += [
                         'Name oder sprint_id eines anderen eigenen Sprints für offene Tickets; "" oder '
                         '"backlog" (Standard) schiebt sie ins Backlog'
                     ),
+                },
+                "new_sprint": {
+                    "type": "object",
+                    "description": (
+                        "Optional: legt beim Abschließen direkt einen neuen Sprint an und übernimmt offene "
+                        "Tickets dorthin (Alternative zu target_sprint)."
+                    ),
+                    "properties": {
+                        "name": {"type": "string", "description": "Name des neuen Sprints"},
+                        "goal": {"type": "string", "description": "Optionales Sprint-Ziel"},
+                        "start_date": {"type": "string", "description": "Startdatum JJJJ-MM-TT"},
+                        "end_date": {"type": "string", "description": "Enddatum JJJJ-MM-TT"},
+                        "is_infinite": {"type": "boolean", "description": "true für unendlichen Sprint"},
+                        "start_now": {
+                            "type": "boolean",
+                            "description": "true (Standard) startet den neuen Sprint sofort",
+                        },
+                    },
+                    "required": ["name"],
                 },
             },
         },
@@ -1887,12 +1900,6 @@ def _apply_ticket_extras(user, task, arguments):
             allow_backlog=True,
         )
         set_ticket_sprint(user, task.pk, sprint.pk if sprint else "", via_assistant=True)
-    if "claude" in arguments:
-        if not isinstance(arguments["claude"], bool):
-            raise ToolError("claude muss true oder false sein.")
-        if task.number is None:
-            raise ToolError("Dir geben lassen sich nur Tickets (Aufgaben in einem Projekt).")
-        set_ticket_assistant(user, task.pk, arguments["claude"], via_assistant=True)
     task.refresh_from_db()
 
 
@@ -2013,9 +2020,7 @@ def _ticket_get(user, arguments):
     labels = [f"#{label.name}" for label in task.labels.all()]
     if labels:
         lines.append("Labels: " + ", ".join(labels))
-    lines.append(
-        f"Bearbeiter: {'du (KI-Assistent)' if task.assistant_assigned else context['assignee_name'] or context['owner_name']}"
-    )
+    lines.append(f"Bearbeiter: {context['assignee_name'] or context['owner_name']}")
     shares = [_owner_name(share.user) for share in task.shares.select_related("user__profile").order_by("pk")]
     if shares:
         lines.append("Geteilt mit: " + ", ".join(shares))
@@ -2092,9 +2097,7 @@ def _tickets_list(user, arguments):
     elif status != "all":
         tickets = tickets.filter(stage=status)
     assigned = arguments.get("assigned") or "any"
-    if assigned == "claude":
-        tickets = tickets.filter(user=user, assistant_assigned=True)
-    elif assigned == "me":
+    if assigned == "me":
         tickets = tickets.filter(mine_filter(user))
     elif assigned != "any":
         raise ToolError("assigned muss any, me oder claude sein.")
@@ -2147,9 +2150,7 @@ def _tickets_list(user, arguments):
         details = [statuses[task.status], task.kind_label]
         if task.priority and task.priority != Task.PRIORITY_NONE:
             details.append(f"Priorität {task.get_priority_display().lower()}")
-        if task.assistant_assigned:
-            details.append("dir gegeben")
-        elif task.assignee_id:
+        if task.assignee_id:
             details.append(f"Bearbeiter {_owner_name(task.assignee)}")
         if task.due_at:
             details.append(f"fällig {format_user_datetime(task.due_at, user)}")
@@ -2382,9 +2383,7 @@ def _board_card_line(user, card):
     details = [task.kind_label]
     if task.priority and task.priority != Task.PRIORITY_NONE:
         details.append(f"Priorität {task.get_priority_display().lower()}")
-    if task.assistant_assigned:
-        details.append("dir gegeben")
-    elif task.assignee_id:
+    if task.assignee_id:
         details.append(f"Bearbeiter {_owner_name(task.assignee)}")
     if task.due_at:
         due = f"fällig {format_user_datetime(task.due_at, user)}"
@@ -2652,8 +2651,23 @@ def _sprint_complete(user, arguments):
         states=(Sprint.STATE_ACTIVE,),
         allow_active_alias=True,
     )
+    new_sprint_arg = arguments.get("new_sprint")
+    new_sprint_data = None
     target = None
-    if "target_sprint" in arguments and arguments["target_sprint"] not in (None, ""):
+    if isinstance(new_sprint_arg, dict):
+        new_sprint_data = {
+            "name": new_sprint_arg.get("name"),
+            "goal": new_sprint_arg.get("goal") or "",
+            "start_date": _clearable_date_argument(new_sprint_arg, "start_date")
+            if new_sprint_arg.get("start_date")
+            else None,
+            "end_date": _clearable_date_argument(new_sprint_arg, "end_date")
+            if new_sprint_arg.get("end_date")
+            else None,
+            "is_infinite": bool(new_sprint_arg.get("is_infinite", False)),
+            "start_now": bool(new_sprint_arg.get("start_now", True)),
+        }
+    elif "target_sprint" in arguments and arguments["target_sprint"] not in (None, ""):
         target = _resolve_sprint(
             user,
             arguments["target_sprint"],
@@ -2669,11 +2683,15 @@ def _sprint_complete(user, arguments):
         user,
         sprint.pk,
         target_sprint_id=str(target.pk) if target else "",
+        new_sprint=new_sprint_data,
         via_assistant=True,
     )
     if error:
         raise ToolError(error)
-    dest = f"in Sprint „{target.name}“" if target else "ins Backlog"
+    if new_sprint_data:
+        dest = f"in den neuen Sprint „{new_sprint_data['name']}“"
+    else:
+        dest = f"in Sprint „{target.name}“" if target else "ins Backlog"
     extra = f", {moved} offene{'s' if moved == 1 else ''} {dest} verschoben" if moved else ""
     return f"Sprint „{sprint.name}“ abgeschlossen ({done_count} erledigt{extra})."
 
