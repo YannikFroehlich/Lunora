@@ -453,11 +453,12 @@
   flex: none;
 }
 
+/* Same 18px tile as a project image, so names line up whichever a project has (LUNORA-85). */
 .tickets-project-dot {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex: none;
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--tone);
 }
 
@@ -486,11 +487,6 @@
   object-fit: contain;
   background: var(--surface-control);
   border: 1px solid var(--yf-line);
-}
-
-.tickets-project-dot.is-image {
-  width: 18px;
-  height: 18px;
 }
 
 .project-look {
