@@ -35,6 +35,7 @@ from app.models import (
     TaskLabel,
     TaskList,
     TicketLink,
+    TicketStar,
     WishList,
     WishListItem,
 )
@@ -63,6 +64,7 @@ from app.services.tasks import (
     delete_task_comment,
     delete_task_label,
     delete_task_list,
+    duplicate_ticket,
     edit_task_comment,
     find_project,
     find_ticket,
@@ -86,19 +88,25 @@ from app.services.tickets import (
     archive_ticket,
     blocked_ticket_ids,
     complete_sprint,
+    delete_component,
     delete_sprint,
     delete_ticket_link,
     mine_filter,
     project_components,
     project_overview_extras,
+    project_releases,
+    release_notes_markdown,
+    save_component,
     save_release,
     save_sprint,
     set_ticket_release,
     set_ticket_sprint,
+    sprint_report,
     start_sprint,
     ticket_board,
     ticket_links,
     ticket_projects_context,
+    toggle_ticket_star,
     unarchive_ticket,
     visible_projects,
     visible_sprints,
@@ -701,9 +709,10 @@ TOOLS += [
         "title": "Tickets suchen",
         "description": (
             "Listet Tickets (Projekt-Aufgaben mit Schlüssel) mit Status, Typ, Priorität, Bearbeiter, "
-            "Fälligkeit, Epic, Release, Sprint und Blockierung. Filtert u. a. nach sprint "
-            "(active = aktueller Sprint / Board, backlog = ohne Sprint, oder Sprint-Name/-ID), "
-            "archived (exclude/only/all), kind, priority, label, release, epic und query."
+            "Fälligkeit, Epic, Komponente, Release, Sprint, Erledigungsgrund und Blockierung. Filtert u. a. "
+            "nach sprint (active = aktueller Sprint / Board, backlog = ohne Sprint, oder Sprint-Name/-ID), "
+            "archived (exclude/only/all), kind, priority, label, release, epic, component, assignee, "
+            "resolution und query."
         ),
         "inputSchema": {
             "type": "object",
@@ -747,6 +756,23 @@ TOOLS += [
                 "label": {"type": "string", "description": "Nur Tickets mit diesem Label-Namen"},
                 "release": {"type": "string", "description": "Nur Tickets in diesem Release (Name)"},
                 "epic": {"type": "string", "description": "Nur Tickets in diesem Epic (Schlüssel)"},
+                "component": {
+                    "type": "string",
+                    "description": 'Nur Tickets dieser Komponente (Name); "none" = ohne Komponente',
+                },
+                "assignee": {
+                    "type": "string",
+                    "description": "Nur Tickets dieser Person (Name, E-Mail oder Benutzername; ohne "
+                    "Bearbeiter zählt der Ersteller)",
+                },
+                "resolution": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.RESOLUTION_CHOICES],
+                    "description": (
+                        "Nur erledigte Tickets mit diesem Erledigungsgrund: done, duplicate, wont_do, "
+                        "cannot_reproduce (gilt statt status)"
+                    ),
+                },
                 "query": {"type": "string", "description": "Suchtext in Titel und Beschreibung"},
             },
         },
@@ -1241,6 +1267,124 @@ TOOLS += [
             "required": ["action"],
         },
         "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "component_save",
+        "title": "Komponente anlegen oder ändern",
+        "description": (
+            "Legt in einem eigenen Projekt eine Komponente an (z. B. „Frontend“) oder ändert die mit "
+            "diesem Namen: neuer Name (rename_to) und Standard-Bearbeiter, der neue Tickets der "
+            "Komponente bekommt, wenn niemand gewählt ist. Tickets kommen per task_update (component) "
+            "hinein; projects_get nennt die Komponenten."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_KEY_ARGUMENT,
+                "name": {"type": "string", "description": "Name der Komponente"},
+                "rename_to": {"type": "string", "description": "Neuer Name einer vorhandenen Komponente"},
+                "default_assignee": {
+                    "type": "string",
+                    "description": (
+                        'Standard-Bearbeiter: Name, E-Mail oder Benutzername, "me" für den Nutzer selbst; '
+                        '"" nimmt ihn weg. Weggelassen bleibt er, wie er ist.'
+                    ),
+                },
+            },
+            "required": ["project", "name"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "component_delete",
+        "title": "Komponente löschen",
+        "description": "Löscht eine Komponente eines eigenen Projekts; ihre Tickets bleiben, nur ohne Komponente.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_KEY_ARGUMENT,
+                "name": {"type": "string", "description": "Name der Komponente"},
+            },
+            "required": ["project", "name"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "sprint_report_get",
+        "title": "Sprint-Bericht anzeigen",
+        "description": (
+            "Der Bericht eines Sprints wie auf der Berichtsseite: Ziel und Zeitraum, zugesagte, erledigte "
+            "und offene Tickets, beim Abschluss verschobene Tickets samt Ziel, Erledigungsquote und die "
+            "Velocity der letzten abgeschlossenen Sprints."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sprint": {
+                    "type": "string",
+                    "description": '"active" für den aktiven Sprint, sonst Name oder sprint_id (sprints_get)',
+                },
+            },
+            "required": ["sprint"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "release_notes_get",
+        "title": "Release-Notes anzeigen",
+        "description": (
+            "Die Release-Notes eines Releases als Markdown: erledigte Tickets nach Typ, nicht umgesetzte "
+            "(Duplikat, Wird nicht gemacht …) und noch offene."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“"},
+                "name": {"type": "string", "description": "Name des Releases (releases_get nennt sie)"},
+            },
+            "required": ["project", "name"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "ticket_duplicate",
+        "title": "Ticket kopieren",
+        "description": (
+            "Kopiert ein eigenes Ticket als neues offenes Ticket „… (Kopie)“: Beschreibung, Typ, "
+            "Priorität, Labels, Epic, Komponente, Termine, Sprint und Release, auf Wunsch mit Unteraufgaben."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Eigenes Ticket wie „LUNORA-12“"},
+                "include_subtasks": {
+                    "type": "boolean",
+                    "description": "Unteraufgaben mitkopieren (Standard true)",
+                },
+            },
+            "required": ["key"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "ticket_star",
+        "title": "Mit Stern markieren",
+        "description": (
+            "Markiert ein Ticket (key) oder Projekt (project) für den Nutzer mit Stern oder nimmt den Stern "
+            "weg (starred=false). Markierte stehen im Ticket-Bereich unter „Mit Stern markiert“."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“ (statt key)"},
+                "starred": {
+                    "type": "boolean",
+                    "description": "true = Stern setzen (Standard), false = wegnehmen",
+                },
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
     },
 ]
 
@@ -2148,7 +2292,13 @@ def _tickets_list(user, arguments):
         visible_tasks(user)
         .filter(number__isnull=False, parent__isnull=True)
         .select_related(
-            "task_list", "epic__task_list", "release", "sprint", "user__profile", "assignee__profile"
+            "task_list",
+            "epic__task_list",
+            "component",
+            "release",
+            "sprint",
+            "user__profile",
+            "assignee__profile",
         )
         .prefetch_related("labels")
     )
@@ -2159,6 +2309,17 @@ def _tickets_list(user, arguments):
     project = (arguments.get("project") or "").strip()
     if project:
         tickets = tickets.filter(task_list__key=project.upper())
+    resolution = arguments.get("resolution")
+    if resolution is not None:
+        if resolution not in dict(Task.RESOLUTION_CHOICES):
+            raise ToolError("resolution muss done, duplicate, wont_do oder cannot_reproduce sein.")
+        status = "all"
+        tickets = tickets.filter(
+            is_done=True,
+            resolution__in=("", Task.RESOLUTION_DONE)
+            if resolution == Task.RESOLUTION_DONE
+            else (resolution,),
+        )
     if status == "open":
         tickets = tickets.filter(is_done=False)
     elif status == "todo":
@@ -2205,6 +2366,17 @@ def _tickets_list(user, arguments):
     if arguments.get("epic"):
         epic = _ticket_argument(user, arguments, "epic")
         tickets = tickets.filter(epic=epic)
+    component = arguments.get("component")
+    if component is not None:
+        if not isinstance(component, str) or not component.strip():
+            raise ToolError('component muss der Name einer Komponente oder "none" sein.')
+        if component.strip().casefold() == "none":
+            tickets = tickets.filter(component__isnull=True)
+        else:
+            tickets = tickets.filter(component__name__iexact=component.strip())
+    if arguments.get("assignee") is not None:
+        person = _person_argument(user, arguments["assignee"], "assignee")
+        tickets = tickets.filter(Q(assignee=person) | Q(user=person, assignee__isnull=True))
     query = (arguments.get("query") or "").strip()
     if query:
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
@@ -2217,6 +2389,8 @@ def _tickets_list(user, arguments):
     statuses = dict(Task.STATUS_CHOICES)
     for task in shown:
         details = [statuses[task.status], task.kind_label]
+        if task.is_undone_resolution:
+            details[0] = f"{details[0]}: {task.resolution_label}"
         if task.priority and task.priority != Task.PRIORITY_NONE:
             details.append(f"Priorität {task.get_priority_display().lower()}")
         if task.assignee_id:
@@ -2225,6 +2399,8 @@ def _tickets_list(user, arguments):
             details.append(f"fällig {format_user_datetime(task.due_at, user)}")
         if task.epic_id:
             details.append(f"Epic {task.epic.key}")
+        if task.component_id:
+            details.append(f"Komponente {task.component.name}")
         if task.release_id:
             details.append(f"Release {task.release.name}")
         if task.sprint_id:
@@ -2371,6 +2547,160 @@ def _release_named(project, arguments, key="name"):
     if release is None:
         raise ToolError(f"Im Projekt {project.key} gibt es kein Release „{name}“; releases_get nennt sie.")
     return release
+
+
+def _person_argument(user, value, name):
+    """The user themselves ("me", own name, e-mail or username) or another active user."""
+    wanted = value.strip().casefold() if isinstance(value, str) else ""
+    own = {
+        "me",
+        "ich",
+        display_name(user).casefold(),
+        (user.email or "").casefold(),
+        user.get_username().casefold(),
+    }
+    if wanted and wanted in own:
+        return user
+    return _user_argument(user, value, name)
+
+
+def _component_named(project, arguments, key="name"):
+    name = arguments.get(key)
+    component = (
+        project.components.filter(name__iexact=name.strip()).first() if isinstance(name, str) else None
+    )
+    if component is None:
+        known = ", ".join(project.components.values_list("name", flat=True)) or "keine"
+        raise ToolError(f"Im Projekt {project.key} gibt es keine Komponente „{name}“. Komponenten: {known}.")
+    return component
+
+
+def _component_save(user, arguments):
+    project = _own_project(user, arguments)
+    name = arguments.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolError("name muss den Namen der Komponente nennen.")
+    component = project.components.filter(name__iexact=name.strip()).first()
+    new_name = arguments.get("rename_to") or name
+    if not isinstance(new_name, str):
+        raise ToolError("rename_to muss Text sein.")
+    if "default_assignee" in arguments:
+        value = arguments["default_assignee"]
+        if not isinstance(value, str):
+            raise ToolError("default_assignee muss ein Name sein.")
+        assignee_id = _person_argument(user, value, "default_assignee").pk if value.strip() else None
+    else:
+        assignee_id = component.default_assignee_id if component else None
+    try:
+        component = save_component(
+            user,
+            project.pk,
+            name=new_name,
+            default_assignee_id=assignee_id,
+            component_id=component.pk if component else None,
+        )
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    lead = (
+        f"Standard-Bearbeiter {_owner_name(component.default_assignee)}"
+        if component.default_assignee_id
+        else "ohne Standard-Bearbeiter"
+    )
+    return f"Komponente „{component.name}“ in {project.key} gespeichert, {lead}."
+
+
+def _component_delete(user, arguments):
+    project = _own_project(user, arguments)
+    component = _component_named(project, arguments)
+    count = component.tickets.count()
+    delete_component(user, component.pk)
+    return f"Komponente „{component.name}“ gelöscht; {count} Tickets sind jetzt ohne Komponente."
+
+
+def _report_line(card, suffix=""):
+    task = card["task"]
+    details = [task.kind_label]
+    if card.get("resolution"):
+        details.append(card["resolution"])
+    if task.assignee_id:
+        details.append(f"Bearbeiter {_owner_name(task.assignee)}")
+    return f"- {card['key']}: {task.title} ({', '.join(details)}){suffix}"
+
+
+def _sprint_report_get(user, arguments):
+    sprint = _resolve_sprint(user, arguments.get("sprint"), own_only=False)
+    report = sprint_report(user, sprint)
+    today = localtime_for_user(profile_or_user=user).date()
+    lines = [_today_line(user), f"Sprint {_format_sprint_header(sprint, user, today)}"]
+    if sprint.goal:
+        lines.append(f"Ziel: {sprint.goal}")
+    if report["completed_label"]:
+        lines.append(f"Abgeschlossen am {report['completed_label']}.")
+    lines.append(
+        f"Zugesagt {report['committed']}, erledigt {len(report['done'])} ({report['percent']} %), "
+        f"nicht erledigt {report['not_done']}."
+    )
+    for title, cards in (("Erledigt", report["done"]), ("Noch offen im Sprint", report["still_open"])):
+        if cards:
+            lines += ["", f"{title}:"] + [_report_line(card) for card in cards]
+    if report["moved"]:
+        lines += ["", "Beim Abschluss verschoben:"] + [
+            _report_line(card, f" → {card['moved_to']}") for card in report["moved"]
+        ]
+    if report["velocity"]:
+        lines += [
+            "",
+            "Velocity (erledigte Tickets der letzten abgeschlossenen Sprints): "
+            + ", ".join(f"{row['sprint'].name} {row['done']}" for row in report["velocity"])
+            + f"; Schnitt {report['velocity_average']}.",
+        ]
+    return "\n".join(lines)
+
+
+def _release_notes_get(user, arguments):
+    key = arguments.get("project")
+    project = find_project(user, key.strip()) if isinstance(key, str) and key.strip() else None
+    if project is None:
+        raise ToolError(f"Ein Projekt „{key}“ gibt es nicht oder du siehst es nicht.")
+    release = _release_named(project, arguments)
+    item = next(entry for entry in project_releases(user, project) if entry["release"].pk == release.pk)
+    return release_notes_markdown(item)
+
+
+def _ticket_duplicate(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    include = arguments.get("include_subtasks", True)
+    if not isinstance(include, bool):
+        raise ToolError("include_subtasks muss true oder false sein.")
+    if task.user_id != user.pk:
+        raise ToolError("Kopieren lassen sich nur eigene Tickets.")
+    clone = duplicate_ticket(user, task.pk, include_subtasks=include)
+    if clone is None:
+        raise ToolError("Das Ticket ließ sich nicht kopieren.")
+    subtasks = clone.subtasks.count()
+    extra = f" mit {subtasks} Unteraufgaben" if subtasks else ""
+    return f"Kopie {clone.key} „{clone.title}“{extra} angelegt."
+
+
+def _ticket_star(user, arguments):
+    starred = arguments.get("starred", True)
+    if not isinstance(starred, bool):
+        raise ToolError("starred muss true oder false sein.")
+    if arguments.get("key"):
+        task = _ticket_argument(user, arguments, "key")
+        target, label = {"task_id": task.pk}, f"Ticket {task.key}"
+        is_starred = TicketStar.objects.filter(user=user, task=task).exists()
+    elif arguments.get("project"):
+        project = find_project(user, str(arguments["project"]).strip())
+        if project is None:
+            raise ToolError(f"Ein Projekt „{arguments['project']}“ gibt es nicht oder du siehst es nicht.")
+        target, label = {"project_id": project.pk}, f"Projekt {project.key}"
+        is_starred = TicketStar.objects.filter(user=user, project=project).exists()
+    else:
+        raise ToolError("Nenne key (Ticket) oder project.")
+    if is_starred != starred:
+        toggle_ticket_star(user, **target)
+    return f"{label} ist {'mit Stern markiert' if starred else 'ohne Stern'}."
 
 
 def _release_save(user, arguments):
@@ -3048,6 +3378,12 @@ TOOL_HANDLERS = {
     "release_delete": _release_delete,
     "label_create": _label_create,
     "label_delete": _label_delete,
+    "component_save": _component_save,
+    "component_delete": _component_delete,
+    "sprint_report_get": _sprint_report_get,
+    "release_notes_get": _release_notes_get,
+    "ticket_duplicate": _ticket_duplicate,
+    "ticket_star": _ticket_star,
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
@@ -3087,6 +3423,12 @@ TOOL_ACCESS = {
     "release_delete": ("tasks", WRITE),
     "label_create": ("tasks", WRITE),
     "label_delete": ("tasks", WRITE),
+    "component_save": ("tasks", WRITE),
+    "component_delete": ("tasks", WRITE),
+    "sprint_report_get": ("tasks", READ),
+    "release_notes_get": ("tasks", READ),
+    "ticket_duplicate": ("tasks", WRITE),
+    "ticket_star": ("tasks", WRITE),
 }
 
 
