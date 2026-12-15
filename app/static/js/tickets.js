@@ -2554,3 +2554,81 @@ document.addEventListener("change", (event) => {
 
   document.addEventListener("lunora:soft-update", hide);
 })();
+
+/* Interactive Markdown checklist toggling in ticket descriptions (LUNORA-133). */
+(() => {
+  const applyCheckState = (btn, checked) => {
+    btn.classList.toggle("is-checked", checked);
+    btn.setAttribute("aria-pressed", checked ? "true" : "false");
+    btn.setAttribute("aria-label", checked ? "Abhaken rückgängig machen" : "Als erledigt abhaken");
+    btn.innerHTML = checked ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : "";
+    const row = btn.closest("li.md-check");
+    if (row) row.classList.toggle("is-checked", checked);
+  };
+
+  const updateProgress = (section, done, total) => {
+    const count = section.querySelector("[data-checklist-count]");
+    if (count) count.textContent = `${done} von ${total}`;
+    const bar = section.querySelector("[data-checklist-progress]");
+    if (bar) {
+      bar.value = done;
+      bar.max = total;
+    }
+  };
+
+  document.addEventListener("click", async (event) => {
+    const btn = event.target.closest?.(".md-checkbox-btn[data-check-index]");
+    if (!btn || btn.disabled) return;
+    const section = btn.closest("[data-checklist-url]");
+    const url = section?.dataset.checklistUrl;
+    if (!url) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const index = Number(btn.dataset.checkIndex);
+    if (!Number.isInteger(index) || index < 0) return;
+
+    const wasChecked = btn.getAttribute("aria-pressed") === "true";
+    const nextChecked = !wasChecked;
+    const csrf =
+      section.querySelector('input[name="csrfmiddlewaretoken"]')?.value ||
+      document.querySelector('input[name="csrfmiddlewaretoken"]')?.value ||
+      "";
+
+    const buttons = [...section.querySelectorAll(".md-checkbox-btn[data-check-index]")];
+    const prevDone = buttons.filter((b) => b.getAttribute("aria-pressed") === "true").length;
+    const total = buttons.length;
+
+    btn.disabled = true;
+    applyCheckState(btn, nextChecked);
+    updateProgress(section, prevDone + (nextChecked ? 1 : -1), total);
+
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrf,
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({ index, checked: nextChecked }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data.ok) throw new Error("Toggle failed");
+      applyCheckState(btn, Boolean(data.checked));
+      updateProgress(section, data.done, data.total);
+      const textarea = section.querySelector('textarea[name="description"]');
+      if (textarea && typeof data.description === "string") {
+        textarea.value = data.description;
+        textarea.defaultValue = data.description;
+      }
+    } catch {
+      applyCheckState(btn, wasChecked);
+      updateProgress(section, prevDone, total);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();

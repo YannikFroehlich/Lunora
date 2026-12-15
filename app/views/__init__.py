@@ -101,6 +101,7 @@ from .ticket_csv_views import ticket_export_csv, ticket_import
 from .tickets_views import (
     ticket_attachment,
     ticket_board_backlog,
+    ticket_checklist_toggle,
     ticket_detail,
     ticket_markdown_preview,
     ticket_project,
@@ -242,6 +243,7 @@ __all__ = [
     "task_time_report",
     "ticket_attachment",
     "ticket_board_backlog",
+    "ticket_checklist_toggle",
     "ticket_detail",
     "ticket_markdown_preview",
     "ticket_export_csv",

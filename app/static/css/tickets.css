@@ -1861,6 +1861,42 @@
   color: var(--color-success);
 }
 
+.ticket-markdown .md-checkbox-btn {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 100ms ease;
+}
+
+.ticket-markdown .md-checkbox-btn:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.ticket-markdown .md-checkbox-btn.is-checked:hover {
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 26%, transparent);
+}
+
+.ticket-markdown .md-checkbox-btn:active {
+  transform: translateY(1px) scale(0.92);
+}
+
+.ticket-markdown .md-checkbox-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.ticket-markdown .md-checkbox-btn:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .ticket-markdown code {
   padding: 1px 5px;
   border-radius: 4px;
@@ -1929,7 +1965,9 @@
   padding: 4px 28px 4px 6px;
   margin: -4px -6px;
   cursor: text;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
 }
 
 .ticket-inline-display:hover,
@@ -3396,7 +3434,9 @@ a.tickets-project-card-head {
   background: transparent;
   color: var(--color-muted);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .timeline-epic-toggle:hover {
@@ -4863,7 +4903,7 @@ a.tickets-project-card-head {
 
   .ticket-subtask-add input {
     flex: 1 1 60%;
-}
+  }
 
   .ticket-comment-form {
     flex-direction: column;

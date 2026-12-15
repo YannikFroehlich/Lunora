@@ -3476,3 +3476,94 @@ class SavedTicketFilterTests(TestCase):
             },
         )
         self.assertFalse(SavedTicketFilter.objects.filter(pk=saved.pk).exists())
+
+
+class TicketChecklistTests(TestCase):
+    """Interactive Markdown checklists in ticket descriptions & card progress (LUNORA-133)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="chk_owner", email="chk_owner@example.com", password="secret-12345"
+        )
+        self.viewer = User.objects.create_user(
+            username="chk_viewer", email="chk_viewer@example.com", password="secret-12345"
+        )
+        self.outsider = User.objects.create_user(
+            username="chk_outsider", email="chk_outsider@example.com", password="secret-12345"
+        )
+        self.project = TaskList.objects.create(owner=self.owner, name="Check", key="CHK")
+        self.sprint = Sprint.objects.create(owner=self.owner, name="Sprint 1", state=Sprint.STATE_ACTIVE)
+        self.ticket = Task.objects.create(
+            user=self.owner,
+            assignee=self.viewer,
+            task_list=self.project,
+            sprint=self.sprint,
+            title="Mit Checkliste",
+            description=(
+                "Vorwort\n\n"
+                "```markdown\n- [ ] Kein echtes Item\n```\n\n"
+                "- [x] Lunora\n"
+                "- [ ] Nexora\n"
+                "* [ ] YFStart"
+            ),
+        )
+
+    def test_checklist_helpers_skip_fenced_code_and_toggle(self):
+        from app.services.ticket_markdown import checklist_progress, toggle_checklist_item
+
+        self.assertEqual(checklist_progress(self.ticket.description), (1, 3))
+        new_text, checked, done, total = toggle_checklist_item(self.ticket.description, 1)
+        self.assertTrue(checked)
+        self.assertEqual((done, total), (2, 3))
+        self.assertIn("- [ ] Kein echtes Item", new_text)
+        self.assertIn("- [x] Nexora", new_text)
+        self.assertIn("* [ ] YFStart", new_text)
+        with self.assertRaises(IndexError):
+            toggle_checklist_item(self.ticket.description, 3)
+
+    def test_detail_renders_interactive_buttons_for_owner_and_static_for_viewer(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(f"/browse/{self.ticket.key}/")
+        self.assertContains(page, f'data-checklist-url="/browse/{self.ticket.key}/checklist/"')
+        self.assertContains(page, 'class="md-checkbox md-checkbox-btn is-checked" data-check-index="0"')
+        self.assertContains(page, 'class="md-checkbox md-checkbox-btn" data-check-index="1"')
+        self.assertContains(page, "1 von 3")
+
+        self.client.force_login(self.viewer)
+        viewer_page = self.client.get(f"/browse/{self.ticket.key}/")
+        self.assertNotContains(viewer_page, "data-checklist-url=")
+        self.assertNotContains(viewer_page, "md-checkbox-btn")
+
+    def test_toggle_endpoint_persists_and_enforces_permissions(self):
+        url = reverse("ticket_checklist_toggle", args=[self.ticket.key])
+
+        # Shared viewer cannot edit
+        self.client.force_login(self.viewer)
+        res = self.client.post(url, {"index": 1}, content_type="application/json")
+        self.assertEqual(res.status_code, 403)
+
+        # Outsider gets 404
+        self.client.force_login(self.outsider)
+        res = self.client.post(url, {"index": 1}, content_type="application/json")
+        self.assertEqual(res.status_code, 404)
+
+        # Owner toggles item 1 on, then off
+        self.client.force_login(self.owner)
+        res = self.client.post(url, {"index": 1, "checked": True}, content_type="application/json")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["checked"])
+        self.assertEqual((data["done"], data["total"]), (2, 3))
+        self.ticket.refresh_from_db()
+        self.assertIn("- [x] Nexora", self.ticket.description)
+
+        # Out of range index returns 404
+        bad = self.client.post(url, {"index": 99}, content_type="application/json")
+        self.assertEqual(bad.status_code, 404)
+
+    def test_board_card_shows_checklist_progress(self):
+        self.client.force_login(self.owner)
+        board = self.client.get(f"/tickets/?project={self.project.key}")
+        self.assertContains(board, "1/3")
+        self.assertContains(board, "Checklisten-Punkte erledigt")
