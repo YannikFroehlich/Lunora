@@ -172,38 +172,21 @@
     <summary>
         <i class="fa-solid fa-list" aria-hidden="true"></i>
         <strong>Backlog</strong>
-        <span class="ticket-column-count">{{ board.backlog_cards|length }}</span>
+        <span class="ticket-column-count">{{ board.backlog_total }}</span>
         <span class="ticket-muted board-backlog-hint">Karten auf eine Spalte ziehen oder hierher zurücklegen</span>
     </summary>
-    {% if board.backlog_cards %}
-    {% if board.backlog_cards|length > 5 %}
+    {% if board.backlog_total %}
+    {% if board.backlog_total > 5 %}
     <label class="tickets-search board-backlog-search" data-refresh-ignore>
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
         <input type="search" id="board-backlog-search" placeholder="Backlog durchsuchen" aria-label="Backlog-Tickets durchsuchen" autocomplete="off" data-backlog-search>
     </label>
     {% endif %}
     <p class="ticket-muted board-backlog-empty" data-backlog-search-empty hidden>Kein Backlog-Ticket passt zur Suche.</p>
-    <ul class="board-backlog-list" id="board-backlog-list">
-        {% for card in board.backlog_cards %}
-        <li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-search-text="{{ card.key|lower }} {{ card.title|lower }}">
-            <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
-            {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}
-            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
-            <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
-            <a class="board-backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
-            {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
-            {% if card.task.user_id == request.user.pk %}
-            <form method="post" action="{% url 'tasks' %}">
-                {% csrf_token %}
-                <input type="hidden" name="form_name" value="ticket_sprint">
-                <input type="hidden" name="task_id" value="{{ card.task.pk }}">
-                <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
-                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <button class="ghost-button is-compact" type="submit" aria-label="{{ card.key }} in {{ board.active_sprint.name }} ziehen"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ins Board</button>
-            </form>
-            {% endif %}
-        </li>
-        {% endfor %}
+    {% comment %}The first page of rows; tickets.js fetches the next ones from data-backlog-url (with the
+    board's filters) while scrolling, and runs the search there over the whole backlog (LUNORA-93).{% endcomment %}
+    <ul class="board-backlog-list" id="board-backlog-list" data-backlog-url="{{ backlog_url }}" aria-label="Backlog-Tickets">
+        {% include "app/tickets/partials/board_backlog_items.html" with backlog=board.backlog active_sprint=board.active_sprint %}
     </ul>
     {% else %}
     <p class="ticket-muted board-backlog-empty">{% if board.is_filtered %}Kein Backlog-Ticket passt zu den Filtern.{% else %}Keine offenen Tickets im Backlog. Neue Tickets erscheinen automatisch hier.{% endif %}</p>
@@ -213,7 +196,7 @@
 {% else %}
 <section class="tickets-panel sprint-empty" id="ticket-board" data-soft-region>
     <h2>Kein aktiver Sprint</h2>
-    <p class="ticket-muted">Das Board zeigt immer deinen aktiven Sprint. Neue Tickets landen standardmäßig im Backlog ({{ board.backlog_cards|length }} offen) – starte einen Sprint, um Tickets aufs Board zu ziehen.</p>
+    <p class="ticket-muted">Das Board zeigt immer deinen aktiven Sprint. Neue Tickets landen standardmäßig im Backlog ({{ board.backlog_total }} offen) – starte einen Sprint, um Tickets aufs Board zu ziehen.</p>
     <div class="sprint-empty-actions">
         <button class="primary-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Sprint erstellen &amp; starten</button>
         <a class="ghost-button" href="{% url 'tickets_backlog' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-list" aria-hidden="true"></i> Zum Backlog</a>

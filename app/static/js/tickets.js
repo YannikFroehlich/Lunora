@@ -1042,30 +1042,146 @@ document.addEventListener("change", (event) => {
   document.addEventListener("lunora:soft-page", scrollToToday);
 })();
 
-// Search inside the board's backlog drawer (LUNORA-50): hides items whose key and title don't hold
-// every typed word. The drawer is a soft region, so the typed text is kept and applied again after a
-// swap (the field carries data-refresh-ignore, so the background refresh goes on while it is set).
+// The board's backlog drawer (LUNORA-93): it grows with its rows, which come in pages. The board
+// renders the first page; the row "… weitere laden" at the end fetches the next one from the
+// list's data-backlog-url (ticket_board_backlog) as soon as it nears the viewport (or is clicked).
+// The search field (LUNORA-50) asks the server too, so it covers the whole backlog, not only the
+// loaded rows. A swap of the drawer (a background refresh, "Ins Board") renders the first page
+// again: the typed search and as many rows as were loaded are then fetched back in one go.
 (() => {
+  const PAGE_SIZE = 30;
   let query = "";
-  const apply = () => {
-    const field = document.querySelector("[data-backlog-search]");
-    if (!field) return;
-    if (field.value !== query) field.value = query;
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    let shown = 0;
-    document.querySelectorAll(".board-backlog-item[data-search-text]").forEach((item) => {
-      const text = item.dataset.searchText || "";
-      const match = words.every((word) => text.includes(word));
-      item.hidden = !match;
-      if (match) shown += 1;
+  let loaded = 0;
+  let stateUrl = "";
+  let searchTimer = 0;
+  let request = 0;
+  let observer = null;
+  // The list's height and the page's scroll position as last seen, to hold both across a swap.
+  let listHeight = 0;
+  let scrollY = window.scrollY;
+
+  const list = () => document.getElementById("board-backlog-list");
+  const pageUrl = () => window.location.pathname + window.location.search;
+  const rowCount = () => list()?.querySelectorAll("[data-backlog-card]").length || 0;
+
+  function drawerUrl(params) {
+    const url = new URL(list().dataset.backlogUrl, window.location.origin);
+    Object.entries(params).forEach(([name, value]) => {
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
     });
+    return url.toString();
+  }
+
+  function showEmpty() {
     const empty = document.querySelector("[data-backlog-search-empty]");
-    if (empty) empty.hidden = shown > 0;
-  };
+    if (empty) empty.hidden = !query || rowCount() > 0;
+  }
+
+  // Fetches rows and either replaces the list's rows or takes the place of the "more" row.
+  async function load(url, { replace = false, more = null } = {}) {
+    const target = list();
+    if (!target) return;
+    const ticket = ++request;
+    target.setAttribute("aria-busy", "true");
+    try {
+      const answer = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" } });
+      if (!answer.ok || ticket !== request || !target.isConnected) return;
+      const template = document.createElement("template");
+      template.innerHTML = await answer.text();
+      if (replace) target.replaceChildren(template.content);
+      else if (more?.isConnected) more.replaceWith(template.content);
+      else return;
+      loaded = rowCount();
+      stateUrl = pageUrl();
+      showEmpty();
+      window.YFComponents?.init(target);
+      observe();
+    } catch {
+      // Offline or the server failed: the "more" button stays and can be tried again.
+    } finally {
+      if (ticket === request) {
+        target.removeAttribute("aria-busy");
+        target.style.minHeight = "";
+        listHeight = target.offsetHeight;
+      }
+    }
+  }
+
+  function loadMore(more) {
+    if (!more || more.dataset.loading) return;
+    more.dataset.loading = "1";
+    load(more.dataset.backlogMore, { more }).finally(() => {
+      if (more.isConnected) delete more.dataset.loading;
+    });
+  }
+
+  function observe() {
+    observer?.disconnect();
+    const more = list()?.querySelector("[data-backlog-more]");
+    if (!more || !("IntersectionObserver" in window)) return;
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore(more);
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(more);
+  }
+
+  function search(value) {
+    query = value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (!list()) return;
+      load(drawerUrl({ search: query, offset: "", limit: "" }), { replace: true });
+    }, 200);
+  }
+
+  // After a swap: the same page again keeps what the user saw; another page starts afresh.
+  function restore() {
+    const target = list();
+    if (!target) {
+      observer?.disconnect();
+      return;
+    }
+    if (stateUrl !== pageUrl()) {
+      query = "";
+      loaded = 0;
+      stateUrl = pageUrl();
+    }
+    const field = document.querySelector("[data-backlog-search]");
+    if (field && field.value !== query) field.value = query;
+    const wanted = Math.max(loaded, PAGE_SIZE);
+    if (query || rowCount() < Math.min(loaded, wanted)) {
+      // The swap brought only the first page: keep the old height until the rows are back, or the
+      // page shrinks for a moment and the browser scrolls up.
+      if (listHeight > target.offsetHeight) {
+        target.style.minHeight = `${listHeight}px`;
+        if (window.scrollY < scrollY) window.scrollTo({ top: scrollY, behavior: "instant" });
+      }
+      load(drawerUrl({ search: query, offset: "", limit: String(wanted) }), { replace: true });
+    } else {
+      loaded = rowCount();
+      showEmpty();
+      observe();
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-backlog-more-button]");
+    if (button) loadMore(button.closest("[data-backlog-more]"));
+  });
+  // Opening the drawer brings its last row into view only now.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      if (event.target.id === "board-backlog-drawer" && event.target.open) observe();
+    },
+    true,
+  );
   document.addEventListener("input", (event) => {
-    if (!event.target.matches?.("[data-backlog-search]")) return;
-    query = event.target.value;
-    apply();
+    if (event.target.matches?.("[data-backlog-search]")) search(event.target.value);
   });
   document.addEventListener("keydown", (event) => {
     // Enter would submit nothing useful; Esc clears the search first.
@@ -1074,11 +1190,22 @@ document.addEventListener("change", (event) => {
     if (event.key === "Escape" && event.target.value) {
       event.preventDefault();
       event.stopPropagation();
-      query = "";
-      apply();
+      event.target.value = "";
+      search("");
     }
   });
-  document.addEventListener("lunora:soft-update", apply);
+  document.addEventListener("lunora:soft-update", restore);
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!list()?.style.minHeight) scrollY = window.scrollY;
+    },
+    { passive: true },
+  );
+  stateUrl = pageUrl();
+  loaded = rowCount();
+  listHeight = list()?.offsetHeight || 0;
+  observe();
 })();
 
 // Timeline: collapse/expand epic rows (LUNORA-53), kept across soft refreshes in localStorage.
@@ -1797,6 +1924,9 @@ document.addEventListener("change", (event) => {
       shell.classList.remove("is-board-pinned");
       return;
     }
+    // Collapsing the drawer for the measurement shortens the page for a moment; with a long backlog
+    // (LUNORA-93) the browser would scroll up to fit, so the position is put back afterwards.
+    const pageScroll = window.scrollY;
     shell.classList.remove("is-board-pinned");
     shell.classList.add("is-board-measuring");
     const shellHeight = shell.getBoundingClientRect().height;
@@ -1805,6 +1935,7 @@ document.addEventListener("change", (event) => {
     shell.style.setProperty("--board-shell-height", `${Math.round(shellHeight)}px`);
     shell.style.setProperty("--board-scroll-height", `${Math.round(scrollHeight)}px`);
     shell.classList.add("is-board-pinned");
+    if (window.scrollY !== pageScroll) window.scrollTo({ top: pageScroll, behavior: "instant" });
   }
 
   // Whatever sits above or below the board can still change size after the first measurement

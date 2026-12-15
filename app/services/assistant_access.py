@@ -2445,7 +2445,7 @@ def _ticket_board_get(user, arguments):
                     lines.append(f"(… {len(cards) - MAX_TICKETS_LISTED} weitere)")
 
     lines.append("")
-    backlog_count = len(board["backlog_cards"])
+    backlog_count = board["backlog_total"]
     lines.append(
         f"Backlog: {backlog_count} offene{'s' if backlog_count == 1 else ''} Ticket"
         f'{"" if backlog_count == 1 else "s"} (abrufbar mit tickets_list sprint="backlog").'

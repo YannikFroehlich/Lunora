@@ -4001,8 +4001,18 @@ a.tickets-project-card-head {
   margin: 0;
   padding: 0 12px 12px;
   list-style: none;
-  max-height: 260px;
-  overflow-y: auto;
+}
+
+.board-backlog-list[aria-busy="true"] {
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+
+/* The next page of the drawer (LUNORA-93): loaded by tickets.js once it scrolls into view. */
+.board-backlog-more {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 2px;
 }
 
 .board-backlog-item {

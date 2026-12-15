@@ -9,7 +9,8 @@ from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.db import transaction
-from django.db.models import Case, Count, F, IntegerField, Q, Value, When
+from django.db.models import Case, CharField, Count, F, IntegerField, Q, Value, When
+from django.db.models.functions import Cast, Concat, Lower
 from django.urls import reverse
 from django.utils import timezone
 
@@ -783,21 +784,78 @@ def _done_order(card):
     return (-completed, ticket.number or 0)
 
 
+# The board's backlog drawer shows its tickets in pages (LUNORA-93): the first page comes with the
+# board, the next ones are fetched as the drawer is scrolled (board_backlog_items view).
+BACKLOG_PAGE_SIZE = 30
+BACKLOG_MAX_PAGE = 300
+
+
+def board_active_sprint(user, params):
+    """The sprint the board shows: ``?sprint=<id>`` among the active ones the user sees, else the latest
+    started one. Returns it together with all active sprints."""
+    active_sprints = list(visible_sprints(user, states=[Sprint.STATE_ACTIVE]).order_by("-started_at", "id"))
+    requested = params.get("sprint") or ""
+    active_sprint = None
+    if requested.isdigit():
+        active_sprint = next((s for s in active_sprints if s.pk == int(requested)), None)
+    if active_sprint is None and active_sprints:
+        active_sprint = active_sprints[0]
+    return active_sprint, active_sprints
+
+
+def board_backlog_page(user, projects, filters, *, offset=0, limit=BACKLOG_PAGE_SIZE, search="", now=None):
+    """One page of the board's backlog drawer: open top-level, non-epic tickets without a sprint that
+    pass the board's filters, in board order (priority, due date, number), optionally narrowed by the
+    drawer's own search (every word in the key or title). Sorting and slicing happen in the database,
+    so a long backlog never builds more cards than one page."""
+    now = now or timezone.now()
+    offset = max(0, offset)
+    limit = max(1, min(limit, BACKLOG_MAX_PAGE))
+    tickets = (
+        filter_tickets(scope_tickets(user, projects), filters)
+        .filter(parent__isnull=True, sprint__isnull=True, is_done=False, archived_at__isnull=True)
+        .exclude(kind=Task.KIND_EPIC)
+    )
+    words = search.lower().split()[:10]
+    if words:
+        tickets = tickets.annotate(
+            search_key=Lower(Concat("task_list__key", Value("-"), Cast("number", CharField())))
+        )
+        for word in words:
+            tickets = tickets.filter(Q(title__icontains=word) | Q(search_key__contains=word))
+    page = (
+        tickets.annotate(
+            priority_rank=Case(
+                *[When(priority=value, then=Value(rank)) for value, rank in PRIORITY_RANK.items()],
+                default=Value(3),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("priority_rank", F("due_at").asc(nulls_last=True), "number", "pk")
+        .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+        .prefetch_related("labels")[offset : offset + limit]
+    )
+    cards = [ticket_card(ticket, user, now) for ticket in page]
+    # A page that isn't full is the last one: no count query needed (most backlogs fit one page).
+    total = offset + len(cards) if len(cards) < limit and (cards or not offset) else tickets.count()
+    next_offset = offset + len(cards)
+    return {
+        "cards": cards,
+        "total": total,
+        "next_offset": next_offset if next_offset < total else None,
+        "remaining": max(0, total - next_offset),
+        "search": " ".join(words),
+    }
+
+
 def ticket_board(user, projects, params, *, grouped=False):
     """The board over ``projects``: shows the active sprint with all five columns (open, working stages
     and unarchived done tickets), plus a backlog drawer for pulling backlog tickets onto the board."""
     now = timezone.now()
     today = localtime_for_user(now, user).date()
     filters = board_filters(user, projects, params)
-    active_sprints = list(visible_sprints(user, states=[Sprint.STATE_ACTIVE]).order_by("-started_at", "id"))
+    active_sprint, active_sprints = board_active_sprint(user, params)
     planned_sprints = list(Sprint.objects.filter(owner=user, state=Sprint.STATE_PLANNED))
-
-    requested_sprint = params.get("sprint") or ""
-    active_sprint = None
-    if requested_sprint.isdigit():
-        active_sprint = next((s for s in active_sprints if s.pk == int(requested_sprint)), None)
-    if active_sprint is None and active_sprints:
-        active_sprint = active_sprints[0]
 
     columns = {value: [] for value, _name in BOARD_STAGES}
     open_count = 0
@@ -860,15 +918,9 @@ def ticket_board(user, projects, params, *, grouped=False):
                 }
             )
 
-    # The drawer follows the board's filters; its own search field narrows it further (tickets.js).
-    backlog_qs = (
-        filter_tickets(scope_tickets(user, projects), filters)
-        .filter(parent__isnull=True, sprint__isnull=True, is_done=False, archived_at__isnull=True)
-        .exclude(kind=Task.KIND_EPIC)
-        .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
-        .prefetch_related("labels")
-    )
-    backlog_cards = sorted((ticket_card(ticket, user, now) for ticket in backlog_qs), key=_board_order)
+    # The drawer follows the board's filters; its own search field narrows it further, and the
+    # pages after the first one are fetched while scrolling (LUNORA-93, tickets.js).
+    backlog = board_backlog_page(user, projects, filters, now=now)
 
     archived_count = (
         scope_tickets(user, projects)
@@ -958,7 +1010,9 @@ def ticket_board(user, projects, params, *, grouped=False):
         "sprint_tabs": sprint_tabs,
         "planned_sprints": planned_items,
         "complete_targets": complete_targets,
-        "backlog_cards": backlog_cards,
+        "backlog": backlog,
+        "backlog_cards": backlog["cards"],
+        "backlog_total": backlog["total"],
     }
 
 
