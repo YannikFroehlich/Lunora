@@ -350,7 +350,20 @@ def _handle_participant(request, board, participant, form_name):
             )
         return error
     if form_name == "retro_card_tone":
-        return retro.set_card_tone(board, participant, card, request.POST.get("tone", ""))
+        error = retro.set_card_tone(board, participant, card, request.POST.get("tone", ""))
+        if "application/json" in request.headers.get("Accept", ""):
+            if error:
+                return JsonResponse({"ok": False, "error": error}, status=400)
+            retro.touch_board(board)
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "version": retro.board_version(board),
+                    "card_id": card.pk,
+                    "tone": card.tone,
+                }
+            )
+        return error
     # Phases are checked here, not just hidden in the template: a stale page or a hand-made POST
     # must not move votes between groups or change a card people already voted on.
     if form_name in {"retro_group", "retro_ungroup"}:

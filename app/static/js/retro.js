@@ -208,6 +208,8 @@
   });
 
   // ---- free-canvas zoom/pan, sticky-note drag, double-click add and keyboard move (LUNORA-107).
+  const TONE_CLASSES = ["tone-green", "tone-red", "tone-sand", "tone-blue", "tone-violet"];
+  const PENDING_GRACE_MS = 2200;
   const canvasState = {
     scale: 1,
     tx: 0,
@@ -215,7 +217,62 @@
     initialized: false,
     draggingSticky: null,
     keyMoveTimer: null,
+    pendingCards: new Map(),
   };
+
+  function markCardPending(cardId) {
+    canvasState.pendingCards.set(String(cardId), Date.now() + PENDING_GRACE_MS);
+  }
+
+  function isCardPending(cardId) {
+    const until = canvasState.pendingCards.get(String(cardId));
+    if (!until) return false;
+    if (Date.now() > until) {
+      canvasState.pendingCards.delete(String(cardId));
+      return false;
+    }
+    return true;
+  }
+
+  function syncStickyZoneSelect(stickyEl, columnId) {
+    if (!stickyEl || !columnId) return;
+    const select = stickyEl.querySelector('.retro-sticky-zone-form select[name="column_id"]');
+    if (!select) return;
+    const nextVal = String(columnId);
+    if (select.value !== nextVal) {
+      select.value = nextVal;
+    }
+    const selected = select.selectedOptions[0];
+    const triggerText = select.nextElementSibling?.querySelector?.(".yf-select-text");
+    if (triggerText && selected) {
+      triggerText.textContent = selected.textContent.trim();
+    }
+  }
+
+  function syncStickyTone(stickyEl, tone) {
+    if (!stickyEl || !tone) return;
+    TONE_CLASSES.forEach((cls) => stickyEl.classList.remove(cls));
+    stickyEl.classList.add(`tone-${tone}`);
+    stickyEl.querySelectorAll(".retro-tone-dot").forEach((dot) => {
+      const formTone = dot.form?.querySelector('input[name="tone"]')?.value;
+      dot.classList.toggle("is-active", formTone === tone);
+    });
+  }
+
+  function zoneIdForPosition(posX, posY) {
+    const cx = posX + 110;
+    const cy = posY + 70;
+    for (const zone of document.querySelectorAll("[data-canvas-zone]")) {
+      const zx = parseFloat(zone.style.left) || 0;
+      const zy = parseFloat(zone.style.top) || 0;
+      const zw = parseFloat(zone.style.width) || 0;
+      const zh = parseFloat(zone.style.height) || 0;
+      if (cx >= zx && cx <= zx + zw && cy >= zy && cy <= zy + zh) {
+        return zone.dataset.canvasZone;
+      }
+    }
+    return null;
+  }
 
   function getCanvasEls() {
     const wrap = document.querySelector("[data-retro-canvas-wrap]");
@@ -287,13 +344,19 @@
     return document.querySelector('meta[name="csrf-token"]')?.content || "";
   }
 
-  async function postCardMove(cardId, posX, posY) {
-    const body = new URLSearchParams({
+  async function postCardMove(cardId, posX, posY, columnId = null) {
+    markCardPending(cardId);
+    const params = {
       form_name: "retro_card_move",
       card_id: String(cardId),
-      pos_x: String(Math.round(posX)),
-      pos_y: String(Math.round(posY)),
-    });
+    };
+    if (posX !== null && posY !== null) {
+      params.pos_x = String(Math.round(posX));
+      params.pos_y = String(Math.round(posY));
+    }
+    if (columnId) {
+      params.column_id = String(columnId);
+    }
     try {
       const response = await fetch(window.location.href, {
         method: "POST",
@@ -302,12 +365,50 @@
           "X-CSRFToken": csrfToken(),
           Accept: "application/json",
         },
-        body,
+        body: new URLSearchParams(params),
       });
       if (response.ok) {
         const data = await response.json();
         const board = region();
         if (board && data.version) board.dataset.version = data.version;
+        const el = document.querySelector(`[data-retro-sticky="${cardId}"]`);
+        if (el) {
+          if (data.pos_x !== undefined && data.pos_y !== undefined) {
+            el.style.left = `${data.pos_x}px`;
+            el.style.top = `${data.pos_y}px`;
+            el.dataset.posX = String(data.pos_x);
+            el.dataset.posY = String(data.pos_y);
+          }
+          if (data.column_id) syncStickyZoneSelect(el, data.column_id);
+        }
+        markCardPending(cardId);
+      }
+    } catch {
+      // Next poll reconciles.
+    }
+  }
+
+  async function postCardTone(cardId, tone) {
+    markCardPending(cardId);
+    try {
+      const response = await fetch(window.location.href, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRFToken": csrfToken(),
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({
+          form_name: "retro_card_tone",
+          card_id: String(cardId),
+          tone: String(tone),
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const board = region();
+        if (board && data.version) board.dataset.version = data.version;
+        markCardPending(cardId);
       }
     } catch {
       // Next poll reconciles.
@@ -342,8 +443,36 @@
     }
     if (event.target.closest?.("[data-canvas-add-close]")) {
       event.target.closest("dialog")?.close();
+      return;
+    }
+    // Optimistic sticky note color change (0ms UI update, JSON POST, no full board swap).
+    const toneDot = event.target.closest?.(".retro-sticky .retro-tone-dot");
+    if (toneDot && toneDot.form) {
+      event.preventDefault();
+      event.stopPropagation();
+      const sticky = toneDot.closest("[data-retro-sticky]");
+      const tone = toneDot.form.querySelector('input[name="tone"]')?.value;
+      if (sticky && tone) {
+        syncStickyTone(sticky, tone);
+        postCardTone(sticky.dataset.retroSticky, tone);
+      }
     }
   });
+
+  // Intercept zone dropdown changes on canvas stickies to move smoothly via JSON instead of full swap.
+  document.addEventListener(
+    "change",
+    (event) => {
+      const select = event.target.closest?.('.retro-sticky-zone-form select[name="column_id"]');
+      if (!select) return;
+      event.stopImmediatePropagation();
+      const sticky = select.closest("[data-retro-sticky]");
+      if (!sticky) return;
+      syncStickyZoneSelect(sticky, select.value);
+      postCardMove(sticky.dataset.retroSticky, null, null, select.value);
+    },
+    true,
+  );
 
   document.addEventListener("dblclick", (event) => {
     const viewport = event.target.closest?.("[data-retro-canvas-viewport]");
@@ -455,10 +584,9 @@
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) stickyDrag.moved = true;
       stickyDrag.curX = Math.max(0, Math.min(Math.round(stickyDrag.origX + dx), els.width - 220));
       stickyDrag.curY = Math.max(0, Math.min(Math.round(stickyDrag.origY + dy), els.height - 140));
-      stickyDrag.el.style.left = `${stickyDrag.curX}px`;
-      stickyDrag.el.style.top = `${stickyDrag.curY}px`;
-      stickyDrag.el.dataset.posX = String(stickyDrag.curX);
-      stickyDrag.el.dataset.posY = String(stickyDrag.curY);
+      const tx = stickyDrag.curX - stickyDrag.origX;
+      const ty = stickyDrag.curY - stickyDrag.origY;
+      stickyDrag.el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
       if (stickyDrag.el.querySelector(".retro-group-form")) {
         const dragRect = stickyDrag.el.getBoundingClientRect();
         const cx = dragRect.left + dragRect.width / 2;
@@ -490,11 +618,21 @@
       const drag = stickyDrag;
       stickyDrag = null;
       drag.el.classList.remove("is-dragging");
+      drag.el.style.transform = "";
       document
         .querySelectorAll("[data-retro-sticky].is-drop-target")
         .forEach((other) => other.classList.remove("is-drop-target"));
       canvasState.draggingSticky = null;
       if (!drag.moved) return;
+
+      drag.el.style.left = `${drag.curX}px`;
+      drag.el.style.top = `${drag.curY}px`;
+      drag.el.dataset.posX = String(drag.curX);
+      drag.el.dataset.posY = String(drag.curY);
+
+      // Optimistically update the zone select box immediately on drop.
+      const zoneId = zoneIdForPosition(drag.curX, drag.curY);
+      if (zoneId) syncStickyZoneSelect(drag.el, zoneId);
 
       // In group phase, dropping onto another sticky note groups them.
       const groupForm = drag.el.querySelector(".retro-group-form");
@@ -540,6 +678,9 @@
     sticky.style.top = `${y}px`;
     sticky.dataset.posX = String(x);
     sticky.dataset.posY = String(y);
+    const zoneId = zoneIdForPosition(x, y);
+    if (zoneId) syncStickyZoneSelect(sticky, zoneId);
+    markCardPending(sticky.dataset.retroSticky);
     clearTimeout(canvasState.keyMoveTimer);
     canvasState.keyMoveTimer = setTimeout(() => postCardMove(sticky.dataset.retroSticky, x, y), 220);
   });
@@ -587,14 +728,16 @@
           structureChanged = true;
           return;
         }
-        // Never move a sticky note while the local user is dragging or editing it.
-        if (canvasState.draggingSticky === id || el.querySelector("details[open]")) return;
+        // Never overwrite a sticky note while the local user is dragging, editing or awaiting a move/tone save.
+        if (canvasState.draggingSticky === id || isCardPending(id) || el.querySelector("details[open]")) return;
         if (Number(el.dataset.posX) !== item.x || Number(el.dataset.posY) !== item.y) {
           el.style.left = `${item.x}px`;
           el.style.top = `${item.y}px`;
           el.dataset.posX = String(item.x);
           el.dataset.posY = String(item.y);
         }
+        if (item.column_id) syncStickyZoneSelect(el, item.column_id);
+        if (item.tone) syncStickyTone(el, item.tone);
       });
       document.querySelectorAll("[data-retro-sticky]").forEach((el) => {
         if (!existingIds.has(el.dataset.retroSticky)) structureChanged = true;
@@ -613,6 +756,7 @@
   }
 
   document.addEventListener("pointermove", (event) => {
+    if (stickyDrag || panStart) return;
     const viewport = event.target.closest?.("[data-retro-canvas-viewport]");
     if (!viewport || document.visibilityState !== "visible") return;
     const now = Date.now();

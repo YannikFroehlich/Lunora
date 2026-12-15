@@ -828,8 +828,14 @@ class RetroCanvasModelTests(TestCase):
         card.refresh_from_db()
         self.assertEqual(card.column.title, "Riffe / Risiken")
 
-        # Change sticky note color.
-        self.client.post(url, {"form_name": "retro_card_tone", "card_id": card.pk, "tone": "violet"})
+        # Change sticky note color via JSON POST (optimistic canvas path).
+        tone_resp = self.client.post(
+            url,
+            {"form_name": "retro_card_tone", "card_id": card.pk, "tone": "violet"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(tone_resp.status_code, 200)
+        self.assertEqual(tone_resp.json()["tone"], "violet")
         card.refresh_from_db()
         self.assertEqual(card.tone, "violet")
 
