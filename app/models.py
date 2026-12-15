@@ -1682,8 +1682,29 @@ class RetroBoard(models.Model):
         (PHASE_DONE, "Abschluss"),
     ]
 
+    MODE_COLUMNS = "columns"
+    MODE_CANVAS = "canvas"
+    MODE_CHOICES = [
+        (MODE_COLUMNS, "Spalten"),
+        (MODE_CANVAS, "Freie Fläche"),
+    ]
+    CANVAS_SAILBOAT = "sailboat"
+    CANVAS_BALLOON = "balloon"
+    CANVAS_STARFISH = "starfish"
+    CANVAS_MAD_SAD_GLAD = "mad_sad_glad"
+    CANVAS_BLANK = "blank"
+    CANVAS_TEMPLATE_CHOICES = [
+        (CANVAS_SAILBOAT, "Segelboot"),
+        (CANVAS_BALLOON, "Heißluftballon"),
+        (CANVAS_STARFISH, "Seestern"),
+        (CANVAS_MAD_SAD_GLAD, "Wütend / Traurig / Froh"),
+        (CANVAS_BLANK, "Freie Fläche (leer)"),
+    ]
+
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="retro_boards")
     title = models.CharField(max_length=120)
+    mode = models.CharField(max_length=10, choices=MODE_CHOICES, default=MODE_COLUMNS)
+    canvas_template = models.CharField(max_length=20, choices=CANVAS_TEMPLATE_CHOICES, blank=True, default="")
     phase = models.CharField(max_length=10, choices=PHASE_CHOICES, default=PHASE_COLLECT)
     # Cards one participant may write across all columns; 0 means no limit.
     max_cards = models.PositiveSmallIntegerField(default=5)
@@ -1783,6 +1804,10 @@ class RetroCard(models.Model):
     )
     # Ticked off while discussing; only meaningful on a group's top card.
     discussed = models.BooleanField(default=False)
+    # Free-canvas coordinates (logical 1600×1000 space) and sticky note color (LUNORA-105).
+    pos_x = models.PositiveSmallIntegerField(blank=True, null=True)
+    pos_y = models.PositiveSmallIntegerField(blank=True, null=True)
+    tone = models.CharField(max_length=10, choices=RetroColumn.TONE_CHOICES, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

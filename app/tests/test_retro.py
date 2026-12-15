@@ -643,3 +643,90 @@ class RetroTests(TestCase):
         self.assertIn("Exportiert", content)
         self.assertNotIn(self.board.join_token, content)
         self.assertEqual(json.loads(content)[0]["title"], "Sprint 47")
+
+
+class RetroCanvasModelTests(TestCase):
+    """LUNORA-105: canvas mode, card positions, template zones, duplicate and export."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="lea", email="lea@example.com", password="secret-12345"
+        )
+        self.other = User.objects.create_user(
+            username="ben", email="ben@example.com", password="secret-12345"
+        )
+
+    def test_create_canvas_board_clamps_positions_derives_zones_duplicates_and_exports(self):
+        from app.services.retro import (
+            CANVAS_CARD_HEIGHT,
+            CANVAS_CARD_WIDTH,
+            CANVAS_HEIGHT,
+            CANVAS_WIDTH,
+            add_card,
+            clamp_canvas_position,
+            duplicate_retro,
+            move_card,
+            set_card_tone,
+            set_phase,
+        )
+
+        board = create_retro(
+            self.owner,
+            "Sprint 12 Segelboot",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        self.assertEqual(board.mode, RetroBoard.MODE_CANVAS)
+        self.assertEqual(board.canvas_template, RetroBoard.CANVAS_SAILBOAT)
+        self.assertEqual(
+            list(board.columns.values_list("title", flat=True)),
+            ["Rückenwind", "Insel / Ziel", "Anker", "Riffe / Risiken"],
+        )
+
+        # Coordinates clamp to the valid canvas area.
+        self.assertEqual(clamp_canvas_position(-50, 9999), (0, CANVAS_HEIGHT - CANVAS_CARD_HEIGHT))
+        self.assertEqual(clamp_canvas_position(9999, -10), (CANVAS_WIDTH - CANVAS_CARD_WIDTH, 0))
+
+        owner_p = board.participants.get(user=self.owner)
+        # Adding a card in bottom-right derives "Riffe / Risiken" zone and clamps out-of-bounds coords.
+        error = add_card(board, owner_p, None, "API-Timeout", pos_x=9999, pos_y=9999, tone="red")
+        self.assertIsNone(error)
+        card = board.cards.get()
+        self.assertEqual(
+            (card.pos_x, card.pos_y, card.tone, card.column.title),
+            (CANVAS_WIDTH - CANVAS_CARD_WIDTH, CANVAS_HEIGHT - CANVAS_CARD_HEIGHT, "red", "Riffe / Risiken"),
+        )
+
+        # Moving the card to top-left updates its zone column to "Rückenwind".
+        self.assertIsNone(move_card(board, owner_p, card, 40, 40))
+        card.refresh_from_db()
+        self.assertEqual((card.pos_x, card.pos_y, card.column.title), (40, 40, "Rückenwind"))
+
+        # Changing sticky note tone works in collect/group, rejected in vote.
+        self.assertIsNone(set_card_tone(board, owner_p, card, "blue"))
+        card.refresh_from_db()
+        self.assertEqual(card.tone, "blue")
+        set_phase(board, RetroBoard.PHASE_VOTE)
+        self.assertIsNotNone(move_card(board, owner_p, card, 100, 100))
+        self.assertIsNotNone(set_card_tone(board, owner_p, card, "green"))
+
+        # Follow-up retro preserves mode, canvas_template and zones.
+        follow_up = duplicate_retro(board, "Sprint 13 Segelboot")
+        self.assertEqual(follow_up.mode, RetroBoard.MODE_CANVAS)
+        self.assertEqual(follow_up.canvas_template, RetroBoard.CANVAS_SAILBOAT)
+        self.assertEqual(
+            list(follow_up.columns.values_list("title", flat=True)),
+            ["Rückenwind", "Insel / Ziel", "Anker", "Riffe / Risiken"],
+        )
+
+        # Data export includes mode, canvas_template and card coordinates/tone.
+        buffer = BytesIO()
+        write_user_export(self.owner, buffer)
+        exported = json.loads(zipfile.ZipFile(buffer).read("retros.json").decode())
+        first = next(row for row in exported if row["title"] == "Sprint 12 Segelboot")
+        self.assertEqual(first["mode"], "canvas")
+        self.assertEqual(first["canvas_template"], "sailboat")
+        self.assertEqual(first["topics"][0]["pos_x"], 40)
+        self.assertEqual(first["topics"][0]["pos_y"], 40)
+        self.assertEqual(first["topics"][0]["tone"], "blue")
