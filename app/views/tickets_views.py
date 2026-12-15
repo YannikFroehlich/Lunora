@@ -9,6 +9,7 @@ from app.forms import TaskForm, TaskLabelForm, TaskListForm, inline_ticket_form
 from app.models import (
     TASK_COLOR_CHOICES,
     ProjectRepository,
+    SavedTicketFilter,
     Task,
     TaskLabel,
     TaskTemplate,
@@ -36,6 +37,7 @@ from app.services.tickets import (
     project_components,
     project_overview_extras,
     project_releases,
+    saved_filter_query_string,
     scope_chips,
     sprint_report,
     starred_items,
@@ -61,7 +63,7 @@ SHARED_VIEWS = {
 }
 
 
-def ticket_shell_context(request, project, active, base_url=""):
+def ticket_shell_context(request, project, active, base_url="", current_params=None):
     """What every ticket page needs: the sidebar and the "Ticket erstellen" dialog."""
     create_form = TaskForm(
         user=request.user,
@@ -74,7 +76,9 @@ def ticket_shell_context(request, project, active, base_url=""):
     return {
         "active_page": "tasks",
         "project": project,
-        "sidebar": ticket_sidebar(request.user, project, active, base_url or reverse("tickets_home")),
+        "sidebar": ticket_sidebar(
+            request.user, project, active, base_url or reverse("tickets_home"), current_params
+        ),
         "create_form": create_form,
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
@@ -96,17 +100,29 @@ def tickets_home(request, view="board"):
     view, narrowed to some projects with ?project=KEY."""
     if not feature_enabled("tasks"):
         return disabled_feature_response(request, "tasks")
+    default_filter = (
+        SavedTicketFilter.objects.filter(user=request.user, is_default=True).first()
+        if view == "board"
+        else None
+    )
+    if view == "board" and not request.GET and default_filter is not None:
+        default_query = saved_filter_query_string(default_filter.params)
+        if default_query:
+            return redirect(f"{request.path}?{default_query}")
     scope = ticket_scope(request.user, request.GET)
     projects = scope["shown"]
     active = view
     if view == "backlog" and request.GET.get("view") in ("mine", "overdue", "done"):
         active = request.GET["view"]
+    shell = ticket_shell_context(request, scope["single"], active, request.path, request.GET)
     context = {
-        **ticket_shell_context(request, scope["single"], active, request.path),
+        **shell,
         "scope": scope,
-        "scope_chips": scope_chips(scope, request.GET),
+        "scope_chips": scope_chips(scope, request.GET, has_default_filter=default_filter is not None),
         "own_projects": [project for project in projects if project.owner_id == request.user.pk],
         "show_project": scope["single"] is None,
+        "show_saved_filters": view in ("board", "backlog", "timeline"),
+        "saved_filters": shell["sidebar"]["saved_filters"],
     }
     if view == "backlog":
         context["backlog"] = ticket_backlog(request.user, projects, request.GET)
@@ -306,6 +322,12 @@ def ticket_detail(request, key):
     if context["can_edit"]:
         context["edit_form"] = TaskForm(instance=task, user=request.user, auto_id="id_edit_%s")
         context["inline_form"] = inline_ticket_form(task, request.user)
+        if not task.parent_id:
+            context["subtask_form"] = TaskForm(
+                user=request.user,
+                initial={"assignee": task.assignee_id},
+                auto_id="id_subtask_%s",
+            )
     return render(request, "app/tickets/ticket.html", context)
 
 

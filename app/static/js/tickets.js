@@ -2354,3 +2354,203 @@ document.addEventListener("change", (event) => {
   document.addEventListener("lunora:soft-update", () => setUpAll());
   setUpAll();
 })();
+
+// @mention autocomplete for ticket descriptions and comments (LUNORA-96).
+(() => {
+  const POPUP_ID = "ticket-mention-popup";
+  const state = { textarea: null, matches: [], active: 0, start: -1 };
+
+  const getCandidates = () => {
+    const el = document.getElementById("ticket-mention-candidates");
+    if (!el) return [];
+    try {
+      const parsed = JSON.parse(el.textContent || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const getPopup = () => {
+    let popup = document.getElementById(POPUP_ID);
+    if (!popup) {
+      popup = document.createElement("div");
+      popup.id = POPUP_ID;
+      popup.className = "ticket-mention-popup";
+      popup.setAttribute("role", "listbox");
+      popup.setAttribute("aria-label", "Personen erwähnen");
+      popup.hidden = true;
+      document.body.appendChild(popup);
+    }
+    return popup;
+  };
+
+  const hide = () => {
+    const popup = document.getElementById(POPUP_ID);
+    if (popup) {
+      popup.hidden = true;
+      popup.replaceChildren();
+    }
+    if (state.textarea) {
+      state.textarea.setAttribute("aria-expanded", "false");
+      state.textarea.removeAttribute("aria-activedescendant");
+    }
+    state.textarea = null;
+    state.matches = [];
+    state.active = 0;
+    state.start = -1;
+  };
+
+  const positionPopup = (popup, textarea) => {
+    const rect = textarea.getBoundingClientRect();
+    const width = Math.min(320, Math.max(220, rect.width));
+    popup.style.width = `${width}px`;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    popup.style.left = `${left}px`;
+    if (spaceBelow < 220 && rect.top > 220) {
+      popup.style.top = "";
+      popup.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+    } else {
+      popup.style.bottom = "";
+      popup.style.top = `${rect.bottom + 6}px`;
+    }
+  };
+
+  const render = () => {
+    if (!state.textarea || !state.matches.length) {
+      hide();
+      return;
+    }
+    const popup = getPopup();
+    popup.replaceChildren(
+      ...state.matches.map((candidate, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = `ticket-mention-opt-${index}`;
+        btn.className = "ticket-mention-option";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", String(index === state.active));
+        btn.dataset.mentionIndex = String(index);
+
+        const avatar = document.createElement("span");
+        avatar.className = "ticket-avatar";
+        avatar.setAttribute("aria-hidden", "true");
+        if (candidate.avatar_url) {
+          const img = document.createElement("img");
+          img.src = candidate.avatar_url;
+          img.alt = "";
+          avatar.appendChild(img);
+        } else {
+          avatar.textContent = candidate.initials || "?";
+        }
+        const meta = document.createElement("span");
+        meta.className = "ticket-mention-option-meta";
+        const name = document.createElement("strong");
+        name.textContent = candidate.name || candidate.username;
+        const handle = document.createElement("small");
+        handle.textContent = `@${candidate.username}`;
+        meta.append(name, handle);
+        btn.append(avatar, meta);
+        return btn;
+      }),
+    );
+    positionPopup(popup, state.textarea);
+    popup.hidden = false;
+    state.textarea.setAttribute("aria-controls", POPUP_ID);
+    state.textarea.setAttribute("aria-expanded", "true");
+    state.textarea.setAttribute("aria-activedescendant", `ticket-mention-opt-${state.active}`);
+  };
+
+  const update = (textarea) => {
+    const candidates = getCandidates();
+    if (!candidates.length) {
+      hide();
+      return;
+    }
+    const pos = textarea.selectionStart ?? textarea.value.length;
+    const before = textarea.value.slice(0, pos);
+    const match = before.match(/(^|[^\p{L}\p{N}_.-])@([A-Za-z0-9_.-]{0,40})$/u);
+    if (!match) {
+      hide();
+      return;
+    }
+    const query = match[2].toLocaleLowerCase();
+    const matches = candidates.filter(
+      (candidate) =>
+        (candidate.username || "").toLocaleLowerCase().includes(query) ||
+        (candidate.name || "").toLocaleLowerCase().includes(query),
+    );
+    if (!matches.length) {
+      hide();
+      return;
+    }
+    state.textarea = textarea;
+    state.matches = matches.slice(0, 8);
+    state.active = 0;
+    state.start = before.length - match[2].length - 1;
+    render();
+  };
+
+  const insert = (index) => {
+    const textarea = state.textarea;
+    const candidate = state.matches[index];
+    if (!textarea || !candidate || state.start < 0) return;
+    const pos = textarea.selectionStart ?? textarea.value.length;
+    const inserted = `@${candidate.username} `;
+    textarea.value = textarea.value.slice(0, state.start) + inserted + textarea.value.slice(pos);
+    const caret = state.start + inserted.length;
+    textarea.setSelectionRange(caret, caret);
+    hide();
+    textarea.focus();
+  };
+
+  document.addEventListener("input", (event) => {
+    if (event.target.matches?.("textarea[data-ticket-mentions]")) {
+      update(event.target);
+    }
+  });
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (!state.matches.length || event.target !== state.textarea) return;
+      const count = state.matches.length;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        state.active = (state.active + (event.key === "ArrowDown" ? 1 : count - 1)) % count;
+        render();
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        event.stopPropagation();
+        insert(state.active);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        hide();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener("mousedown", (event) => {
+    const option = event.target.closest?.(".ticket-mention-option[data-mention-index]");
+    if (!option) return;
+    event.preventDefault();
+    insert(Number(option.dataset.mentionIndex));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!state.textarea) return;
+    const popup = document.getElementById(POPUP_ID);
+    if (event.target !== state.textarea && (!popup || !popup.contains(event.target))) {
+      hide();
+    }
+  });
+
+  document.addEventListener("lunora:soft-update", hide);
+})();

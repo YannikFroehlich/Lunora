@@ -3134,3 +3134,345 @@ class TicketMarkdownTests(TestCase):
         releases = self.client.get(f"/tickets/{project.key}/releases/")
         self.assertContains(releases, "Release-Notes ansehen")
         self.assertContains(releases, f'href="/browse/{ticket.key}/"')
+
+
+class TicketMentionTests(TestCase):
+    """@mentions in ticket descriptions and comments (LUNORA-96)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="alice", email="alice@example.com", password="secret-12345"
+        )
+        self.colleague = User.objects.create_user(
+            username="bob", email="bob@example.com", password="secret-12345"
+        )
+        self.outsider = User.objects.create_user(
+            username="eve", email="eve@example.com", password="secret-12345"
+        )
+        Profile.objects.update_or_create(user=self.owner, defaults={"display_name": "Alice"})
+        Profile.objects.update_or_create(
+            user=self.colleague, defaults={"display_name": "Bob", "notify_email": True}
+        )
+        Profile.objects.update_or_create(
+            user=self.outsider, defaults={"display_name": "Eve", "notify_email": True}
+        )
+        self.project = TaskList.objects.create(owner=self.owner, name="Lunora", key="LUN")
+        self.ticket = Task.objects.create(
+            user=self.owner,
+            assignee=self.colleague,
+            task_list=self.project,
+            title="Login prüfen",
+            description="Bitte `@bob` ignorieren, aber @bob und @eve schauen mal.",
+        )
+        self.client.login(username="alice", password="secret-12345")
+
+    def test_markdown_renders_mentions_only_for_visible_participants(self):
+        response = self.client.get(f"/browse/{self.ticket.key}/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn(f'href="/tickets/?person={self.colleague.pk}"', html)
+        self.assertIn('class="ticket-mention"', html)
+        self.assertIn("<code>@bob</code>", html)
+        # Outsider has no access, so @eve stays plain text and isn't in autocomplete candidates.
+        self.assertNotIn(f'href="/tickets/?person={self.outsider.pk}"', html)
+        self.assertIn("ticket-mention-candidates", html)
+        self.assertNotIn('"username": "eve"', html)
+
+    def test_comment_mention_notifies_only_participants_and_syncs_on_edit_and_delete(self):
+        from app.models import TaskComment, UserNotification
+        from app.services.notifications import send_pending_user_notification_emails
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_comment",
+                "task_id": self.ticket.pk,
+                "body": "Hey @bob und @eve und @alice, bitte prüfen!",
+                "return_to": f"/browse/{self.ticket.key}/",
+            },
+        )
+        comment = TaskComment.objects.get(task=self.ticket)
+        # Bob gets a task_mention (not a duplicate task_comment); Eve and Alice (self) get none.
+        self.assertEqual(
+            list(
+                UserNotification.objects.filter(kind=UserNotification.KIND_TASK_MENTION).values_list(
+                    "recipient_id", flat=True
+                )
+            ),
+            [self.colleague.pk],
+        )
+        self.assertFalse(
+            UserNotification.objects.filter(
+                kind=UserNotification.KIND_TASK_COMMENT, recipient=self.colleague
+            ).exists()
+        )
+
+        # E-mail delivery sends the mention notification.
+        from django.core import mail
+
+        mail.outbox.clear()
+        send_pending_user_notification_emails()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["bob@example.com"])
+
+        # Editing the comment to remove @bob removes the mention notification.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_comment_edit",
+                "comment_id": comment.pk,
+                "body": "Erledigt ohne Erwähnung.",
+                "return_to": f"/browse/{self.ticket.key}/",
+            },
+        )
+        self.assertFalse(UserNotification.objects.filter(kind=UserNotification.KIND_TASK_MENTION).exists())
+
+    def test_description_inline_edit_notifies_mentioned_participant(self):
+        from app.models import UserNotification
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_field",
+                "field": "description",
+                "task_id": self.ticket.pk,
+                "description": "Siehe @bob für Details.",
+                "return_to": f"/browse/{self.ticket.key}/",
+            },
+        )
+        self.assertTrue(
+            UserNotification.objects.filter(
+                kind=UserNotification.KIND_TASK_MENTION,
+                recipient=self.colleague,
+                source_key=f"task-mention:desc:{self.ticket.pk}",
+            ).exists()
+        )
+
+
+class SubtaskFullTicketTests(TestCase):
+    """Subtasks as full tickets on /browse/<key>/ and MCP (LUNORA-111)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="alice", email="alice@example.com", password="secret-12345"
+        )
+        self.bob = User.objects.create_user(username="bob", email="bob@example.com", password="secret-12345")
+        self.carol = User.objects.create_user(
+            username="carol", email="carol@example.com", password="secret-12345"
+        )
+        Profile.objects.update_or_create(user=self.owner, defaults={"display_name": "Alice"})
+        Profile.objects.update_or_create(user=self.bob, defaults={"display_name": "Bob"})
+        Profile.objects.update_or_create(user=self.carol, defaults={"display_name": "Carol"})
+        self.project = TaskList.objects.create(owner=self.owner, name="Lunora", key="LUN")
+        self.sprint = Sprint.objects.create(
+            owner=self.owner, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        self.release = Release.objects.create(task_list=self.project, name="v1.0")
+        self.parent = Task.objects.create(
+            user=self.owner,
+            assignee=self.bob,
+            task_list=self.project,
+            sprint=self.sprint,
+            release=self.release,
+            title="Hauptticket",
+        )
+        self.client.login(username="alice", password="secret-12345")
+
+    def test_subtask_defaults_assignee_to_parent_and_allows_override_and_comments(self):
+        from app.models import TaskComment, UserNotification
+
+        # Quick-add without assignee inherits parent's assignee (Bob).
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_add",
+                "title": "Schnelle Unteraufgabe",
+                "parent": self.parent.pk,
+                "return_to": f"/browse/{self.parent.key}/",
+            },
+        )
+        quick = Task.objects.get(title="Schnelle Unteraufgabe")
+        self.assertEqual(quick.assignee, self.bob)
+
+        # Detail dialog creates subtask with explicit assignee (Carol), description and priority.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_add",
+                "title": "Detail-Unteraufgabe",
+                "description": "Siehe LUN-1 und @carol",
+                "parent": self.parent.pk,
+                "assignee": self.carol.pk,
+                "priority": Task.PRIORITY_HIGH,
+                "return_to": f"/browse/{self.parent.key}/",
+            },
+        )
+        sub = Task.objects.get(title="Detail-Unteraufgabe")
+        self.assertEqual(sub.assignee, self.carol)
+        self.assertEqual(sub.priority, Task.PRIORITY_HIGH)
+        self.assertTrue(
+            UserNotification.objects.filter(
+                kind=UserNotification.KIND_TASK_ASSIGNMENT, recipient=self.carol
+            ).exists()
+        )
+
+        # Parent page shows priority icon, assignee avatar and "Mit Details" dialog.
+        parent_page = self.client.get(f"/browse/{self.parent.key}/")
+        self.assertContains(parent_page, "ticket-subtask-create")
+        self.assertContains(parent_page, "Detail-Unteraufgabe")
+        self.assertContains(parent_page, "Priorität Hoch")
+
+        # Subtask page shows inline assignee, parent's sprint/release read-only, and comment form.
+        sub_page = self.client.get(f"/browse/{sub.key}/")
+        self.assertContains(sub_page, 'id="ticket-assignee-form"')
+        self.assertContains(sub_page, "Sprint 1")
+        self.assertContains(sub_page, "v1.0")
+        self.assertContains(sub_page, 'name="form_name" value="task_comment"')
+
+        # Carol (assignee of subtask only) sees it in "Mir zugewiesen" (/tasks/) and "Meine Tickets",
+        # and can comment on it.
+        self.client.login(username="carol", password="secret-12345")
+        tasks_page = self.client.get("/tasks/")
+        self.assertContains(tasks_page, "Detail-Unteraufgabe")
+        self.assertEqual(tasks_page.context["task_counts"]["assigned"], 1)
+
+        mine_backlog = self.client.get("/tickets/backlog/?view=mine")
+        self.assertContains(mine_backlog, "Detail-Unteraufgabe")
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "task_comment",
+                "task_id": sub.pk,
+                "body": "Ich übernehme das!",
+                "return_to": f"/browse/{sub.key}/",
+            },
+        )
+        self.assertTrue(TaskComment.objects.filter(task=sub, author=self.carol).exists())
+
+    def test_mcp_task_add_and_update_on_subtask(self):
+        from app.services.assistant_access import ToolError, _task_add, _task_update
+
+        result = _task_add(
+            self.owner,
+            {
+                "title": "MCP Subtask",
+                "parent": self.parent.key,
+                "description": "Per MCP angelegt",
+                "priority": "medium",
+            },
+        )
+        self.assertIn("MCP Subtask", result)
+        sub = Task.objects.get(title="MCP Subtask")
+        # Defaulted to parent's assignee (Bob).
+        self.assertEqual(sub.assignee, self.bob)
+        self.assertEqual(sub.priority, Task.PRIORITY_MEDIUM)
+
+        _task_update(self.owner, {"key": sub.key, "assignee": "carol", "priority": "high"})
+        sub.refresh_from_db()
+        self.assertEqual(sub.assignee, self.carol)
+        self.assertEqual(sub.priority, Task.PRIORITY_HIGH)
+
+        # Nesting remains capped at one level.
+        with self.assertRaises(ToolError):
+            _task_add(self.owner, {"title": "Too deep", "parent": sub.key})
+
+
+class SavedTicketFilterTests(TestCase):
+    """Saved filters for board, backlog and timeline (LUNORA-98)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@example.com", password="secret-12345"
+        )
+        Profile.objects.update_or_create(user=self.user, defaults={"display_name": "Alice"})
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUN")
+        self.other = TaskList.objects.create(owner=self.user, name="Paint", key="PNT")
+        self.sprint = Sprint.objects.create(
+            owner=self.user, name="Sprint 1", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        Task.objects.create(
+            user=self.user,
+            task_list=self.project,
+            sprint=self.sprint,
+            title="Dringender Bug",
+            kind=Task.KIND_BUG,
+            priority=Task.PRIORITY_HIGH,
+        )
+        self.client.login(username="alice", password="secret-12345")
+
+    def test_save_rename_default_redirect_export_and_delete(self):
+        from app.models import SavedTicketFilter
+        from app.services.data_export import _tasks
+
+        # Save current filter combination from return_to query string.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_filter_save",
+                "name": "Wichtige Bugs",
+                "is_default": "1",
+                "return_to": "/tickets/?project=LUN&kind=bug&priority=high",
+            },
+        )
+        saved = SavedTicketFilter.objects.get(user=self.user, name="Wichtige Bugs")
+        self.assertTrue(saved.is_default)
+        self.assertEqual(saved.params, {"projects": ["LUN"], "kind": "bug", "priority": "high"})
+
+        # Opening /tickets/ without query params redirects to the default saved filter.
+        board_redirect = self.client.get("/tickets/")
+        self.assertEqual(board_redirect.status_code, 302)
+        self.assertEqual(board_redirect["Location"], "/tickets/?project=LUN&kind=bug&priority=high")
+
+        # Explicitly resetting (?all=1) opens the unfiltered board without redirecting.
+        unfiltered = self.client.get("/tickets/?all=1")
+        self.assertEqual(unfiltered.status_code, 200)
+        self.assertContains(unfiltered, "Wichtige Bugs")
+
+        # Active filter appears in sidebar and filter bar on board, backlog and timeline with soft-link.
+        for path in ("/tickets/", "/tickets/backlog/", "/tickets/timeline/"):
+            resp = self.client.get(f"{path}?project=LUN&kind=bug&priority=high")
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "Wichtige Bugs")
+            self.assertContains(resp, "data-soft-link")
+
+        # Included in data export.
+        exported = _tasks(self.user)["saved_filters"]
+        self.assertEqual(len(exported), 1)
+        self.assertEqual(exported[0]["name"], "Wichtige Bugs")
+
+        # Rename and unset default.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_filter_rename",
+                "filter_id": saved.pk,
+                "name": "Kritische Bugs",
+                "return_to": "/tickets/?all=1",
+            },
+        )
+        saved.refresh_from_db()
+        self.assertEqual(saved.name, "Kritische Bugs")
+        self.assertFalse(saved.is_default)
+
+        # Toggle default back on, then delete.
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_filter_default",
+                "filter_id": saved.pk,
+                "return_to": "/tickets/?all=1",
+            },
+        )
+        saved.refresh_from_db()
+        self.assertTrue(saved.is_default)
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_filter_delete",
+                "filter_id": saved.pk,
+                "return_to": "/tickets/?all=1",
+            },
+        )
+        self.assertFalse(SavedTicketFilter.objects.filter(pk=saved.pk).exists())

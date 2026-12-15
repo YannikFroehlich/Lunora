@@ -940,7 +940,7 @@ class TaskAssignmentTests(TestCase):
         next_task = Task.objects.get(is_done=False)
         self.assertEqual((next_task.user, next_task.assignee), (self.owner, self.assignee))
 
-    def test_subtasks_cannot_have_their_own_assignee(self):
+    def test_subtasks_can_have_their_own_assignee(self):
         parent = Task.objects.create(user=self.owner, title="Projekt")
         self.client.login(username="mira", password="secret-12345")
 
@@ -949,7 +949,13 @@ class TaskAssignmentTests(TestCase):
             {"form_name": "task_add", "title": "Teil", "parent": parent.pk, "assignee": self.assignee.pk},
         )
 
-        self.assertFalse(Task.objects.filter(title="Teil").exists())
+        subtask = Task.objects.get(title="Teil")
+        self.assertEqual(subtask.assignee, self.assignee)
+        self.assertTrue(
+            UserNotification.objects.filter(
+                kind=UserNotification.KIND_TASK_ASSIGNMENT, recipient=self.assignee
+            ).exists()
+        )
 
     def test_due_reminder_goes_to_the_assignee(self):
         Task.objects.create(
@@ -1290,14 +1296,15 @@ class TaskBoardAndShareTests(TestCase):
         self.assertFalse(task.shares.exists())
         self.assertFalse(UserNotification.objects.filter(recipient=self.anna).exists())
 
-    def test_subtasks_cannot_be_shared(self):
+    def test_subtasks_can_be_shared(self):
         parent = Task.objects.create(user=self.mira, title="Haupt")
         response = self.client.post(
             "/tasks/",
             {"form_name": "task_add", "title": "Teil", "parent": parent.pk, "shared_with": [self.lukas.pk]},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(Task.objects.filter(title="Teil").exists())
+        self.assertEqual(response.status_code, 302)
+        subtask = Task.objects.get(title="Teil")
+        self.assertEqual(list(subtask.shares.values_list("user_id", flat=True)), [self.lukas.pk])
 
     def test_shares_appear_in_the_data_export(self):
         task = self.share(users=[self.lukas])

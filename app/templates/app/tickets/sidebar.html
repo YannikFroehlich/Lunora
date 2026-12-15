@@ -68,6 +68,18 @@
         </details>
     </div>
 
+    {% if sidebar.saved_filters %}
+    <div class="tickets-nav-group">
+        <span class="tickets-nav-title">Filter</span>
+        {% for sf in sidebar.saved_filters %}
+        <a href="{{ sf.url }}" data-soft-link {% if sf.is_active %}class="is-current"{% endif %} title="Filter „{{ sf.name }}“ anwenden">
+            <i class="fa-solid {% if sf.is_default %}fa-star is-starred-icon{% else %}fa-filter{% endif %}" aria-hidden="true"></i>
+            <span>{{ sf.name }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <div class="tickets-nav-group is-projects">
         <div class="tickets-projects-head">
             <details class="tickets-projects-disclosure disclosure disclosure--compact" id="sidebar-projects-disclosure" open data-sidebar-projects>

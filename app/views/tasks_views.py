@@ -1,9 +1,10 @@
 from datetime import date
+from urllib.parse import urlparse
 
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -27,6 +28,7 @@ from app.services.notifications import (
     materialize_task_comment_notification,
     materialize_task_return_notification,
     materialize_task_share_notifications,
+    sync_task_mention_notifications,
 )
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import (
@@ -67,6 +69,7 @@ from app.services.tickets import (
     complete_sprint,
     delete_component,
     delete_sprint,
+    delete_ticket_filter,
     delete_ticket_link,
     label_names,
     own_release,
@@ -75,10 +78,12 @@ from app.services.tickets import (
     save_component,
     save_release,
     save_sprint,
+    save_ticket_filter,
     save_wip_limits,
     set_ticket_release,
     set_ticket_sprint,
     start_sprint,
+    toggle_default_ticket_filter,
     toggle_ticket_star,
     unarchive_ticket,
 )
@@ -145,6 +150,8 @@ def tasks(request):
             record_ticket_created(task, request.user)
             materialize_task_assignment_notifications([task])
             materialize_task_share_notifications(task_form.save_shares(task))
+            if task.description:
+                sync_task_mention_notifications(task, request.user, task.description)
             django_messages.success(request, _created_message(task, task_form.quick_add_result, request.user))
             # The command palette adds tasks from any page and wants to stay there.
             return redirect(local_return_to(request) or request.get_full_path())
@@ -226,6 +233,47 @@ def tasks(request):
             project_id=request.POST.get("project_id"),
             task_id=request.POST.get("task_id"),
         )
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_filter_save":
+        target = local_return_to(request) or ""
+        query_params = QueryDict(urlparse(target).query)
+        saved, error = save_ticket_filter(
+            request.user,
+            name=request.POST.get("name"),
+            params=query_params,
+            is_default=bool(request.POST.get("is_default")),
+        )
+        if error:
+            django_messages.error(request, error)
+        else:
+            django_messages.success(request, f"Filter „{saved.name}“ gespeichert.")
+        return redirect(target or request.get_full_path())
+    elif form_name == "ticket_filter_rename":
+        saved, error = save_ticket_filter(
+            request.user,
+            name=request.POST.get("name"),
+            is_default=bool(request.POST.get("is_default")),
+            filter_id=_positive_int(request.POST.get("filter_id")) or 0,
+        )
+        if error:
+            django_messages.error(request, error)
+        else:
+            django_messages.success(request, f"Filter „{saved.name}“ aktualisiert.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_filter_default":
+        saved = toggle_default_ticket_filter(request.user, _positive_int(request.POST.get("filter_id")) or 0)
+        if saved is None:
+            django_messages.error(request, "Dieser Filter wurde nicht gefunden.")
+        elif saved.is_default:
+            django_messages.success(request, f"„{saved.name}“ ist jetzt die Standardansicht des Boards.")
+        else:
+            django_messages.success(request, f"„{saved.name}“ ist nicht mehr die Standardansicht.")
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_filter_delete":
+        if delete_ticket_filter(request.user, _positive_int(request.POST.get("filter_id")) or 0):
+            django_messages.success(request, "Filter gelöscht.")
+        else:
+            django_messages.error(request, "Dieser Filter wurde nicht gefunden.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_archive":
         if archive_ticket(request.user, request.POST.get("task_id")):
@@ -390,7 +438,10 @@ def tasks(request):
             if comment is None:
                 django_messages.error(request, "Dieses Ticket kann nicht kommentiert werden.")
             else:
-                materialize_task_comment_notification(comment)
+                mentioned_ids = sync_task_mention_notifications(
+                    comment.task, request.user, comment.body, comment=comment
+                )
+                materialize_task_comment_notification(comment, exclude_user_ids=mentioned_ids)
                 # Back to the ticket page, or reopen the conversation that was just written in.
                 return redirect(
                     local_return_to(request) or f"{request.get_full_path()}#task-comments-{comment.task_id}"
@@ -401,6 +452,8 @@ def tasks(request):
         try:
             if form_name == "task_comment_edit":
                 comment = edit_task_comment(request.user, comment_id, request.POST.get("body"))
+                if comment is not None:
+                    sync_task_mention_notifications(comment.task, request.user, comment.body, comment=comment)
                 task_id = comment.task_id if comment else None
             else:
                 task_id = delete_task_comment(request.user, comment_id)
@@ -705,6 +758,7 @@ def _save_task_edit(request, form, previous_due_at, before):
     record_ticket_changes(edited_task, before, request.user)
     materialize_task_assignment_notifications([edited_task])
     materialize_task_share_notifications(form.save_shares(edited_task))
+    sync_task_mention_notifications(edited_task, request.user, edited_task.description)
     return edited_task
 
 

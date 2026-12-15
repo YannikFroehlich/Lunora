@@ -19,6 +19,7 @@ page load; base.js fetches it and swaps this whole wrapper (shell, sidebar, dial
 </div>
 {% if create_form %}{% include "app/tickets/partials/create_dialog.html" %}{% endif %}
 {% if ticket_label_form %}{% include "app/tickets/partials/labels_dialog.html" %}{% endif %}
+{% if show_saved_filters %}{% include "app/tickets/partials/saved_filters_dialog.html" %}{% endif %}
 {% include "app/tickets/partials/shortcuts_dialog.html" %}
 </div>
 {% endblock %}
