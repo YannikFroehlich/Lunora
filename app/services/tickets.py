@@ -8,6 +8,7 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Case, CharField, Count, F, IntegerField, Q, Sum, Value, When
@@ -20,6 +21,7 @@ from app.models import (
     Profile,
     ProjectComponent,
     Release,
+    SavedTicketFilter,
     Sprint,
     Task,
     TaskLabel,
@@ -34,10 +36,11 @@ from app.services.tasks import (
     TICKET_KEY_PATTERN,
     TRACKED_FIELDS,
     project_timeline,
+    task_participants,
     ticket_context,
     visible_tasks,
 )
-from app.services.ticket_markdown import render_ticket_markdown, visible_ticket_map
+from app.services.ticket_markdown import render_ticket_markdown, visible_mention_map, visible_ticket_map
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
@@ -76,14 +79,17 @@ def ticket_scope(user, params):
 SCOPE_KEEPS = ("group", "view", "sort", "scale", "start", "sprint", "markers")
 
 
-def scope_chips(scope, params):
+def scope_chips(scope, params, *, has_default_filter=False):
     """The project chips above the board, backlog and timeline: each links to the same page with that
     project added to or taken out of the picked ones."""
     picked = [project.key for project in scope["picked"]]
     kept = [(name, params.get(name)) for name in SCOPE_KEEPS if params.get(name)]
 
     def query(keys):
-        return "?" + urlencode([*[("project", key) for key in keys], *kept])
+        encoded = urlencode([*[("project", key) for key in keys], *kept])
+        if not encoded and has_default_filter:
+            return "?all=1"
+        return "?" + encoded
 
     names = [project.name for project in scope["picked"]]
     return {
@@ -180,7 +186,160 @@ def toggle_ticket_star(user, *, project_id=None, task_id=None):
     return None
 
 
-def ticket_sidebar(user, project, active, base_url=""):
+SAVED_FILTER_PARAM_KEYS = (
+    "q",
+    "person",
+    "epic",
+    "kind",
+    "label",
+    "priority",
+    "status",
+    "release",
+    "blocked",
+    "group",
+    "hide_done",
+)
+MAX_SAVED_TICKET_FILTERS = 30
+
+
+def extract_saved_filter_params(params):
+    """Normalize board/backlog/timeline filter parameters from a QueryDict or dict."""
+    if not params:
+        return {}
+    if hasattr(params, "getlist"):
+        raw_projects = params.getlist("project")
+    else:
+        raw_projects = params.get("projects") or params.get("project") or []
+        if isinstance(raw_projects, str):
+            raw_projects = [raw_projects]
+    projects = []
+    seen = set()
+    for key in raw_projects:
+        clean = (key or "").strip().upper()
+        if clean and clean not in seen:
+            seen.add(clean)
+            projects.append(clean)
+    cleaned = {}
+    if projects:
+        cleaned["projects"] = projects
+    for key in SAVED_FILTER_PARAM_KEYS:
+        value = (params.get(key) or "").strip() if isinstance(params.get(key), str) else ""
+        if not value:
+            continue
+        if key in ("blocked", "hide_done"):
+            if value == "1":
+                cleaned[key] = "1"
+        elif key == "group":
+            if value == "project":
+                cleaned[key] = "project"
+        else:
+            cleaned[key] = value
+    return cleaned
+
+
+def saved_filter_query_string(params):
+    """Build a URL query string from a saved filter's ``params`` dict."""
+    if not isinstance(params, dict):
+        return ""
+    pairs = [("project", key) for key in (params.get("projects") or []) if key]
+    for key in SAVED_FILTER_PARAM_KEYS:
+        value = params.get(key)
+        if value:
+            pairs.append((key, str(value)))
+    return urlencode(pairs)
+
+
+def saved_ticket_filters(user, base_url, current_params=None):
+    """All saved filters of ``user`` with URLs targeting ``base_url`` and active-state matching."""
+    active_params = extract_saved_filter_params(current_params) if current_params is not None else None
+    items = []
+    for saved in SavedTicketFilter.objects.filter(user=user):
+        normalized = extract_saved_filter_params(saved.params)
+        query = saved_filter_query_string(normalized)
+        url = f"{base_url}?{query}" if query else base_url
+        items.append(
+            {
+                "filter": saved,
+                "id": saved.pk,
+                "name": saved.name,
+                "is_default": saved.is_default,
+                "params": normalized,
+                "query": query,
+                "url": url,
+                "is_active": active_params is not None and bool(normalized) and active_params == normalized,
+            }
+        )
+    return items
+
+
+def save_ticket_filter(user, *, name, params=None, is_default=False, filter_id=None):
+    """Create or rename a saved ticket filter for ``user``. Returns ``(saved_filter, error_message)``."""
+    clean_name = (name or "").strip()
+    if not clean_name:
+        return None, "Bitte gib einen Namen für den Filter an."
+    if len(clean_name) > 80:
+        return None, "Der Filtername darf höchstens 80 Zeichen lang sein."
+
+    with transaction.atomic():
+        if filter_id is not None:
+            saved = SavedTicketFilter.objects.filter(user=user, pk=filter_id).first()
+            if saved is None:
+                return None, "Dieser Filter wurde nicht gefunden."
+            if (
+                SavedTicketFilter.objects.filter(user=user, name__iexact=clean_name)
+                .exclude(pk=saved.pk)
+                .exists()
+            ):
+                return None, f"Es gibt bereits einen Filter mit dem Namen „{clean_name}“."
+            saved.name = clean_name
+            if params is not None:
+                saved.params = extract_saved_filter_params(params)
+            if is_default:
+                SavedTicketFilter.objects.filter(user=user, is_default=True).exclude(pk=saved.pk).update(
+                    is_default=False
+                )
+            saved.is_default = bool(is_default)
+            saved.save()
+            return saved, None
+
+        if SavedTicketFilter.objects.filter(user=user).count() >= MAX_SAVED_TICKET_FILTERS:
+            return None, f"Höchstens {MAX_SAVED_TICKET_FILTERS} gespeicherte Filter sind möglich."
+        if SavedTicketFilter.objects.filter(user=user, name__iexact=clean_name).exists():
+            return None, f"Es gibt bereits einen Filter mit dem Namen „{clean_name}“."
+        clean_params = extract_saved_filter_params(params)
+        if not clean_params:
+            return None, "Aktiviere zuerst mindestens einen Filter, ein Projekt oder eine Gruppierung."
+        if is_default:
+            SavedTicketFilter.objects.filter(user=user, is_default=True).update(is_default=False)
+        saved = SavedTicketFilter.objects.create(
+            user=user, name=clean_name, params=clean_params, is_default=bool(is_default)
+        )
+        return saved, None
+
+
+def toggle_default_ticket_filter(user, filter_id):
+    """Toggle ``is_default`` on one of ``user``'s saved filters; returns the updated filter or None."""
+    with transaction.atomic():
+        saved = SavedTicketFilter.objects.filter(user=user, pk=filter_id).first()
+        if saved is None:
+            return None
+        new_state = not saved.is_default
+        if new_state:
+            SavedTicketFilter.objects.filter(user=user, is_default=True).exclude(pk=saved.pk).update(
+                is_default=False
+            )
+        saved.is_default = new_state
+        saved.save(update_fields=["is_default", "updated_at"])
+        return saved
+
+
+def delete_ticket_filter(user, filter_id):
+    """Delete one of ``user``'s saved filters. Returns True if deleted."""
+    deleted, _ = SavedTicketFilter.objects.filter(user=user, pk=filter_id).delete()
+    return bool(deleted)
+
+
+def ticket_sidebar(user, project, active, base_url="", current_params=None):
     """The sidebar on every ticket page: the views with counts over all projects, every project with its
     open tickets (a link filters ``base_url``, the board by default), and the Eingang.
 
@@ -193,6 +352,17 @@ def ticket_sidebar(user, project, active, base_url=""):
         mine=Count("pk", filter=mine_filter(user) & Q(is_done=False)),
         overdue=Count("pk", filter=Q(is_done=False, due_at__lt=timezone.now())),
         done=Count("pk", filter=Q(is_done=True)),
+    )
+    counts["mine"] += (
+        visible_tasks(user)
+        .filter(
+            number__isnull=False,
+            parent__isnull=False,
+            assignee=user,
+            is_done=False,
+            archived_at__isnull=True,
+        )
+        .count()
     )
     counts["archived"] = tickets.filter(archived_at__isnull=False).count()
     counts["inbox"] = (
@@ -213,6 +383,7 @@ def ticket_sidebar(user, project, active, base_url=""):
         "counts": counts,
         "projects": projects,
         "starred": starred,
+        "saved_filters": saved_ticket_filters(user, base_url or reverse("tickets_home"), current_params),
         "base_url": base_url,
     }
 
@@ -315,10 +486,23 @@ def _person(user):
         avatar_url = ""
     return {
         "id": user.pk,
+        "username": user.username,
         "name": display_name(user),
         "initials": Conversation.initials_for_user(user),
         "avatar_url": avatar_url,
     }
+
+
+def ticket_mention_candidates(task):
+    """Active users who can see ``task``, sorted by display name, for @mention autocomplete."""
+    user_ids = task_participants(task)
+    if not user_ids:
+        return []
+    User = get_user_model()
+    users = User.objects.filter(pk__in=user_ids, is_active=True).select_related("profile")
+    candidates = [_person(person) for person in users]
+    candidates.sort(key=lambda item: (item["name"].casefold(), item["username"].casefold()))
+    return candidates
 
 
 def ticket_card(ticket, user, now):
@@ -1192,6 +1376,11 @@ def ticket_page_context(user, task, *, activity="comments"):
     now = timezone.now()
     context = ticket_context(user, task)
     subtasks = context["subtasks"]
+    for row in subtasks:
+        sub = row["task"]
+        row["person"] = _person(sub.assignee) if sub.assignee_id else None
+        row["priority"] = sub.priority
+        row["priority_label"] = sub.get_priority_display()
     entries = list(task.time_entries.filter(user=user).order_by("-started_at"))
     total = sum(entry.duration_seconds(now) for entry in entries)
     running = running_entry(user)
@@ -1202,8 +1391,13 @@ def ticket_page_context(user, task, *, activity="comments"):
     )
     comments = list(task.comments.select_related("author__profile"))
     ticket_map = visible_ticket_map(user, [task.description, *(comment.body for comment in comments)])
+    mention_map = visible_mention_map(task, user)
+    mention_candidates = ticket_mention_candidates(task)
     context.update(
-        description_html=render_ticket_markdown(task.description, ticket_map=ticket_map),
+        description_html=render_ticket_markdown(
+            task.description, ticket_map=ticket_map, mention_map=mention_map
+        ),
+        mention_candidates=mention_candidates,
         is_starred=TicketStar.objects.filter(user=user, task=task).exists(),
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
@@ -1225,11 +1419,13 @@ def ticket_page_context(user, task, *, activity="comments"):
         worker=_person(task.assignee) if task.assignee_id else None,
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
-        can_comment=task.parent_id is None,
+        can_comment=True,
         comment_items=[
             {
                 "comment": comment,
-                "body_html": render_ticket_markdown(comment.body, ticket_map=ticket_map),
+                "body_html": render_ticket_markdown(
+                    comment.body, ticket_map=ticket_map, mention_map=mention_map
+                ),
                 "author": _person(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "is_own": comment.author_id == user.pk,
@@ -1331,6 +1527,10 @@ def ticket_backlog(user, projects, params):
     counts = base.aggregate(
         **{name: Count("pk", filter=condition) for name, condition in view_filters.items()}
     )
+    mine_subtasks = scope_tickets(user, projects).filter(
+        parent__isnull=False, assignee=user, is_done=False, archived_at__isnull=True
+    )
+    counts["mine"] += mine_subtasks.count()
 
     assignable_sprints = list(
         Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).order_by(
@@ -1407,6 +1607,16 @@ def ticket_backlog(user, projects, params):
                     }
                 )
         backlog_qs = base.filter(is_done=False, sprint__isnull=True)
+    elif view == "mine":
+        backlog_qs = (
+            scope_tickets(user, projects)
+            .filter(
+                (Q(parent__isnull=True) & mine_filter(user)) | Q(parent__isnull=False, assignee=user),
+                is_done=False,
+                archived_at__isnull=True,
+            )
+            .exclude(kind=Task.KIND_EPIC)
+        )
     else:
         backlog_qs = base.filter(view_filters[view])
 

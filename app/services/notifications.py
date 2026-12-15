@@ -65,6 +65,7 @@ NOTIFICATION_PRESENTATION = {
     UserNotification.KIND_TASK_ASSIGNMENT: ("fa-user-check", "Aufgabe", "task"),
     UserNotification.KIND_HABIT_REMINDER: ("fa-seedling", "Gewohnheit", "tools"),
     UserNotification.KIND_TASK_COMMENT: ("fa-comment", "Aufgabe", "task"),
+    UserNotification.KIND_TASK_MENTION: ("fa-at", "Erwähnung", "task"),
     UserNotification.KIND_TASK_RETURNED: ("fa-rotate-left", "Aufgabe", "task"),
     UserNotification.KIND_TASK_SHARE: ("fa-user-group", "Aufgabe", "task"),
     UserNotification.KIND_CHAT_MENTION: ("fa-at", "Chat", "message"),
@@ -536,7 +537,7 @@ def materialize_task_share_notifications(shares):
     return _create_missing_user_notifications(rows)
 
 
-def materialize_task_comment_notification(comment):
+def materialize_task_comment_notification(comment, *, exclude_user_ids=None):
     """Tell everyone else involved in a task (owner, assignee, shares) about a new comment.
 
     Created when the comment is written, not backfilled, so a later assignee isn't flooded with the
@@ -546,7 +547,8 @@ def materialize_task_comment_notification(comment):
     from app.services.tasks import task_participants
 
     task = comment.task
-    recipients = sorted(task_participants(task) - {comment.author_id})
+    excluded = {comment.author_id, *(exclude_user_ids or ())}
+    recipients = sorted(task_participants(task) - excluded)
     return _create_missing_user_notifications(
         [
             {
@@ -555,12 +557,68 @@ def materialize_task_comment_notification(comment):
                 "kind": UserNotification.KIND_TASK_COMMENT,
                 "title": f"{_display_name(comment.author)} hat „{task.title}“ kommentiert",
                 "body": comment.body[:300],
-                "url": f"/browse/{task.key}/" if task.key else "/tasks/",
+                "url": f"/browse/{task.key}/#ticket-activity" if task.key else "/tasks/",
                 "source_key": f"task-comment:{comment.pk}",
             }
             for recipient_id in recipients
         ]
     )
+
+
+def sync_task_mention_notifications(task, actor, text, *, comment=None):
+    """Notify active users who have access to ``task`` and are @mentioned in ``text``.
+
+    Only users in ``task_participants(task)`` (excluding ``actor``) are notified. Editing a comment
+    or description removes stale mentions, updates unread copies and notifies newly mentioned users.
+    Returns the set of notified recipient user IDs.
+    """
+    from django.contrib.auth import get_user_model
+
+    from app.services.tasks import task_participants
+    from app.services.ticket_markdown import extract_mentioned_usernames
+
+    source_key = (
+        f"task-mention:comment:{comment.pk}" if comment is not None else f"task-mention:desc:{task.pk}"
+    )
+    usernames = extract_mentioned_usernames([text])
+    participant_ids = task_participants(task) - {actor.pk}
+    recipient_ids = set()
+    if usernames and participant_ids:
+        User = get_user_model()
+        for user_id, username in User.objects.filter(pk__in=participant_ids, is_active=True).values_list(
+            "pk", "username"
+        ):
+            if username.lower() in usernames:
+                recipient_ids.add(user_id)
+
+    existing = UserNotification.objects.filter(kind=UserNotification.KIND_TASK_MENTION, source_key=source_key)
+    if recipient_ids:
+        existing.exclude(recipient_id__in=recipient_ids).delete()
+        existing.filter(recipient_id__in=recipient_ids, read_at__isnull=True).update(body=(text or "")[:300])
+    else:
+        existing.delete()
+        return set()
+
+    if comment is not None:
+        url = f"/browse/{task.key}/#ticket-activity" if task.key else "/tasks/"
+    else:
+        url = f"/browse/{task.key}/" if task.key else "/tasks/"
+
+    _create_missing_user_notifications(
+        [
+            {
+                "recipient_id": recipient_id,
+                "actor_id": actor.pk,
+                "kind": UserNotification.KIND_TASK_MENTION,
+                "title": f"{_display_name(actor)} hat dich in „{task.title}“ erwähnt",
+                "body": (text or "")[:300],
+                "url": url,
+                "source_key": source_key,
+            }
+            for recipient_id in sorted(recipient_ids)
+        ]
+    )
+    return recipient_ids
 
 
 def materialize_chat_mention_notifications(message):
@@ -1427,6 +1485,7 @@ def send_pending_user_notification_emails(
         kinds += [
             UserNotification.KIND_TASK_ASSIGNMENT,
             UserNotification.KIND_TASK_COMMENT,
+            UserNotification.KIND_TASK_MENTION,
             UserNotification.KIND_TASK_RETURNED,
             UserNotification.KIND_TASK_SHARE,
         ]

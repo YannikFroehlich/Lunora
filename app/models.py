@@ -1180,6 +1180,10 @@ class Task(models.Model):
         return self.is_done and self.resolution in self.UNDONE_RESOLUTIONS
 
     @property
+    def display_kind(self):
+        return "subtask" if self.parent_id else self.kind
+
+    @property
     def kind_label(self):
         return "Unteraufgabe" if self.parent_id else dict(self.KIND_CHOICES).get(self.kind, "Aufgabe")
 
@@ -1455,6 +1459,28 @@ class TicketStar(models.Model):
 
     def __str__(self):
         return self.project.name if self.project_id else (self.task.key or self.task.title)
+
+
+class SavedTicketFilter(models.Model):
+    """A user's named filter combination for the ticket board, backlog and timeline (LUNORA-98)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_ticket_filters"
+    )
+    name = models.CharField(max_length=80)
+    params = models.JSONField(default=dict, blank=True)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "name"], name="unique_saved_ticket_filter_name"),
+        ]
+
+    def __str__(self):
+        return self.name
 
 
 class TaskTimeEntry(models.Model):
@@ -2486,6 +2512,7 @@ class UserNotification(models.Model):
     KIND_TASK_ASSIGNMENT = "task_assignment"
     KIND_HABIT_REMINDER = "habit_reminder"
     KIND_TASK_COMMENT = "task_comment"
+    KIND_TASK_MENTION = "task_mention"
     KIND_TASK_RETURNED = "task_returned"
     KIND_TASK_SHARE = "task_share"
     KIND_CHAT_MENTION = "chat_mention"
@@ -2515,6 +2542,7 @@ class UserNotification(models.Model):
         (KIND_TASK_ASSIGNMENT, "Aufgabenzuweisung"),
         (KIND_HABIT_REMINDER, "Gewohnheitserinnerung"),
         (KIND_TASK_COMMENT, "Aufgabenkommentar"),
+        (KIND_TASK_MENTION, "Ticket-Erwähnung"),
         (KIND_TASK_RETURNED, "Zurückgegebene Aufgabe"),
         (KIND_TASK_SHARE, "Geteilte Aufgabe"),
         (KIND_CHAT_MENTION, "Chat-Erwähnung"),

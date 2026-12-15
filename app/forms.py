@@ -1258,11 +1258,6 @@ class TaskForm(forms.ModelForm):
         start_date, due_at = cleaned_data.get("start_date"), cleaned_data.get("due_at")
         if start_date and due_at and start_date > due_at.date():
             self.add_error("start_date", "Der Start muss am oder vor der Fälligkeit liegen.")
-        if cleaned_data.get("parent") and cleaned_data.get("assignee"):
-            # Subtasks follow their parent's assignee instead of having their own.
-            self.add_error("assignee", "Nur Hauptaufgaben können zugewiesen werden.")
-        if cleaned_data.get("parent") and cleaned_data.get("shared_with"):
-            self.add_error("shared_with", "Nur Hauptaufgaben können geteilt werden.")
         # Partial POSTs (quick forms) leave the type out: keep the task's own, or a plain task.
         cleaned_data["kind"] = cleaned_data.get("kind") or self.instance.kind or Task.KIND_TASK
         parent = cleaned_data.get("parent")
@@ -1271,6 +1266,8 @@ class TaskForm(forms.ModelForm):
             cleaned_data["task_list"] = parent.task_list
             cleaned_data["kind"] = Task.KIND_TASK
             cleaned_data["epic"] = None
+            if self.instance.pk is None and "assignee" not in self.data and parent.assignee_id:
+                cleaned_data["assignee"] = parent.assignee
         epic = cleaned_data.get("epic")
         if epic:
             if cleaned_data["kind"] == Task.KIND_EPIC:

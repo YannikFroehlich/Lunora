@@ -48,6 +48,7 @@ from app.services.notifications import (
     materialize_task_assignment_notifications,
     materialize_task_comment_notification,
     materialize_task_share_notifications,
+    sync_task_mention_notifications,
 )
 from app.services.oidc_backchannel import TokenError, verify_signed_token
 from app.services.safe_fetch import FetchError
@@ -1967,6 +1968,8 @@ def _save_task_form(user, data, instance=None, *, initial_stage=None):
             record_ticket_changes(task, before, user, via_assistant=True)
         materialize_task_assignment_notifications([task])
         materialize_task_share_notifications(form.save_shares(task))
+        if task.description or before is not None:
+            sync_task_mention_notifications(task, user, task.description)
     return task
 
 
@@ -2448,7 +2451,8 @@ def _ticket_comment(user, arguments):
         raise ToolError(" ".join(error.messages)) from error
     if comment is None:
         raise ToolError("Dieses Ticket kann nicht kommentiert werden.")
-    materialize_task_comment_notification(comment)
+    mentioned_ids = sync_task_mention_notifications(comment.task, user, comment.body, comment=comment)
+    materialize_task_comment_notification(comment, exclude_user_ids=mentioned_ids)
     return f"Kommentar unter {task.key} geschrieben (comment_id {comment.pk})."
 
 
@@ -2471,6 +2475,7 @@ def _ticket_comment_edit(user, arguments):
         raise ToolError(" ".join(error.messages)) from error
     if comment is None:
         raise ToolError("Diesen Kommentar gibt es nicht oder er gehört nicht dir.")
+    sync_task_mention_notifications(comment.task, user, comment.body, comment=comment)
     return f"Kommentar {comment.pk} geändert."
 
 

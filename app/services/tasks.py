@@ -90,10 +90,16 @@ def visible_tasks(user):
 
 
 def task_participants(task):
-    """Everyone involved in a top-level task: owner, assignee and the people it is shared with."""
+    """Everyone who can see a task: owner, assignee, shares (plus parent's assignee and shares for subtasks)."""
     user_ids = {task.user_id, *task.shares.values_list("user_id", flat=True)}
     if task.assignee_id:
         user_ids.add(task.assignee_id)
+    if task.parent_id:
+        parent = task.parent
+        user_ids.add(parent.user_id)
+        if parent.assignee_id:
+            user_ids.add(parent.assignee_id)
+        user_ids.update(parent.shares.values_list("user_id", flat=True))
     return user_ids
 
 
@@ -315,23 +321,30 @@ def _clean_comment_body(body):
 
 def _own_task_comments(user):
     """Comments the user wrote on tasks they still own, are assigned to or share."""
+    shared = _shared_task_ids(user)
     return TaskComment.objects.filter(author=user).filter(
-        Q(task__user=user) | Q(task__assignee=user) | Q(task_id__in=_shared_task_ids(user))
+        Q(task__user=user)
+        | Q(task__assignee=user)
+        | Q(task_id__in=shared)
+        | Q(task__parent__assignee=user)
+        | Q(task__parent_id__in=shared)
     )
 
 
 def add_task_comment(user, task_id, body, *, via_assistant=False):
-    """Comment on a top-level ticket, or an assigned or shared task, as one of its participants;
-    None otherwise."""
+    """Comment on any visible ticket (including subtasks), or an assigned or shared task; None otherwise."""
     clean_body = _clean_comment_body(body)
     task = (
-        Task.objects.filter(
-            Q(user=user) | Q(assignee=user) | Q(pk__in=_shared_task_ids(user)),
-            Q(assignee__isnull=False) | Q(shares__isnull=False) | Q(number__isnull=False),
+        visible_tasks(user)
+        .filter(
+            Q(assignee__isnull=False)
+            | Q(shares__isnull=False)
+            | Q(number__isnull=False)
+            | Q(parent__assignee__isnull=False)
+            | Q(parent__shares__isnull=False),
             pk=task_id,
-            parent__isnull=True,
         )
-        .select_related("user")
+        .select_related("user", "parent")
         .first()
     )
     if task is None:
@@ -360,7 +373,9 @@ def delete_task_comment(user, comment_id):
     comment = _own_task_comments(user).filter(pk=comment_id).first()
     if comment is None:
         return None
-    UserNotification.objects.filter(source_key=f"task-comment:{comment.pk}").delete()
+    UserNotification.objects.filter(
+        source_key__in=[f"task-comment:{comment.pk}", f"task-mention:comment:{comment.pk}"]
+    ).delete()
     comment.delete()
     return comment.task_id
 
@@ -811,10 +826,11 @@ def get_tasks_context(user, *, now=None, sort=None):
     )
 
     readable_notes = readable_note_ids(user, (task.note_id for task in all_tasks))
+    top_level_ids = {task.id for task in all_tasks if task.parent_id is None}
     subtasks_by_parent = {}
     top_level_tasks = []
     for task in all_tasks:
-        if task.parent_id:
+        if task.parent_id and task.parent_id in top_level_ids:
             subtasks_by_parent.setdefault(task.parent_id, []).append(task)
         else:
             top_level_tasks.append(task)
@@ -857,8 +873,9 @@ def get_tasks_context(user, *, now=None, sort=None):
         if task.is_in_progress and not task.is_done:
             counts["in_progress"] += 1
         shares = list(task.shares.all())
-        share_owner = task.parent if is_subtask and task.parent else task
-        shared_with_me = any(share.user_id == user.pk for share in share_owner.shares.all())
+        shared_with_me = any(share.user_id == user.pk for share in shares) or (
+            task.parent is not None and any(share.user_id == user.pk for share in task.parent.shares.all())
+        )
 
         return {
             "task": task,
@@ -1042,7 +1059,7 @@ def _ticket_row(task):
 def ticket_context(user, task):
     """What the ticket page shows: details, subtasks, an epic's items and the conversation."""
     zone_now = localtime_for_user(profile_or_user=user)
-    subtasks = task.subtasks.select_related("task_list").order_by("created_at", "id")
+    subtasks = task.subtasks.select_related("task_list", "assignee__profile").order_by("created_at", "id")
     epic_items = (
         task.epic_items.select_related("task_list").order_by("is_done", "number")
         if task.kind == Task.KIND_EPIC

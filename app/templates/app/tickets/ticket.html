@@ -5,6 +5,7 @@
 {% block tickets_content %}
 {# Head, banner, description and details are soft regions too: inline changes and the background refresh update them. #}
 <div class="soft-contents" id="ticket-head-region" data-soft-region>
+{{ mention_candidates|json_script:"ticket-mention-candidates" }}
 <nav class="tickets-crumbs" aria-label="Pfad">
     <a href="{% url 'tickets_projects' %}">Projekte</a><span aria-hidden="true">/</span>
     <a href="{% url 'ticket_project' project.key %}">{{ project.name }}</a><span aria-hidden="true">/</span>
@@ -150,7 +151,7 @@
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
                     <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
-                        <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                        <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input data-ticket-mentions>{{ ticket.description }}</textarea>
                     </div>
                     <div class="ticket-inline-actions">
                         <button class="primary-button is-compact" type="submit">Speichern</button>
@@ -195,8 +196,11 @@
                         <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
                         <button class="ticket-check" type="submit" {% if not row.is_done %}name="is_done" value="on"{% endif %} aria-pressed="{{ row.is_done|yesno:'true,false' }}" aria-label="{{ row.key }} erledigt"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
                     </form>
+                    {% include "app/tickets/partials/kind_icon.html" with kind="subtask" label="Unteraufgabe" %}
                     <a class="ticket-subtask-key" href="{% url 'ticket_detail' row.key %}">{{ row.key }}</a>
                     <span class="ticket-row-title">{{ row.title }}</span>
+                    {% if row.priority and row.priority != "none" %}{% include "app/tickets/partials/priority_icon.html" with priority=row.priority label=row.priority_label %}{% endif %}
+                    {% if row.person %}{% include "app/tickets/partials/avatar.html" with person=row.person %}{% endif %}
                     <span class="ticket-status-chip is-{{ row.status }}">{{ row.status_name }}</span>
                 </li>
                 {% endfor %}
@@ -212,6 +216,9 @@
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
                 <input class="yf-input" type="text" name="title" maxlength="180" required placeholder="+ Unteraufgabe" aria-label="Neue Unteraufgabe" autocomplete="off">
                 <button class="ghost-button" type="submit">Hinzufügen</button>
+                {% if subtask_form %}
+                <button class="ghost-button" type="button" commandfor="ticket-subtask-create" command="show-modal" title="Unteraufgabe mit Details anlegen"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Mit Details</button>
+                {% endif %}
             </form>
             {% endif %}
         </section>
@@ -260,7 +267,7 @@
                     <ul class="ticket-link-listbox" id="ticket-link-listbox" role="listbox" aria-label="Ticket-Vorschläge" hidden data-link-listbox>
                         {% for other in link_candidates %}
                         <li class="ticket-link-option" id="ticket-link-opt-{{ other.pk }}" role="option" aria-selected="false" data-link-option="{{ other.key }}" data-search-text="{{ other.key }} {{ other.title }}">
-                            {% include "app/tickets/partials/kind_icon.html" with kind=other.kind label=other.get_kind_display %}
+                            {% include "app/tickets/partials/kind_icon.html" with kind=other.display_kind label=other.kind_label %}
                             <strong class="ticket-link-opt-key">{{ other.key }}</strong>
                             <span class="ticket-link-opt-title">{{ other.title }}</span>
                             <span class="ticket-status-dot is-{{ other.status }}" title="{{ other.get_stage_display }}" aria-hidden="true"></span>
@@ -381,7 +388,7 @@
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
                 <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
-                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben … (@benutzername zum Erwähnen)" aria-label="Kommentar schreiben" data-ticket-mentions></textarea>
                 </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
@@ -403,7 +410,7 @@
                                 <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
                                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
                                 <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
-                                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
+                                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}" data-ticket-mentions>{{ item.comment.body }}</textarea>
                                 </div>
                                 <div class="ticket-comment-actions">
                                     <button class="primary-button is-compact" type="submit">Speichern</button>
@@ -416,8 +423,6 @@
                 </li>
                 {% endfor %}
             </ol>
-            {% elif not can_comment %}
-            <p class="ticket-muted">Unteraufgaben haben keine eigenen Kommentare.</p>
             {% endif %}
             {% endif %}
         </section>
@@ -443,7 +448,7 @@
             {% endif %}
             <dt>Bearbeiter</dt>
             <dd>
-                {% if inline_form and not ticket.parent_id %}
+                {% if inline_form %}
                 <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-assignee-form">
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="ticket_field">
@@ -548,6 +553,11 @@
                 {% elif ticket.sprint %}<span class="sprint-pill">{{ ticket.sprint.name }}</span>
                 {% else %}<span class="ticket-muted">Backlog</span>{% endif %}
             </dd>
+            {% elif ticket.task_list_id and ticket.parent %}
+            <dt>Sprint</dt>
+            <dd>
+                {% if ticket.parent.sprint %}<span class="sprint-pill">{{ ticket.parent.sprint.name }}</span>{% else %}<span class="ticket-muted">Backlog</span>{% endif %}
+            </dd>
             {% endif %}
             {% if ticket.task_list_id and not ticket.parent_id %}
             <dt>Release</dt>
@@ -566,6 +576,11 @@
                 </form>
                 {% elif ticket.release %}<a href="{% url 'ticket_project_tab' ticket.task_list.key 'releases' %}">{{ ticket.release.name }}</a>
                 {% else %}<span class="ticket-muted">–</span>{% endif %}
+            </dd>
+            {% elif ticket.task_list_id and ticket.parent %}
+            <dt>Release</dt>
+            <dd>
+                {% if ticket.parent.release %}<a href="{% url 'ticket_project_tab' ticket.task_list.key 'releases' %}">{{ ticket.parent.release.name }}</a>{% else %}<span class="ticket-muted">–</span>{% endif %}
             </dd>
             {% endif %}
             {% if ticket.parent %}<dt>Gehört zu</dt><dd>{% include "app/partials/task_key_chip.html" with task=ticket.parent %}</dd>{% endif %}
@@ -619,6 +634,32 @@
         <p class="ticket-muted ticket-details-foot">Erstellt {{ created_label }}<br>Geändert {{ updated_label }}</p>
     </section>
 </div>
+
+{% if subtask_form %}
+<dialog class="ticket-dialog" id="ticket-subtask-create" aria-labelledby="ticket-subtask-create-title">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-soft>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="task_add">
+        <input type="hidden" name="parent" value="{{ ticket.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-subtask-create-title">Unteraufgabe zu {{ ticket.key }} anlegen</h2>
+            <button class="icon-button" type="button" commandfor="ticket-subtask-create" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="ticket-form-grid">
+            <label class="is-wide" for="{{ subtask_form.title.id_for_label }}">Titel{{ subtask_form.title }}</label>
+            <label class="is-wide" for="{{ subtask_form.description.id_for_label }}">Beschreibung<textarea class="yf-textarea" name="description" id="{{ subtask_form.description.id_for_label }}" rows="4" maxlength="5000" placeholder="Beschreibung (Markdown, @benutzername) …" data-ticket-mentions></textarea></label>
+            <label for="{{ subtask_form.assignee.id_for_label }}">Bearbeiter{{ subtask_form.assignee }}</label>
+            <label for="{{ subtask_form.priority.id_for_label }}">Priorität{{ subtask_form.priority }}</label>
+            <label for="{{ subtask_form.due_at.id_for_label }}">Fällig{{ subtask_form.due_at }}</label>
+        </div>
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="ticket-subtask-create" command="close">Abbrechen</button>
+            <button class="primary-button" type="submit">Anlegen</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
 
 {% if edit_form %}
 <dialog class="ticket-dialog" id="ticket-edit" aria-labelledby="ticket-edit-title">

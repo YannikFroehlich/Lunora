@@ -36,6 +36,7 @@ from app.models import (
     Release,
     RetroBoard,
     SavedSearch,
+    SavedTicketFilter,
     ScheduledChatMessage,
     ShoppingItem,
     ShoppingListShare,
@@ -681,6 +682,15 @@ def _tasks(user, archive=None):
                 "created_at": star.created_at,
             }
             for star in TicketStar.objects.filter(user=user).select_related("project", "task__task_list")
+        ],
+        "saved_filters": [
+            {
+                "name": saved.name,
+                "params": saved.params,
+                "is_default": saved.is_default,
+                "created_at": saved.created_at,
+            }
+            for saved in SavedTicketFilter.objects.filter(user=user)
         ],
     }
 

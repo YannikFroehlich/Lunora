@@ -1,0 +1,76 @@
+{# Save current filter and manage saved filters dialogs (LUNORA-98). #}
+<dialog class="ticket-dialog" id="ticket-filter-save-dialog" aria-labelledby="ticket-filter-save-title">
+    <form method="post" action="{% url 'tasks' %}" class="glass-panel ticket-dialog-panel" data-soft>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_filter_save">
+        <span class="soft-contents" id="ticket-filter-save-return" data-soft-region>
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        </span>
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-filter-save-title">Filter speichern</h2>
+            <button class="icon-button" type="button" commandfor="ticket-filter-save-dialog" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="ticket-form-grid">
+            <label class="is-wide" for="id_saved_filter_name">Name
+                <input class="yf-input" id="id_saved_filter_name" type="text" name="name" maxlength="80" required placeholder="z. B. Hohe Priorität Lunora" autocomplete="off">
+            </label>
+            <label class="is-wide ticket-filter-default-check">
+                <input type="checkbox" name="is_default" value="1">
+                <span>Als Standardansicht beim Öffnen des Boards verwenden</span>
+            </label>
+        </div>
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="ticket-filter-save-dialog" command="close">Abbrechen</button>
+            <button class="primary-button" type="submit">Speichern</button>
+        </footer>
+    </form>
+</dialog>
+
+<dialog class="ticket-dialog" id="ticket-filters-manage" aria-labelledby="ticket-filters-manage-title">
+    <div class="glass-panel ticket-dialog-panel">
+        <header class="ticket-dialog-head">
+            <h2 id="ticket-filters-manage-title">Gespeicherte Filter</h2>
+            <button class="icon-button" type="button" commandfor="ticket-filters-manage" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="soft-contents" id="ticket-filters-manage-body" data-soft-region>
+            {% if saved_filters %}
+            <ul class="ticket-filter-manage-list">
+                {% for sf in saved_filters %}
+                <li>
+                    <form class="ticket-filter-rename-form" method="post" action="{% url 'tasks' %}" data-soft>
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_filter_rename">
+                        <input type="hidden" name="filter_id" value="{{ sf.id }}">
+                        {% if sf.is_default %}<input type="hidden" name="is_default" value="1">{% endif %}
+                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                        <input class="yf-input" type="text" name="name" value="{{ sf.name }}" maxlength="80" required aria-label="Filtername für {{ sf.name }}">
+                        <button class="ghost-button is-compact" type="submit">Umbenennen</button>
+                    </form>
+                    <div class="ticket-template-actions">
+                        <form method="post" action="{% url 'tasks' %}" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="ticket_filter_default">
+                            <input type="hidden" name="filter_id" value="{{ sf.id }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="icon-button ticket-star-button{% if sf.is_default %} is-starred{% endif %}" type="submit" aria-pressed="{% if sf.is_default %}true{% else %}false{% endif %}" aria-label="{% if sf.is_default %}{{ sf.name }} als Standardansicht entfernen{% else %}{{ sf.name }} als Standardansicht festlegen{% endif %}" title="{% if sf.is_default %}Standardansicht des Boards (klicken zum Entfernen){% else %}Als Standardansicht des Boards festlegen{% endif %}"><i class="{% if sf.is_default %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i></button>
+                        </form>
+                        <form method="post" action="{% url 'tasks' %}" data-soft data-confirm="Gespeicherten Filter „{{ sf.name }}“ löschen?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="ticket_filter_delete">
+                            <input type="hidden" name="filter_id" value="{{ sf.id }}">
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button class="icon-button" type="submit" aria-label="Filter {{ sf.name }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="ticket-muted">Noch keine gespeicherten Filter.</p>
+            {% endif %}
+        </div>
+        <footer class="ticket-dialog-foot">
+            <button class="ghost-button" type="button" commandfor="ticket-filters-manage" command="close">Schließen</button>
+        </footer>
+    </div>
+</dialog>

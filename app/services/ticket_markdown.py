@@ -11,15 +11,18 @@ import re
 from functools import reduce
 from operator import or_
 
+from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
 from app.services.code_highlight import highlight_code, language_label
-from app.services.tasks import visible_tasks
+from app.services.notes import display_name
+from app.services.tasks import task_participants, visible_tasks
 
 TICKET_KEY_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]{1,9})-(\d+)(?![A-Za-z0-9_-])")
+USER_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_.-])@([A-Za-z0-9_][A-Za-z0-9_.-]{0,149})")
 FENCE_RE = re.compile(r"^\s*```([A-Za-z0-9_+-]*)\s*$")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*#*$")
 HR_RE = re.compile(r"^\s*(?:---+|\*\*\*+)\s*$")
@@ -91,8 +94,53 @@ def _safe_url(raw_url):
     return None
 
 
-def _render_inline(text, ticket_map):
-    """Escape raw text and apply safe inline Markdown and ticket-key linking."""
+def extract_mentioned_usernames(texts):
+    """Return lowercased usernames mentioned via ``@username`` across ``texts`` (skipping code spans/blocks)."""
+    usernames = set()
+    for text in texts:
+        if not text:
+            continue
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        in_fence = False
+        for line in lines:
+            if FENCE_RE.match(line):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            cleaned = INLINE_CODE_RE.sub(" ", line)
+            cleaned = MD_LINK_RE.sub(lambda m: m.group(1), cleaned)
+            cleaned = BARE_URL_RE.sub(" ", cleaned)
+            for match in USER_MENTION_RE.finditer(cleaned):
+                handle = match.group(1).rstrip(".-")
+                if handle:
+                    usernames.add(handle.lower())
+    return usernames
+
+
+def visible_mention_map(task, viewer=None):
+    """Map lowercased usernames of active users who can see ``task`` to chip metadata."""
+    user_ids = task_participants(task)
+    if not user_ids:
+        return {}
+    User = get_user_model()
+    users = User.objects.filter(pk__in=user_ids, is_active=True).select_related("profile")
+    board_url = reverse("tickets_home")
+    viewer_id = getattr(viewer, "pk", None)
+    result = {}
+    for person in users:
+        result[person.username.lower()] = {
+            "id": person.pk,
+            "username": person.username,
+            "name": display_name(person),
+            "url": f"{board_url}?person={person.pk}",
+            "is_self": viewer_id is not None and person.pk == viewer_id,
+        }
+    return result
+
+
+def _render_inline(text, ticket_map, mention_map=None):
+    """Escape raw text and apply safe inline Markdown, ticket-key linking and @mentions."""
     tokens = []
 
     def stash(html):
@@ -158,6 +206,24 @@ def _render_inline(text, ticket_map):
 
         escaped = TICKET_KEY_MENTION_RE.sub(replace_ticket_key, escaped)
 
+    # 5b. Auto-link @username mentions for users who have access to the ticket.
+    if mention_map:
+
+        def replace_user_mention(match):
+            raw = match.group(1)
+            handle = raw.rstrip(".-")
+            trailing = raw[len(handle) :]
+            info = mention_map.get(handle.lower()) if handle else None
+            if not info:
+                return match.group(0)
+            cls = "ticket-mention is-self" if info.get("is_self") else "ticket-mention"
+            title = escape(f"{info['name']} (@{info['username']})")
+            url = escape(info["url"])
+            label = escape(f"@{info['username']}")
+            return stash(f'<a class="{cls}" href="{url}" title="{title}">{label}</a>') + trailing
+
+        escaped = USER_MENTION_RE.sub(replace_user_mention, escaped)
+
     # 6. Inline emphasis (bold, strikethrough, italic).
     escaped = BOLD_RE.sub(lambda m: f"<strong>{m.group(1) or m.group(2)}</strong>", escaped)
     escaped = STRIKE_RE.sub(lambda m: f"<del>{m.group(1)}</del>", escaped)
@@ -191,7 +257,7 @@ def _is_table_start(lines, index):
     )
 
 
-def _render_table(lines, index, ticket_map):
+def _render_table(lines, index, ticket_map, mention_map=None):
     """Render the table starting at ``index``; returns its HTML and the index after it."""
     header = _table_cells(lines[index])
     aligns = []
@@ -211,13 +277,13 @@ def _render_table(lines, index, ticket_map):
         rows.append(cells)
         index += 1
     head = "".join(
-        f'<th scope="col"{align}>{_render_inline(cell, ticket_map)}</th>'
+        f'<th scope="col"{align}>{_render_inline(cell, ticket_map, mention_map)}</th>'
         for cell, align in zip(header, aligns, strict=True)
     )
     body = "".join(
         "<tr>"
         + "".join(
-            f"<td{align}>{_render_inline(cell, ticket_map)}</td>"
+            f"<td{align}>{_render_inline(cell, ticket_map, mention_map)}</td>"
             for cell, align in zip(cells, aligns, strict=True)
         )
         + "</tr>"
@@ -243,11 +309,12 @@ def _render_code(code, lang):
     )
 
 
-def render_ticket_markdown(text, *, ticket_map=None):
-    """Render ``text`` as safe HTML with Markdown formatting and visible ticket-key links."""
+def render_ticket_markdown(text, *, ticket_map=None, mention_map=None):
+    """Render ``text`` as safe HTML with Markdown formatting, ticket-key links and @mentions."""
     if not text:
         return mark_safe("")
     ticket_map = ticket_map or {}
+    mention_map = mention_map or {}
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     blocks = []
     index = 0
@@ -275,7 +342,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
 
         # GFM table: a row of cells over a |---|:---:| separator line
         if _is_table_start(lines, index):
-            html, index = _render_table(lines, index, ticket_map)
+            html, index = _render_table(lines, index, ticket_map, mention_map)
             blocks.append(html)
             continue
 
@@ -289,7 +356,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
         heading = HEADING_RE.match(line)
         if heading:
             level = min(len(heading.group(1)) + 2, 6)
-            blocks.append(f"<h{level}>{_render_inline(heading.group(2), ticket_map)}</h{level}>")
+            blocks.append(f"<h{level}>{_render_inline(heading.group(2), ticket_map, mention_map)}</h{level}>")
             index += 1
             continue
 
@@ -302,7 +369,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
                     break
                 quote_lines.append(qmatch.group(1))
                 index += 1
-            inner = "<br>".join(_render_inline(item, ticket_map) for item in quote_lines)
+            inner = "<br>".join(_render_inline(item, ticket_map, mention_map) for item in quote_lines)
             blocks.append(f"<blockquote><p>{inner}</p></blockquote>")
             continue
 
@@ -326,10 +393,10 @@ def render_ticket_markdown(text, *, ticket_map=None):
                         f'<li class="md-check{state_cls}">'
                         f'<span class="md-checkbox{state_cls}" aria-hidden="true">{icon}</span>'
                         f'<span class="visually-hidden">{sr_label}</span>'
-                        f"<span>{_render_inline(cmatch.group(2), ticket_map)}</span></li>"
+                        f"<span>{_render_inline(cmatch.group(2), ticket_map, mention_map)}</span></li>"
                     )
                 else:
-                    items.append(f"<li>{_render_inline(body, ticket_map)}</li>")
+                    items.append(f"<li>{_render_inline(body, ticket_map, mention_map)}</li>")
                 index += 1
             ul_cls = ' class="md-checklist"' if has_checklist else ""
             blocks.append(f"<ul{ul_cls}>{''.join(items)}</ul>")
@@ -342,7 +409,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
                 omatch = OL_RE.match(lines[index])
                 if not omatch:
                     break
-                items.append(f"<li>{_render_inline(omatch.group(1), ticket_map)}</li>")
+                items.append(f"<li>{_render_inline(omatch.group(1), ticket_map, mention_map)}</li>")
                 index += 1
             blocks.append(f"<ol>{''.join(items)}</ol>")
             continue
@@ -362,7 +429,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
                 or _is_table_start(lines, index)
             ):
                 break
-            para_lines.append(_render_inline(current, ticket_map))
+            para_lines.append(_render_inline(current, ticket_map, mention_map))
             index += 1
         blocks.append(f"<p>{'<br>'.join(para_lines)}</p>")
 

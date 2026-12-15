@@ -1,4 +1,23 @@
 {% load ticket_icons %}{# Search and filter bar of the board and backlog: GET form, submitted on change by tickets.js. #}
+<div class="soft-contents" id="tickets-filters-region" data-soft-region>
+{% if show_saved_filters %}
+{% if saved_filters or is_filtered or grouped or scope.picked %}
+<div class="tickets-saved-filters-bar" role="region" aria-label="Gespeicherte Filter">
+    {% for sf in saved_filters %}
+    <a class="tickets-saved-filter-chip{% if sf.is_active %} is-active{% endif %}" href="{{ sf.url }}" data-soft-link{% if sf.is_active %} aria-current="true"{% endif %}>
+        {% if sf.is_default %}<i class="fa-solid fa-star is-starred-icon" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-filter" aria-hidden="true"></i>{% endif %}
+        <span>{{ sf.name }}</span>
+    </a>
+    {% endfor %}
+    {% if is_filtered or grouped or scope.picked %}
+    <button class="ghost-button is-compact" type="button" commandfor="ticket-filter-save-dialog" command="show-modal"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Filter speichern</button>
+    {% endif %}
+    {% if saved_filters %}
+    <button class="ghost-button is-compact" type="button" commandfor="ticket-filters-manage" command="show-modal"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Verwalten</button>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}
 <form class="tickets-filters" method="get" role="search" aria-label="{{ label }} filtern" data-ticket-filters>
     <label class="tickets-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
@@ -80,6 +99,7 @@
     </select>
     {% endif %}
     <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
-    {% if is_filtered %}<a class="tickets-filter-reset" href="{{ scope_chips.reset_url }}">Filter zurücksetzen</a>{% endif %}
+    {% if is_filtered %}<a class="tickets-filter-reset" href="{{ scope_chips.reset_url }}" data-soft-link>Filter zurücksetzen</a>{% endif %}
     {% if hint %}<span class="tickets-filters-hint" title="{{ hint }}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="visually-hidden">{{ hint }}</span></span>{% endif %}
 </form>
+</div>
