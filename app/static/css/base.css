@@ -1277,6 +1277,56 @@ form[aria-busy="true"] {
   display: contents;
 }
 
+/* Soft pages (LUNORA-87, softPageNavigate in base.js): while a slow answer is on its way a thin
+   bar runs along the top and the content dims; the heading that takes the focus after a page
+   change shows no ring, it only gives screen readers a starting point. */
+html.is-soft-loading::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1000;
+  height: 3px;
+  background: var(--color-accent);
+  transform-origin: left;
+  animation: soft-page-loading 1.4s ease-out infinite;
+  pointer-events: none;
+}
+
+html.is-soft-loading [data-soft-page-main] {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+@keyframes soft-page-loading {
+  from {
+    transform: scaleX(0);
+  }
+  70% {
+    transform: scaleX(0.85);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.is-soft-loading::before {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  html.is-soft-loading [data-soft-page-main] {
+    transition: none;
+  }
+}
+
+[data-soft-page] h1[tabindex="-1"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 html:has(dialog:modal) {
   overflow: hidden;
 }

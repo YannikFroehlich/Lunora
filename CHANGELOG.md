@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Filter, Projekt-Chips, Tabs, Sortierung und die Links in der Seitenleiste wechseln die Ansicht ohne komplettes Neuladen der Seite. Board, Backlog, Zeitachse, Archiv, Projektseiten und Tickets tauschen nur den Inhalt, Zurück/Vor und die Scroll-Position funktionieren weiter, und bei langsamer Verbindung zeigt ein Balken oben den Ladestand (LUNORA-87).
 - Ticket-Releases: Die Release-Seite eines Projekts und die Release-Auswahl am Ticket zeigen die neuesten Releases oben (noch nicht datierte zuerst), statt dass man zum neuesten ganz nach unten scrollen muss (LUNORA-86).
 - Ticket-Seitenleiste: Projekte ohne eigenes Bild zeigen wieder ihr kleines Farbquadrat statt eines breiten Farbbalkens (LUNORA-85).
 - Ticket-Kommentare: Aufzählungen mit Inline-Code werden wieder als normale Liste dargestellt, statt in schmale Spalten zu zerfallen (LUNORA-84).

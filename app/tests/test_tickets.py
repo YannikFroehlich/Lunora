@@ -446,6 +446,28 @@ class ProjectPageTests(TestCase):
     def _ticket(self, title, **fields):
         return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
 
+    def test_every_ticket_page_is_one_soft_page_family(self):
+        # softPageNavigate in base.js swaps #tickets-page between pages that load the same assets
+        # (LUNORA-87); the inbox loads tasks.js too, so the asset check sends it through a full load.
+        ticket = self._ticket("API")
+        marker = (
+            'id="tickets-page" data-soft-page data-soft-page-paths="/tickets/ /browse/" '
+            'data-soft-page-skip="/browse/attachments/"'
+        )
+        for url in (
+            "/tickets/",
+            "/tickets/backlog/",
+            "/tickets/timeline/",
+            "/tickets/archive/",
+            "/tickets/LUNORA/",
+            "/tickets/LUNORA/releases/",
+            f"/browse/{ticket.key}/",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, marker, count=1)
+                self.assertContains(response, 'class="tickets-main" data-soft-page-main')
+
     def test_overview_counts_status_and_epic_progress(self):
         self._ticket("Zeitachse", epic=self.epic, stage=Task.STATUS_IN_REVIEW)
         self._ticket("Donut", epic=self.epic, is_done=True, completed_at=timezone.now())

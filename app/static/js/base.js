@@ -1190,7 +1190,7 @@ function initBackgroundRefresh() {
       document.visibilityState !== "visible" ||
       Boolean(
         document.querySelector(
-          "dialog[open], form[aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [data-refresh-paused]",
+          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [data-refresh-paused]",
         ),
       ) ||
       Boolean(
@@ -1232,12 +1232,14 @@ function initBackgroundRefresh() {
   async function refresh() {
     if (inFlight || isBusy()) return;
     inFlight = true;
+    const asked = window.location.href;
     try {
-      const answer = await fetch(window.location.href, { credentials: "same-origin", cache: "no-store" });
+      const answer = await fetch(asked, { credentials: "same-origin", cache: "no-store" });
       if (!answer.ok || answer.redirected) return;
       const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
       const next = signature(fresh);
-      if (next === known || isBusy()) return;
+      // A soft page navigation (LUNORA-87) went elsewhere meanwhile: this answer is for the old page.
+      if (next === known || isBusy() || window.location.href !== asked) return;
       const disclosures = rememberDisclosures();
       swapping = true;
       try {
@@ -1393,7 +1395,238 @@ document.addEventListener("click", (event) => {
 window.addEventListener("popstate", () => {
   const current = `${window.location.pathname}${window.location.search}`;
   // A step that only moved the #hash leaves the page as it is.
-  if (current !== shownLocation) softNavigate(window.location.href, false);
+  if (current === shownLocation) return;
+  if (softPageAllows(new URL(window.location.href))) {
+    softPageNavigate(window.location.href, { push: false });
+  } else if (window.location.pathname === new URL(shownLocation, window.location.origin).pathname) {
+    softNavigate(window.location.href, false);
+  } else {
+    window.location.reload();
+  }
+});
+
+// Soft pages (LUNORA-87): an element carrying data-soft-page (the ticket area's layout) holds a
+// whole family of pages that share their stylesheets and scripts. A link or a GET form (filters,
+// project chips, tabs, sorting, the sidebar) leading to another page of that family is fetched in
+// the background and only that element, the title and the flash messages are swapped, so header,
+// scripts and styles stay and nothing flashes. data-soft-page-paths lists the path prefixes of the
+// family, data-soft-page-skip the ones inside that are no pages (attachment files). The address bar
+// follows, Back/Forward swap the same way and restore the scroll position, a slow answer shows a
+// progress bar, an older answer than the last click is dropped, and anything unexpected (another
+// family, other scripts or styles, an error, no network) navigates normally. Page scripts redo
+// their setup on "lunora:soft-update"; "lunora:soft-page" tells them that a new page came in.
+const SOFT_PAGE = "[data-soft-page]";
+let softPageSequence = 0;
+let softPageController = null;
+let softPageEntry = 0;
+const softPageScroll = new Map();
+
+function softPageAllows(url) {
+  const page = document.querySelector(SOFT_PAGE);
+  if (!page || url.origin !== window.location.origin) return false;
+  const words = (name) => (page.getAttribute(name) || "").split(/\s+/).filter(Boolean);
+  return (
+    words("data-soft-page-paths").some((prefix) => url.pathname.startsWith(prefix)) &&
+    !words("data-soft-page-skip").some((prefix) => url.pathname.startsWith(prefix))
+  );
+}
+
+// The stylesheets and scripts a page loads; a page with others needs a real page load.
+function softPageAssets(root) {
+  // A parsed answer reads <noscript> content as elements, the live page as text: left out.
+  return [...root.querySelectorAll("link[rel=stylesheet][href], script[src]")]
+    .filter((node) => !node.closest("noscript"))
+    .map((node) => node.getAttribute("href") || node.getAttribute("src"))
+    .join("\n");
+}
+
+// Finds a control again in the new markup: by id, else by its form and name (a filter field), or
+// by where a link leads.
+function softPageFocusKey(element) {
+  // An icon dropdown's button is rebuilt with a new id; it is known by the select behind it.
+  if (element.matches(".icon-select-trigger")) {
+    const select = element.parentElement?.previousElementSibling;
+    const key = select?.matches("select") ? softPageFocusKey(select) : null;
+    return key ? `icon&${key}` : null;
+  }
+  if (element.id) return `#${element.id}`;
+  if (element.matches("a[href]")) return `a&${element.getAttribute("href")}`;
+  const form = element.form || element.closest("form");
+  if (!form || !element.name) return null;
+  const checkable = element.type === "checkbox" || element.type === "radio";
+  return [
+    form.getAttribute("aria-label") || form.getAttribute("action") || "",
+    element.tagName,
+    element.name,
+    checkable ? element.value : "",
+  ].join("&");
+}
+
+function findSoftPageFocus(page, key) {
+  if (!key) return null;
+  if (key.startsWith("icon&")) {
+    const select = findSoftPageFocus(page, key.slice(5));
+    return select?.nextElementSibling?.querySelector(".icon-select-trigger") || null;
+  }
+  if (key.startsWith("#")) return document.getElementById(key.slice(1));
+  return [...page.querySelectorAll("input, select, textarea, button, a[href]")].find(
+    (candidate) => softPageFocusKey(candidate) === key,
+  );
+}
+
+function announceSoftPage(text) {
+  let status = document.getElementById("soft-page-status");
+  if (!status) {
+    status = Object.assign(document.createElement("div"), { id: "soft-page-status", className: "visually-hidden" });
+    status.setAttribute("aria-live", "polite");
+    document.body.append(status);
+  }
+  status.textContent = "";
+  window.setTimeout(() => {
+    status.textContent = text;
+  }, 50);
+}
+
+function rememberSoftPageScroll() {
+  softPageScroll.set(softPageEntry, window.scrollY);
+}
+
+async function softPageNavigate(url, { push }) {
+  const page = document.querySelector(SOFT_PAGE);
+  if (!page) {
+    window.location.assign(url);
+    return;
+  }
+  const sequence = ++softPageSequence;
+  softPageController?.abort();
+  softPageController = new AbortController();
+  const target = new URL(url);
+  // The entry being left keeps its scroll position for Back/Forward.
+  rememberSoftPageScroll();
+  const loading = window.setTimeout(() => document.documentElement.classList.add("is-soft-loading"), 150);
+  page.setAttribute("aria-busy", "true");
+  let response;
+  let html;
+  try {
+    response = await fetch(target.href, {
+      credentials: "same-origin",
+      headers: { Accept: "text/html" },
+      signal: softPageController.signal,
+    });
+    html = await response.text();
+  } catch (error) {
+    if (error.name !== "AbortError") window.location.assign(target.href);
+    return;
+  } finally {
+    if (sequence === softPageSequence) {
+      window.clearTimeout(loading);
+      document.documentElement.classList.remove("is-soft-loading");
+      page.removeAttribute("aria-busy");
+    }
+  }
+  if (sequence !== softPageSequence) return;
+  const finalUrl = new URL(response.url);
+  finalUrl.hash = target.hash;
+  const fresh =
+    response.ok && (response.headers.get("Content-Type") || "").includes("text/html")
+      ? new DOMParser().parseFromString(html, "text/html")
+      : null;
+  const freshPage = fresh?.querySelector(SOFT_PAGE);
+  if (!freshPage || freshPage.id !== page.id || softPageAssets(fresh) !== softPageAssets(document)) {
+    window.location.assign(target.href);
+    return;
+  }
+
+  // Compared with the page on screen: after Back/Forward the address bar already shows the new one.
+  const samePath = finalUrl.pathname === new URL(shownLocation, window.location.origin).pathname;
+  if (push) {
+    softPageEntry = Date.now();
+    window.history.pushState({ softPage: softPageEntry }, "", finalUrl.href);
+  } else {
+    softPageEntry = window.history.state?.softPage || 0;
+    if (response.redirected) window.history.replaceState(window.history.state, "", finalUrl.href);
+  }
+  if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+  shownLocation = `${finalUrl.pathname}${finalUrl.search}`;
+
+  const active = document.activeElement;
+  const focusKey = active && page.contains(active) ? softPageFocusKey(active) : null;
+  // On the same page (a filter, a tab) open sections and scrolled lists stay as they were.
+  const openDetails = samePath ? [...page.querySelectorAll("details[open][id]")].map((node) => node.id) : [];
+  const scrolled = samePath
+    ? [...page.querySelectorAll("[id]")]
+        .filter((node) => node.scrollTop || node.scrollLeft)
+        .map((node) => [node.id, node.scrollTop, node.scrollLeft])
+    : [];
+
+  [...page.attributes].forEach(({ name }) => {
+    if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
+  });
+  [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
+  page.replaceChildren(...freshPage.childNodes);
+  document.title = fresh.title;
+  openDetails.forEach((id) => {
+    const details = document.getElementById(id);
+    if (details) details.open = true;
+  });
+  scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
+
+  document.querySelector("[data-flash-stack]")?.remove();
+  const freshFlash = fresh.querySelector("[data-flash-stack]");
+  if (freshFlash) {
+    document.querySelector("main")?.prepend(freshFlash);
+    initFlashMessages();
+  }
+
+  if (!push) {
+    window.scrollTo(0, softPageScroll.get(softPageEntry) ?? 0);
+  } else if (finalUrl.hash) {
+    document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
+  } else if (!samePath) {
+    window.scrollTo(0, 0);
+  }
+
+  // Page scripts first: they rebuild controls (icon dropdowns) that may get the focus back.
+  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+  document.dispatchEvent(new CustomEvent("lunora:soft-page"));
+  window.YFComponents?.init();
+
+  let focusTarget = findSoftPageFocus(page, focusKey);
+  if (!focusTarget && !samePath) {
+    focusTarget = page.querySelector("h1");
+    if (focusTarget) focusTarget.tabIndex = -1;
+  }
+  focusTarget?.focus({ preventScroll: true });
+  if (!samePath) announceSoftPage(document.title);
+}
+
+// On the window, so page scripts that handle a click themselves (a lightbox, a menu) and call
+// preventDefault() on the document come first.
+window.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest?.("a[href]");
+  if (!link?.closest(SOFT_PAGE) || link.target || link.hasAttribute("download")) return;
+  if (link.hasAttribute("data-no-soft") || link.hasAttribute("data-soft-link")) return;
+  const url = new URL(link.href);
+  if (!softPageAllows(url)) return;
+  // Only the #hash changes: the browser jumps there on its own.
+  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+  event.preventDefault();
+  softPageNavigate(url.href, { push: true });
+});
+
+window.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== "get") return;
+  if (!form.closest(SOFT_PAGE) || form.target || form.hasAttribute("data-no-soft")) return;
+  const url = new URL(form.action, window.location.href);
+  if (!softPageAllows(url)) return;
+  const fields = [...new FormData(form, event.submitter)].filter(([, value]) => typeof value === "string");
+  url.search = new URLSearchParams(fields).toString();
+  url.hash = "";
+  event.preventDefault();
+  softPageNavigate(url.href, { push: true });
 });
 
 // Filters and checkboxes that submit their form as soon as they change. Delegated, because the
@@ -1402,7 +1635,8 @@ window.addEventListener("popstate", () => {
 document.addEventListener("change", (event) => {
   const form = event.target.matches?.("[data-auto-submit]") && event.target.form;
   if (!form) return;
-  if (isSoftForm(form)) form.requestSubmit();
+  // A GET form on a soft page (filters) is fetched as well, which needs the submit event too.
+  if (isSoftForm(form) || (form.method === "get" && form.closest(SOFT_PAGE))) form.requestSubmit();
   else form.submit();
 });
 

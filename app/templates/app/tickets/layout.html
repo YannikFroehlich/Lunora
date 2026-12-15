@@ -7,16 +7,20 @@
 {% endblock %}
 
 {% block content %}
+{% comment %}Soft page (LUNORA-87): links and filter forms inside lead to another ticket page without a full
+page load; base.js fetches it and swaps this whole wrapper (shell, sidebar, dialogs) and the title.{% endcomment %}
+<div class="soft-contents" id="tickets-page" data-soft-page data-soft-page-paths="/tickets/ /browse/" data-soft-page-skip="/browse/attachments/">
 {# Board, backlog, inbox and the rest refresh in the background (initBackgroundRefresh in base.js). #}
 <div class="tickets-shell{% block shell_class %}{% endblock %}" data-background-refresh="10000">
     {% include "app/tickets/sidebar.html" %}
-    <div class="tickets-main">
+    <div class="tickets-main" data-soft-page-main>
         {% block tickets_content %}{% endblock %}
     </div>
 </div>
 {% if create_form %}{% include "app/tickets/partials/create_dialog.html" %}{% endif %}
 {% if ticket_label_form %}{% include "app/tickets/partials/labels_dialog.html" %}{% endif %}
 {% include "app/tickets/partials/shortcuts_dialog.html" %}
+</div>
 {% endblock %}
 
 {% block page_js %}

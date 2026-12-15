@@ -3,18 +3,18 @@
 // between Backlog and Sprints. Every drag posts the same form as its keyboard route inside a
 // soft region, so base.js re-renders the affected regions from the server's answer.
 (() => {
-  const filters = document.querySelector("[data-ticket-filters]");
-  if (filters) {
-    filters.addEventListener("change", (event) => {
-      const box = event.target;
-      if (box.matches("[data-single-choice]") && box.checked) {
-        filters.querySelectorAll(`[name="${box.name}"]`).forEach((other) => {
-          if (other !== box) other.checked = false;
-        });
-      }
-      if (box.type !== "search") filters.requestSubmit();
-    });
-  }
+  // Delegated: a soft page navigation (LUNORA-87) brings a new filter form.
+  document.addEventListener("change", (event) => {
+    const box = event.target;
+    const filters = box.closest?.("[data-ticket-filters]");
+    if (!filters) return;
+    if (box.matches("[data-single-choice]") && box.checked) {
+      filters.querySelectorAll(`[name="${box.name}"]`).forEach((other) => {
+        if (other !== box) other.checked = false;
+      });
+    }
+    if (box.type !== "search") filters.requestSubmit();
+  });
 
   let draggedCard = null;
   let draggedBacklogCard = null;
@@ -435,10 +435,14 @@ document.addEventListener("click", async (event) => {
 // Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
 // The edit dialog's fields sit in a soft region, so elements are looked up afresh on every sync.
 (() => {
-  const dataElement = document.getElementById("ticket-form-data");
-  if (!dataElement) return;
-  const data = JSON.parse(dataElement.textContent);
+  // Read on every use: a soft page navigation (LUNORA-87) brings the next page's data.
+  const formData = () => {
+    const element = document.getElementById("ticket-form-data");
+    return element ? JSON.parse(element.textContent) : null;
+  };
   const sync = (form) => {
+    const data = formData();
+    if (!data) return;
     const project = form.elements.task_list;
     const epic = form.elements.epic;
     if (!project || !epic) return;
@@ -466,15 +470,17 @@ document.addEventListener("click", async (event) => {
 // tickets asks first.
 const BULK_CONFIRM_FROM = 10;
 (() => {
-  const bar = document.querySelector("[data-ticket-bulk]");
-  if (!bar) return;
-  const count = bar.querySelector("[data-bulk-count]");
+  // Looked up on every use: a soft page navigation (LUNORA-87) brings a new bar, or none.
+  const bulkBar = () => document.querySelector("[data-ticket-bulk]");
   const boxes = () => Array.from(document.querySelectorAll("[data-bulk-item]"));
   let anchor = null;
   const sync = () => {
+    const bar = bulkBar();
+    if (!bar) return;
+    const count = bar.querySelector("[data-bulk-count]");
     const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
     bar.classList.toggle("is-active", ticked > 0);
-    count.textContent = ticked ? `${ticked} ausgewählt` : "Auswahl";
+    if (count) count.textContent = ticked ? `${ticked} ausgewählt` : "Auswahl";
     bar.querySelectorAll("button").forEach((button) => {
       button.disabled = !ticked;
     });
@@ -534,17 +540,25 @@ const BULK_CONFIRM_FROM = 10;
       box.click();
     }
   });
-  bar.querySelector("[data-bulk-clear]")?.addEventListener("click", clear);
-  // Runs before base.js's soft submit and data-confirm (both listen on the document).
-  bar.addEventListener("submit", (event) => {
-    const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
-    if (ticked < BULK_CONFIRM_FROM || event.submitter?.dataset.confirm) return;
-    const label = event.submitter?.getAttribute("aria-label") || event.submitter?.textContent.trim() || "Ändern";
-    if (!window.confirm(`${label}: ${ticked} Tickets auf einmal ändern?`)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
+  document.addEventListener("click", (event) => {
+    if (event.target.closest?.("[data-ticket-bulk] [data-bulk-clear]")) clear();
   });
+  // In the capture phase, so it runs before base.js's soft submit and data-confirm (both listen on
+  // the document while the event bubbles).
+  document.addEventListener(
+    "submit",
+    (event) => {
+      if (!event.target.closest?.("[data-ticket-bulk]")) return;
+      const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
+      if (ticked < BULK_CONFIRM_FROM || event.submitter?.dataset.confirm) return;
+      const label = event.submitter?.getAttribute("aria-label") || event.submitter?.textContent.trim() || "Ändern";
+      if (!window.confirm(`${label}: ${ticked} Tickets auf einmal ändern?`)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
   document.addEventListener("lunora:soft-update", () => {
     anchor = null;
     sync();
@@ -555,12 +569,8 @@ const BULK_CONFIRM_FROM = 10;
 // Backlog custom right-click context menu: acts on checked tickets (or the right-clicked ticket
 // when nothing is checked) and submits the same bulk action form inside the soft region.
 (() => {
-  const menu = document.querySelector("[data-backlog-context-menu]");
-  if (!menu) return;
-  const head = menu.querySelector("[data-context-head]");
-  const openBtn = menu.querySelector("[data-context-open]");
-  const archiveBtn = menu.querySelector("[data-context-archive-btn]");
-  const backlogBtn = menu.querySelector("[data-context-backlog-btn]");
+  // Looked up on every use: a soft page navigation (LUNORA-87) brings a new menu, or none.
+  const contextMenu = () => document.querySelector("[data-backlog-context-menu]");
   let activeRows = [];
   let singleUrl = "";
 
@@ -570,11 +580,12 @@ const BULK_CONFIRM_FROM = 10;
   };
 
   const closeMenu = () => {
-    if (!menu.hidden) menu.hidden = true;
+    const menu = contextMenu();
+    if (menu && !menu.hidden) menu.hidden = true;
     clearHighlight();
   };
 
-  const positionMenu = (x, y) => {
+  const positionMenu = (menu, x, y) => {
     menu.querySelectorAll("details[open]").forEach((node) => {
       node.open = false;
     });
@@ -603,7 +614,12 @@ const BULK_CONFIRM_FROM = 10;
     const checkedAny = document.querySelector("[data-bulk-item]:checked");
     if (!row && !checkedAny) return;
     const rows = resolveRows(row);
-    if (!rows.length) return;
+    const menu = contextMenu();
+    if (!rows.length || !menu) return;
+    const head = menu.querySelector("[data-context-head]");
+    const openBtn = menu.querySelector("[data-context-open]");
+    const archiveBtn = menu.querySelector("[data-context-archive-btn]");
+    const backlogBtn = menu.querySelector("[data-context-backlog-btn]");
     event.preventDefault();
     closeMenu();
     activeRows = rows;
@@ -621,10 +637,11 @@ const BULK_CONFIRM_FROM = 10;
     if (backlogBtn) {
       backlogBtn.hidden = !rows.some((item) => Boolean(item.dataset.ticketSprint));
     }
-    positionMenu(event.clientX, event.clientY);
+    positionMenu(menu, event.clientX, event.clientY);
   });
 
-  menu.addEventListener("click", (event) => {
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest?.("[data-backlog-context-menu]")) return;
     if (event.target.closest("[data-context-open]")) {
       const targetUrl = singleUrl;
       closeMenu();
@@ -681,11 +698,13 @@ const BULK_CONFIRM_FROM = 10;
   });
 
   document.addEventListener("click", (event) => {
-    if (!menu.hidden && !event.target.closest("[data-backlog-context-menu]")) closeMenu();
+    const menu = contextMenu();
+    if (menu && !menu.hidden && !event.target.closest("[data-backlog-context-menu]")) closeMenu();
   });
 
   document.addEventListener("keydown", (event) => {
-    if (menu.hidden) return;
+    const menu = contextMenu();
+    if (!menu || menu.hidden) return;
     if (event.key === "Escape") {
       event.preventDefault();
       closeMenu();
@@ -706,10 +725,11 @@ const BULK_CONFIRM_FROM = 10;
     }
   });
 
-  menu.addEventListener(
+  document.addEventListener(
     "toggle",
-    () => {
-      if (menu.hidden) return;
+    (event) => {
+      const menu = event.target.closest?.("[data-backlog-context-menu]");
+      if (!menu || menu.hidden) return;
       const rect = menu.getBoundingClientRect();
       const pad = 12;
       if (rect.bottom > window.innerHeight - pad) {
@@ -723,7 +743,8 @@ const BULK_CONFIRM_FROM = 10;
   window.addEventListener(
     "scroll",
     (event) => {
-      if (!menu.hidden && !menu.contains(event.target)) closeMenu();
+      const menu = contextMenu();
+      if (menu && !menu.hidden && !menu.contains(event.target)) closeMenu();
     },
     true,
   );
@@ -989,13 +1010,18 @@ document.addEventListener("change", (event) => {
 // Timeline on phones (LUNORA-40): the chart is wider than the screen, so it opens scrolled to today
 // rather than to the start of the window. Later swaps keep the user's position (the scroller has an id).
 (() => {
-  const scroller = document.querySelector("[data-timeline-scroll]");
-  const today = scroller?.querySelector(".timeline-today");
-  if (!scroller || !today || scroller.scrollWidth <= scroller.clientWidth) return;
-  const sticky = scroller.querySelector("tbody th")?.getBoundingClientRect().width || 0;
-  const offset = today.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
-  // Today a third into the visible chart, so bars that started a little earlier show too.
-  scroller.scrollLeft = Math.max(0, offset - sticky - (scroller.clientWidth - sticky) / 3);
+  const scrollToToday = () => {
+    const scroller = document.querySelector("[data-timeline-scroll]");
+    const today = scroller?.querySelector(".timeline-today");
+    if (!scroller || !today || scroller.scrollWidth <= scroller.clientWidth) return;
+    const sticky = scroller.querySelector("tbody th")?.getBoundingClientRect().width || 0;
+    const offset = today.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+    // Today a third into the visible chart, so bars that started a little earlier show too.
+    scroller.scrollLeft = Math.max(0, offset - sticky - (scroller.clientWidth - sticky) / 3);
+  };
+  scrollToToday();
+  // A new page, not a background refresh: the user's own scrolling stays (LUNORA-87).
+  document.addEventListener("lunora:soft-page", scrollToToday);
 })();
 
 // Search inside the board's backlog drawer (LUNORA-50): hides items whose key and title don't hold
