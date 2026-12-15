@@ -869,3 +869,72 @@ class RetroCanvasModelTests(TestCase):
 
         guest_state = guest.get(f"{url}?canvas_state=1").json()
         self.assertEqual(guest_state["cursors"], [])
+
+    def test_canvas_phases_hidden_cards_grouping_voting_presenting_and_guards(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Phasen-Fläche",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+            hide_cards=True,
+            hide_votes=True,
+        )
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        url = f"/tools/retro/{board.pk}/"
+
+        # Collect: guest adds a card; owner does NOT receive guest's text while hide_cards is on.
+        guest.post(
+            url, {"form_name": "retro_card_add", "text": "Geheimer Gasttext", "pos_x": "100", "pos_y": "120"}
+        )
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Eigener Text", "pos_x": "900", "pos_y": "120"}
+        )
+        guest_card = board.cards.get(text="Geheimer Gasttext")
+        owner_card = board.cards.get(text="Eigener Text")
+
+        owner_collect = self.client.get(url)
+        self.assertNotContains(owner_collect, "Geheimer Gasttext")
+        self.assertContains(owner_collect, "verdeckt")
+        self.assertContains(owner_collect, "Eigener Text")
+
+        # Grouping rejected during collect.
+        self.client.post(
+            url, {"form_name": "retro_group", "card_id": guest_card.pk, "target_id": owner_card.pk}
+        )
+        guest_card.refresh_from_db()
+        self.assertIsNone(guest_card.group_id)
+
+        # Group phase: cards revealed, grouping & ungrouping work.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "group"})
+        owner_group = self.client.get(url)
+        self.assertContains(owner_group, "Geheimer Gasttext")
+        self.client.post(
+            url, {"form_name": "retro_group", "card_id": guest_card.pk, "target_id": owner_card.pk}
+        )
+        guest_card.refresh_from_db()
+        self.assertEqual(guest_card.group_id, owner_card.pk)
+
+        # Vote phase: voting works, hide_votes hides guest's votes from owner, move/tone rejected.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "vote"})
+        guest.post(url, {"form_name": "retro_vote", "card_id": owner_card.pk})
+        move_blocked = self.client.post(
+            url,
+            {"form_name": "retro_card_move", "card_id": owner_card.pk, "pos_x": "300", "pos_y": "300"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(move_blocked.status_code, 400)
+        owner_vote_ctx = self.client.get(url).context["canvas_cards"][0]
+        self.assertIsNone(owner_vote_ctx["votes"])
+
+        # Discuss phase: votes shown, presenting and discussed work.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "discuss"})
+        self.client.post(url, {"form_name": "retro_present", "card_id": owner_card.pk})
+        discuss_page = self.client.get(url)
+        self.assertIsNotNone(discuss_page.context["presented"])
+        self.assertEqual(discuss_page.context["presented"]["votes"], 1)
+        self.client.post(url, {"form_name": "retro_discussed", "card_id": owner_card.pk, "discussed": "1"})
+        owner_card.refresh_from_db()
+        self.assertTrue(owner_card.discussed)

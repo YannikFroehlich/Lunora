@@ -459,6 +459,16 @@
       stickyDrag.el.style.top = `${stickyDrag.curY}px`;
       stickyDrag.el.dataset.posX = String(stickyDrag.curX);
       stickyDrag.el.dataset.posY = String(stickyDrag.curY);
+      if (stickyDrag.el.querySelector(".retro-group-form")) {
+        const dragRect = stickyDrag.el.getBoundingClientRect();
+        const cx = dragRect.left + dragRect.width / 2;
+        const cy = dragRect.top + dragRect.height / 2;
+        document.querySelectorAll("[data-retro-sticky]").forEach((other) => {
+          if (other === stickyDrag.el) return;
+          const r = other.getBoundingClientRect();
+          other.classList.toggle("is-drop-target", cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom);
+        });
+      }
       return;
     }
 
@@ -480,6 +490,9 @@
       const drag = stickyDrag;
       stickyDrag = null;
       drag.el.classList.remove("is-dragging");
+      document
+        .querySelectorAll("[data-retro-sticky].is-drop-target")
+        .forEach((other) => other.classList.remove("is-drop-target"));
       canvasState.draggingSticky = null;
       if (!drag.moved) return;
 
