@@ -600,6 +600,14 @@
                 <span class="ticket-muted" data-lightbox-counter hidden></span>
             </div>
             <div class="ticket-lightbox-actions">
+                {# Zoom (LUNORA-81): also wheel, pinch, double-click, drag to pan; +/−/0 on the keyboard. #}
+                <div class="ticket-lightbox-zoom" role="group" aria-label="Zoom">
+                    <button class="icon-button" type="button" data-lightbox-zoom="out" aria-label="Verkleinern" title="Verkleinern (−)"><i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i></button>
+                    <output class="ticket-lightbox-zoom-level" data-lightbox-zoom-level aria-live="polite">100 %</output>
+                    <button class="icon-button" type="button" data-lightbox-zoom="in" aria-label="Vergrößern" title="Vergrößern (+)"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i></button>
+                    <button class="ghost-button is-compact" type="button" data-lightbox-zoom="fit" title="Ins Fenster einpassen (0)">Einpassen</button>
+                    <button class="ghost-button is-compact" type="button" data-lightbox-zoom="actual" title="Originalgröße (1)">100 %</button>
+                </div>
                 <a class="ghost-button is-compact" href="#" download data-lightbox-download-link><i class="fa-solid fa-download" aria-hidden="true"></i> Herunterladen</a>
                 <a class="ghost-button is-compact" href="#" target="_blank" rel="noopener" data-lightbox-tab-link><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Neuer Tab</a>
                 <button class="icon-button" type="button" data-lightbox-close aria-label="Großansicht schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -607,7 +615,7 @@
         </header>
         <div class="ticket-lightbox-stage" data-lightbox-stage>
             <button class="ticket-lightbox-nav is-prev" type="button" data-lightbox-prev aria-label="Vorheriges Bild" hidden><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-            <img class="ticket-lightbox-img" src="" alt="" data-lightbox-image>
+            <img class="ticket-lightbox-img" src="" alt="" draggable="false" data-lightbox-image>
             <button class="ticket-lightbox-nav is-next" type="button" data-lightbox-next aria-label="Nächstes Bild" hidden><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
         </div>
     </div>

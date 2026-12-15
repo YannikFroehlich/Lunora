@@ -2073,6 +2073,10 @@ class SprintAndArchiveTests(TestCase):
         html = detail.content.decode()
         # Lightbox dialog present (LUNORA-74).
         self.assertIn('id="ticket-lightbox"', html)
+        # Zoom controls in the lightbox (LUNORA-81).
+        for action in ("out", "in", "fit", "actual"):
+            self.assertIn(f'data-lightbox-zoom="{action}"', html)
+        self.assertIn("data-lightbox-zoom-level", html)
         # Custom ARIA combobox instead of native <datalist> (LUNORA-75).
         self.assertNotIn("<datalist", html)
         self.assertIn('role="combobox"', html)
