@@ -303,7 +303,7 @@ class TicketPageTests(TestCase):
         self.assertContains(page, 'id="ticket-priority-form"')
         self.assertContains(
             page,
-            'name="priority" data-icon-select="priority" data-yf-native="" class="yf-select" '
+            'name="priority" data-icon-select="priority" class="yf-select" '
             'aria-label="Priorität" data-submit-on-change',
         )
         self.assertContains(page, 'value="2026-12-24T14:30"')

@@ -272,6 +272,217 @@
   border-color: var(--yf-text);
 }
 
+/* Eigenes Dropdown (YFCOMP-1): yf-components.js ersetzt jedes <select class="yf-select"> in einer
+   .yf-select-wrap durch einen Trigger im selben Look; das Select bleibt versteckt als Formularfeld. */
+.yf-select-wrap > select.yf-select.yf-select-native {
+  position: absolute;
+  inset: auto;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.yf-select-trigger {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.yf-select-wrap.is-auto .yf-select-trigger {
+  width: auto;
+}
+
+.yf-select-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.yf-select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yf-select-text.is-placeholder {
+  color: var(--yf-faint);
+}
+
+.yf-select-wrap.is-open::after {
+  border-color: var(--yf-text);
+  transform: translateY(-25%) rotate(225deg);
+}
+
+.yf-select-wrap.is-disabled::after {
+  opacity: 0.5;
+}
+
+.yf-select-trigger[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--yf-text) 42%, transparent);
+  box-shadow: 0 0 0 4px var(--yf-soft);
+}
+
+/* Ein fester Platz pro Markierung, damit Icons, Pfeile und Punkte untereinander stehen. */
+.yf-select-mark {
+  display: inline-grid;
+  flex: none;
+  width: 18px;
+  place-items: center;
+}
+
+.yf-select-menu {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, calc(100vh - 16px));
+  border-radius: 14px;
+  border: 1px solid var(--yf-line-2);
+  background: var(--yf-surface);
+  color: var(--yf-text);
+  box-shadow: var(--yf-shadow);
+  font: 14px/1.4 var(--yf-font);
+  overflow: hidden;
+  animation: yf-dp-in 0.16s var(--yf-ease) both;
+}
+
+.yf-select-menu.is-above {
+  animation-name: yf-select-in-above;
+}
+
+@keyframes yf-select-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+
+.yf-select-search {
+  flex: none;
+  padding: 6px 6px 2px;
+}
+
+.yf-select-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--yf-line-2);
+  background: var(--yf-soft);
+  color: var(--yf-text);
+  font: 13.5px/1.4 var(--yf-font);
+  outline: none;
+}
+
+.yf-select-search-input::placeholder {
+  color: var(--yf-faint);
+}
+
+.yf-select-search-input:focus {
+  border-color: color-mix(in srgb, var(--yf-text) 42%, transparent);
+}
+
+.yf-select-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  outline: none;
+}
+
+.yf-select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s var(--yf-ease);
+}
+
+.yf-select-option:hover,
+.yf-select-option.is-active {
+  background: var(--yf-soft);
+}
+
+.yf-select-option[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.yf-select-option[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.yf-select-option[aria-disabled='true']:hover:not(.is-active) {
+  background: none;
+}
+
+.yf-select-option .yf-select-text {
+  flex: 1;
+}
+
+/* Häkchen als CSS-Form (keine Icon-Schrift nötig). */
+.yf-select-check {
+  flex: none;
+  width: 5px;
+  height: 9px;
+  margin: 0 3px 3px 10px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0;
+}
+
+.yf-select-option[aria-selected='true'] .yf-select-check {
+  opacity: 1;
+}
+
+.yf-select-group {
+  padding: 8px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--yf-muted);
+}
+
+.yf-select-empty {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--yf-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yf-select-menu {
+    animation: none;
+  }
+
+  .yf-select-wrap::after,
+  .yf-select-option {
+    transition: none;
+  }
+}
+
 /* ---------- 4. Eingabefeld mit Icon / Prefix / Suffix (.yf-control) ---------- */
 .yf-control {
   box-sizing: border-box;

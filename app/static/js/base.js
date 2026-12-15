@@ -1077,6 +1077,11 @@ function isSoftForm(form) {
 // Identifies a control across a swap even without an id: the same action, the same item ids
 // and the same field, e.g. the checkbox of task 12 after its row was re-rendered.
 function softFocusKey(element) {
+  // A YFComponents dropdown's button is rebuilt; it is known by the hidden select behind it.
+  if (element.matches(".yf-select-trigger")) {
+    const select = element.previousElementSibling;
+    return select?.matches("select") ? `yfselect&${softFocusKey(select)}` : null;
+  }
   const form = element.form || element.closest("form");
   // A link outside a form is known by where it leads (a board card's title, say).
   if (!form) return element.matches("a[href]") ? `a&${element.getAttribute("href")}` : null;
@@ -1115,8 +1120,21 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
     });
   });
 
-  // Focus was on something that is gone now: move it to the same control in the new markup, or
-  // at least into the region, so keyboard users don't restart at the top of the page.
+  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
+  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
+  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
+  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
+  if (freshFlash && !keepFlash) {
+    document.querySelector("main")?.prepend(freshFlash);
+    initFlashMessages();
+  }
+
+  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+  window.YFComponents?.init();
+
+  // Focus was on something that is gone now: move it to the same control in the new markup (after
+  // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
+  // restart at the top of the page.
   if (activeRegion && !active.isConnected) {
     let target = active.id ? document.getElementById(active.id) : null;
     if (activeKey) {
@@ -1130,18 +1148,6 @@ function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
     }
     target?.focus({ preventScroll: true });
   }
-
-  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
-  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
-  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
-  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
-  if (freshFlash && !keepFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
-
-  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
-  window.YFComponents?.init();
 }
 
 // For pages that reload their regions on their own, e.g. when a shared board changed elsewhere.
@@ -1190,7 +1196,7 @@ function initBackgroundRefresh() {
       document.visibilityState !== "visible" ||
       Boolean(
         document.querySelector(
-          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [data-refresh-paused]",
+          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], .yf-select-wrap.is-open, [data-refresh-paused]",
         ),
       ) ||
       Boolean(
@@ -1447,11 +1453,11 @@ function softPageAssets(root) {
 // Finds a control again in the new markup: by id, else by its form and name (a filter field), or
 // by where a link leads.
 function softPageFocusKey(element) {
-  // An icon dropdown's button is rebuilt with a new id; it is known by the select behind it.
-  if (element.matches(".icon-select-trigger")) {
-    const select = element.parentElement?.previousElementSibling;
+  // A YFComponents dropdown's button may be rebuilt with a new id; it is known by its select.
+  if (element.matches(".yf-select-trigger")) {
+    const select = element.previousElementSibling;
     const key = select?.matches("select") ? softPageFocusKey(select) : null;
-    return key ? `icon&${key}` : null;
+    return key ? `yfselect&${key}` : null;
   }
   if (element.id) return `#${element.id}`;
   if (element.matches("a[href]")) return `a&${element.getAttribute("href")}`;
@@ -1468,9 +1474,10 @@ function softPageFocusKey(element) {
 
 function findSoftPageFocus(page, key) {
   if (!key) return null;
-  if (key.startsWith("icon&")) {
-    const select = findSoftPageFocus(page, key.slice(5));
-    return select?.nextElementSibling?.querySelector(".icon-select-trigger") || null;
+  if (key.startsWith("yfselect&")) {
+    const select = findSoftPageFocus(page, key.slice(9));
+    const trigger = select?.nextElementSibling;
+    return trigger?.matches(".yf-select-trigger") ? trigger : null;
   }
   if (key.startsWith("#")) return document.getElementById(key.slice(1));
   return [...page.querySelectorAll("input, select, textarea, button, a[href]")].find(
@@ -1687,7 +1694,7 @@ async function softPageNavigate(url, { push }) {
     window.scrollTo(0, 0);
   }
 
-  // Page scripts first: they rebuild controls (icon dropdowns) that may get the focus back.
+  // Page scripts and YFComponents first: they rebuild controls (dropdowns) that may get the focus back.
   document.dispatchEvent(new CustomEvent("lunora:soft-update"));
   document.dispatchEvent(new CustomEvent("lunora:soft-page"));
   window.YFComponents?.init();
@@ -2396,314 +2403,5 @@ initScrollHints();
     document.addEventListener("DOMContentLoaded", initPersonPickers);
   } else {
     initPersonPickers();
-  }
-})();
-
-// Icon dropdowns (LUNORA-82): progressively enhance select[data-icon-select] (ticket type,
-// priority, status, label color) into a select-only ARIA combobox whose options and closed
-// control show each option's colored mark (data-icon-wrap/data-icon, app/services/ticket_icons.py).
-// The <select> stays the form field: choosing sets its value and fires "change", so filter forms
-// and data-submit-on-change keep submitting themselves.
-(() => {
-  let seq = 0;
-  // The select whose choice a soft update may re-render: its new control gets the focus back.
-  let refocusId = "";
-
-  function labelFor(select) {
-    const aria = select.getAttribute("aria-label");
-    if (aria) return aria;
-    if (select.id) {
-      const explicit = document.querySelector(`label[for="${CSS.escape(select.id)}"]`);
-      if (explicit) return explicit.textContent.trim();
-    }
-    const parentLabel = select.closest("label");
-    if (parentLabel) {
-      const clone = parentLabel.cloneNode(true);
-      clone.querySelectorAll("select, .icon-select").forEach((el) => el.remove());
-      const text = clone.textContent.trim();
-      if (text) return text;
-    }
-    return "Auswahl";
-  }
-
-  function buildMark(option, withPlaceholder) {
-    const mark = document.createElement("span");
-    mark.className = "icon-select-mark";
-    mark.setAttribute("aria-hidden", "true");
-    const wrapClass = option?.dataset.iconWrap;
-    if (wrapClass) {
-      const wrap = document.createElement("span");
-      wrap.className = wrapClass;
-      if (option.dataset.icon) {
-        const icon = document.createElement("i");
-        icon.className = option.dataset.icon;
-        wrap.append(icon);
-      }
-      mark.append(wrap);
-    } else if (!withPlaceholder) {
-      return null;
-    }
-    return mark;
-  }
-
-  function enhance(select) {
-    if (select.dataset.iconSelectReady === "1" || select.multiple) return;
-    select.dataset.iconSelectReady = "1";
-    const uid = `icon-select-${++seq}`;
-    const hasMarks = [...select.options].some((option) => option.dataset.iconWrap);
-
-    const root = document.createElement("div");
-    root.className = "icon-select";
-    if (select.classList.contains("is-auto")) root.classList.add("is-auto");
-
-    const trigger = document.createElement("button");
-    trigger.type = "button";
-    trigger.id = select.id ? `${select.id}-control` : `${uid}-control`;
-    trigger.className = "icon-select-trigger";
-    ["yf-select", "is-sm"].forEach((name) => {
-      if (select.classList.contains(name)) trigger.classList.add(name);
-    });
-    trigger.setAttribute("role", "combobox");
-    trigger.setAttribute("aria-haspopup", "listbox");
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.setAttribute("aria-controls", `${uid}-list`);
-    trigger.setAttribute("aria-label", labelFor(select));
-    trigger.disabled = select.disabled;
-    const value = document.createElement("span");
-    value.className = "icon-select-value";
-    const chevron = document.createElement("i");
-    chevron.className = "fa-solid fa-chevron-down icon-select-chevron";
-    chevron.setAttribute("aria-hidden", "true");
-    trigger.append(value, chevron);
-
-    const list = document.createElement("ul");
-    list.id = `${uid}-list`;
-    list.className = "icon-select-menu";
-    list.setAttribute("role", "listbox");
-    list.setAttribute("aria-label", labelFor(select));
-    list.tabIndex = -1;
-    list.hidden = true;
-
-    root.append(trigger, list);
-    select.insertAdjacentElement("afterend", root);
-    select.classList.add("visually-hidden");
-    select.tabIndex = -1;
-    select.setAttribute("aria-hidden", "true");
-
-    let active = -1;
-    let typed = "";
-    let typedAt = 0;
-
-    const options = () => [...select.options];
-    const items = () => [...list.children];
-
-    function renderValue() {
-      const current = select.selectedOptions[0] || select.options[0];
-      value.replaceChildren();
-      const mark = buildMark(current, false);
-      if (mark) value.append(mark);
-      const text = document.createElement("span");
-      text.className = "icon-select-text";
-      text.textContent = current ? current.textContent.trim() : "";
-      value.append(text);
-      trigger.disabled = select.disabled;
-    }
-
-    function renderList() {
-      list.replaceChildren(
-        ...options().map((option, index) => {
-          const item = document.createElement("li");
-          item.id = `${uid}-opt-${index}`;
-          item.className = "icon-select-option";
-          item.setAttribute("role", "option");
-          item.setAttribute("aria-selected", option.selected ? "true" : "false");
-          if (option.disabled) item.setAttribute("aria-disabled", "true");
-          const mark = buildMark(option, hasMarks);
-          if (mark) item.append(mark);
-          const text = document.createElement("span");
-          text.className = "icon-select-text";
-          text.textContent = option.textContent.trim();
-          const check = document.createElement("i");
-          check.className = "fa-solid fa-check icon-select-check";
-          check.setAttribute("aria-hidden", "true");
-          item.append(text, check);
-          return item;
-        }),
-      );
-    }
-
-    function setActive(index) {
-      const all = items();
-      if (!all.length) return;
-      active = Math.max(0, Math.min(all.length - 1, index));
-      all.forEach((item, i) => item.classList.toggle("is-active", i === active));
-      trigger.setAttribute("aria-activedescendant", all[active].id);
-      all[active].scrollIntoView({ block: "nearest" });
-    }
-
-    function place() {
-      root.classList.remove("is-above", "is-end");
-      const rect = trigger.getBoundingClientRect();
-      const menu = list.getBoundingClientRect();
-      if (rect.bottom + menu.height + 8 > window.innerHeight && rect.top > menu.height + 8) {
-        root.classList.add("is-above");
-      }
-      if (rect.left + menu.width > window.innerWidth - 8) root.classList.add("is-end");
-    }
-
-    function open() {
-      if (!list.hidden || trigger.disabled) return;
-      document.dispatchEvent(new CustomEvent("icon-select:close-others", { detail: root }));
-      renderList();
-      list.hidden = false;
-      root.classList.add("is-open");
-      root.dataset.refreshPaused = "";
-      trigger.setAttribute("aria-expanded", "true");
-      place();
-      setActive(Math.max(0, select.selectedIndex));
-    }
-
-    function close() {
-      if (list.hidden) return;
-      list.hidden = true;
-      root.classList.remove("is-open");
-      delete root.dataset.refreshPaused;
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.removeAttribute("aria-activedescendant");
-      active = -1;
-    }
-
-    function choose(index) {
-      const option = options()[index];
-      if (!option || option.disabled) return;
-      close();
-      trigger.focus();
-      if (select.selectedIndex === index) return;
-      select.selectedIndex = index;
-      renderValue();
-      refocusId = trigger.id;
-      select.dispatchEvent(new Event("input", { bubbles: true }));
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    // First option starting with the typed letters, searching on from the active one.
-    function typeahead(key) {
-      const now = Date.now();
-      typed = now - typedAt > 700 ? key : typed + key;
-      typedAt = now;
-      const needle = normalizeCommandText(typed);
-      const all = options();
-      const start = typed.length === 1 ? active + 1 : Math.max(active, 0);
-      for (let step = 0; step < all.length; step += 1) {
-        const index = (start + step) % all.length;
-        if (normalizeCommandText(all[index].textContent.trim()).startsWith(needle)) return index;
-      }
-      return -1;
-    }
-
-    trigger.addEventListener("click", () => {
-      if (list.hidden) open();
-      else close();
-    });
-
-    trigger.addEventListener("keydown", (event) => {
-      const isOpen = !list.hidden;
-      const count = select.options.length;
-      if (!isOpen) {
-        if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
-          event.preventDefault();
-          open();
-        } else if (event.key === "Home" || event.key === "End") {
-          event.preventDefault();
-          open();
-          setActive(event.key === "Home" ? 0 : count - 1);
-        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-          const match = typeahead(event.key);
-          if (match >= 0) {
-            event.preventDefault();
-            open();
-            setActive(match);
-          }
-        }
-        return;
-      }
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActive(active + 1);
-      } else if (event.key === "ArrowUp" && event.altKey) {
-        event.preventDefault();
-        choose(active);
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActive(active - 1);
-      } else if (event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        setActive(event.key === "Home" ? 0 : count - 1);
-      } else if (event.key === "PageDown" || event.key === "PageUp") {
-        event.preventDefault();
-        setActive(active + (event.key === "PageDown" ? 10 : -10));
-      } else if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        choose(active);
-      } else if (event.key === "Escape") {
-        // Only the listbox closes, not a dialog around it.
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      } else if (event.key === "Tab") {
-        close();
-      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const match = typeahead(event.key);
-        if (match >= 0) setActive(match);
-      }
-    });
-
-    trigger.addEventListener("blur", () => close());
-    // Keep the focus on the control while an option is clicked.
-    list.addEventListener("mousedown", (event) => event.preventDefault());
-    list.addEventListener("click", (event) => {
-      const item = event.target.closest('[role="option"]');
-      if (item) choose(items().indexOf(item));
-    });
-
-    // A label around or for the select focuses the control instead of the hidden select.
-    const label =
-      select.closest("label") || (select.id ? document.querySelector(`label[for="${CSS.escape(select.id)}"]`) : null);
-    label?.addEventListener("click", (event) => {
-      if (root.contains(event.target)) return;
-      event.preventDefault();
-      trigger.focus();
-    });
-
-    // Scripts and form resets that change the select directly.
-    select.addEventListener("change", renderValue);
-    select.form?.addEventListener("reset", () => setTimeout(renderValue, 0));
-    document.addEventListener("icon-select:close-others", (event) => {
-      if (event.detail !== root) close();
-    });
-
-    renderValue();
-  }
-
-  function init() {
-    document.querySelectorAll("select[data-icon-select]").forEach(enhance);
-    if (refocusId) {
-      const control = document.getElementById(refocusId);
-      const lost =
-        !document.activeElement ||
-        document.activeElement === document.body ||
-        document.activeElement.matches("[data-soft-region]");
-      if (control && lost) control.focus({ preventScroll: true });
-    }
-  }
-
-  document.addEventListener("lunora:soft-update", () => {
-    init();
-    refocusId = "";
-  });
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
   }
 })();

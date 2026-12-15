@@ -3381,13 +3381,13 @@ a.tickets-project-card-head {
   font-size: var(--text-sm);
 }
 
-.ticket-inline-select .icon-select {
+.ticket-inline-select .yf-select-wrap {
   max-width: 180px;
 }
 
-.ticket-inline-select .icon-select-trigger {
+.ticket-inline-select .yf-select-trigger {
   height: auto;
-  padding: 4px 6px;
+  padding: 4px 28px 4px 6px;
   font-size: var(--text-sm);
 }
 

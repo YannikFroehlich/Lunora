@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Auswahlfelder: Alle Auswahlboxen in Lunora öffnen jetzt dasselbe eigene Dropdown wie die Ticket-Felder für Typ, Priorität und Status (aus YFComponents 0.4.0), mit Häkchen an der gewählten Option, Tastatursteuerung und ab 11 Einträgen einem Suchfeld (LUNORA-92).
 - Ticket-Kontextmenüs (Board und Backlog): „Priorität setzen“ zeigt die Prioritäten mit denselben farbigen Symbolen wie die Auswahlbox (LUNORA-91).
 - Ticket-Board: Ein Rechtsklick auf eine Karte öffnet ein eigenes Kontextmenü mit Öffnen, Status, Priorität, „Zurück ins Backlog“, Archivieren und Papierkorb; per Tastatur mit Shift+F10 oder der Kontextmenü-Taste (LUNORA-90).
 - Ticket-Seitenleiste: Der „Mit Stern markieren“-Button neben einem Projekt ist jetzt ein kleines, dezentes Symbol statt eines großen runden Knopfs (LUNORA-89).
