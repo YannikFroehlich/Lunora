@@ -238,7 +238,8 @@
   font-weight: 600;
 }
 
-.tickets-project-row > a > span {
+/* The name only: the color dot next to it is a <span> too and must keep its size (LUNORA-85). */
+.tickets-project-row > a > .tickets-project-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
