@@ -9,7 +9,7 @@ from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1090,7 +1090,9 @@ def ticket_page_context(user, task, *, activity="comments"):
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
         link_candidates=link_candidates(user, task, [item["other"].pk for item in links]),
-        project_releases=list(task.task_list.releases.all()) if task.task_list_id else [],
+        project_releases=list(task.task_list.releases.order_by(*NEWEST_RELEASES_FIRST))
+        if task.task_list_id
+        else [],
         assignable_sprints=list(
             Sprint.objects.filter(owner=user, state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE)).order_by(
                 "state", "created_at", "id"
@@ -1744,6 +1746,11 @@ def set_ticket_release(user, task_id, release_id, *, via_assistant=False):
     return bool(_set_release(task, release, user, via_assistant=via_assistant))
 
 
+# Releases page and a ticket's release picker: undated (still planned) ones on top, then the newest
+# date first, so the latest release is visible without scrolling (the model's own order is oldest first).
+NEWEST_RELEASES_FIRST = (F("release_date").desc(nulls_first=True), "-created_at", "-pk")
+
+
 def project_releases(user, project):
     """The project's releases, each with its visible tickets, progress and state."""
     now = timezone.now()
@@ -1758,7 +1765,7 @@ def project_releases(user, project):
     for ticket in tickets:
         cards.setdefault(ticket.release_id, []).append(ticket_card(ticket, user, now))
     releases = []
-    for release in project.releases.all():
+    for release in project.releases.order_by(*NEWEST_RELEASES_FIRST):
         rows = sorted(cards.get(release.pk, []), key=lambda card: (card["task"].is_done, *_board_order(card)))
         done = sum(card["task"].is_done for card in rows)
         if release.released_at:
