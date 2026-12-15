@@ -311,7 +311,7 @@ def ticket_sprint_report(request, sprint_id):
     sprint = find_sprint(request.user, sprint_id)
     if sprint is None:
         raise Http404("Diesen Sprint gibt es nicht oder du siehst ihn nicht.")
-    report = sprint_report(request.user, sprint)
+    report = sprint_report(request.user, sprint, points=request.GET.get("unit") == "points")
     context = {
         **ticket_shell_context(request, None, "backlog"),
         "report": report,

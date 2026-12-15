@@ -35,6 +35,7 @@ from app.services.tasks import (
 )
 from app.services.tickets import (
     BACKLOG_PAGE_SIZE,
+    bulk_update_tickets,
     complete_sprint,
     project_releases,
     save_sprint,
@@ -1282,6 +1283,23 @@ class SprintBurndownTests(TestCase):
             new_value=new,
             created_at=self.now - timedelta(days=days),
         )
+
+    def test_burndown_can_count_story_points(self):
+        # LUNORA-95: each ticket weighs its current estimate; unestimated ones (the removed one) count 0.
+        Task.objects.filter(pk=self.done.pk).update(story_points=5)
+        Task.objects.filter(pk=self.open.pk).update(story_points=3)
+        Task.objects.filter(pk=self.added.pk).update(story_points=8)
+        chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now, points=True)
+        self.assertEqual([row["actual"] for row in chart["rows"]], [8, 3, 11, 11, None, None, None])
+        self.assertEqual(chart["start_value"], 8)
+        self.assertIn("Story Points offen", chart["summary"])
+        self.assertTrue(chart["has_points"])
+        self.assertTrue(sprint_burndown(self.user, self.sprint, [self.project], now=self.now)["has_points"])
+
+        board = self.client.get("/tickets/?unit=points")
+        self.assertContains(board, "Offene Story Points")
+        self.assertContains(board, 'href="?unit=points" aria-current="true" data-soft-link>Story Points</a>')
+        self.assertContains(board, "5/16 SP")
 
     def test_open_tickets_per_day_follow_status_and_sprint_history(self):
         chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now)
@@ -2777,3 +2795,179 @@ class AssistantTicketToolTests(TestCase):
         self.assertTrue(TicketStar.objects.filter(user=self.user, project=self.project).exists())
         with self.assertRaises(self.ToolError):
             self.call("ticket_star")
+
+
+class StoryPointTests(TestCase):
+    """LUNORA-95: an optional story point estimate on tickets."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+
+    def ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_set_inline_with_history_and_kept_by_forms_without_the_field(self):
+        ticket = self.ticket("Schätzen", sprint=self.sprint)
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'id="ticket-story-points-form"')
+        self.assertContains(page, '<option value="13">13</option>')
+
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": "8"},
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 8)
+        event = TicketEvent.objects.get(task=ticket, field="story_points")
+        self.assertEqual((event.old_value, event.new_value), ("", "8"))
+
+        # Another inline field leaves the estimate alone; a value off the scale is refused.
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "priority", "task_id": ticket.pk, "priority": "high"},
+        )
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": "4"},
+        )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.story_points), ("high", 8))
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": ""},
+        )
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.story_points)
+
+    def test_epics_carry_no_points(self):
+        from app.forms import TaskForm
+
+        form = TaskForm(
+            {"title": "Großes Ding", "task_list": self.project.pk, "kind": "epic", "story_points": "5"},
+            user=self.user,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.save(commit=False).story_points)
+
+    def test_cards_backlog_and_sprint_sums(self):
+        self.ticket("Fertig", sprint=self.sprint, story_points=5, stage=Task.STATUS_DONE, is_done=True)
+        self.ticket("Offen", sprint=self.sprint, story_points=3)
+        self.ticket(
+            "Doppelt",
+            sprint=self.sprint,
+            story_points=2,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            resolution=Task.RESOLUTION_DUPLICATE,
+        )
+        self.ticket("Ohne", sprint=self.sprint)
+        self.ticket("Wartet", story_points=13)
+
+        board = self.client.get("/tickets/")
+        self.assertContains(
+            board, 'title="3 Story Points">3<span class="visually-hidden"> Story Points</span>'
+        )
+        # The duplicate isn't done work: 5 of 10 points.
+        self.assertContains(board, "5/10 SP")
+        self.assertContains(board, 'title="13 Story Points">13')  # the backlog drawer
+
+        backlog = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog, "5/10 SP")
+        self.assertContains(backlog, 'title="13 Story Points">13')
+        self.assertContains(backlog, 'name="bulk_points"')
+
+    def test_no_sum_without_estimates(self):
+        self.ticket("Ohne", sprint=self.sprint)
+        board = self.client.get("/tickets/")
+        self.assertNotContains(board, " SP</span>")
+        self.assertNotContains(board, "burndown-unit")
+
+    def test_bulk_set_and_clear(self):
+        one = self.ticket("Eins")
+        two = self.ticket("Zwei")
+        epic = self.ticket("Epic", kind=Task.KIND_EPIC)
+        data = {
+            "form_name": "task_bulk",
+            "bulk_action": "points",
+            "bulk_points": "3",
+            "task_ids": [one.pk, two.pk, epic.pk],
+            "return_to": "/tickets/backlog/",
+        }
+        self.client.post("/tasks/", data)
+        self.assertEqual(
+            list(
+                Task.objects.filter(pk__in=[one.pk, two.pk, epic.pk])
+                .order_by("pk")
+                .values_list("story_points", flat=True)
+            ),
+            [3, 3, None],
+        )
+        self.assertEqual(TicketEvent.objects.filter(field="story_points").count(), 2)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "4"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk, two.pk], "points", ""), 2)
+        self.assertFalse(Task.objects.filter(story_points__isnull=False).exists())
+
+    def test_sprint_report_velocity_in_points(self):
+        done_sprint = Sprint.objects.create(
+            owner=self.user, name="Alt", state=Sprint.STATE_COMPLETED, completed_at=timezone.now()
+        )
+        self.ticket("A", sprint=done_sprint, story_points=8, stage=Task.STATUS_DONE, is_done=True)
+        self.ticket("B", sprint=done_sprint, story_points=5, stage=Task.STATUS_DONE, is_done=True)
+        report = sprint_report(self.user, done_sprint, points=True)
+        self.assertEqual([row["done"] for row in report["velocity"]], [13])
+        self.assertEqual((report["points_done"], report["points_total"]), (13, 13))
+        self.assertEqual([row["done"] for row in sprint_report(self.user, done_sprint)["velocity"]], [2])
+        page = self.client.get(f"/tickets/sprints/{done_sprint.pk}/?unit=points")
+        self.assertContains(page, "Story Points erledigt")
+
+    def test_copy_csv_export_and_import_keep_points(self):
+        from app.services.tasks import duplicate_ticket
+        from app.services.ticket_csv import export_tickets, preview_import
+
+        ticket = self.ticket("Kopieren", story_points=5)
+        self.assertEqual(duplicate_ticket(self.user, ticket.pk).story_points, 5)
+        csv_text = export_tickets(self.user, [self.project], {})
+        self.assertIn("Story Points", csv_text.splitlines()[0])
+        self.assertIn(";5;", csv_text)
+
+        preview = preview_import(
+            self.user,
+            self.project,
+            ["Titel", "Story Points"],
+            [["Neu", "8.0"], ["Falsch", "4"]],
+            ["title", "points"],
+        )
+        self.assertEqual(preview[0]["form"].cleaned_data["story_points"], 8)
+        self.assertIn("Story Points „4“ gibt es nicht", preview[1]["errors"][0])
+
+    def test_assistant_tools(self):
+        from app.services.assistant_access import TOOL_HANDLERS, ToolError
+
+        added = TOOL_HANDLERS["task_add"](
+            self.user, {"title": "Per KI", "project": "LUNORA", "story_points": 3}
+        )
+        ticket = Task.objects.get(title="Per KI")
+        self.assertEqual(ticket.story_points, 3, added)
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 13})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 13)
+        self.assertIn("Story Points: 13", TOOL_HANDLERS["ticket_get"](self.user, {"key": ticket.key}))
+        self.assertIn("13 SP", TOOL_HANDLERS["tickets_list"](self.user, {"project": "LUNORA"}))
+        # Another change keeps the estimate; null removes it, a value off the scale is refused.
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "priority": "high"})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 13)
+        with self.assertRaises(ToolError):
+            TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 4})
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": None})
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.story_points)
+
+    def test_data_export_has_points(self):
+        from app.services.data_export import _tasks
+
+        self.ticket("Export", story_points=2)
+        self.assertEqual(_tasks(self.user)["tasks"][0]["story_points"], 2)

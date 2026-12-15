@@ -22,6 +22,7 @@
     </label>
     {% endif %}
     <label>Priorität {{ form.priority }}</label>
+    <label>Story Points {{ form.story_points }}{% for error in form.story_points.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     <label>Bearbeiter {{ form.assignee }}{% for error in form.assignee.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     <label>Epic {{ form.epic }}{% for error in form.epic.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     {% if form.fields.component.queryset or form.component.errors %}<label>Komponente {{ form.component }}{% for error in form.component.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>{% endif %}

@@ -994,6 +994,8 @@ class TaskLabel(models.Model):
 
 
 class Task(models.Model):
+    # Story point estimates (LUNORA-95): the Fibonacci-like scale planning poker uses.
+    STORY_POINT_CHOICES = [(value, str(value)) for value in (0, 1, 2, 3, 5, 8, 13, 21)]
     PRIORITY_NONE = "none"
     PRIORITY_LOW = "low"
     PRIORITY_MEDIUM = "medium"
@@ -1069,6 +1071,8 @@ class Task(models.Model):
     # Where the ticket's bar starts on the project timeline (Jira's start date); optional.
     start_date = models.DateField(blank=True, null=True)
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_NONE, blank=True)
+    # The ticket's estimate in story points (LUNORA-95); None means not estimated.
+    story_points = models.PositiveSmallIntegerField(choices=STORY_POINT_CHOICES, blank=True, null=True)
     recurrence_rule = models.CharField(
         max_length=10, choices=RECURRENCE_CHOICES, default=RECURRENCE_NONE, blank=True
     )

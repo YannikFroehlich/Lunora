@@ -47,10 +47,11 @@
             </div>
             {% if board.active_sprint.goal %}<p class="sprint-goal">{{ board.active_sprint.goal }}</p>{% endif %}
         </div>
-        {% if board.burndown %}{% include "app/tickets/partials/burndown.html" %}{% endif %}
+        {% if board.burndown %}{% include "app/tickets/partials/burndown.html" with soft=True %}{% endif %}
         <div class="sprint-banner-side">
             <div class="sprint-progress-box">
                 <span class="ticket-muted"><span aria-hidden="true">{{ board.done_count }}/{{ board.sprint_total }} erledigt</span><span class="visually-hidden">{{ board.done_count }} von {{ board.sprint_total }} erledigt</span></span>
+                {% if board.points_total is not None %}<span class="ticket-muted sprint-points" title="Story Points: {{ board.points_done }} von {{ board.points_total }} erledigt"><span aria-hidden="true">{{ board.points_done }}/{{ board.points_total }} SP</span><span class="visually-hidden">{{ board.points_done }} von {{ board.points_total }} Story Points erledigt</span></span>{% endif %}
                 <progress class="ticket-progress" value="{{ board.done_count }}" max="{{ board.sprint_total|default:1 }}" aria-label="Fortschritt von {{ board.active_sprint.name }}"></progress>
             </div>
             {% if board.active_sprint_is_owner %}

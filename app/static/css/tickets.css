@@ -5406,3 +5406,36 @@ a.tickets-project-card-head {
 .ticket-import-check .ticket-dialog-foot {
   margin-top: 16px;
 }
+
+/* Story points (LUNORA-95): a small round chip on cards, drawer and backlog rows. */
+.ticket-points {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.25rem;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sprint-points {
+  white-space: nowrap;
+}
+
+/* Tickets / Story Points switch of the burndown and the velocity. */
+.burndown-unit {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.burndown-unit a[aria-current="true"] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-text);
+}

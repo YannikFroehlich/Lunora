@@ -10,6 +10,7 @@ menu (LUNORA-113), as on the board's cards.{% endcomment %}
     <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
     <a class="board-backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
     {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
+    {% include "app/tickets/partials/story_points.html" with points=card.story_points %}
     {% if card.task.user_id == request.user.pk and active_sprint %}
     <form method="post" action="{% url 'tasks' %}">
         {% csrf_token %}

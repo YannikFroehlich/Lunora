@@ -466,6 +466,22 @@
                 </form>
                 {% elif card.priority %}{{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}
             </dd>
+            {% if ticket.kind != "epic" and not ticket.parent_id %}
+            <dt>Story Points</dt>
+            <dd>
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-story-points-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="story_points">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.story_points }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">Keine Schätzung</span>{% endif %}
+            </dd>
+            {% endif %}
             {% if inline_form and ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
             <dt>Typ</dt>
             <dd>

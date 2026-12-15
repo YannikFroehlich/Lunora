@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Story Points als Schätzung (0, 1, 2, 3, 5, 8, 13, 21). Sie lassen sich im Dialog, direkt auf der Ticketseite und im Backlog für mehrere Tickets auf einmal setzen und stehen auf Board-Karten und im Backlog. Sprint-Kopf, Backlog-Sprints und Sprint-Bericht zeigen die erledigten von allen Punkten; Burndown und Velocity lassen sich auf Punkte umschalten. Auch Verlauf, Kopieren, CSV, Datenexport und die KI-Werkzeuge kennen das Feld (LUNORA-95).
 - Ticket-Board: Auch die Tickets im Backlog-Bereich unter dem Board haben jetzt das Rechtsklick-Menü (Öffnen, Status, Priorität, Papierkorb), zusätzlich „Ins Board“ mit Wahl der Spalte. Shift+F10 oder die Kontextmenü-Taste öffnen es per Tastatur (LUNORA-113).
 - Ticket-Board: Der Backlog-Bereich unter dem Board hat keine eigene Scrollleiste mehr und wird so lang wie nötig. Bei vielen Tickets kommen zuerst 30, weitere laden beim Scrollen nach. Die Suche im Backlog durchsucht jetzt alle Tickets, nicht nur die geladenen (LUNORA-93).
 - Ticket-Bereich: Auf dem Handy stehen die Projekt-Filter nicht mehr als lange Chip-Reihe über Board, Backlog und Zeitachse, sondern in einem Auswahlmenü, dessen Knopf die aktuelle Auswahl zeigt (LUNORA-94).

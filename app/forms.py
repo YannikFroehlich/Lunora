@@ -1150,6 +1150,13 @@ class TaskForm(forms.ModelForm):
         input_formats=["%Y-%m-%d"],
     )
     recurrence_count = forms.IntegerField(label="Noch … Mal", required=False, min_value=1, max_value=999)
+    story_points = forms.TypedChoiceField(
+        label="Story Points",
+        choices=[("", "Keine Schätzung"), *Task.STORY_POINT_CHOICES],
+        coerce=int,
+        empty_value=None,
+        required=False,
+    )
 
     class Meta:
         model = Task
@@ -1164,6 +1171,7 @@ class TaskForm(forms.ModelForm):
             "component",
             "parent",
             "priority",
+            "story_points",
             "labels",
             "recurrence_rule",
             "recurrence_interval",
@@ -1230,6 +1238,14 @@ class TaskForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        # Only the ticket dialogs send story points (LUNORA-95); a form without the field, such as the
+        # task page's, keeps the estimate instead of clearing it.
+        if self.is_bound and "story_points" not in self.data and self.instance.pk:
+            cleaned_data["story_points"] = self.instance.story_points
+        # Points count for the sprint's stories, tasks and bugs: an epic or a subtask carries none, or
+        # sprint sums would count the same work twice.
+        if cleaned_data.get("kind") == Task.KIND_EPIC or cleaned_data.get("parent"):
+            cleaned_data["story_points"] = None
         # Weekdays only mean something for weekly tasks; stored sorted as "0,3".
         weekdays = cleaned_data.get("recurrence_weekdays") or []
         if cleaned_data.get("recurrence_rule") != "WEEKLY":
@@ -1321,6 +1337,7 @@ INLINE_TICKET_FIELDS = (
     "epic",
     "component",
     "assignee",
+    "story_points",
     "due_at",
     "labels",
 )
@@ -1359,6 +1376,7 @@ def inline_ticket_form(task, user):
         "epic": "Epic",
         "component": "Komponente",
         "assignee": "Bearbeiter",
+        "story_points": "Story Points",
     }
     for name, label in names.items():
         form.fields[name].widget.attrs.update({"aria-label": label, "data-submit-on-change": ""})

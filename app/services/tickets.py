@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, CharField, Count, F, IntegerField, Q, Value, When
+from django.db.models import Case, CharField, Count, F, IntegerField, Q, Sum, Value, When
 from django.db.models.functions import Cast, Concat, Lower
 from django.urls import reverse
 from django.utils import timezone
@@ -336,6 +336,7 @@ def ticket_card(ticket, user, now):
         "resolution": ticket.resolution_label if ticket.is_undone_resolution else "",
         "priority": ticket.priority if ticket.priority != Task.PRIORITY_NONE else "",
         "priority_label": ticket.get_priority_display(),
+        "story_points": ticket.story_points,
         "epic": ticket.epic,
         "component": ticket.component,
         "sprint": ticket.sprint,
@@ -350,6 +351,22 @@ def ticket_card(ticket, user, now):
         "subtask_done": getattr(ticket, "subtask_done", 0),
         "comment_count": getattr(ticket, "comment_count", 0),
     }
+
+
+def story_point_sums(tickets):
+    """Story points of ``tickets`` in all and of the done ones (LUNORA-95). ``points_total`` is None
+    when none is estimated, so a sprint without estimates shows no "0 Punkte"; a ticket that was
+    closed without being done ("Duplikat", LUNORA-99) counts as not done."""
+    total = done = 0
+    estimated = False
+    for ticket in tickets:
+        if ticket.story_points is None:
+            continue
+        estimated = True
+        total += ticket.story_points
+        if ticket.is_done and not ticket.is_undone_resolution:
+            done += ticket.story_points
+    return {"points_total": total if estimated else None, "points_done": done}
 
 
 def board_annotations(tickets):
@@ -661,17 +678,21 @@ def _done_at(moment, ticket, events):
     return ticket.is_done and (ticket.completed_at is None or ticket.completed_at <= moment)
 
 
-def _open_at(moment, histories):
+def _open_at(moment, histories, points=False):
+    """Open tickets at ``moment``, or with ``points`` their story points (unestimated ones count 0)."""
     return sum(
-        1
+        (ticket.story_points or 0) if points else 1
         for ticket, intervals, status_events in histories
         if any(start <= moment and (end is None or moment < end) for start, end in intervals)
         and not _done_at(moment, ticket, status_events)
     )
 
 
-def sprint_burndown(user, sprint, projects, *, now=None):
+def sprint_burndown(user, sprint, projects, *, now=None, points=False):
     """Open tickets per day of ``sprint`` against the ideal line from its start to its end date.
+
+    With ``points`` the chart counts the open tickets' story points instead (LUNORA-95), each ticket
+    with its current estimate.
 
     Counts top-level, non-epic tickets of ``projects`` the user sees, at the end of each day in the
     user's timezone, from the status and sprint changes in the ticket history. A sprint without an end
@@ -725,12 +746,12 @@ def sprint_burndown(user, sprint, projects, *, now=None):
     first_day = max(start, max(last_day, end or start) - timedelta(days=BURNDOWN_MAX_DAYS - 1))
     axis_end = max(last_day, end or last_day)
     days = [first_day + timedelta(days=offset) for offset in range((axis_end - first_day).days + 1)]
-    start_value = _open_at(day_end(start), histories)
+    start_value = _open_at(day_end(start), histories, points)
     span = (end - start).days if end else 0
 
     rows = []
     for day in days:
-        actual = _open_at(day_end(day), histories) if day <= last_day else None
+        actual = _open_at(day_end(day), histories, points) if day <= last_day else None
         ideal = None
         if end and day <= end:
             ideal = round(start_value * (1 - (day - start).days / span), 1)
@@ -776,7 +797,8 @@ def sprint_burndown(user, sprint, projects, *, now=None):
         ideal_line = None
     ticks = sorted({0, top, *([round(top / 2)] if top >= 4 else [])})
     current = next(row for row in reversed(rows) if row["actual"] is not None)
-    summary = f"{current['actual']} von {start_value} Tickets offen am {current['label']}"
+    unit = "Story Points" if points else "Tickets"
+    summary = f"{current['actual']} von {start_value} {unit} offen am {current['label']}"
     if current["ideal"] is not None:
         summary += f", Ideal {current['ideal_label']}"
     return {
@@ -799,6 +821,9 @@ def sprint_burndown(user, sprint, projects, *, now=None):
         "end_label": rows[-1]["label"],
         "start_value": start_value,
         "summary": summary,
+        "points": points,
+        # The switch to points only appears once a ticket of the sprint is estimated.
+        "has_points": points or any(ticket.story_points is not None for ticket, _i, _e in histories),
     }
 
 
@@ -1025,6 +1050,8 @@ def ticket_board(user, projects, params, *, grouped=False):
         "wip_limits": wip_limits,
         "wip_stage_fields": wip_stage_fields,
         "open_count": open_count,
+        # Story points of the sprint's tickets (LUNORA-95).
+        **story_point_sums(card["task"] for cards in columns.values() for card in cards),
         "overdue_count": overdue_count,
         "done_count": done_count,
         "own_done_count": own_done_count,
@@ -1033,7 +1060,11 @@ def ticket_board(user, projects, params, *, grouped=False):
         "active_sprint": active_sprint,
         "active_sprint_meta": _sprint_meta(active_sprint, user, today) if active_sprint else None,
         "active_sprint_is_owner": bool(active_sprint and active_sprint.owner_id == user.pk),
-        "burndown": sprint_burndown(user, active_sprint, projects, now=now) if active_sprint else None,
+        "burndown": sprint_burndown(
+            user, active_sprint, projects, now=now, points=params.get("unit") == "points"
+        )
+        if active_sprint
+        else None,
         "sprint_total": sprint_total,
         "sprint_percent": sprint_percent,
         "sprint_tabs": sprint_tabs,
@@ -1048,10 +1079,11 @@ def ticket_board(user, projects, params, *, grouped=False):
 VELOCITY_SPRINTS = 6
 
 
-def sprint_report(user, sprint, *, now=None):
+def sprint_report(user, sprint, *, now=None, points=False):
     """A sprint looked back on: which tickets were done in it, which were still open when it ended and
     where they went, the completion rate, the final burndown and the velocity of the owner's last
-    completed sprints. Covers the top-level, non-epic tickets the user sees, over all their projects."""
+    completed sprints. Covers the top-level, non-epic tickets the user sees, over all their projects.
+    With ``points`` the burndown and the velocity count story points instead of tickets (LUNORA-95)."""
     now = now or timezone.now()
     today = localtime_for_user(now, user).date()
     projects = list(visible_projects(user))
@@ -1090,14 +1122,15 @@ def sprint_report(user, sprint, *, now=None):
     )
     if sprint.state == Sprint.STATE_COMPLETED and sprint not in completed:
         completed = [sprint, *completed[: VELOCITY_SPRINTS - 1]]
-    done_counts = dict(
-        Task.objects.filter(sprint__in=completed, parent__isnull=True, is_done=True)
+    done_counts = {
+        sprint_id: value or 0
+        for sprint_id, value in Task.objects.filter(sprint__in=completed, parent__isnull=True, is_done=True)
         .exclude(kind=Task.KIND_EPIC)
         .exclude(resolution__in=Task.UNDONE_RESOLUTIONS)
         .order_by()
         .values_list("sprint_id")
-        .annotate(Count("pk"))
-    )
+        .annotate(Sum("story_points") if points else Count("pk"))
+    }
     velocity_top = max([1, *done_counts.values()])
     velocity = [
         {
@@ -1118,7 +1151,9 @@ def sprint_report(user, sprint, *, now=None):
         "committed": committed,
         "not_done": len(moved) + len(still_open),
         "percent": round(len(done) * 100 / committed) if committed else 0,
-        "burndown": sprint_burndown(user, sprint, projects, now=now),
+        "burndown": sprint_burndown(user, sprint, projects, now=now, points=points),
+        "points": points,
+        **story_point_sums(card["task"] for card in [*done, *still_open, *moved]),
         "velocity": velocity,
         "velocity_average": round(sum(row["done"] for row in velocity) / len(velocity), 1) if velocity else 0,
     }
@@ -1336,6 +1371,7 @@ def ticket_backlog(user, projects, params):
                     "sprint": sprint,
                     "meta": _sprint_meta(sprint, user, today),
                     "cards": rows,
+                    **story_point_sums(card["task"] for card in rows),
                     "done": done,
                     "open": total - done,
                     "total": total,
@@ -1444,6 +1480,7 @@ def ticket_backlog(user, projects, params):
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
         "priority_choices": Task.PRIORITY_CHOICES,
+        "story_point_choices": Task.STORY_POINT_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
         "components": list(
             ProjectComponent.objects.filter(
@@ -1579,6 +1616,21 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             task.priority = value
             task.save(update_fields=["priority", "updated_at"])
             record_ticket_changes(task, before, user, fields=("priority",))
+            changed += 1
+        return changed
+    if action == "points":
+        # Story points (LUNORA-95): "" clears the estimate; epics and subtasks carry none.
+        points = int(value) if str(value).isdigit() else None
+        if value and points not in dict(Task.STORY_POINT_CHOICES):
+            return 0
+        changed = 0
+        for task in own.exclude(kind=Task.KIND_EPIC).filter(parent__isnull=True):
+            if task.story_points == points:
+                continue
+            before = ticket_snapshot(task)
+            task.story_points = points
+            task.save(update_fields=["story_points", "updated_at"])
+            record_ticket_changes(task, before, user, fields=("story_points",))
             changed += 1
         return changed
     if action in ("label_add", "label_remove"):

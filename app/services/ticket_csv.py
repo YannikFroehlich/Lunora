@@ -38,6 +38,7 @@ EXPORT_COLUMNS = [
     "Status",
     "Lösung",
     "Priorität",
+    "Story Points",
     "Bearbeiter",
     "Melder",
     "Epic",
@@ -60,6 +61,7 @@ IMPORT_FIELDS = {
     "kind": "Typ",
     "status": "Status",
     "priority": "Priorität",
+    "points": "Story Points",
     "assignee": "Bearbeiter",
     "labels": "Labels",
     "epic": "Epic",
@@ -84,6 +86,11 @@ HEADER_ALIASES = {
     "priorität": "priority",
     "prioritaet": "priority",
     "priority": "priority",
+    "story points": "points",
+    "story point estimate": "points",
+    "storypoints": "points",
+    "sp": "points",
+    "punkte": "points",
     "bearbeiter": "assignee",
     "assignee": "assignee",
     "labels": "labels",
@@ -165,6 +172,7 @@ def export_tickets(user, projects, params):
                 dict(Task.STATUS_CHOICES).get(task.stage, task.stage),
                 task.resolution_label if task.is_done and task.resolution else "",
                 task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
+                "" if task.story_points is None else task.story_points,
                 display_name(task.assignee) if task.assignee_id else "",
                 display_name(task.user),
                 task.epic.key if task.epic_id else "",
@@ -320,6 +328,17 @@ def _row_data(row, mapping, project, lookups):
         "priority", lambda value: set_value("priority", _choice(value, Task.PRIORITY_CHOICES, " Priorität"))
     )
     check("status", lambda value: extra.update(status=_choice(value, Task.STATUS_CHOICES, "r Status")))
+
+    def points(value):
+        # "5" or a Jira export's "5.0" (LUNORA-95); only the scale's values.
+        number = value.replace(",", ".")
+        number = number[: -len(".0")] if number.endswith(".0") else number
+        if not number.isdigit() or int(number) not in dict(Task.STORY_POINT_CHOICES):
+            allowed = ", ".join(label for _value, label in Task.STORY_POINT_CHOICES)
+            raise ValidationError(f"Story Points „{value}“ gibt es nicht (erlaubt: {allowed}).")
+        data["story_points"] = int(number)
+
+    check("points", points)
     check("assignee", lambda value: set_value("assignee", lookups.person(value)))
 
     def labels(value):

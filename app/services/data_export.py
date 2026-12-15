@@ -568,6 +568,7 @@ def _tasks(user, archive=None):
                 "description": task.description,
                 "due_at": task.due_at,
                 "priority": task.priority,
+                "story_points": task.story_points,
                 "recurrence_rule": task.recurrence_rule,
                 "recurrence_interval": task.recurrence_interval,
                 "recurrence_weekdays": task.recurrence_weekdays,
