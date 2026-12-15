@@ -1241,6 +1241,8 @@ function initBackgroundRefresh() {
       // A soft page navigation (LUNORA-87) went elsewhere meanwhile: this answer is for the old page.
       if (next === known || isBusy() || window.location.href !== asked) return;
       const disclosures = rememberDisclosures();
+      // Something changed elsewhere: pages fetched ahead may predate it (LUNORA-88).
+      clearSoftPagePrefetches();
       swapping = true;
       try {
         swapSoftRegions(fresh, { keepFlash: true });
@@ -1275,6 +1277,8 @@ function nativeSubmit(form, submitter) {
 }
 
 async function softSubmit(form, submitter) {
+  // Pages fetched ahead may not show this change yet (LUNORA-88).
+  clearSoftPagePrefetches();
   const body = new FormData(form, submitter);
   const sequence = ++softSequence;
   const inRegion = Boolean(form.closest(SOFT_REGION));
@@ -1491,6 +1495,107 @@ function rememberSoftPageScroll() {
   softPageScroll.set(softPageEntry, window.scrollY);
 }
 
+// The answer as plain data, so a prefetched one can be used later and by one caller only.
+async function loadSoftPage(href, signal) {
+  const answer = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" }, signal });
+  return {
+    ok: answer.ok,
+    url: answer.url,
+    redirected: answer.redirected,
+    type: answer.headers.get("Content-Type") || "",
+    html: await answer.text(),
+  };
+}
+
+// Prefetch (LUNORA-88): a link inside a soft page is fetched while the pointer rests on it or as
+// soon as it is pressed, so the page is often there by the time the click lands. Only a few,
+// short-lived entries are kept, each used once, and every change made on the page (a soft submit,
+// a background refresh that found news) drops them, so a prefetched page is never staler than the
+// moment of the hover. Not with the browser's data saver on.
+const SOFT_PAGE_PREFETCH_TTL = 10000;
+const SOFT_PAGE_PREFETCH_MAX = 6;
+const softPagePrefetches = new Map();
+
+function softPagePrefetchKey(href) {
+  const url = new URL(href);
+  url.hash = "";
+  return url.href;
+}
+
+function takeSoftPagePrefetch(href) {
+  const key = softPagePrefetchKey(href);
+  const entry = softPagePrefetches.get(key);
+  softPagePrefetches.delete(key);
+  return entry && Date.now() - entry.at < SOFT_PAGE_PREFETCH_TTL ? entry.promise : null;
+}
+
+function prefetchSoftPage(href) {
+  const key = softPagePrefetchKey(href);
+  // The page on screen is fresh enough; a click on it fetches anew.
+  if (navigator.connection?.saveData || key === softPagePrefetchKey(window.location.href)) return;
+  const entry = softPagePrefetches.get(key);
+  if (entry && Date.now() - entry.at < SOFT_PAGE_PREFETCH_TTL) return;
+  const promise = loadSoftPage(key);
+  // A failed prefetch is forgotten; the click then fetches on its own.
+  promise.catch(() => {
+    if (softPagePrefetches.get(key)?.promise === promise) softPagePrefetches.delete(key);
+  });
+  softPagePrefetches.set(key, { promise, at: Date.now() });
+  while (softPagePrefetches.size > SOFT_PAGE_PREFETCH_MAX) {
+    softPagePrefetches.delete(softPagePrefetches.keys().next().value);
+  }
+}
+
+function clearSoftPagePrefetches() {
+  softPagePrefetches.clear();
+}
+
+// The link a click on this element would follow softly, if any.
+function softPageLink(element) {
+  const link = element?.closest?.("a[href]");
+  if (!link?.closest(SOFT_PAGE) || link.target || link.hasAttribute("download")) return null;
+  if (link.hasAttribute("data-no-soft") || link.hasAttribute("data-soft-link")) return null;
+  const url = new URL(link.href);
+  if (!softPageAllows(url)) return null;
+  // Only the #hash changes: the browser jumps there on its own.
+  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return null;
+  return link;
+}
+
+let softPageHover = null;
+document.addEventListener("mouseover", (event) => {
+  const link = softPageLink(event.target);
+  if (!link || softPageHover?.link === link) return;
+  window.clearTimeout(softPageHover?.timer);
+  softPageHover = { link, timer: window.setTimeout(() => prefetchSoftPage(link.href), 65) };
+});
+document.addEventListener("mouseout", (event) => {
+  if (!softPageHover || softPageHover.link.contains(event.relatedTarget)) return;
+  window.clearTimeout(softPageHover.timer);
+  softPageHover = null;
+});
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.button !== 0) return;
+    // Pressed: the hover's own prefetch would only come late and twice.
+    window.clearTimeout(softPageHover?.timer);
+    const link = softPageLink(event.target);
+    if (link) prefetchSoftPage(link.href);
+  },
+  { passive: true },
+);
+
+// Instant feedback (LUNORA-88): in a navigation that marks its current page (the sidebar, tabs),
+// the clicked link is marked at once instead of when the answer arrives.
+function markSoftPagePending(link) {
+  const group = link.closest("nav, [role=tablist]");
+  const current = group?.querySelector('a[aria-current="page"]');
+  if (!current || current === link) return;
+  current.removeAttribute("aria-current");
+  link.setAttribute("aria-current", "page");
+}
+
 async function softPageNavigate(url, { push }) {
   const page = document.querySelector(SOFT_PAGE);
   if (!page) {
@@ -1506,14 +1611,10 @@ async function softPageNavigate(url, { push }) {
   const loading = window.setTimeout(() => document.documentElement.classList.add("is-soft-loading"), 150);
   page.setAttribute("aria-busy", "true");
   let response;
-  let html;
   try {
-    response = await fetch(target.href, {
-      credentials: "same-origin",
-      headers: { Accept: "text/html" },
-      signal: softPageController.signal,
-    });
-    html = await response.text();
+    // A page fetched ahead (hover, pointerdown; LUNORA-88) is used once, even if still on its way.
+    const ahead = takeSoftPagePrefetch(target.href);
+    response = await (ahead || loadSoftPage(target.href, softPageController.signal));
   } catch (error) {
     if (error.name !== "AbortError") window.location.assign(target.href);
     return;
@@ -1528,8 +1629,8 @@ async function softPageNavigate(url, { push }) {
   const finalUrl = new URL(response.url);
   finalUrl.hash = target.hash;
   const fresh =
-    response.ok && (response.headers.get("Content-Type") || "").includes("text/html")
-      ? new DOMParser().parseFromString(html, "text/html")
+    response.ok && response.type.includes("text/html")
+      ? new DOMParser().parseFromString(response.html, "text/html")
       : null;
   const freshPage = fresh?.querySelector(SOFT_PAGE);
   if (!freshPage || freshPage.id !== page.id || softPageAssets(fresh) !== softPageAssets(document)) {
@@ -1605,15 +1706,11 @@ async function softPageNavigate(url, { push }) {
 window.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const link = event.target.closest?.("a[href]");
-  if (!link?.closest(SOFT_PAGE) || link.target || link.hasAttribute("download")) return;
-  if (link.hasAttribute("data-no-soft") || link.hasAttribute("data-soft-link")) return;
-  const url = new URL(link.href);
-  if (!softPageAllows(url)) return;
-  // Only the #hash changes: the browser jumps there on its own.
-  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+  const link = softPageLink(event.target);
+  if (!link) return;
   event.preventDefault();
-  softPageNavigate(url.href, { push: true });
+  markSoftPagePending(link);
+  softPageNavigate(link.href, { push: true });
 });
 
 window.addEventListener("submit", (event) => {

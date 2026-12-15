@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Seiten im Ticketbereich werden schon geladen, während die Maus auf einem Link ruht oder er angetippt wird, und der angeklickte Eintrag in Seitenleiste oder Tabs ist sofort markiert. Seitenwechsel fühlen sich dadurch deutlich schneller an (LUNORA-88).
 - Tickets: Filter, Projekt-Chips, Tabs, Sortierung und die Links in der Seitenleiste wechseln die Ansicht ohne komplettes Neuladen der Seite. Board, Backlog, Zeitachse, Archiv, Projektseiten und Tickets tauschen nur den Inhalt, Zurück/Vor und die Scroll-Position funktionieren weiter, und bei langsamer Verbindung zeigt ein Balken oben den Ladestand (LUNORA-87).
 - Ticket-Releases: Die Release-Seite eines Projekts und die Release-Auswahl am Ticket zeigen die neuesten Releases oben (noch nicht datierte zuerst), statt dass man zum neuesten ganz nach unten scrollen muss (LUNORA-86).
 - Ticket-Seitenleiste: Projekte ohne eigenes Bild zeigen wieder ihr kleines Farbquadrat statt eines breiten Farbbalkens (LUNORA-85).
