@@ -24,6 +24,7 @@ ACTION_MAX_LENGTH = RetroAction._meta.get_field("title").max_length
 ACTION_DESCRIPTION_MAX_LENGTH = RetroAction._meta.get_field("description").max_length
 # Per participant and minute; generous for clicking votes, tight enough to stop a script.
 ACTIONS_PER_MINUTE = 120
+CURSORS_PER_MINUTE = 180
 JOINS_PER_HOUR = 30
 OWNER_FORMS = {
     "retro_phase",
@@ -391,9 +392,19 @@ def retro_board(request, board_id):
         raise Http404
     if request.method == "GET" and "version" in request.GET:
         return JsonResponse({"version": retro.board_version(board)}, headers={"Cache-Control": "no-store"})
+    if request.method == "GET" and "canvas_state" in request.GET:
+        return JsonResponse(
+            retro.canvas_live_state(board, participant), headers={"Cache-Control": "no-store"}
+        )
 
     if request.method == "POST":
         form_name = request.POST.get("form_name", "")
+        if form_name == "retro_cursor":
+            if count_hit(f"retro-cursor:{participant.pk}", 60) <= CURSORS_PER_MINUTE:
+                retro.update_canvas_cursor(
+                    board, participant, request.POST.get("pos_x"), request.POST.get("pos_y")
+                )
+            return JsonResponse({"ok": True})
         if count_hit(f"retro-post:{participant.pk}", 60) > ACTIONS_PER_MINUTE:
             django_messages.error(request, "Zu viele Aktionen. Bitte warte kurz.")
             return redirect("retro_board", board_id=board.pk)

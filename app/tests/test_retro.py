@@ -832,3 +832,40 @@ class RetroCanvasModelTests(TestCase):
         self.client.post(url, {"form_name": "retro_card_tone", "card_id": card.pk, "tone": "violet"})
         card.refresh_from_db()
         self.assertEqual(card.tone, "violet")
+
+    def test_canvas_live_state_and_participant_cursors(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Live-Fläche",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_BALLOON,
+        )
+        guest = Client()
+        guest.post(f"/retro/join/{board.join_token}/", {"name": "Kim"})
+        url = f"/tools/retro/{board.pk}/"
+
+        self.client.post(
+            url, {"form_name": "retro_card_add", "text": "Schneller Build", "pos_x": "200", "pos_y": "180"}
+        )
+        card = board.cards.get()
+
+        # Guest sends a cursor position; owner sees Kim's cursor, guest does not see their own.
+        cursor_resp = guest.post(
+            url,
+            {"form_name": "retro_cursor", "pos_x": "640", "pos_y": "320"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(cursor_resp.status_code, 200)
+
+        owner_state = self.client.get(f"{url}?canvas_state=1").json()
+        self.assertEqual(owner_state["phase"], "collect")
+        self.assertEqual(owner_state["positions"][0]["id"], card.pk)
+        self.assertEqual((owner_state["positions"][0]["x"], owner_state["positions"][0]["y"]), (200, 180))
+        self.assertEqual(len(owner_state["cursors"]), 1)
+        self.assertEqual(owner_state["cursors"][0]["name"], "Kim")
+        self.assertEqual((owner_state["cursors"][0]["x"], owner_state["cursors"][0]["y"]), (640, 320))
+
+        guest_state = guest.get(f"{url}?canvas_state=1").json()
+        self.assertEqual(guest_state["cursors"], [])

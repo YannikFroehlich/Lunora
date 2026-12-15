@@ -5,9 +5,11 @@ session (``retro_guests``), which is what identifies them on later requests."""
 
 import re
 import secrets
+import time
 from collections import defaultdict
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -398,6 +400,70 @@ def set_card_tone(board, participant, card, tone):
     card.tone = _tone(tone)
     card.save(update_fields=["tone"])
     return None
+
+
+CURSOR_TTL_SECONDS = 12
+
+
+def _cursor_cache_key(board_id):
+    return f"retro-canvas-cursors:{board_id}"
+
+
+def update_canvas_cursor(board, participant, pos_x, pos_y):
+    """Store a participant's latest canvas cursor position in cache (no DB write)."""
+    if board.mode != RetroBoard.MODE_CANVAS:
+        return
+    try:
+        x = max(0, min(int(round(float(pos_x))), CANVAS_WIDTH))
+        y = max(0, min(int(round(float(pos_y))), CANVAS_HEIGHT))
+    except (TypeError, ValueError):
+        return
+    now = time.time()
+    key = _cursor_cache_key(board.pk)
+    cursors = cache.get(key) or {}
+    fresh = {pid: data for pid, data in cursors.items() if now - data.get("ts", 0) <= CURSOR_TTL_SECONDS}
+    name = participant_name(participant)
+    fresh[str(participant.pk)] = {
+        "name": name,
+        "initials": initials(name),
+        "x": x,
+        "y": y,
+        "ts": now,
+    }
+    cache.set(key, fresh, timeout=CURSOR_TTL_SECONDS * 2)
+
+
+def canvas_live_state(board, participant):
+    """Lightweight JSON snapshot for canvas live sync: card positions and active participant cursors."""
+    now = time.time()
+    cursors_raw = cache.get(_cursor_cache_key(board.pk)) or {}
+    cursors = [
+        {
+            "id": pid,
+            "name": data["name"],
+            "initials": data["initials"],
+            "x": data["x"],
+            "y": data["y"],
+        }
+        for pid, data in cursors_raw.items()
+        if pid != str(participant.pk) and now - data.get("ts", 0) <= CURSOR_TTL_SECONDS
+    ]
+    positions = [
+        {
+            "id": card.pk,
+            "x": card.pos_x if card.pos_x is not None else 60,
+            "y": card.pos_y if card.pos_y is not None else 80,
+            "tone": card.tone or card.column.tone,
+            "column_id": card.column_id,
+        }
+        for card in board.cards.filter(group__isnull=True).select_related("column")
+    ]
+    return {
+        "version": board_version(board),
+        "phase": board.phase,
+        "positions": positions,
+        "cursors": cursors,
+    }
 
 
 def can_change_card(board, participant, card):

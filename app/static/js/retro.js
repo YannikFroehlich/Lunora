@@ -2,6 +2,8 @@
 // owner's settings dialog. Forms post normally (soft submit); this only adds the extras.
 (function () {
   const POLL_INTERVAL_MS = 3000;
+  const CANVAS_SYNC_MS = 1200;
+  const CURSOR_SEND_MS = 250;
   const region = () => document.querySelector("[data-retro-board]");
   let dragged = null;
   let polling = false;
@@ -529,6 +531,93 @@
     canvasState.keyMoveTimer = setTimeout(() => postCardMove(sticky.dataset.retroSticky, x, y), 220);
   });
 
+  // ---- live canvas position sync & participant cursors (LUNORA-108).
+  let lastCursorSentAt = 0;
+  let canvasSyncing = false;
+
+  function renderCursors(cursors) {
+    const layer = document.querySelector("[data-retro-cursors]");
+    if (!layer) return;
+    layer.replaceChildren(
+      ...cursors.map((cursor) => {
+        const el = document.createElement("span");
+        el.className = "retro-cursor";
+        el.style.left = `${cursor.x}px`;
+        el.style.top = `${cursor.y}px`;
+        el.textContent = cursor.name || cursor.initials || "?";
+        return el;
+      }),
+    );
+  }
+
+  async function syncCanvasLive() {
+    const els = getCanvasEls();
+    const board = region();
+    if (!els || !board || canvasSyncing || document.visibilityState !== "visible") return;
+    canvasSyncing = true;
+    try {
+      const response = await fetch(`${window.location.pathname}?canvas_state=1`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      renderCursors(data.cursors || []);
+
+      const existingIds = new Set();
+      let structureChanged = false;
+      (data.positions || []).forEach((item) => {
+        const id = String(item.id);
+        existingIds.add(id);
+        const el = document.querySelector(`[data-retro-sticky="${id}"]`);
+        if (!el) {
+          structureChanged = true;
+          return;
+        }
+        // Never move a sticky note while the local user is dragging or editing it.
+        if (canvasState.draggingSticky === id || el.querySelector("details[open]")) return;
+        if (Number(el.dataset.posX) !== item.x || Number(el.dataset.posY) !== item.y) {
+          el.style.left = `${item.x}px`;
+          el.style.top = `${item.y}px`;
+          el.dataset.posX = String(item.x);
+          el.dataset.posY = String(item.y);
+        }
+      });
+      document.querySelectorAll("[data-retro-sticky]").forEach((el) => {
+        if (!existingIds.has(el.dataset.retroSticky)) structureChanged = true;
+      });
+      if (structureChanged && !isBusy(board)) {
+        const page = await fetch(window.location.href, { credentials: "same-origin", cache: "no-store" });
+        if (page.ok && !page.redirected && !isBusy(board)) {
+          window.lunoraSwapSoftRegions(new DOMParser().parseFromString(await page.text(), "text/html"));
+        }
+      }
+    } catch {
+      // Offline or transient error; next tick retries.
+    } finally {
+      canvasSyncing = false;
+    }
+  }
+
+  document.addEventListener("pointermove", (event) => {
+    const viewport = event.target.closest?.("[data-retro-canvas-viewport]");
+    if (!viewport || document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (now - lastCursorSentAt < CURSOR_SEND_MS) return;
+    lastCursorSentAt = now;
+    const pos = clientToCanvas(event.clientX, event.clientY);
+    fetch(window.location.href, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrfToken(), Accept: "application/json" },
+      body: new URLSearchParams({
+        form_name: "retro_cursor",
+        pos_x: String(pos.x),
+        pos_y: String(pos.y),
+      }),
+    }).catch(() => {});
+  });
+
   document.addEventListener("lunora:soft-update", () => {
     syncPresent();
     tickTimer();
@@ -544,5 +633,6 @@
   if (getCanvasEls()) fitCanvas();
   setInterval(tickTimer, 1000);
   setInterval(poll, POLL_INTERVAL_MS);
+  setInterval(syncCanvasLive, CANVAS_SYNC_MS);
   document.addEventListener("visibilitychange", poll);
 })();
