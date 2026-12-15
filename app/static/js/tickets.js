@@ -805,9 +805,12 @@ const BULK_CONFIRM_FROM = 10;
   document.addEventListener("lunora:soft-update", closeMenu);
 })();
 
-// Small selects that save on change (release and sprint on the ticket page).
+// Small fields that save on change (release, sprint, story points on the ticket page).
 document.addEventListener("change", (event) => {
-  if (event.target.matches("select[data-submit-on-change]")) event.target.form.requestSubmit();
+  if (event.target.matches("select[data-submit-on-change], input[data-submit-on-change]")) {
+    if (event.target.checkValidity()) event.target.form.requestSubmit();
+    else event.target.reportValidity();
+  }
 });
 
 // Timeline: drag a bar to move the ticket's dates, drag its right edge to move the end only.

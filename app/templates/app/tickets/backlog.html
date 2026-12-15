@@ -58,10 +58,7 @@
     </select>
     <button class="ghost-button" type="submit" name="bulk_action" value="priority">Priorität setzen</button>
     <label class="visually-hidden" for="bulk-points">Story Points setzen</label>
-    <select class="yf-select is-sm is-auto" id="bulk-points" name="bulk_points">
-        <option value="">Keine Schätzung</option>
-        {% for value, name in backlog.story_point_choices %}<option value="{{ value }}">{{ name }} SP</option>{% endfor %}
-    </select>
+    <input class="backlog-bulk-points" id="bulk-points" name="bulk_points" type="number" min="0" max="{{ backlog.story_point_max }}" inputmode="numeric" placeholder="SP" title="Leer lassen nimmt die Schätzung weg">
     <button class="ghost-button" type="submit" name="bulk_action" value="points">Punkte setzen</button>
     {% if backlog.labels %}
     <label class="visually-hidden" for="bulk-label">Label</label>

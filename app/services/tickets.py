@@ -1480,7 +1480,7 @@ def ticket_backlog(user, projects, params):
         "count": len(cards),
         "status_choices": Task.STATUS_CHOICES,
         "priority_choices": Task.PRIORITY_CHOICES,
-        "story_point_choices": Task.STORY_POINT_CHOICES,
+        "story_point_max": Task.STORY_POINT_MAX,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
         "components": list(
             ProjectComponent.objects.filter(
@@ -1620,8 +1620,9 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
         return changed
     if action == "points":
         # Story points (LUNORA-95): "" clears the estimate; epics and subtasks carry none.
-        points = int(value) if str(value).isdigit() else None
-        if value and points not in dict(Task.STORY_POINT_CHOICES):
+        value = str(value).strip()
+        points = int(value) if value.isdigit() else None
+        if value and (points is None or points > Task.STORY_POINT_MAX):
             return 0
         changed = 0
         for task in own.exclude(kind=Task.KIND_EPIC).filter(parent__isnull=True):

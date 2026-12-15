@@ -330,12 +330,13 @@ def _row_data(row, mapping, project, lookups):
     check("status", lambda value: extra.update(status=_choice(value, Task.STATUS_CHOICES, "r Status")))
 
     def points(value):
-        # "5" or a Jira export's "5.0" (LUNORA-95); only the scale's values.
+        # "5" or a Jira export's "5.0" (LUNORA-95); whole numbers up to STORY_POINT_MAX (LUNORA-117).
         number = value.replace(",", ".")
         number = number[: -len(".0")] if number.endswith(".0") else number
-        if not number.isdigit() or int(number) not in dict(Task.STORY_POINT_CHOICES):
-            allowed = ", ".join(label for _value, label in Task.STORY_POINT_CHOICES)
-            raise ValidationError(f"Story Points „{value}“ gibt es nicht (erlaubt: {allowed}).")
+        if not number.isdigit() or int(number) > Task.STORY_POINT_MAX:
+            raise ValidationError(
+                f"Story Points „{value}“ gehen nicht (erlaubt: ganze Zahl von 0 bis {Task.STORY_POINT_MAX})."
+            )
         data["story_points"] = int(number)
 
     check("points", points)

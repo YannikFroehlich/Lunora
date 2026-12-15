@@ -444,9 +444,11 @@ _TASK_EXTRA_PROPERTIES = {
     },
     "story_points": {
         "type": ["integer", "null"],
-        "enum": [*(value for value, _label in Task.STORY_POINT_CHOICES), None],
+        "minimum": 0,
+        "maximum": Task.STORY_POINT_MAX,
         "description": (
-            "Schätzung in Story Points (0, 1, 2, 3, 5, 8, 13 oder 21); null nimmt sie weg. "
+            "Schätzung in Story Points, ganze Zahl von 0 bis 100 (üblich: 1, 2, 3, 5, 8, 13, 21, 40); "
+            "null nimmt sie weg. "
             "Epics und Unteraufgaben haben keine"
         ),
     },
@@ -1810,8 +1812,12 @@ def _apply_task_arguments(user, arguments, data):
         data["priority"] = arguments["priority"]
     if "story_points" in arguments:
         points = arguments["story_points"]
-        if points is not None and (isinstance(points, bool) or points not in dict(Task.STORY_POINT_CHOICES)):
-            raise ToolError("story_points muss 0, 1, 2, 3, 5, 8, 13, 21 oder null sein.")
+        if points is not None and (
+            isinstance(points, bool) or not isinstance(points, int) or not 0 <= points <= Task.STORY_POINT_MAX
+        ):
+            raise ToolError(
+                f"story_points muss eine ganze Zahl von 0 bis {Task.STORY_POINT_MAX} oder null sein."
+            )
         data["story_points"] = "" if points is None else points
     if "list_id" in arguments:
         list_id = _id_argument(arguments, "list_id", "tasks_get")

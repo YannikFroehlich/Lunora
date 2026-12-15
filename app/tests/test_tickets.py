@@ -2813,7 +2813,8 @@ class StoryPointTests(TestCase):
         ticket = self.ticket("Schätzen", sprint=self.sprint)
         page = self.client.get(f"/browse/{ticket.key}/")
         self.assertContains(page, 'id="ticket-story-points-form"')
-        self.assertContains(page, '<option value="13">13</option>')
+        self.assertContains(page, 'name="story_points"')
+        self.assertContains(page, 'max="100"')
 
         self.client.post(
             "/tasks/",
@@ -2824,17 +2825,35 @@ class StoryPointTests(TestCase):
         event = TicketEvent.objects.get(task=ticket, field="story_points")
         self.assertEqual((event.old_value, event.new_value), ("", "8"))
 
-        # Another inline field leaves the estimate alone; a value off the scale is refused.
+        # Another inline field leaves the estimate alone; any whole number up to 100 goes (LUNORA-117),
+        # more or a negative one is refused.
         self.client.post(
             "/tasks/",
             {"form_name": "ticket_field", "field": "priority", "task_id": ticket.pk, "priority": "high"},
         )
-        self.client.post(
-            "/tasks/",
-            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": "4"},
-        )
+        for refused in ("101", "-1", "2.5"):
+            self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "ticket_field",
+                    "field": "story_points",
+                    "task_id": ticket.pk,
+                    "story_points": refused,
+                },
+            )
         ticket.refresh_from_db()
         self.assertEqual((ticket.priority, ticket.story_points), ("high", 8))
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_field",
+                "field": "story_points",
+                "task_id": ticket.pk,
+                "story_points": "100",
+            },
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 100)
         self.client.post(
             "/tasks/",
             {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": ""},
@@ -2906,7 +2925,9 @@ class StoryPointTests(TestCase):
             [3, 3, None],
         )
         self.assertEqual(TicketEvent.objects.filter(field="story_points").count(), 2)
-        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "4"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "101"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "x"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "100"), 1)
         self.assertEqual(bulk_update_tickets(self.user, [one.pk, two.pk], "points", ""), 2)
         self.assertFalse(Task.objects.filter(story_points__isnull=False).exists())
 
@@ -2937,11 +2958,12 @@ class StoryPointTests(TestCase):
             self.user,
             self.project,
             ["Titel", "Story Points"],
-            [["Neu", "8.0"], ["Falsch", "4"]],
+            [["Neu", "8.0"], ["Frei", "40"], ["Falsch", "150"]],
             ["title", "points"],
         )
         self.assertEqual(preview[0]["form"].cleaned_data["story_points"], 8)
-        self.assertIn("Story Points „4“ gibt es nicht", preview[1]["errors"][0])
+        self.assertEqual(preview[1]["form"].cleaned_data["story_points"], 40)
+        self.assertIn("Story Points „150“ gehen nicht", preview[2]["errors"][0])
 
     def test_assistant_tools(self):
         from app.services.assistant_access import TOOL_HANDLERS, ToolError
@@ -2956,12 +2978,16 @@ class StoryPointTests(TestCase):
         self.assertEqual(ticket.story_points, 13)
         self.assertIn("Story Points: 13", TOOL_HANDLERS["ticket_get"](self.user, {"key": ticket.key}))
         self.assertIn("13 SP", TOOL_HANDLERS["tickets_list"](self.user, {"project": "LUNORA"}))
-        # Another change keeps the estimate; null removes it, a value off the scale is refused.
+        # Another change keeps the estimate; null removes it, any whole number up to 100 goes.
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 40})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 40)
         TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "priority": "high"})
         ticket.refresh_from_db()
-        self.assertEqual(ticket.story_points, 13)
-        with self.assertRaises(ToolError):
-            TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 4})
+        self.assertEqual(ticket.story_points, 40)
+        for refused in (101, -1, 2.5, True):
+            with self.assertRaises(ToolError):
+                TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": refused})
         TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": None})
         ticket.refresh_from_db()
         self.assertIsNone(ticket.story_points)

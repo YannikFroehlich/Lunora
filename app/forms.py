@@ -1150,12 +1150,13 @@ class TaskForm(forms.ModelForm):
         input_formats=["%Y-%m-%d"],
     )
     recurrence_count = forms.IntegerField(label="Noch … Mal", required=False, min_value=1, max_value=999)
-    story_points = forms.TypedChoiceField(
+    story_points = forms.IntegerField(
         label="Story Points",
-        choices=[("", "Keine Schätzung"), *Task.STORY_POINT_CHOICES],
-        coerce=int,
-        empty_value=None,
         required=False,
+        min_value=0,
+        max_value=Task.STORY_POINT_MAX,
+        # Any whole number up to STORY_POINT_MAX (LUNORA-117); empty means not estimated.
+        widget=forms.NumberInput(attrs={"placeholder": "Keine Schätzung", "inputmode": "numeric"}),
     )
 
     class Meta:

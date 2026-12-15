@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVectorField
+from django.core.validators import MaxValueValidator
 from django.db import models, transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
@@ -994,8 +995,8 @@ class TaskLabel(models.Model):
 
 
 class Task(models.Model):
-    # Story point estimates (LUNORA-95): the Fibonacci-like scale planning poker uses.
-    STORY_POINT_CHOICES = [(value, str(value)) for value in (0, 1, 2, 3, 5, 8, 13, 21)]
+    # Story point estimates (LUNORA-95): any whole number up to STORY_POINT_MAX (LUNORA-117).
+    STORY_POINT_MAX = 100
     PRIORITY_NONE = "none"
     PRIORITY_LOW = "low"
     PRIORITY_MEDIUM = "medium"
@@ -1072,7 +1073,9 @@ class Task(models.Model):
     start_date = models.DateField(blank=True, null=True)
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_NONE, blank=True)
     # The ticket's estimate in story points (LUNORA-95); None means not estimated.
-    story_points = models.PositiveSmallIntegerField(choices=STORY_POINT_CHOICES, blank=True, null=True)
+    story_points = models.PositiveSmallIntegerField(
+        blank=True, null=True, validators=[MaxValueValidator(STORY_POINT_MAX)]
+    )
     recurrence_rule = models.CharField(
         max_length=10, choices=RECURRENCE_CHOICES, default=RECURRENCE_NONE, blank=True
     )
