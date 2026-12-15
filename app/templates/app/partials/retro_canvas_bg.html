@@ -1,0 +1,100 @@
+{# Inline SVG backgrounds for the 5 canvas retro templates (1600x1000 logical space, Light/Dark token-aware). #}
+<svg class="retro-canvas-svg" viewBox="0 0 1600 1000" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+        <pattern id="retro-dot-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <circle cx="20" cy="20" r="1.5" fill="currentColor" opacity="0.14"/>
+        </pattern>
+    </defs>
+    <rect width="1600" height="1000" fill="url(#retro-dot-grid)"/>
+
+    {% if board.canvas_template == 'sailboat' %}
+    {# Quadrant dividers #}
+    <line x1="800" y1="0" x2="800" y2="1000" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <path d="M0 500 Q200 470 400 500 T800 500 T1200 500 T1600 500" fill="none" stroke="currentColor" stroke-width="3" opacity="0.24"/>
+    {# Wind lines (top-left) #}
+    <g stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.22">
+        <path d="M120 190 Q240 165 360 190"/>
+        <path d="M90 250 Q230 225 390 250"/>
+        <path d="M150 310 Q260 290 350 310"/>
+    </g>
+    {# Sailboat silhouette (center) #}
+    <g opacity="0.22" fill="currentColor">
+        <path d="M620 495 L960 495 L915 555 L665 555 Z"/>
+        <rect x="782" y="210" width="12" height="285" rx="4"/>
+        <path d="M798 220 L798 465 L945 435 Z"/>
+        <path d="M778 265 L655 460 L778 470 Z" opacity="0.72"/>
+    </g>
+    {# Island & sun (top-right) #}
+    <g opacity="0.22" fill="currentColor">
+        <circle cx="1430" cy="145" r="52"/>
+        <path d="M1240 500 Q1380 410 1540 500 Z"/>
+        <path d="M1370 445 Q1385 370 1405 335" stroke="currentColor" stroke-width="10" fill="none" stroke-linecap="round"/>
+        <path d="M1405 335 Q1355 315 1330 345 M1405 335 Q1455 310 1480 340 M1405 335 Q1415 290 1445 295" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round"/>
+    </g>
+    {# Anchor (bottom-left) #}
+    <g stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.22">
+        <line x1="650" y1="555" x2="650" y2="790" stroke-dasharray="12 10"/>
+        <circle cx="650" cy="805" r="18"/>
+        <line x1="650" y1="823" x2="650" y2="905"/>
+        <path d="M595 865 Q650 935 705 865"/>
+        <line x1="615" y1="845" x2="685" y2="845"/>
+    </g>
+    {# Reefs / rocks (bottom-right) #}
+    <g fill="currentColor" opacity="0.2">
+        <polygon points="1080,960 1165,780 1255,960"/>
+        <polygon points="1220,960 1325,730 1440,960"/>
+        <polygon points="1390,960 1465,830 1550,960"/>
+    </g>
+
+    {% elif board.canvas_template == 'balloon' %}
+    <line x1="800" y1="0" x2="800" y2="1000" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <line x1="0" y1="500" x2="1600" y2="500" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    {# Hot air balloon (center) #}
+    <g opacity="0.22" fill="currentColor">
+        <ellipse cx="800" cy="360" rx="165" ry="195"/>
+        <path d="M735 545 L865 545 L845 590 L755 590 Z"/>
+        <rect x="755" y="625" width="90" height="65" rx="10"/>
+        <line x1="765" y1="590" x2="765" y2="625" stroke="currentColor" stroke-width="5"/>
+        <line x1="835" y1="590" x2="835" y2="625" stroke="currentColor" stroke-width="5"/>
+    </g>
+    {# Clouds (top-right) #}
+    <g fill="currentColor" opacity="0.18">
+        <ellipse cx="1290" cy="210" rx="110" ry="48"/>
+        <ellipse cx="1370" cy="195" rx="80" ry="45"/>
+        <ellipse cx="1220" cy="225" rx="70" ry="36"/>
+    </g>
+    {# Sandbags (bottom-left) #}
+    <g fill="currentColor" opacity="0.2">
+        <rect x="650" y="680" width="46" height="58" rx="18"/>
+        <rect x="580" y="750" width="46" height="58" rx="18"/>
+    </g>
+    {# Horizon flag (bottom-right) #}
+    <g stroke="currentColor" stroke-width="6" fill="none" opacity="0.22">
+        <path d="M1120 900 Q1340 830 1560 900"/>
+        <line x1="1380" y1="860" x2="1380" y2="740"/>
+        <polygon points="1380,740 1465,770 1380,800" fill="currentColor" stroke="none"/>
+    </g>
+
+    {% elif board.canvas_template == 'starfish' %}
+    <line x1="533" y1="0" x2="533" y2="500" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <line x1="1067" y1="0" x2="1067" y2="500" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <line x1="0" y1="500" x2="1600" y2="500" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <line x1="800" y1="500" x2="800" y2="1000" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.18"/>
+    <polygon points="800,260 865,425 1045,425 900,530 955,705 800,595 645,705 700,530 555,425 735,425" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+
+    {% elif board.canvas_template == 'mad_sad_glad' %}
+    <line x1="533" y1="0" x2="533" y2="1000" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.2"/>
+    <line x1="1067" y1="0" x2="1067" y2="1000" stroke="currentColor" stroke-width="2" stroke-dasharray="10 10" opacity="0.2"/>
+    {# Subtle mood faces #}
+    <g stroke="currentColor" stroke-width="5" fill="none" opacity="0.16">
+        <circle cx="266" cy="500" r="80"/>
+        <path d="M236 475 L254 486 M296 475 L278 486 M236 538 Q266 515 296 538"/>
+        <circle cx="800" cy="500" r="80"/>
+        <circle cx="775" cy="482" r="5" fill="currentColor"/><circle cx="825" cy="482" r="5" fill="currentColor"/>
+        <path d="M770 538 Q800 515 830 538"/>
+        <circle cx="1333" cy="500" r="80"/>
+        <circle cx="1308" cy="482" r="5" fill="currentColor"/><circle cx="1358" cy="482" r="5" fill="currentColor"/>
+        <path d="M1300 520 Q1333 552 1366 520"/>
+    </g>
+    {% endif %}
+</svg>

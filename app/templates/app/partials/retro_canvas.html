@@ -1,0 +1,189 @@
+{# Free-canvas retrospective workspace (LUNORA-107): zoom/pan viewport, template zones and sticky notes. #}
+<div class="retro-canvas-wrap glass-panel" data-retro-canvas-wrap data-canvas-width="{{ canvas_width }}" data-canvas-height="{{ canvas_height }}">
+    <div class="retro-canvas-toolbar">
+        <div class="retro-canvas-zoom" role="group" aria-label="Ansicht zoomen">
+            <button type="button" class="icon-button" data-canvas-zoom="out" aria-label="Herauszoomen" title="Herauszoomen"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+            <span class="retro-canvas-zoom-label" data-canvas-zoom-label>100 %</span>
+            <button type="button" class="icon-button" data-canvas-zoom="in" aria-label="Hineinzoomen" title="Hineinzoomen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            <button type="button" class="ghost-button is-compact" data-canvas-zoom="fit" title="Fläche einpassen">Einpassen</button>
+        </div>
+        {% if board.phase == 'collect' and cards_left != 0 %}
+        <div class="retro-canvas-toolbar-actions">
+            <button type="button" class="primary-button is-compact" data-canvas-add-open><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> Neue Notiz</button>
+            <span class="retro-canvas-hint">Doppelklick auf die Fläche platziert direkt dort</span>
+        </div>
+        {% elif board.phase == 'group' %}
+        <span class="retro-canvas-hint">Notizen übereinanderziehen zum Gruppieren · Pfeiltasten verschieben fokussierte Notizen</span>
+        {% endif %}
+    </div>
+
+    <div class="retro-canvas-viewport" data-retro-canvas-viewport>
+        <div class="retro-canvas-stage" data-retro-canvas-stage style="width: {{ canvas_width }}px; height: {{ canvas_height }}px;">
+            {% include 'app/partials/retro_canvas_bg.html' %}
+
+            {% for zone in canvas_zones %}
+            <div class="retro-canvas-zone tone-{{ zone.tone }}" style="left: {{ zone.x }}px; top: {{ zone.y }}px; width: {{ zone.w }}px; height: {{ zone.h }}px;" data-canvas-zone="{{ zone.id }}">
+                <span class="retro-canvas-zone-label">{{ zone.title }}</span>
+            </div>
+            {% endfor %}
+
+            {% for card in canvas_cards %}
+            <article class="retro-sticky tone-{{ card.tone }}{% if card.hidden %} is-hidden{% endif %}{% if card.children %} is-group{% endif %}{% if card.own %} is-own{% endif %}{% if card.discussed and board.phase == 'discuss' %} is-discussed{% endif %}"
+                     id="retro-card-{{ card.id }}"
+                     data-retro-card="{{ card.id }}"
+                     data-retro-sticky="{{ card.id }}"
+                     data-pos-x="{{ card.pos_x }}"
+                     data-pos-y="{{ card.pos_y }}"
+                     data-can-move="{% if card.can_move %}1{% else %}0{% endif %}"
+                     style="left: {{ card.pos_x }}px; top: {{ card.pos_y }}px;"
+                     tabindex="0"
+                     aria-label="{% if card.hidden %}Verdeckte Notiz in {{ card.column_title }}{% else %}{{ card.text|truncatechars:60 }} ({{ card.column_title }}){% endif %}">
+                {% if card.hidden %}
+                <p class="retro-card-covered"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> verdeckt</p>
+                {% elif is_owner and board.phase == 'discuss' %}
+                <form method="post" class="retro-present-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="retro_present">
+                    <input type="hidden" name="card_id" value="{{ card.id }}">
+                    <button type="submit" class="retro-card-text retro-card-present" title="Allen zeigen">{{ card.text }}</button>
+                </form>
+                {% else %}
+                <p class="retro-card-text">{{ card.text }}</p>
+                {% endif %}
+
+                {% if card.children %}
+                <div class="retro-sticky-stack">
+                    {% for child in card.children %}
+                    <div class="retro-card-child">
+                        <div class="retro-card-child-body">
+                            <p class="retro-card-text">{{ child.text }}</p>
+                            {% if child.author %}<span class="retro-card-author">{{ child.author }}</span>{% endif %}
+                        </div>
+                        {% if board.phase == 'group' %}
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_ungroup">
+                            <input type="hidden" name="card_id" value="{{ child.id }}">
+                            <button type="submit" class="icon-button retro-mini-button" title="Aus der Gruppe lösen" aria-label="„{{ child.text|truncatechars:30 }}“ aus der Gruppe lösen"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if not card.hidden %}
+                <footer class="retro-card-foot">
+                    {% if card.author %}<span class="retro-card-author">{{ card.author }}</span>{% endif %}
+
+                    {% if card.can_color %}
+                    <div class="retro-sticky-tones" role="group" aria-label="Farbe wählen">
+                        {% for tone_key, tone_label in tone_choices %}
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_card_tone">
+                            <input type="hidden" name="card_id" value="{{ card.id }}">
+                            <input type="hidden" name="tone" value="{{ tone_key }}">
+                            <button type="submit" class="retro-tone-dot tone-{{ tone_key }}{% if card.tone == tone_key %} is-active{% endif %}" title="Farbe: {{ tone_label }}" aria-label="Farbe {{ tone_label }}"></button>
+                        </form>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {% if board.phase == 'discuss' %}
+                    {% if is_owner %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="retro_discussed">
+                        <input type="hidden" name="card_id" value="{{ card.id }}">
+                        <input type="hidden" name="discussed" value="{% if card.discussed %}0{% else %}1{% endif %}">
+                        <button type="submit" class="icon-button retro-mini-button retro-discussed{% if card.discussed %} is-done{% endif %}" aria-pressed="{{ card.discussed|yesno:'true,false' }}" title="Besprochen" aria-label="„{{ card.text|truncatechars:30 }}“ besprochen"><i class="{% if card.discussed %}fa-solid{% else %}fa-regular{% endif %} fa-circle-check" aria-hidden="true"></i></button>
+                    </form>
+                    {% elif card.discussed %}
+                    <span class="retro-discussed is-done" title="Besprochen"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span class="visually-hidden">Besprochen</span></span>
+                    {% endif %}
+                    {% endif %}
+
+                    {% if board.phase == 'collect' and card.can_change %}
+                    <details class="retro-card-edit">
+                        <summary class="icon-button retro-mini-button" title="Bearbeiten"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="visually-hidden">Bearbeiten</span></summary>
+                        <form method="post" class="retro-edit-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_card_edit">
+                            <input type="hidden" name="card_id" value="{{ card.id }}">
+                            <textarea class="yf-textarea" name="text" rows="3" maxlength="{{ card_max_length }}" aria-label="Kartentext" required>{{ card.text }}</textarea>
+                            <button type="submit" class="primary-button">Speichern</button>
+                        </form>
+                    </details>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="retro_card_delete">
+                        <input type="hidden" name="card_id" value="{{ card.id }}">
+                        <button type="submit" class="icon-button retro-mini-button" title="Löschen" aria-label="Karte löschen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                    </form>
+                    {% endif %}
+
+                    {% if card.can_move and canvas_zones|length > 1 %}
+                    <form method="post" class="retro-sticky-zone-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="retro_card_move">
+                        <input type="hidden" name="card_id" value="{{ card.id }}">
+                        <select class="yf-select is-sm" name="column_id" data-auto-submit aria-label="Bereich zuweisen">
+                            {% for zone in canvas_zones %}
+                            <option value="{{ zone.id }}"{% if zone.id == card.column_id %} selected{% endif %}>{{ zone.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                    {% endif %}
+
+                    {% if board.phase == 'group' %}
+                    {% if card.children %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="retro_ungroup">
+                        <input type="hidden" name="card_id" value="{{ card.id }}">
+                        <button type="submit" class="icon-button retro-mini-button" title="Diese Karte aus der Gruppe lösen" aria-label="Diese Karte aus der Gruppe lösen"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>
+                    </form>
+                    {% endif %}
+                    <form method="post" class="retro-group-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="retro_group">
+                        <input type="hidden" name="card_id" value="{{ card.id }}">
+                        <select class="yf-select is-sm" name="target_id" data-auto-submit aria-label="Gruppieren mit …">
+                            <option value="">Gruppieren mit …</option>
+                            {% for other in canvas_cards %}{% if other.id != card.id %}
+                            <option value="{{ other.id }}">{{ other.text|truncatechars:36 }}</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                    </form>
+                    {% endif %}
+
+                    {% if board.phase == 'vote' %}
+                    <div class="retro-vote" role="group" aria-label="Stimmen für diese Karte">
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_vote">
+                            <input type="hidden" name="card_id" value="{{ card.id }}">
+                            <input type="hidden" name="direction" value="down">
+                            <button type="submit" class="icon-button retro-mini-button" aria-label="Stimme zurücknehmen"{% if not card.my_votes %} disabled{% endif %}><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                        </form>
+                        <span class="retro-vote-count" title="Deine Stimmen{% if card.votes is not None %} / alle{% endif %}{% if card.voters %}: {{ card.voters }}{% endif %}">{{ card.my_votes }}{% if card.votes is not None %}<small> / {{ card.votes }}</small>{% endif %}</span>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="retro_vote">
+                            <input type="hidden" name="card_id" value="{{ card.id }}">
+                            <button type="submit" class="icon-button retro-mini-button" aria-label="Stimme geben"{% if not votes_left or card.my_votes >= board.votes_per_card %} disabled{% endif %}><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                    {% elif card.votes is not None and board.phase != 'collect' and board.phase != 'group' %}
+                    <span class="retro-vote-total" title="{% if card.voters %}{{ card.voters }}{% else %}Stimmen{% endif %}"><i class="fa-solid fa-circle-dot" aria-hidden="true"></i> {{ card.votes }}</span>
+                    {% endif %}
+                </footer>
+                {% endif %}
+            </article>
+            {% endfor %}
+
+            <div class="retro-canvas-cursors" data-retro-cursors aria-hidden="true"></div>
+        </div>
+    </div>
+</div>

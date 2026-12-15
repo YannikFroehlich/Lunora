@@ -279,11 +279,19 @@ def _handle_owner(request, board, form_name):
 
 
 def _handle_participant(request, board, participant, form_name):
-    """Returns an error text or None."""
+    """Returns an error text, a response (e.g. JsonResponse) or None."""
     if form_name == "retro_card_add":
-        column = get_object_or_404(board.columns, pk=posted_id(request, "column_id"))
+        column_id = posted_id(request, "column_id")
+        column = board.columns.filter(pk=column_id).first() if column_id else None
+        if board.mode != RetroBoard.MODE_CANVAS and column is None:
+            raise Http404
         text = _text(request, "text", CARD_MAX_LENGTH)
-        return retro.add_card(board, participant, column, text) if text else "Die Karte ist leer."
+        if not text:
+            return "Die Karte ist leer."
+        pos_x = request.POST.get("pos_x") if request.POST.get("pos_x") not in (None, "") else None
+        pos_y = request.POST.get("pos_y") if request.POST.get("pos_y") not in (None, "") else None
+        tone = request.POST.get("tone", "")
+        return retro.add_card(board, participant, column, text, pos_x=pos_x, pos_y=pos_y, tone=tone)
     if form_name == "retro_action_add":
         title, description, assignee = _action_fields(request, board)
         if not title:
@@ -315,6 +323,33 @@ def _handle_participant(request, board, participant, form_name):
     card = get_object_or_404(board.cards.select_related("group"), pk=posted_id(request, "card_id"))
     if form_name == "retro_vote":
         return retro.vote(board, participant, card, -1 if request.POST.get("direction") == "down" else 1)
+    if form_name == "retro_card_move":
+        column_id = posted_id(request, "column_id")
+        target_col = board.columns.filter(pk=column_id).first() if column_id else None
+        raw_x = request.POST.get("pos_x")
+        raw_y = request.POST.get("pos_y")
+        if (raw_x in (None, "") or raw_y in (None, "")) and target_col is not None:
+            pos_x, pos_y = retro.default_position_for_column(board, target_col)
+        else:
+            pos_x, pos_y = raw_x, raw_y
+        error = retro.move_card(board, participant, card, pos_x, pos_y, column=target_col)
+        if "application/json" in request.headers.get("Accept", ""):
+            if error:
+                return JsonResponse({"ok": False, "error": error}, status=400)
+            retro.touch_board(board)
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "version": retro.board_version(board),
+                    "card_id": card.pk,
+                    "pos_x": card.pos_x,
+                    "pos_y": card.pos_y,
+                    "column_id": card.column_id,
+                }
+            )
+        return error
+    if form_name == "retro_card_tone":
+        return retro.set_card_tone(board, participant, card, request.POST.get("tone", ""))
     # Phases are checked here, not just hidden in the template: a stale page or a hand-made POST
     # must not move votes between groups or change a card people already voted on.
     if form_name in {"retro_group", "retro_ungroup"}:

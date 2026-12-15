@@ -777,3 +777,58 @@ class RetroCanvasModelTests(TestCase):
         self.assertEqual((board.mode, board.canvas_template), ("canvas", "balloon"))
         list_page = self.client.get("/tools/retro/")
         self.assertContains(list_page, "Heißluftballon")
+
+    def test_canvas_view_renders_svg_stickies_and_handles_move_and_tone_posts(self):
+        self.client.login(username="lea", password="secret-12345")
+        board = create_retro(
+            self.owner,
+            "Segelboot-Test",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+        )
+        url = f"/tools/retro/{board.pk}/"
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "data-retro-canvas-stage")
+        self.assertContains(page, "Rückenwind")
+        self.assertContains(page, "retro-canvas-add-dialog")
+
+        # Add a sticky note at coordinates via POST.
+        self.client.post(
+            url,
+            {
+                "form_name": "retro_card_add",
+                "text": "Gute Doku",
+                "pos_x": "120",
+                "pos_y": "140",
+                "tone": "green",
+            },
+        )
+        card = board.cards.get()
+        self.assertEqual(
+            (card.pos_x, card.pos_y, card.tone, card.column.title), (120, 140, "green", "Rückenwind")
+        )
+
+        # Move via JSON POST (pointer drag).
+        move_resp = self.client.post(
+            url,
+            {
+                "form_name": "retro_card_move",
+                "card_id": card.pk,
+                "pos_x": "1100",
+                "pos_y": "700",
+            },
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(move_resp.status_code, 200)
+        payload = move_resp.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual((payload["pos_x"], payload["pos_y"]), (1100, 700))
+        card.refresh_from_db()
+        self.assertEqual(card.column.title, "Riffe / Risiken")
+
+        # Change sticky note color.
+        self.client.post(url, {"form_name": "retro_card_tone", "card_id": card.pk, "tone": "violet"})
+        card.refresh_from_db()
+        self.assertEqual(card.tone, "violet")

@@ -814,9 +814,50 @@ def board_context(board, participant):
         }
     left_cards = cards_left(board, participant)
     left_votes = votes_left(board, participant)
+    canvas_zones = []
+    canvas_cards = []
+    if board.mode == RetroBoard.MODE_CANVAS:
+        spec = canvas_template_spec(board.canvas_template)
+        db_columns = list(board.columns.all())
+        col_by_id = {col.pk: col for col in db_columns}
+        for index, col_dict in enumerate(columns):
+            zone = spec["zones"][index] if index < len(spec["zones"]) else spec["zones"][0]
+            canvas_zones.append(
+                {
+                    "id": col_dict["id"],
+                    "key": zone["key"],
+                    "title": col_dict["title"],
+                    "tone": col_dict["tone"],
+                    "x": zone["x"],
+                    "y": zone["y"],
+                    "w": zone["w"],
+                    "h": zone["h"],
+                }
+            )
+            for card_dict in col_dict["cards"]:
+                card_dict["tone"] = card_dict.get("tone") or col_dict["tone"]
+                card_dict["column_id"] = col_dict["id"]
+                card_dict["column_title"] = col_dict["title"]
+                if card_dict.get("pos_x") is None or card_dict.get("pos_y") is None:
+                    card_dict["pos_x"], card_dict["pos_y"] = default_position_for_column(
+                        board, col_by_id[col_dict["id"]]
+                    )
+                card_dict["can_move"] = (phase == RetroBoard.PHASE_COLLECT and card_dict["can_change"]) or (
+                    phase == RetroBoard.PHASE_GROUP
+                )
+                card_dict["can_color"] = (
+                    phase in {RetroBoard.PHASE_COLLECT, RetroBoard.PHASE_GROUP} and card_dict["can_change"]
+                )
+                canvas_cards.append(card_dict)
+
     return {
         "board": board,
         "is_owner": is_owner,
+        "is_canvas": board.mode == RetroBoard.MODE_CANVAS,
+        "canvas_width": CANVAS_WIDTH,
+        "canvas_height": CANVAS_HEIGHT,
+        "canvas_zones": canvas_zones,
+        "canvas_cards": canvas_cards,
         "me": participant,
         "phases": [
             {
