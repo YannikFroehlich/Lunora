@@ -1961,3 +1961,20 @@ document.addEventListener("change", (event) => {
     observeSiblings();
   });
 })();
+
+// The projects dropdown on phones (LUNORA-94) closes on a tap outside it and on Escape.
+(() => {
+  const openMenus = () => document.querySelectorAll("[data-scope-menu][open]");
+  document.addEventListener("click", (event) => {
+    openMenus().forEach((menu) => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    openMenus().forEach((menu) => {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    });
+  });
+})();

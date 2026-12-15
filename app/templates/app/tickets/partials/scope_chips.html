@@ -1,11 +1,36 @@
 {# Project chips above the board, backlog and timeline: each link adds its project to the shown ones or takes it out. #}
 {% if scope_chips.chips|length > 1 %}
 <nav class="ticket-scope" aria-label="Projekte">
-    <a class="ticket-scope-chip" href="{{ scope_chips.all_url }}" {% if scope_chips.all_on %}aria-current="true"{% endif %}>Alle Projekte</a>
-    {% for chip in scope_chips.chips %}
-    <a class="ticket-scope-chip" href="{{ chip.url }}" {% if chip.on %}aria-current="true"{% endif %} title="{% if chip.on %}{{ chip.project.name }} ausblenden{% else %}{{ chip.project.name }} dazunehmen{% endif %}">
-        {% include "app/tickets/partials/project_badge.html" with project=chip.project small=True %}{{ chip.project.name }}
-    </a>
-    {% endfor %}
+    <div class="ticket-scope-chips">
+        <a class="ticket-scope-chip" href="{{ scope_chips.all_url }}" {% if scope_chips.all_on %}aria-current="true"{% endif %}>Alle Projekte</a>
+        {% for chip in scope_chips.chips %}
+        <a class="ticket-scope-chip" href="{{ chip.url }}" {% if chip.on %}aria-current="true"{% endif %} title="{% if chip.on %}{{ chip.project.name }} ausblenden{% else %}{{ chip.project.name }} dazunehmen{% endif %}">
+            {% include "app/tickets/partials/project_badge.html" with project=chip.project small=True %}{{ chip.project.name }}
+        </a>
+        {% endfor %}
+    </div>
+    {% comment %}On phones the same links sit in a dropdown (LUNORA-94); its button names the picked
+    projects. Ticking a project adds it, unticking takes it out again, as the chips do.{% endcomment %}
+    <details class="ticket-scope-menu details-menu" data-scope-menu>
+        <summary class="ticket-scope-chip is-menu" aria-label="Projekte: {{ scope_chips.label }}">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+            <span class="ticket-scope-menu-label">{{ scope_chips.label }}</span>
+            <i class="fa-solid fa-chevron-down ticket-scope-menu-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="ticket-scope-menu-panel">
+            <a class="ticket-scope-option" href="{{ scope_chips.all_url }}" {% if scope_chips.all_on %}aria-current="true"{% endif %}>
+                <span class="ticket-scope-option-mark" aria-hidden="true"><i class="fa-solid fa-border-all"></i></span>
+                <span class="ticket-scope-option-name">Alle Projekte</span>
+                <i class="fa-solid fa-check ticket-scope-option-check" aria-hidden="true"></i>
+            </a>
+            {% for chip in scope_chips.chips %}
+            <a class="ticket-scope-option" href="{{ chip.url }}" {% if chip.on %}aria-current="true"{% endif %}>
+                <span class="ticket-scope-option-mark" aria-hidden="true">{% include "app/tickets/partials/project_badge.html" with project=chip.project small=True %}</span>
+                <span class="ticket-scope-option-name">{{ chip.project.name }}</span>
+                <i class="fa-solid fa-check ticket-scope-option-check" aria-hidden="true"></i>
+            </a>
+            {% endfor %}
+        </div>
+    </details>
 </nav>
 {% endif %}

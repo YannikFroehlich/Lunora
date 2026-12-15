@@ -82,7 +82,12 @@ def scope_chips(scope, params):
     def query(keys):
         return "?" + urlencode([*[("project", key) for key in keys], *kept])
 
+    names = [project.name for project in scope["picked"]]
     return {
+        # The phone's dropdown button (LUNORA-94): "Alle Projekte", one name, or "Lunora +2".
+        "label": "Alle Projekte"
+        if not names
+        else names[0] + (f" +{len(names) - 1}" if len(names) > 1 else ""),
         "all_url": query([]),
         "all_on": not picked,
         "chips": [

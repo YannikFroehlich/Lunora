@@ -1057,6 +1057,13 @@ class OneBoardTests(TestCase):
         self.assertContains(response, 'class="ticket-card-project"')
         self.assertContains(response, 'href="?project=LUNORA"')
         self.assertContains(response, '<select class="yf-select" name="task_list" required')
+        # On phones the chips sit in a dropdown whose button names the pick (LUNORA-94).
+        self.assertContains(response, 'aria-label="Projekte: Alle Projekte"')
+        self.assertEqual(
+            self.client.get("/tickets/?project=LUNORA&project=HAUS").context["scope_chips"]["label"],
+            "Lunora +1",
+        )
+        self.assertEqual(self.client.get("/tickets/?project=HAUS").context["scope_chips"]["label"], "Haus")
 
         response = self.client.get("/tickets/?project=haus&project=GEHEIM")
         self.assertEqual(self.cards(response), {self.roof})
