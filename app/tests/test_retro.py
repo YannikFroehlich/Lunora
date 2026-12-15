@@ -999,3 +999,25 @@ class RetroCanvasModelTests(TestCase):
         self.assertEqual((follow_up.mode, follow_up.canvas_template), ("canvas", "sailboat"))
         follow_page = self.client.get(f"/tools/retro/{follow_up.pk}/")
         self.assertContains(follow_page, "CI stabilisieren")
+
+        # Owner can switch canvas preset live while keeping existing cards, and customize zone names.
+        self.client.post(
+            url, {"form_name": "retro_canvas_template", "canvas_template": RetroBoard.CANVAS_STARFISH}
+        )
+        board.refresh_from_db()
+        self.assertEqual(board.canvas_template, RetroBoard.CANVAS_STARFISH)
+        self.assertEqual(board.columns.count(), 5)
+        self.assertEqual(board.cards.count(), 2)
+
+        first_zone = board.columns.first()
+        self.client.post(
+            url,
+            {
+                "form_name": "retro_column_edit",
+                "column_id": first_zone.pk,
+                "title": "Mehr Automatisierung",
+                "tone": "violet",
+            },
+        )
+        first_zone.refresh_from_db()
+        self.assertEqual((first_zone.title, first_zone.tone), ("Mehr Automatisierung", "violet"))

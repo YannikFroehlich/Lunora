@@ -5368,19 +5368,39 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 
 .retro-canvas-zone {
   position: absolute;
-  padding: 12px 14px;
+  padding: 14px 16px;
   pointer-events: none;
-  background: color-mix(in srgb, var(--tone, var(--color-accent)) 6%, transparent);
+  background: color-mix(in srgb, var(--tone, var(--color-accent)) 4%, transparent);
 }
 
 .retro-canvas-zone-label {
-  display: inline-block;
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
   color: var(--color-heading);
   font-size: var(--text-sm);
   font-weight: 700;
-  background: color-mix(in srgb, var(--tone, var(--color-accent)) 18%, var(--surface-panel-solid));
-  border: 1px solid color-mix(in srgb, var(--tone, var(--color-accent)) 40%, transparent);
+  background: color-mix(in srgb, var(--tone, var(--color-accent)) 14%, var(--surface-panel-solid));
+  border: 1px solid color-mix(in srgb, var(--tone, var(--color-accent)) 36%, transparent);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 2px 10px color-mix(in srgb, #000 6%, transparent);
+}
+
+.retro-canvas-zone-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--tone, var(--color-accent));
+  border-radius: var(--radius-pill);
+}
+
+.retro-canvas-zone-label small {
+  padding: 0 6px;
+  color: var(--color-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  background: var(--surface-control);
   border-radius: var(--radius-pill);
 }
 
@@ -5390,25 +5410,42 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 220px;
-  min-height: 112px;
-  padding: 11px 12px;
+  width: 224px;
+  min-height: 116px;
+  padding: 12px 13px 10px;
   color: var(--color-text);
-  background: color-mix(in srgb, var(--tone, var(--color-accent)) 18%, var(--surface-panel-solid));
-  border: 1px solid color-mix(in srgb, var(--tone, var(--color-accent)) 45%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tone, var(--color-accent)) 22%, var(--surface-panel-solid)),
+    color-mix(in srgb, var(--tone, var(--color-accent)) 13%, var(--surface-panel-solid))
+  );
+  border: 1px solid color-mix(in srgb, var(--tone, var(--color-accent)) 42%, transparent);
+  border-top: 4px solid var(--tone, var(--color-accent));
   border-radius: var(--radius-sm);
-  box-shadow: 0 4px 14px color-mix(in srgb, #000 10%, transparent);
+  box-shadow:
+    0 2px 6px color-mix(in srgb, #000 8%, transparent),
+    0 8px 18px color-mix(in srgb, #000 8%, transparent);
   user-select: text;
+  transition: box-shadow 140ms ease;
 }
 
 .retro-sticky[data-can-move="1"] {
   cursor: grab;
 }
 
+.retro-sticky[data-can-move="1"]:hover {
+  z-index: 6;
+  box-shadow:
+    0 4px 10px color-mix(in srgb, #000 12%, transparent),
+    0 12px 24px color-mix(in srgb, #000 12%, transparent);
+}
+
 .retro-sticky.is-dragging {
   z-index: 15;
   cursor: grabbing;
-  box-shadow: 0 12px 28px color-mix(in srgb, #000 22%, transparent);
+  box-shadow:
+    0 14px 32px color-mix(in srgb, #000 22%, transparent),
+    0 4px 10px color-mix(in srgb, #000 12%, transparent);
 }
 
 .retro-sticky.is-drop-target {
@@ -5532,6 +5569,31 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   transition:
     left 140ms linear,
     top 140ms linear;
+}
+
+.retro-canvas-design-dialog {
+  width: min(640px, calc(100vw - 24px));
+}
+
+.retro-canvas-design-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.retro-canvas-zone-edit-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.retro-canvas-zone-edit-form input[type="text"] {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 
 @media (max-width: 720px) {

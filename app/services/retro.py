@@ -620,6 +620,42 @@ def delete_column(board, column):
     return None
 
 
+@transaction.atomic
+def set_canvas_template(board, template_key):
+    """Switch a canvas board's visual template while keeping all existing cards intact."""
+    if board.mode != RetroBoard.MODE_CANVAS or template_key not in CANVAS_TEMPLATES:
+        return "Ungültige Flächen-Vorlage."
+    zones = CANVAS_TEMPLATES[template_key]["zones"]
+    existing = list(board.columns.order_by("position", "id"))
+    for index, zone in enumerate(zones):
+        if index < len(existing):
+            col = existing[index]
+            col.title = zone["title"]
+            col.tone = zone["tone"]
+            col.position = index
+            col.save(update_fields=["title", "tone", "position"])
+        else:
+            existing.append(
+                RetroColumn.objects.create(
+                    board=board, title=zone["title"], tone=zone["tone"], position=index
+                )
+            )
+    if len(existing) > len(zones):
+        extras = existing[len(zones) :]
+        fallback = existing[0]
+        RetroCard.objects.filter(column__in=extras).update(column=fallback)
+        RetroColumn.objects.filter(pk__in=[col.pk for col in extras]).delete()
+    board.canvas_template = template_key
+    board.save(update_fields=["canvas_template", "updated_at"])
+    # Re-map card columns to the new template's zones by position.
+    for card in board.cards.filter(pos_x__isnull=False, pos_y__isnull=False):
+        target = zone_column_for_position(board, card.pos_x, card.pos_y)
+        if target and card.column_id != target.pk:
+            card.column = target
+            card.save(update_fields=["column"])
+    return None
+
+
 def renew_join_token(board):
     board.join_token = new_join_token()
     board.save(update_fields=["join_token", "updated_at"])
@@ -894,6 +930,7 @@ def board_context(board, participant):
                     "key": zone["key"],
                     "title": col_dict["title"],
                     "tone": col_dict["tone"],
+                    "count": len(col_dict["cards"]),
                     "x": zone["x"],
                     "y": zone["y"],
                     "w": zone["w"],

@@ -6,6 +6,9 @@
             <span class="retro-canvas-zoom-label" data-canvas-zoom-label>100 %</span>
             <button type="button" class="icon-button" data-canvas-zoom="in" aria-label="Hineinzoomen" title="Hineinzoomen"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
             <button type="button" class="ghost-button is-compact" data-canvas-zoom="fit" title="Fläche einpassen">Einpassen</button>
+            {% if is_owner %}
+            <button type="button" class="ghost-button is-compact" data-canvas-design-open title="Vorlage und Bereiche anpassen"><i class="fa-solid fa-palette" aria-hidden="true"></i> Design</button>
+            {% endif %}
         </div>
         {% if board.phase == 'collect' and cards_left != 0 %}
         <div class="retro-canvas-toolbar-actions">
@@ -23,7 +26,11 @@
 
             {% for zone in canvas_zones %}
             <div class="retro-canvas-zone tone-{{ zone.tone }}" style="left: {{ zone.x }}px; top: {{ zone.y }}px; width: {{ zone.w }}px; height: {{ zone.h }}px;" data-canvas-zone="{{ zone.id }}">
-                <span class="retro-canvas-zone-label">{{ zone.title }}</span>
+                <span class="retro-canvas-zone-label">
+                    <span class="retro-canvas-zone-dot" aria-hidden="true"></span>
+                    <span>{{ zone.title }}</span>
+                    {% if zone.count %}<small>{{ zone.count }}</small>{% endif %}
+                </span>
             </div>
             {% endfor %}
 

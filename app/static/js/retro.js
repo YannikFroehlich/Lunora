@@ -165,6 +165,7 @@
       document.visibilityState !== "visible" ||
       document.getElementById("retro-settings-dialog")?.open ||
       document.getElementById("retro-canvas-add-dialog")?.open ||
+      document.getElementById("retro-canvas-design-dialog")?.open ||
       board.querySelector("details[open]") ||
       (active &&
         board.contains(active) &&
@@ -442,6 +443,14 @@
       return;
     }
     if (event.target.closest?.("[data-canvas-add-close]")) {
+      event.target.closest("dialog")?.close();
+      return;
+    }
+    if (event.target.closest?.("[data-canvas-design-open]")) {
+      document.getElementById("retro-canvas-design-dialog")?.showModal();
+      return;
+    }
+    if (event.target.closest?.("[data-canvas-design-close]")) {
       event.target.closest("dialog")?.close();
       return;
     }

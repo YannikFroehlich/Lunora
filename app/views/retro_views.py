@@ -38,6 +38,7 @@ OWNER_FORMS = {
     "retro_column_edit",
     "retro_column_move",
     "retro_column_delete",
+    "retro_canvas_template",
     "retro_participants_remove",
     "retro_hand_over",
     "retro_link_renew",
@@ -247,6 +248,8 @@ def _handle_owner(request, board, form_name):
             if form_name == "retro_column_add":
                 return retro.add_column(board, column, title, tone)
             retro.edit_column(column, title, tone)
+    elif form_name == "retro_canvas_template":
+        return retro.set_canvas_template(board, request.POST.get("canvas_template", ""))
     elif form_name == "retro_participants_remove":
         ids = [int(value) for value in request.POST.getlist("participant_id") if value.isdigit()]
         removed = retro.remove_participants(board, ids)
@@ -454,4 +457,13 @@ def retro_board(request, board_id):
         context["join_url"] = request.build_absolute_uri(reverse("retro_join", args=[board.join_token]))
         context["next_title"] = retro.next_title(board.title)
         context["title_max_length"] = TITLE_MAX_LENGTH
+        if board.mode == RetroBoard.MODE_CANVAS:
+            context["canvas_templates"] = [
+                {
+                    "key": key,
+                    "label": spec["label"],
+                    "description": spec["description"],
+                }
+                for key, spec in retro.CANVAS_TEMPLATES.items()
+            ]
     return _private(render(request, "app/retro_board.html", context))
