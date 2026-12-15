@@ -493,6 +493,20 @@
                 </form>
             </dd>
             {% elif ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            {% if inline_form and ticket.task_list_id and inline_form.fields.component.queryset %}
+            <dt>Komponente</dt>
+            <dd>
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-component-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="component">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.component }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+            </dd>
+            {% elif ticket.component %}<dt>Komponente</dt><dd>{{ ticket.component.name }}</dd>{% endif %}
             {% if ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
             <dt>Sprint</dt>
             <dd>

@@ -913,6 +913,27 @@ class Release(models.Model):
         return self.name
 
 
+class ProjectComponent(models.Model):
+    """A part of a project ("Frontend", "API", LUNORA-100) that tickets are sorted into; a new ticket
+    with a component and no assignee goes to its default assignee (TaskForm.clean)."""
+
+    project = models.ForeignKey(TaskList, on_delete=models.CASCADE, related_name="components")
+    name = models.CharField(max_length=60)
+    default_assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "name"], name="unique_component_name_per_project")
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Sprint(models.Model):
     """A Jira-like sprint over the user's tickets: name, goal, timeframe or infinite, and lifecycle state."""
 
@@ -1033,6 +1054,10 @@ class Task(models.Model):
     # The project release the ticket is planned for (same project; set_ticket_release checks).
     release = models.ForeignKey(
         Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
+    )
+    # The project component (LUNORA-100); same project, checked by TaskForm.clean.
+    component = models.ForeignKey(
+        ProjectComponent, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
     )
     # The sprint the ticket belongs to; None means the ticket sits in the backlog.
     sprint = models.ForeignKey(

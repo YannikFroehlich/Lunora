@@ -34,6 +34,7 @@ from app.models import (
     Note,
     NotificationPreference,
     Profile,
+    ProjectComponent,
     Recipe,
     RetroBoard,
     ShoppingItem,
@@ -1082,6 +1083,12 @@ class TaskForm(forms.ModelForm):
         required=False,
         empty_label="Kein Epic",
     )
+    component = forms.ModelChoiceField(
+        label="Komponente",
+        queryset=ProjectComponent.objects.none(),
+        required=False,
+        empty_label="Keine Komponente",
+    )
     parent = forms.ModelChoiceField(
         label="Übergeordnete Aufgabe",
         queryset=Task.objects.none(),
@@ -1154,6 +1161,7 @@ class TaskForm(forms.ModelForm):
             "task_list",
             "kind",
             "epic",
+            "component",
             "parent",
             "priority",
             "labels",
@@ -1193,6 +1201,9 @@ class TaskForm(forms.ModelForm):
                 .order_by("task_list__position", "number")
             )
             self.fields["epic"].label_from_instance = lambda epic: f"{epic.key} {epic.title}"
+            self.fields["component"].queryset = ProjectComponent.objects.filter(
+                project__owner=user
+            ).select_related("project", "default_assignee")
             # A parent must itself be a top-level task, which caps subtasks at one level deep.
             self.fields["parent"].queryset = Task.objects.filter(user=user, parent__isnull=True)
             self.fields["labels"].queryset = TaskLabel.objects.filter(owner=user)
@@ -1246,6 +1257,19 @@ class TaskForm(forms.ModelForm):
                 self.add_error("epic", "Ein Epic kann nicht zu einem anderen Epic gehören.")
             elif epic.task_list_id != getattr(cleaned_data.get("task_list"), "pk", None):
                 self.add_error("epic", "Das Epic gehört zu einem anderen Projekt.")
+        component = cleaned_data.get("component")
+        if component:
+            if component.project_id != getattr(cleaned_data.get("task_list"), "pk", None):
+                self.add_error("component", "Die Komponente gehört zu einem anderen Projekt.")
+            elif (
+                self.instance.pk is None
+                and not parent
+                and not cleaned_data.get("assignee")
+                and component.default_assignee_id
+                and component.default_assignee.is_active
+            ):
+                # A new ticket goes to the component's default assignee unless someone was picked.
+                cleaned_data["assignee"] = component.default_assignee
         # Only new tasks read their title as quick-add text; editing keeps the title as typed.
         if self.instance.pk is None and self.user is not None and cleaned_data.get("title"):
             self._apply_quick_add(cleaned_data)
@@ -1281,7 +1305,17 @@ class TaskForm(forms.ModelForm):
 
 
 # Fields the ticket page changes one at a time in its details (LUNORA-51).
-INLINE_TICKET_FIELDS = ("title", "description", "priority", "kind", "epic", "assignee", "due_at", "labels")
+INLINE_TICKET_FIELDS = (
+    "title",
+    "description",
+    "priority",
+    "kind",
+    "epic",
+    "component",
+    "assignee",
+    "due_at",
+    "labels",
+)
 
 
 def task_form_data(task, user):
@@ -1309,8 +1343,15 @@ def inline_ticket_form(task, user):
     epics of the ticket's project only, sent as soon as they change)."""
     form = TaskForm(instance=task, user=user, auto_id="id_inline_%s")
     form.fields["epic"].queryset = form.fields["epic"].queryset.filter(task_list_id=task.task_list_id)
+    form.fields["component"].queryset = form.fields["component"].queryset.filter(project_id=task.task_list_id)
     form.fields["kind"].choices = [choice for choice in Task.KIND_CHOICES if choice[0] != Task.KIND_EPIC]
-    names = {"priority": "Priorität", "kind": "Typ", "epic": "Epic", "assignee": "Bearbeiter"}
+    names = {
+        "priority": "Priorität",
+        "kind": "Typ",
+        "epic": "Epic",
+        "component": "Komponente",
+        "assignee": "Bearbeiter",
+    }
     for name, label in names.items():
         form.fields[name].widget.attrs.update({"aria-label": label, "data-submit-on-change": ""})
     form.fields["due_at"].widget.attrs.update({"aria-label": "Fällig am"})

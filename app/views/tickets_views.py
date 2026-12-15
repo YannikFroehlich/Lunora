@@ -17,6 +17,7 @@ from app.models import (
 )
 from app.services.file_responses import attachment_response
 from app.services.github_integration import WEBHOOK_EVENTS
+from app.services.notes import display_name
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_project, find_ticket, project_overview
 from app.services.ticket_files import (
@@ -31,6 +32,7 @@ from app.services.tickets import (
     board_backlog_page,
     board_filters,
     find_sprint,
+    project_components,
     project_overview_extras,
     project_releases,
     scope_chips,
@@ -245,6 +247,7 @@ def ticket_project(request, key, tab="overview"):
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
     )
+    context["components"] = project_components(request.user, project)
     if project.owner_id == request.user.pk:
         repository = ProjectRepository.objects.filter(project=project).first()
         context["github"] = {
@@ -257,6 +260,10 @@ def ticket_project(request, key, tab="overview"):
             if repository and repository.last_delivery_at
             else "",
         }
+        context["component_people"] = [
+            (person.pk, display_name(person))
+            for person in TaskForm(user=request.user).fields["assignee"].queryset
+        ]
     return render(request, "app/tickets/overview.html", context)
 
 

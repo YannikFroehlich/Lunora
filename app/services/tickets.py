@@ -8,6 +8,7 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Case, CharField, Count, F, IntegerField, Q, Value, When
 from django.db.models.functions import Cast, Concat, Lower
@@ -17,6 +18,7 @@ from django.utils import timezone
 from app.models import (
     Conversation,
     Profile,
+    ProjectComponent,
     Release,
     Sprint,
     Task,
@@ -335,6 +337,7 @@ def ticket_card(ticket, user, now):
         "priority": ticket.priority if ticket.priority != Task.PRIORITY_NONE else "",
         "priority_label": ticket.get_priority_display(),
         "epic": ticket.epic,
+        "component": ticket.component,
         "sprint": ticket.sprint,
         "is_archived": ticket.is_archived,
         "archived_label": format_user_date(ticket.archived_at, user) if ticket.archived_at else "",
@@ -368,6 +371,7 @@ FILTER_KEYS = (
     "q",
     "person",
     "epic",
+    "component",
     "kind",
     "label",
     "priority",
@@ -391,6 +395,7 @@ def board_filters(user, projects, params):
         "q": (params.get("q") or "").strip()[:100],
         "person": params.get("person") or "",
         "epic": params.get("epic") or "",
+        "component": params.get("component") or "",
         "kind": params.get("kind") or "",
         "label": params.get("label") or "",
         "priority": params.get("priority") if params.get("priority") in dict(Task.PRIORITY_CHOICES) else "",
@@ -404,6 +409,9 @@ def board_filters(user, projects, params):
         "hide_done": "1" if params.get("hide_done") == "1" else "",
         "people": [_person(person) for person in people.values()],
         "epics": tickets.filter(kind=Task.KIND_EPIC).order_by("number"),
+        "components": ProjectComponent.objects.filter(
+            project__in=[project.pk for project in projects]
+        ).select_related("project"),
         "kinds": [(value, name) for value, name in Task.KIND_CHOICES if value != Task.KIND_EPIC],
         "labels": TaskLabel.objects.filter(tasks__in=tickets).distinct(),
         "priorities": [(value, name) for value, name in Task.PRIORITY_CHOICES if value != Task.PRIORITY_NONE],
@@ -439,6 +447,10 @@ def filter_tickets(tickets, filters):
         tickets = tickets.filter(epic__isnull=True)
     elif filters["epic"].isdigit():
         tickets = tickets.filter(epic_id=int(filters["epic"]))
+    if filters.get("component") == "none":
+        tickets = tickets.filter(component__isnull=True)
+    elif (filters.get("component") or "").isdigit():
+        tickets = tickets.filter(component_id=int(filters["component"]))
     if filters["kind"] in dict(Task.KIND_CHOICES):
         tickets = tickets.filter(kind=filters["kind"])
     if filters["label"].isdigit():
@@ -849,7 +861,7 @@ def board_backlog_page(user, projects, filters, *, offset=0, limit=BACKLOG_PAGE_
             )
         )
         .order_by("priority_rank", F("due_at").asc(nulls_last=True), "number", "pk")
-        .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+        .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
         .prefetch_related("labels")[offset : offset + limit]
     )
     cards = [ticket_card(ticket, user, now) for ticket in page]
@@ -887,7 +899,7 @@ def ticket_board(user, projects, params, *, grouped=False):
             filter_tickets(scope_tickets(user, projects), filters)
             .filter(parent__isnull=True, sprint=active_sprint, archived_at__isnull=True)
             .exclude(kind=Task.KIND_EPIC)
-            .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+            .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
             .prefetch_related("labels")
         )
         blocked = blocked_ticket_ids(tickets)
@@ -1047,7 +1059,7 @@ def sprint_report(user, sprint, *, now=None):
         scope_tickets(user, projects)
         .filter(parent__isnull=True)
         .exclude(kind=Task.KIND_EPIC)
-        .select_related("task_list", "epic", "sprint", "user__profile", "assignee__profile")
+        .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
         .prefetch_related("labels")
     )
     in_sprint = [ticket_card(ticket, user, now) for ticket in tickets.filter(sprint=sprint)]
@@ -1228,10 +1240,14 @@ def ticket_form_data(user):
     return {
         "next_keys": {project.pk: f"{project.key}-{project.next_number}" for project in projects},
         "epic_projects": dict(epics.values_list("pk", "task_list_id")),
+        "component_projects": dict(
+            ProjectComponent.objects.filter(project__owner=user).values_list("pk", "project_id")
+        ),
     }
 
 
 BACKLOG_VIEWS = {"open": "Alle offenen", "mine": "Meine", "overdue": "Überfällig", "done": "Erledigt"}
+BACKLOG_GROUPS = {"epic": "Epic", "component": "Komponente"}
 BACKLOG_SORTS = {
     "priority": "Priorität",
     "due": "Fälligkeit",
@@ -1298,7 +1314,9 @@ def ticket_backlog(user, projects, params):
         sprint_ids = [s.pk for s in shown_sprints]
         sprint_tickets = (
             filter_tickets(base.filter(sprint_id__in=sprint_ids), filters)
-            .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
+            .select_related(
+                "task_list", "epic__task_list", "component", "sprint", "user__profile", "assignee__profile"
+            )
             .prefetch_related("labels")
             if sprint_ids
             else Task.objects.none()
@@ -1358,7 +1376,9 @@ def ticket_backlog(user, projects, params):
 
     tickets = (
         filter_tickets(backlog_qs, filters)
-        .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
+        .select_related(
+            "task_list", "epic__task_list", "component", "sprint", "user__profile", "assignee__profile"
+        )
         .prefetch_related("labels")
     )
     cards = sorted((ticket_card(ticket, user, now) for ticket in tickets), key=_backlog_order(sort))
@@ -1378,7 +1398,22 @@ def ticket_backlog(user, projects, params):
         .annotate(total=Count("pk"), done=Count("pk", filter=Q(is_done=True)))
     }
     groups = []
-    for epic in [*epics, None]:
+    group_by = "component" if params.get("group") == "component" else "epic"
+    if group_by == "component":
+        components = list(
+            ProjectComponent.objects.filter(project__in=[project.pk for project in projects]).select_related(
+                "project"
+            )
+        )
+        for component in [*components, None]:
+            rows = [
+                card
+                for card in cards
+                if (card["task"].component_id or None) == (component.pk if component else None)
+            ]
+            if rows:
+                groups.append({"by_component": True, "component": component, "cards": rows})
+    for epic in [*epics, None] if group_by == "epic" else []:
         rows = [card for card in cards if (card["task"].epic_id or None) == (epic.pk if epic else None)]
         if not rows:
             continue
@@ -1398,6 +1433,8 @@ def ticket_backlog(user, projects, params):
         ],
         "sort": sort,
         "sorts": BACKLOG_SORTS,
+        "group": group_by,
+        "groups_offered": BACKLOG_GROUPS,
         "filters": filters,
         "is_filtered": is_filtered(filters),
         "sprints": sprint_sections,
@@ -1408,6 +1445,11 @@ def ticket_backlog(user, projects, params):
         "status_choices": Task.STATUS_CHOICES,
         "priority_choices": Task.PRIORITY_CHOICES,
         "epics": [epic for epic in epics if epic.user_id == user.pk and not epic.is_done],
+        "components": list(
+            ProjectComponent.objects.filter(
+                project__in=[project.pk for project in projects if project.owner_id == user.pk]
+            ).select_related("project")
+        ),
         "labels": list(TaskLabel.objects.filter(owner=user)),
         "releases": list(
             Release.objects.filter(
@@ -1438,7 +1480,9 @@ def ticket_archive(user, projects, params):
             .exclude(kind=Task.KIND_EPIC),
             filters,
         )
-        .select_related("task_list", "epic__task_list", "sprint", "user__profile", "assignee__profile")
+        .select_related(
+            "task_list", "epic__task_list", "component", "sprint", "user__profile", "assignee__profile"
+        )
         .prefetch_related("labels")
     )
     cards = [ticket_card(ticket, user, now) for ticket in tickets]
@@ -1539,6 +1583,8 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
         return changed
     if action in ("label_add", "label_remove"):
         return _bulk_label(user, own, action == "label_add", value)
+    if action == "component":
+        return _bulk_component(user, own, value)
     if action == "epic":
         epic = None
         if value:
@@ -1558,6 +1604,93 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
             changed += 1
         return changed
     return 0
+
+
+def _bulk_component(user, own, value):
+    """Put the user's own tickets into one component of their project (or none), noted in each history."""
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    component = None
+    if value:
+        component = ProjectComponent.objects.filter(
+            project__owner=user, pk=value if str(value).isdigit() else 0
+        ).first()
+        if component is None:
+            return 0
+    changed = 0
+    for task in own.select_related("component"):
+        if (component and component.project_id != task.task_list_id) or task.component_id == getattr(
+            component, "pk", None
+        ):
+            continue
+        before = ticket_snapshot(task)
+        task.component = component
+        task.save(update_fields=["component", "updated_at"])
+        record_ticket_changes(task, before, user, fields=("component",))
+        changed += 1
+    return changed
+
+
+def own_component(user, component_id):
+    return ProjectComponent.objects.filter(
+        project__owner=user, pk=component_id if str(component_id).isdigit() else 0
+    ).first()
+
+
+def save_component(user, project_id, *, name, default_assignee_id=None, component_id=None):
+    """Create or rename a component of one of the user's projects (LUNORA-100)."""
+    from django.contrib.auth import get_user_model
+
+    project = TaskList.objects.get(owner=user, pk=project_id if str(project_id).isdigit() else 0)
+    name = " ".join((name or "").split())[:60]
+    if not name:
+        raise ValidationError("Die Komponente braucht einen Namen.")
+    component = None
+    if component_id:
+        component = ProjectComponent.objects.get(
+            project=project, pk=component_id if str(component_id).isdigit() else 0
+        )
+    if (
+        ProjectComponent.objects.filter(project=project, name__iexact=name)
+        .exclude(pk=getattr(component, "pk", None))
+        .exists()
+    ):
+        raise ValidationError(f"Die Komponente „{name}“ gibt es in {project.key} schon.")
+    assignee = None
+    if str(default_assignee_id or "").isdigit():
+        assignee = get_user_model().objects.filter(is_active=True, pk=int(default_assignee_id)).first()
+    if component is None:
+        return ProjectComponent.objects.create(project=project, name=name, default_assignee=assignee)
+    component.name = name
+    component.default_assignee = assignee
+    component.save(update_fields=["name", "default_assignee"])
+    return component
+
+
+def delete_component(user, component_id):
+    """Delete a component; its tickets keep everything else and note the change in their history."""
+    from app.services.tasks import record_ticket_changes, ticket_snapshot
+
+    component = own_component(user, component_id)
+    if component is None:
+        return None
+    for task in Task.objects.filter(component=component).select_related("component", "task_list"):
+        before = ticket_snapshot(task)
+        task.component = None
+        task.save(update_fields=["component", "updated_at"])
+        record_ticket_changes(task, before, user, fields=("component",))
+    component.delete()
+    return component
+
+
+def project_components(user, project):
+    """The project's components with their open and total ticket counts, for the overview."""
+    return list(
+        project.components.select_related("default_assignee__profile").annotate(
+            total=Count("tickets", filter=Q(tickets__parent__isnull=True)),
+            open=Count("tickets", filter=Q(tickets__parent__isnull=True, tickets__is_done=False)),
+        )
+    )
 
 
 def _bulk_label(user, own, add, value):

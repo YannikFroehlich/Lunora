@@ -433,7 +433,8 @@ document.addEventListener("click", async (event) => {
   });
 })();
 
-// Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics.
+// Create and edit dialogs: show the key the new ticket gets, and only the chosen project's epics
+// and components (LUNORA-100).
 // The edit dialog's fields sit in a soft region, so elements are looked up afresh on every sync.
 (() => {
   // Read on every use: a soft page navigation (LUNORA-87) brings the next page's data.
@@ -452,10 +453,17 @@ document.addEventListener("click", async (event) => {
       hint.textContent = data.next_keys[project.value]
         ? `Wird ${data.next_keys[project.value]}`
         : "Kommt in den Eingang";
-    Array.from(epic.options).forEach((option) => {
-      option.hidden = Boolean(option.value) && String(data.epic_projects[option.value]) !== project.value;
+    const owners = [
+      [epic, data.epic_projects],
+      [form.elements.component, data.component_projects || {}],
+    ];
+    owners.forEach(([select, projects]) => {
+      if (!select) return;
+      Array.from(select.options).forEach((option) => {
+        option.hidden = Boolean(option.value) && String(projects[option.value]) !== project.value;
+      });
+      if (select.selectedOptions[0]?.hidden) select.value = "";
     });
-    if (epic.selectedOptions[0]?.hidden) epic.value = "";
   };
   const syncAll = () => document.querySelectorAll("[data-ticket-form]").forEach(sync);
   document.addEventListener("change", (event) => {
@@ -701,6 +709,7 @@ const BULK_CONFIRM_FROM = 10;
       "bulk_sprint",
       "bulk_priority",
       "bulk_epic",
+      "bulk_component",
       "bulk_release",
       "bulk_label",
     ].forEach((name) => {

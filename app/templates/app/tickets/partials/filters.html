@@ -29,6 +29,13 @@
         {% for epic in filters.epics %}<option value="{{ epic.pk }}" {% if filters.epic == epic.pk|stringformat:"d" %}selected{% endif %}>{{ epic.key }} {{ epic.title }}</option>{% endfor %}
     </select>
     {% endif %}
+    {% if filters.components %}
+    <select class="yf-select is-sm is-auto" name="component" aria-label="Komponente">
+        <option value="">Alle Komponenten</option>
+        <option value="none" {% if filters.component == "none" %}selected{% endif %}>Ohne Komponente</option>
+        {% for component in filters.components %}<option value="{{ component.pk }}" {% if filters.component == component.pk|stringformat:"d" %}selected{% endif %}>{% if filters.several_projects %}{{ component.project.key }} {% endif %}{{ component.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
     <select class="yf-select is-sm is-auto" name="kind" aria-label="Typ" data-icon-select="kind">
         <option value="">Alle Typen</option>
         {% for value, name in filters.kinds %}<option value="{{ value }}" {% icon_option "kind" value %} {% if filters.kind == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
@@ -65,6 +72,11 @@
     {% if sorts %}
     <select class="yf-select is-sm is-auto" name="sort" aria-label="Sortieren">
         {% for value, name in sorts.items %}<option value="{{ value }}" {% if sort == value %}selected{% endif %}>Sortieren: {{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% if groups and filters.components %}
+    <select class="yf-select is-sm is-auto" name="group" aria-label="Gruppieren">
+        {% for value, name in groups.items %}<option value="{{ value }}" {% if group == value %}selected{% endif %}>Gruppieren: {{ name }}</option>{% endfor %}
     </select>
     {% endif %}
     <noscript><button class="ghost-button" type="submit">Filtern</button></noscript>
