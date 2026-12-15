@@ -730,3 +730,50 @@ class RetroCanvasModelTests(TestCase):
         self.assertEqual(first["topics"][0]["pos_x"], 40)
         self.assertEqual(first["topics"][0]["pos_y"], 40)
         self.assertEqual(first["topics"][0]["tone"], "blue")
+
+    def test_create_dialog_supports_mode_and_canvas_template_validation(self):
+        self.client.login(username="lea", password="secret-12345")
+        page = self.client.get("/tools/retro/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'name="mode"')
+        self.assertContains(page, 'value="canvas"')
+        self.assertContains(page, "Segelboot")
+        self.assertContains(page, "Heißluftballon")
+        self.assertContains(page, "Seestern")
+
+        # Invalid mode is rejected.
+        bad_mode = self.client.post(
+            "/tools/retro/",
+            {"form_name": "retro_create", "title": "Ungültig", "mode": "bogus"},
+        )
+        self.assertEqual(bad_mode.status_code, 302)
+        self.assertFalse(RetroBoard.objects.filter(title="Ungültig").exists())
+
+        # Invalid canvas template is rejected.
+        bad_tpl = self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Fehlende Vorlage",
+                "mode": "canvas",
+                "canvas_template": "unknown",
+            },
+        )
+        self.assertEqual(bad_tpl.status_code, 302)
+        self.assertFalse(RetroBoard.objects.filter(title="Fehlende Vorlage").exists())
+
+        # Valid canvas creation redirects to the new board and shows badge on list.
+        resp = self.client.post(
+            "/tools/retro/",
+            {
+                "form_name": "retro_create",
+                "title": "Ballon-Retro",
+                "mode": "canvas",
+                "canvas_template": "balloon",
+            },
+        )
+        board = RetroBoard.objects.get(title="Ballon-Retro")
+        self.assertRedirects(resp, f"/tools/retro/{board.pk}/", fetch_redirect_response=False)
+        self.assertEqual((board.mode, board.canvas_template), ("canvas", "balloon"))
+        list_page = self.client.get("/tools/retro/")
+        self.assertContains(list_page, "Heißluftballon")

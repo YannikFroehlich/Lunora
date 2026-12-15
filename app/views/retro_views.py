@@ -83,8 +83,23 @@ def retro_boards(request):
         if not title:
             django_messages.error(request, "Der Titel darf nicht leer sein.")
             return redirect("retro_boards")
+        mode = request.POST.get("mode", RetroBoard.MODE_COLUMNS)
+        if mode not in dict(RetroBoard.MODE_CHOICES):
+            django_messages.error(request, "Bitte wähle einen gültigen Modus.")
+            return redirect("retro_boards")
+        canvas_template = request.POST.get("canvas_template", "")
+        if mode == RetroBoard.MODE_CANVAS and canvas_template not in retro.CANVAS_TEMPLATES:
+            django_messages.error(request, "Bitte wähle eine gültige Flächen-Vorlage.")
+            return redirect("retro_boards")
         previous = retro.previous_choices(request.user).filter(pk=posted_id(request, "previous_id")).first()
-        board = retro.create_retro(request.user, title, request.POST.get("template", ""), previous)
+        board = retro.create_retro(
+            request.user,
+            title,
+            request.POST.get("template", ""),
+            previous,
+            mode=mode,
+            canvas_template=canvas_template,
+        )
         return redirect("retro_board", board_id=board.pk)
 
     boards = (
@@ -98,6 +113,10 @@ def retro_boards(request):
         {
             "id": board.pk,
             "title": board.title,
+            "mode": board.mode,
+            "mode_label": board.get_mode_display(),
+            "is_canvas": board.mode == RetroBoard.MODE_CANVAS,
+            "canvas_template_label": board.get_canvas_template_display() if board.canvas_template else "",
             "phase": board.get_phase_display(),
             "is_done": board.phase == RetroBoard.PHASE_DONE,
             "card_count": board.card_count,
@@ -131,6 +150,15 @@ def retro_boards(request):
             "templates": [
                 {"key": key, "label": label, "columns": [name for name, _tone in columns]}
                 for key, (label, columns) in retro.TEMPLATES.items()
+            ],
+            "canvas_templates": [
+                {
+                    "key": key,
+                    "label": spec["label"],
+                    "description": spec["description"],
+                    "zones": [zone["title"] for zone in spec["zones"]],
+                }
+                for key, spec in retro.CANVAS_TEMPLATES.items()
             ],
             "title_max_length": TITLE_MAX_LENGTH,
             # Preselects the newest, since retros usually follow up on the last one.

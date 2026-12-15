@@ -187,10 +187,28 @@
     }
   }
 
+  // ---- create form: switch between column and canvas template pickers (LUNORA-106).
+  function syncCreateMode() {
+    const form = document.querySelector("[data-retro-create-form]");
+    if (!form) return;
+    const mode = form.querySelector('input[name="mode"]:checked')?.value || "columns";
+    form.querySelectorAll("[data-retro-mode-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.retroModePanel !== mode;
+    });
+  }
+
+  document.addEventListener("change", (event) => {
+    if (event.target.matches?.('[data-retro-create-form] input[name="mode"]')) {
+      syncCreateMode();
+    }
+  });
+
   document.addEventListener("lunora:soft-update", () => {
     syncPresent();
     tickTimer();
+    syncCreateMode();
   });
+  syncCreateMode();
   syncPresent();
   tickTimer();
   setInterval(tickTimer, 1000);
