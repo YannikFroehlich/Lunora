@@ -2167,7 +2167,7 @@ class SprintAndArchiveTests(TestCase):
         self.assertIn(
             '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Doku</a>', html
         )
-        self.assertIn("<pre><code>", html)
+        self.assertIn('<div class="md-code" data-lang="python">', html)
         # XSS escaped and javascript: links blocked.
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertNotIn("<script>bad()</script>", html)
@@ -2971,3 +2971,140 @@ class StoryPointTests(TestCase):
 
         self.ticket("Export", story_points=2)
         self.assertEqual(_tasks(self.user)["tasks"][0]["story_points"], 2)
+
+
+class TicketMarkdownTests(TestCase):
+    """LUNORA-112: code blocks with a language, tables, the editor's preview and the release notes."""
+
+    def render(self, text, **kwargs):
+        from app.services.ticket_markdown import render_ticket_markdown
+
+        return str(render_ticket_markdown(text, **kwargs))
+
+    def test_code_block_names_and_highlights_its_language(self):
+        html = self.render('```python\ndef f():  # Hinweis\n    return "<b>" if True else 42\n```')
+        self.assertIn('<div class="md-code" data-lang="python">', html)
+        self.assertIn('<span class="md-code-lang">Python</span>', html)
+        self.assertIn('<code class="language-python"><span class="md-tok-keyword">def</span> f():', html)
+        self.assertIn('<span class="md-tok-comment"># Hinweis</span>', html)
+        self.assertIn('<span class="md-tok-string">&quot;&lt;b&gt;&quot;</span>', html)
+        self.assertIn('<span class="md-tok-literal">True</span>', html)
+        self.assertIn('<span class="md-tok-number">42</span>', html)
+        # Ticket keys and Markdown inside code stay text.
+        html = self.render(
+            "```js\nconst key = 'LUNORA-1'; // **nicht fett**\n```",
+            ticket_map={"LUNORA-1": {"title": "x", "url": "/browse/LUNORA-1/"}},
+        )
+        self.assertIn('<span class="md-tok-comment">// **nicht fett**</span>', html)
+        self.assertNotIn("ticket-key-link", html)
+        self.assertIn("JavaScript", html)
+
+    def test_every_language_and_unknown_ones(self):
+        from app.services.code_highlight import highlight_code, language_label
+
+        samples = {
+            "bash": ("echo $HOME --force # x", "md-tok-variable"),
+            "json": ('{"a": true, "b": 1}', "md-tok-property"),
+            "sql": ("SELECT * FROM t WHERE id = 1 -- x", "md-tok-keyword"),
+            "css": (".a { color: #fff; margin: 2px; }", "md-tok-literal"),
+            "html": ('<a href="/x">y</a>', "md-tok-attr"),
+            "ts": ("let x: number = 1", "md-tok-keyword"),
+        }
+        for lang, (code, token) in samples.items():
+            with self.subTest(lang=lang):
+                self.assertIn(f'class="{token}"', highlight_code(code, lang))
+        self.assertEqual(language_label("ts"), "TypeScript")
+        self.assertEqual(language_label("rust"), "rust")
+        self.assertEqual(highlight_code("<x> & y", "rust"), "&lt;x&gt; &amp; y")
+        html = self.render("```\nplain\n```")
+        self.assertIn('<div class="md-code"><div class="md-code-head"></div>', html)
+
+    def test_code_and_tables_never_let_html_through(self):
+        attack = "<img src=x onerror=alert(1)>"
+        for lang in ("python", "html", "js", "unknown", ""):
+            with self.subTest(lang=lang):
+                html = self.render(f'```{lang}\n{attack}\n"</span><script>x()</script>\n```')
+                self.assertNotIn("<img", html)
+                self.assertNotIn("<script>", html)
+                self.assertNotIn("</span><script", html)
+        html = self.render("| a | b |\n| --- | --- |\n| <script>x()</script> | [k](javascript:alert(1)) |")
+        self.assertNotIn("<script>", html)
+        self.assertNotIn('href="javascript:', html)
+        # A fence with an odd language word is no fence: its line stays escaped text.
+        html = self.render('```a"><b\nx\n```')
+        self.assertNotIn('"><b', html)
+        self.assertIn("&quot;&gt;&lt;b", html)
+
+    def test_tables_with_alignment(self):
+        html = self.render(
+            "Vorher\n| Name | Menge | Preis |\n|:--|:-:|--:|\n| **Äpfel** | 3 | 1,20 € |\n| a \\| b |\n\nDanach"
+        )
+        self.assertIn("<p>Vorher</p>", html)
+        self.assertIn('<div class="md-table-wrap" tabindex="0" role="region" aria-label="Tabelle">', html)
+        self.assertIn(
+            '<thead><tr><th scope="col">Name</th><th scope="col" class="is-center">Menge</th>'
+            '<th scope="col" class="is-right">Preis</th></tr></thead>',
+            html,
+        )
+        self.assertIn('<td><strong>Äpfel</strong></td><td class="is-center">3</td>', html)
+        # A short row is filled up; an escaped pipe stays in its cell.
+        self.assertIn('<tr><td>a | b</td><td class="is-center"></td><td class="is-right"></td></tr>', html)
+        self.assertIn("<p>Danach</p>", html)
+        # Not a table: a pipe over a plain rule, or a separator with another number of cells.
+        self.assertNotIn("<table>", self.render("a | b\n---"))
+        self.assertNotIn("<table>", self.render("| a | b |\n| --- |"))
+
+    def test_preview_endpoint(self):
+        user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        mine = TaskList.objects.create(owner=user, name="Lunora", key="LUNORA")
+        secret = TaskList.objects.create(owner=other, name="Geheim", key="GEHEIM")
+        Task.objects.create(user=user, title="Sichtbar", task_list=mine)
+        Task.objects.create(user=other, title="Versteckt", task_list=secret)
+        url = reverse("ticket_markdown_preview")
+
+        self.assertEqual(self.client.post(url, {"text": "x"}).status_code, 302)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        response = self.client.post(url, {"text": "**fett** LUNORA-1 GEHEIM-1 <script>x</script>"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        html = response.json()["html"]
+        self.assertIn("<strong>fett</strong>", html)
+        self.assertIn('href="/browse/LUNORA-1/"', html)
+        self.assertNotIn("/browse/GEHEIM-1/", html)
+        self.assertNotIn("Versteckt", html)
+        self.assertNotIn("<script>", html)
+
+        from app.models import SystemSettings
+
+        settings = SystemSettings.objects.get_or_create(pk=1)[0]
+        settings.tasks_enabled = False
+        settings.save()
+        self.assertEqual(self.client.post(url, {"text": "x"}).status_code, 503)
+
+    def test_ticket_page_offers_the_editor_and_release_notes_render(self):
+        user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(user)
+        project = TaskList.objects.create(owner=user, name="Lunora", key="LUNORA")
+        release = Release.objects.create(task_list=project, name="1.0")
+        ticket = Task.objects.create(
+            user=user,
+            title="Mit Code",
+            task_list=project,
+            release=release,
+            description="```sql\nSELECT 1\n```",
+        )
+        TaskComment.objects.create(task=ticket, author=user, body="| a |\n| - |\n| 1 |")
+        page = self.client.get(f"/browse/{ticket.key}/")
+        # Description, new comment, comment edit, and the ticket dialogs' description fields.
+        self.assertContains(
+            page, 'data-markdown-field data-preview-url="/tickets/markdown/preview/"', count=5
+        )
+        self.assertContains(page, '<span class="md-tok-keyword">SELECT</span>')
+        self.assertContains(page, "<table>")
+
+        set_task_status(user, ticket.pk, Task.STATUS_DONE)
+        releases = self.client.get(f"/tickets/{project.key}/releases/")
+        self.assertContains(releases, "Release-Notes ansehen")
+        self.assertContains(releases, f'href="/browse/{ticket.key}/"')

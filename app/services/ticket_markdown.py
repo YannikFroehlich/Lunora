@@ -1,8 +1,10 @@
 """Safe, dependency-free Markdown renderer with automatic ticket-key linking (LUNORA-55).
 
-Used for ticket descriptions and comments on /browse/<key>/. Raw HTML is always escaped first;
-only http(s), mailto and same-origin relative URLs are turned into links, and ticket keys
-(such as LUNORA-12) are linked only when the viewer can actually see that ticket.
+Used for ticket descriptions and comments on /browse/<key>/, the editor's preview and the release
+notes. Raw HTML is always escaped first; only http(s), mailto and same-origin relative URLs are turned
+into links, and ticket keys (such as LUNORA-12) are linked only when the viewer can actually see that
+ticket. Fenced code blocks name their language and are highlighted by ``code_highlight`` (LUNORA-112);
+GFM tables (``| a | b |`` over ``|---|:---:|``) become tables with their columns' alignment.
 """
 
 import re
@@ -14,6 +16,7 @@ from django.urls import reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
+from app.services.code_highlight import highlight_code, language_label
 from app.services.tasks import visible_tasks
 
 TICKET_KEY_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]{1,9})-(\d+)(?![A-Za-z0-9_-])")
@@ -24,6 +27,9 @@ UL_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
 CHECK_RE = re.compile(r"^\[([ xX])\]\s+(.*)$")
 OL_RE = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 QUOTE_RE = re.compile(r"^\s*>\s?(.*)$")
+# A table's second line: |---|:--:|--:| (outer pipes optional, at least one pipe or a lone cell).
+TABLE_SEPARATOR_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
+CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 MD_LINK_RE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
@@ -163,6 +169,80 @@ def _render_inline(text, ticket_map):
     return escaped
 
 
+def _table_cells(line):
+    """The cells of one table row: outer pipes dropped, split on unescaped pipes."""
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in CELL_SPLIT_RE.split(row)]
+
+
+def _is_table_start(lines, index):
+    return (
+        "|" in lines[index]
+        and index + 1 < len(lines)
+        and "|" in lines[index + 1] + lines[index]
+        and bool(TABLE_SEPARATOR_RE.match(lines[index + 1]))
+        and "-" in lines[index + 1]
+        # As in GFM, the separator has one cell per header cell; "a | b" over "---" stays text.
+        and len(_table_cells(lines[index + 1])) == len(_table_cells(lines[index]))
+    )
+
+
+def _render_table(lines, index, ticket_map):
+    """Render the table starting at ``index``; returns its HTML and the index after it."""
+    header = _table_cells(lines[index])
+    aligns = []
+    for spec in _table_cells(lines[index + 1]):
+        if spec.startswith(":") and spec.endswith(":"):
+            aligns.append(' class="is-center"')
+        elif spec.endswith(":"):
+            aligns.append(' class="is-right"')
+        else:
+            aligns.append("")
+    width = len(header)
+    aligns = (aligns + [""] * width)[:width]
+    index += 2
+    rows = []
+    while index < len(lines) and lines[index].strip() and "|" in lines[index]:
+        cells = (_table_cells(lines[index]) + [""] * width)[:width]
+        rows.append(cells)
+        index += 1
+    head = "".join(
+        f'<th scope="col"{align}>{_render_inline(cell, ticket_map)}</th>'
+        for cell, align in zip(header, aligns, strict=True)
+    )
+    body = "".join(
+        "<tr>"
+        + "".join(
+            f"<td{align}>{_render_inline(cell, ticket_map)}</td>"
+            for cell, align in zip(cells, aligns, strict=True)
+        )
+        + "</tr>"
+        for cells in rows
+    )
+    html = (
+        '<div class="md-table-wrap" tabindex="0" role="region" aria-label="Tabelle">'
+        f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+    )
+    return html, index
+
+
+def _render_code(code, lang):
+    """A fenced code block: its language's name on top (tickets.js adds copy and wrap buttons there)
+    and the highlighted code below."""
+    label = language_label(lang)
+    lang_attr = f' data-lang="{escape(lang.lower())}"' if lang else ""
+    code_class = f' class="language-{escape(lang.lower())}"' if lang else ""
+    head = f'<span class="md-code-lang">{escape(label)}</span>' if label else ""
+    return (
+        f'<div class="md-code"{lang_attr}><div class="md-code-head">{head}</div>'
+        f'<pre tabindex="0"><code{code_class}>{highlight_code(code, lang)}</code></pre></div>'
+    )
+
+
 def render_ticket_markdown(text, *, ticket_map=None):
     """Render ``text`` as safe HTML with Markdown formatting and visible ticket-key links."""
     if not text:
@@ -181,7 +261,8 @@ def render_ticket_markdown(text, *, ticket_map=None):
             continue
 
         # Fenced code block
-        if FENCE_RE.match(line):
+        fence = FENCE_RE.match(line)
+        if fence:
             code_lines = []
             index += 1
             while index < total and not FENCE_RE.match(lines[index]):
@@ -189,7 +270,13 @@ def render_ticket_markdown(text, *, ticket_map=None):
                 index += 1
             if index < total:
                 index += 1
-            blocks.append(f"<pre><code>{escape(chr(10).join(code_lines))}</code></pre>")
+            blocks.append(_render_code(chr(10).join(code_lines), fence.group(1)))
+            continue
+
+        # GFM table: a row of cells over a |---|:---:| separator line
+        if _is_table_start(lines, index):
+            html, index = _render_table(lines, index, ticket_map)
+            blocks.append(html)
             continue
 
         # Horizontal rule
@@ -272,6 +359,7 @@ def render_ticket_markdown(text, *, ticket_map=None):
                 or QUOTE_RE.match(current)
                 or UL_RE.match(current)
                 or OL_RE.match(current)
+                or _is_table_start(lines, index)
             ):
                 break
             para_lines.append(_render_inline(current, ticket_map))

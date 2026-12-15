@@ -13,7 +13,10 @@
 <div class="ticket-form-grid">
     <label class="is-wide">Projekt {{ form.task_list }}</label>
     <label class="is-wide">Titel {{ form.title }}{% for error in form.title.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
-    <label class="is-wide">Beschreibung {{ form.description }}</label>
+    <div class="is-wide md-field-group">
+        <label for="{{ form.description.id_for_label }}">Beschreibung</label>
+        <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">{{ form.description }}</div>
+    </div>
     {% if stage_choices %}
     <label>Status
         <select class="yf-select" name="stage" data-icon-select="status">

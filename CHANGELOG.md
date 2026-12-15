@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Beschreibungen und Kommentare haben eine Werkzeugleiste (Überschrift, Fett, Kursiv, Code, Codeblock, Link, Listen, Zitat, Tabelle) mit Tastenkürzeln (Strg+B/I/E/K) und einer Vorschau. Codeblöcke mit Sprachangabe (```python, js, html, css, bash, json, sql …) werden farbig hervorgehoben und lassen sich kopieren und umbrechen; Markdown-Tabellen werden als Tabellen angezeigt, auf dem Handy seitlich scrollbar. Die Release-Notes lassen sich auf der Releases-Seite gerendert ansehen (LUNORA-112).
 - Tickets: Story Points als Schätzung (0, 1, 2, 3, 5, 8, 13, 21). Sie lassen sich im Dialog, direkt auf der Ticketseite und im Backlog für mehrere Tickets auf einmal setzen und stehen auf Board-Karten und im Backlog. Sprint-Kopf, Backlog-Sprints und Sprint-Bericht zeigen die erledigten von allen Punkten; Burndown und Velocity lassen sich auf Punkte umschalten. Auch Verlauf, Kopieren, CSV, Datenexport und die KI-Werkzeuge kennen das Feld (LUNORA-95).
 - Ticket-Board: Auch die Tickets im Backlog-Bereich unter dem Board haben jetzt das Rechtsklick-Menü (Öffnen, Status, Priorität, Papierkorb), zusätzlich „Ins Board“ mit Wahl der Spalte. Shift+F10 oder die Kontextmenü-Taste öffnen es per Tastatur (LUNORA-113).
 - Ticket-Board: Der Backlog-Bereich unter dem Board hat keine eigene Scrollleiste mehr und wird so lang wie nötig. Bei vielen Tickets kommen zuerst 30, weitere laden beim Scrollen nach. Die Suche im Backlog durchsucht jetzt alle Tickets, nicht nur die geladenen (LUNORA-93).

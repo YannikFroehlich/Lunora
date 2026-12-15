@@ -1421,14 +1421,16 @@ document.addEventListener("change", (event) => {
     }
     const trigger = event.target.closest?.("[data-inline-trigger]");
     if (!trigger) return;
-    // Clicking a link inside the rendered description navigates instead of opening edit mode.
-    if (event.target.closest?.("a")) return;
+    // Clicking a link inside the rendered description navigates instead of opening edit mode, and a
+    // code block's buttons (LUNORA-112) do their own thing.
+    if (event.target.closest?.("a, button")) return;
     const wrapper = trigger.closest("[data-inline-edit]");
     if (wrapper) openEditor(wrapper);
   });
 
   document.addEventListener("keydown", (event) => {
-    const trigger = event.target.closest?.("[data-inline-trigger]");
+    // Only on the trigger itself: Enter on a link or button inside the description stays theirs.
+    const trigger = event.target.matches?.("[data-inline-trigger]") ? event.target : null;
     if (trigger && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       const wrapper = trigger.closest("[data-inline-edit]");
@@ -2013,4 +2015,339 @@ document.addEventListener("change", (event) => {
       menu.querySelector("summary")?.focus();
     });
   });
+})();
+
+// Markdown editor for descriptions and comments (LUNORA-112): every [data-markdown-field] around a
+// textarea gets a toolbar (heading, bold, italic, code, code block, link, lists, quote, table),
+// Ctrl/Cmd+B/I/E/K, Tab/Shift+Tab indenting inside a ``` block, and "Schreiben / Vorschau", the
+// preview rendered by the server (data-preview-url) with the same renderer as the saved text.
+// Rendered code blocks (.md-code) get "Umbrechen" and "Kopieren" buttons.
+(() => {
+  const TOOLS = [
+    { id: "heading", icon: "fa-heading", label: "Überschrift" },
+    { id: "bold", icon: "fa-bold", label: "Fett", key: "b" },
+    { id: "italic", icon: "fa-italic", label: "Kursiv", key: "i" },
+    { id: "code", icon: "fa-code", label: "Code", key: "e" },
+    { id: "codeblock", icon: "fa-file-code", label: "Codeblock" },
+    { id: "link", icon: "fa-link", label: "Link", key: "k" },
+    { id: "list", icon: "fa-list-ul", label: "Liste" },
+    { id: "checklist", icon: "fa-list-check", label: "Checkliste" },
+    { id: "quote", icon: "fa-quote-right", label: "Zitat" },
+    { id: "table", icon: "fa-table", label: "Tabelle einfügen" },
+  ];
+  const SHORTCUTS = Object.fromEntries(TOOLS.filter((tool) => tool.key).map((tool) => [tool.key, tool.id]));
+  const INDENT = "    ";
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+
+  const fieldOf = (node) => node?.closest?.("[data-markdown-field]");
+  const textareaOf = (field) => field.querySelector("textarea");
+
+  // Replace start..end with text, keeping the browser's undo history where it can.
+  function insert(textarea, start, end, text, selectStart, selectEnd) {
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+    let done;
+    try {
+      done = document.execCommand("insertText", false, text);
+    } catch {
+      done = false;
+    }
+    if (!done) {
+      textarea.setRangeText(text, start, end, "end");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    textarea.setSelectionRange(start + selectStart, start + selectEnd);
+  }
+
+  function wrap(textarea, before, after, placeholder) {
+    const { selectionStart: start, selectionEnd: end, value } = textarea;
+    const selected = value.slice(start, end);
+    if (
+      selected &&
+      value.slice(start - before.length, start) === before &&
+      value.slice(end, end + after.length) === after
+    ) {
+      // Already wrapped: unwrap.
+      insert(textarea, start - before.length, end + after.length, selected, 0, selected.length);
+      return;
+    }
+    const inner = selected || placeholder;
+    insert(textarea, start, end, before + inner + after, before.length, before.length + inner.length);
+  }
+
+  // Put a prefix in front of every selected line, or take it off when all lines have it.
+  function prefixLines(textarea, prefix, pattern) {
+    const { value } = textarea;
+    const start = value.lastIndexOf("\n", textarea.selectionStart - 1) + 1;
+    let end = value.indexOf("\n", textarea.selectionEnd);
+    if (end === -1) end = value.length;
+    const lines = value.slice(start, end).split("\n");
+    const all = lines.every((line) => pattern.test(line));
+    const changed = lines.map((line) => (all ? line.replace(pattern, "") : prefix + line)).join("\n");
+    insert(textarea, start, end, changed, changed.length, changed.length);
+  }
+
+  function blockInsert(textarea, block, selectFrom, selectTo) {
+    const { selectionStart: start, selectionEnd: end, value } = textarea;
+    const lead = start > 0 && value[start - 1] !== "\n" ? "\n" : "";
+    const tail = end < value.length && value[end] !== "\n" ? "\n" : "";
+    insert(textarea, start, end, lead + block + tail, lead.length + selectFrom, lead.length + selectTo);
+  }
+
+  function apply(textarea, tool) {
+    const selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+    switch (tool) {
+      case "heading":
+        prefixLines(textarea, "## ", /^#{1,4}\s+/);
+        break;
+      case "bold":
+        wrap(textarea, "**", "**", "fett");
+        break;
+      case "italic":
+        wrap(textarea, "_", "_", "kursiv");
+        break;
+      case "code":
+        wrap(textarea, "`", "`", "code");
+        break;
+      case "codeblock": {
+        const body = selected || "";
+        // The cursor lands after the opening fence, ready for the language (```python).
+        blockInsert(textarea, "```\n" + body + "\n```", 3, 3);
+        break;
+      }
+      case "link": {
+        const label = selected || "Linktext";
+        const text = `[${label}](https://)`;
+        insert(textarea, textarea.selectionStart, textarea.selectionEnd, text, label.length + 3, text.length - 1);
+        break;
+      }
+      case "list":
+        prefixLines(textarea, "- ", /^\s*[-*+]\s+(?!\[[ xX]\])/);
+        break;
+      case "checklist":
+        prefixLines(textarea, "- [ ] ", /^\s*[-*+]\s+\[[ xX]\]\s+/);
+        break;
+      case "quote":
+        prefixLines(textarea, "> ", /^\s*>\s?/);
+        break;
+      case "table": {
+        const block = "| Spalte 1 | Spalte 2 |\n| --- | --- |\n|  |  |";
+        blockInsert(textarea, block, 2, 10);
+        break;
+      }
+      default:
+    }
+  }
+
+  // Inside a fenced block when an odd number of ``` lines stand before the cursor's line.
+  function inCodeBlock(textarea) {
+    const before = textarea.value.slice(0, textarea.value.lastIndexOf("\n", textarea.selectionStart - 1) + 1);
+    return (before.match(/^\s*```/gm) || []).length % 2 === 1;
+  }
+
+  function indent(textarea, outdent) {
+    const { value, selectionStart, selectionEnd } = textarea;
+    if (!outdent && selectionStart === selectionEnd) {
+      insert(textarea, selectionStart, selectionEnd, INDENT, INDENT.length, INDENT.length);
+      return;
+    }
+    const start = value.lastIndexOf("\n", selectionStart - 1) + 1;
+    let end = value.indexOf("\n", selectionEnd);
+    if (end === -1) end = value.length;
+    const lines = value.slice(start, end).split("\n");
+    const changed = lines
+      .map((line) => (outdent ? line.replace(new RegExp(`^ {1,${INDENT.length}}|^\\t`), "") : INDENT + line))
+      .join("\n");
+    insert(textarea, start, end, changed, 0, changed.length);
+  }
+
+  const csrfToken = (field) =>
+    field.closest("form")?.querySelector("input[name=csrfmiddlewaretoken]")?.value ||
+    document.querySelector('meta[name="csrf-token"]')?.content ||
+    "";
+
+  function setMode(field, preview) {
+    const textarea = textareaOf(field);
+    const panel = field.querySelector("[data-md-preview]");
+    if (!textarea || !panel) return;
+    field.querySelectorAll("[data-md-mode]").forEach((button) => {
+      button.setAttribute("aria-pressed", String((button.dataset.mdMode === "preview") === preview));
+    });
+    field.querySelectorAll("[data-md-tool]").forEach((button) => {
+      button.disabled = preview;
+    });
+    textarea.hidden = preview;
+    panel.hidden = !preview;
+    field.classList.toggle("is-previewing", preview);
+    if (!preview) return;
+    if (!textarea.value.trim()) {
+      panel.innerHTML = '<p class="ticket-muted">Nichts zum Anzeigen.</p>';
+      return;
+    }
+    panel.setAttribute("aria-busy", "true");
+    const body = new FormData();
+    body.append("text", textarea.value);
+    fetch(field.dataset.previewUrl, {
+      method: "POST",
+      body,
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrfToken(field), Accept: "application/json" },
+    })
+      .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer)))
+      .then((data) => {
+        if (!field.classList.contains("is-previewing")) return;
+        // Server-rendered by ticket_markdown.py: every text escaped, only safe URLs linked.
+        panel.innerHTML = data.html || '<p class="ticket-muted">Nichts zum Anzeigen.</p>';
+        enhanceCode(panel);
+      })
+      .catch(() => {
+        panel.innerHTML = '<p class="ticket-muted">Die Vorschau ließ sich nicht laden.</p>';
+      })
+      .finally(() => panel.removeAttribute("aria-busy"));
+  }
+
+  function button(className, html, attrs) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = className;
+    node.innerHTML = html;
+    Object.entries(attrs).forEach(([name, value]) => node.setAttribute(name, value));
+    return node;
+  }
+
+  function setUp(field) {
+    if (field.dataset.mdReady) return;
+    const textarea = textareaOf(field);
+    if (!textarea) return;
+    field.dataset.mdReady = "1";
+    const bar = document.createElement("div");
+    bar.className = "md-toolbar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Formatierung");
+    const modes = document.createElement("div");
+    modes.className = "md-modes";
+    modes.append(
+      button("md-mode", "Schreiben", { "data-md-mode": "write", "aria-pressed": "true" }),
+      button("md-mode", "Vorschau", { "data-md-mode": "preview", "aria-pressed": "false" }),
+    );
+    const tools = document.createElement("div");
+    tools.className = "md-tools";
+    TOOLS.forEach((tool) => {
+      const shortcut = tool.key ? ` (${isMac ? "⌘" : "Strg+"}${tool.key.toUpperCase()})` : "";
+      tools.append(
+        button("md-tool", `<i class="fa-solid ${tool.icon}" aria-hidden="true"></i>`, {
+          "data-md-tool": tool.id,
+          "aria-label": tool.label,
+          title: tool.label + shortcut,
+        }),
+      );
+    });
+    bar.append(modes, tools);
+    const panel = document.createElement("div");
+    panel.className = "md-preview ticket-markdown";
+    panel.hidden = true;
+    panel.setAttribute("data-md-preview", "");
+    panel.setAttribute("aria-live", "polite");
+    field.prepend(bar);
+    field.append(panel);
+  }
+
+  function enhanceCode(root) {
+    root.querySelectorAll(".md-code").forEach((block) => {
+      const head = block.querySelector(".md-code-head");
+      if (!head || head.querySelector("[data-md-copy]")) return;
+      const actions = document.createElement("span");
+      actions.className = "md-code-actions";
+      actions.append(
+        button("md-code-button", '<i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i>', {
+          "data-md-wrap": "",
+          "aria-pressed": "false",
+          "aria-label": "Lange Zeilen umbrechen",
+          title: "Zeilen umbrechen",
+        }),
+        button("md-code-button", '<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Kopieren</span>', {
+          "data-md-copy": "",
+          "aria-label": "Code kopieren",
+        }),
+      );
+      head.append(actions);
+    });
+  }
+
+  function setUpAll(root = document) {
+    root.querySelectorAll("[data-markdown-field]").forEach(setUp);
+    enhanceCode(root);
+  }
+
+  document.addEventListener("click", (event) => {
+    const copy = event.target.closest?.("[data-md-copy]");
+    if (copy) {
+      event.preventDefault();
+      event.stopPropagation();
+      const code = copy.closest(".md-code")?.querySelector("pre code")?.textContent || "";
+      const label = copy.querySelector("span");
+      navigator.clipboard?.writeText(code).then(
+        () => {
+          if (label) label.textContent = "Kopiert";
+          setTimeout(() => {
+            if (label) label.textContent = "Kopieren";
+          }, 1600);
+        },
+        () => {},
+      );
+      return;
+    }
+    const wrapButton = event.target.closest?.("[data-md-wrap]");
+    if (wrapButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      const block = wrapButton.closest(".md-code");
+      const wrapped = !block.classList.contains("is-wrapped");
+      block.classList.toggle("is-wrapped", wrapped);
+      wrapButton.setAttribute("aria-pressed", String(wrapped));
+      return;
+    }
+    const field = fieldOf(event.target);
+    if (!field) {
+      // Cancelling the inline description editor also leaves its preview.
+      const cancel = event.target.closest?.("[data-inline-cancel]");
+      const inlineField = cancel?.closest("[data-inline-edit]")?.querySelector("[data-markdown-field]");
+      if (inlineField) setMode(inlineField, false);
+      return;
+    }
+    const mode = event.target.closest("[data-md-mode]");
+    if (mode) {
+      setMode(field, mode.dataset.mdMode === "preview");
+      if (mode.dataset.mdMode === "write") textareaOf(field)?.focus();
+      return;
+    }
+    const tool = event.target.closest("[data-md-tool]");
+    if (tool && !tool.disabled) apply(textareaOf(field), tool.dataset.mdTool);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const textarea = event.target;
+    if (textarea?.tagName !== "TEXTAREA" || !fieldOf(textarea)) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      const tool = SHORTCUTS[event.key.toLowerCase()];
+      if (tool) {
+        event.preventDefault();
+        apply(textarea, tool);
+      }
+      return;
+    }
+    // Tab indents inside a code block only; elsewhere it keeps moving the focus.
+    if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && inCodeBlock(textarea)) {
+      event.preventDefault();
+      indent(textarea, event.shiftKey);
+    }
+  });
+
+  // A form sent from the preview is sent as written; the next render starts in "Schreiben".
+  document.addEventListener("submit", (event) => {
+    event.target.querySelectorAll?.("[data-markdown-field].is-previewing").forEach((field) => setMode(field, false));
+  });
+
+  document.addEventListener("lunora:soft-update", () => setUpAll());
+  setUpAll();
 })();
