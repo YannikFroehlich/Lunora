@@ -1369,6 +1369,21 @@ class ReleaseTests(TestCase):
         self.assertContains(response, 'id="releases-content" data-soft-region')
         self.assertContains(self.client.get(f"/browse/{ticket.key}/"), 'name="release_id"')
 
+    def test_releases_list_newest_first_with_undated_ones_on_top(self):
+        for name, day in (
+            ("alt", "2026-12-01"),
+            ("neu", "2026-12-15"),
+            ("mitte", "2026-12-08"),
+            ("geplant", None),
+        ):
+            Release.objects.create(task_list=self.project, name=name, release_date=day)
+        ticket = Task.objects.create(user=self.user, title="API", task_list=self.project)
+
+        names = [item["release"].name for item in project_releases(self.user, self.project)]
+        self.assertEqual(names, ["geplant", "neu", "mitte", "alt"])
+        response = self.client.get(f"/browse/{ticket.key}/")
+        self.assertEqual([release.name for release in response.context["project_releases"]], names)
+
     def test_release_notes_group_done_tickets_by_type(self):
         release = Release.objects.create(task_list=self.project, name="1.4", release_date=date(2026, 12, 1))
         story = Task.objects.create(
