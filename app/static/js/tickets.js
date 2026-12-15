@@ -609,19 +609,22 @@ const BULK_CONFIRM_FROM = 10;
   };
 
   const resolveRows = (clickedRow) => {
-    // A board card (LUNORA-90) acts on itself; the board has no checkboxes.
-    if (clickedRow?.matches("[data-ticket-card]")) return [clickedRow];
+    // A board card (LUNORA-90) or a row of the board's backlog drawer (LUNORA-113) acts on itself;
+    // neither has checkboxes.
+    if (clickedRow?.matches("[data-ticket-card], [data-backlog-card]")) return [clickedRow];
     const checkedBoxes = Array.from(document.querySelectorAll("[data-bulk-item]:checked"));
     if (checkedBoxes.length > 0) {
       return checkedBoxes.map((box) => box.closest("tr[data-backlog-row]")).filter(Boolean);
     }
     return clickedRow ? [clickedRow] : [];
   };
-  const rowId = (row) => row.dataset.backlogRow || row.dataset.ticketCard;
+  const rowId = (row) => row.dataset.backlogRow || row.dataset.ticketCard || row.dataset.backlogCard;
 
   document.addEventListener("contextmenu", (event) => {
-    // Backlog rows, and the cards of the board (not those in its backlog drawer).
-    const row = event.target.closest?.("tr[data-backlog-row], [data-ticket-board] [data-ticket-card]");
+    // Backlog rows, the cards of the board and the rows of its backlog drawer (LUNORA-113).
+    const row = event.target.closest?.(
+      "tr[data-backlog-row], [data-ticket-board] [data-ticket-card], [data-backlog-card]",
+    );
     const inBacklogArea = row || event.target.closest?.("[data-sprint-board]");
     if (!inBacklogArea) return;
     const checkedAny = document.querySelector("[data-bulk-item]:checked");
@@ -633,6 +636,7 @@ const BULK_CONFIRM_FROM = 10;
     const openBtn = menu.querySelector("[data-context-open]");
     const archiveBtn = menu.querySelector("[data-context-archive-btn]");
     const backlogBtn = menu.querySelector("[data-context-backlog-btn]");
+    const boardSub = menu.querySelector("[data-context-board-sub]");
     event.preventDefault();
     closeMenu();
     activeRows = rows;
@@ -650,12 +654,14 @@ const BULK_CONFIRM_FROM = 10;
     if (backlogBtn) {
       backlogBtn.hidden = !rows.some((item) => Boolean(item.dataset.ticketSprint));
     }
+    // "Ins Board" with a column instead of "Zurück ins Backlog" for a row of the drawer.
+    if (boardSub) boardSub.hidden = !(rows.length === 1 && rows[0].matches("[data-backlog-card]"));
     // Actions only the owner may take stay out for someone else's ticket (data-ticket-own="0").
     const allOwn = rows.every((item) => item.dataset.ticketOwn !== "0");
     menu.querySelectorAll("[data-context-own]").forEach((node) => {
-      // Archive and "Zurück ins Backlog" keep their own condition from above.
+      // Archive, "Zurück ins Backlog" and "Ins Board" keep their own condition from above.
       if (!allOwn) node.hidden = true;
-      else if (node !== archiveBtn && node !== backlogBtn) node.hidden = false;
+      else if (node !== archiveBtn && node !== backlogBtn && node !== boardSub) node.hidden = false;
     });
     // The context-menu key or Shift+F10 reports no pointer position: open at the card instead.
     let { clientX: x, clientY: y } = event;
@@ -695,6 +701,18 @@ const BULK_CONFIRM_FROM = 10;
       }
     } else if (ids.length >= BULK_CONFIRM_FROM && !window.confirm(`${ids.length} Tickets auf einmal ändern?`)) {
       closeMenu();
+      return;
+    }
+    if (action === "board") {
+      // The drag route's form (LUNORA-93): into the active sprint, with the column as its status.
+      const board = document.querySelector("[data-ticket-board]");
+      const pullForm = board?.querySelector("[data-board-pull-form]");
+      closeMenu();
+      if (!pullForm) return;
+      pullForm.elements.task_id.value = ids[0];
+      pullForm.elements.sprint_id.value = board.dataset.activeSprint || "";
+      pullForm.elements.stage.value = value;
+      pullForm.requestSubmit();
       return;
     }
     const form = document.querySelector("[data-backlog-context-form]");

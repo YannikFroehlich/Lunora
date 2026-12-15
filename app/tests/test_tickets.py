@@ -465,6 +465,39 @@ class TicketBoardTests(TestCase):
         )
         self.assertTrue(Task.objects.filter(pk=theirs.pk).exists())
 
+    def test_backlog_drawer_rows_carry_what_the_context_menu_needs(self):
+        # LUNORA-113: the drawer's rows open the board's right-click menu, which offers "Ins Board"
+        # with one entry per column and posts the board's pull form for it.
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        waiting = Task.objects.create(user=self.user, title="Später", task_list=project)
+
+        response = self.client.get("/tickets/")
+        row = (
+            f'data-backlog-card="{waiting.pk}" data-ticket-key="LUNORA-1" data-ticket-url="/browse/LUNORA-1/" '
+            f'data-ticket-status="open">'
+        )
+        self.assertContains(response, row)
+        self.assertContains(response, "data-context-board-sub data-context-own hidden")
+        self.assertContains(response, 'data-context-action="board" data-context-value="in_progress"')
+        self.assertContains(response, "hidden data-board-pull-form")
+        # Rows loaded later come from the drawer's own endpoint, with the same attributes.
+        self.assertContains(self.client.get("/tickets/board/backlog/"), row)
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_sprint",
+                "task_id": waiting.pk,
+                "sprint_id": sprint.pk,
+                "stage": Task.STATUS_IN_PROGRESS,
+                "return_to": "/tickets/",
+            },
+        )
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.sprint_id, sprint.pk)
+        self.assertEqual(waiting.stage, Task.STATUS_IN_PROGRESS)
+
     def test_old_kanban_links_land_on_the_tasks(self):
         self.assertRedirects(self.client.get("/tools/kanban/7/"), "/tasks/", status_code=301)
 

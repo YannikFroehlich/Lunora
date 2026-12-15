@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Board: Auch die Tickets im Backlog-Bereich unter dem Board haben jetzt das Rechtsklick-Menü (Öffnen, Status, Priorität, Papierkorb), zusätzlich „Ins Board“ mit Wahl der Spalte. Shift+F10 oder die Kontextmenü-Taste öffnen es per Tastatur (LUNORA-113).
 - Ticket-Board: Der Backlog-Bereich unter dem Board hat keine eigene Scrollleiste mehr und wird so lang wie nötig. Bei vielen Tickets kommen zuerst 30, weitere laden beim Scrollen nach. Die Suche im Backlog durchsucht jetzt alle Tickets, nicht nur die geladenen (LUNORA-93).
 - Ticket-Bereich: Auf dem Handy stehen die Projekt-Filter nicht mehr als lange Chip-Reihe über Board, Backlog und Zeitachse, sondern in einem Auswahlmenü, dessen Knopf die aktuelle Auswahl zeigt (LUNORA-94).
 - Tickets: GitHub-Anbindung pro Projekt. Commits, Branches und Pull Requests mit einem Ticket-Schlüssel erscheinen am Ticket unter „Entwicklung“; auf Wunsch schiebt ein Merge nach `develop` die genannten Tickets auf „In Test“ und einer nach `main` auf „Erledigt“. Eingerichtet wird das in der Projektübersicht unter „GitHub“ (Webhook mit Secret) (LUNORA-102).
