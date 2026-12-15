@@ -330,7 +330,7 @@ def delete_task_comment(user, comment_id):
 
 def return_task(user, task_id):
     """The assignee declines or hands back an assigned task; it becomes the owner's alone again."""
-    task = Task.objects.filter(assignee=user, pk=task_id).select_related("user").first()
+    task = Task.objects.filter(assignee=user, pk=task_id).exclude(user=user).select_related("user").first()
     if task is None:
         return None
     task.assignee = None

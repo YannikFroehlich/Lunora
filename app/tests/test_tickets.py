@@ -2168,6 +2168,9 @@ class SprintAndArchiveTests(TestCase):
         self.assertEqual(self.user.profile.ticket_wip_limits, {})
 
     def test_person_select_renders_metadata_and_submits(self):
+        Profile.objects.update_or_create(
+            user=self.user, defaults={"display_name": "Alice Admin", "profile_image": "profiles/alice.png"}
+        )
         Profile.objects.update_or_create(user=self.bob, defaults={"display_name": "Bob Beispiel"})
         ticket = Task.objects.create(user=self.user, title="Zuweisen", task_list=self.project)
 
@@ -2176,8 +2179,22 @@ class SprintAndArchiveTests(TestCase):
         html = detail.content.decode()
         self.assertIn("data-person-select", html)
         self.assertIn("data-yf-native", html)
+        self.assertIn(f'data-person-self="{self.user.pk}"', html)
+        self.assertIn('data-person-name="Alice Admin"', html)
+        self.assertIn('data-person-avatar="/media/profiles/alice.png"', html)
         self.assertIn('data-person-name="Bob Beispiel"', html)
         self.assertIn(f'data-person-subtitle="@{self.bob.username}"', html)
+
+        # Assigning to oneself works without generating a self-notification.
+        self._post(
+            form_name="ticket_field",
+            field="assignee",
+            task_id=ticket.pk,
+            assignee=self.user.pk,
+            return_to=f"/browse/{ticket.key}/",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.assignee_id, self.user.pk)
 
         self._post(
             form_name="ticket_field",

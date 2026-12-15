@@ -1169,12 +1169,12 @@ class TaskForm(forms.ModelForm):
             self.fields["labels"].queryset = TaskLabel.objects.filter(owner=user)
             self.fields["assignee"].queryset = (
                 User.objects.filter(is_active=True)
-                .exclude(pk=user.pk)
                 .select_related("profile")
                 .order_by("first_name", "email", "username")
             )
             self.fields["assignee"].label_from_instance = display_name
-            self.fields["shared_with"].queryset = self.fields["assignee"].queryset
+            self.fields["assignee"].widget.attrs["data-person-self"] = str(user.pk)
+            self.fields["shared_with"].queryset = self.fields["assignee"].queryset.exclude(pk=user.pk)
             self.fields["shared_with"].label_from_instance = display_name
             self.fields["note"].queryset = linkable_notes(user)
             self.fields["note"].label_from_instance = note_title

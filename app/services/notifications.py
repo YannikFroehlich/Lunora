@@ -500,7 +500,7 @@ def materialize_login_notification(user, *, device, ip_address, now=None):
 def materialize_task_assignment_notifications(tasks):
     rows = []
     for task in tasks:
-        if task.assignee_id is None:
+        if task.assignee_id is None or task.assignee_id == task.user_id:
             continue
         rows.append(
             {

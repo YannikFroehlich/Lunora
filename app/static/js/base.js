@@ -1785,6 +1785,16 @@ initScrollHints();
     searchInput.autocomplete = "off";
     searchWrap.append(searchInput);
 
+    const selfId = select.dataset.personSelf || "";
+    const selfBtn = document.createElement("button");
+    selfBtn.type = "button";
+    selfBtn.className = "person-picker-self";
+    selfBtn.hidden = true;
+    selfBtn.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      if (selfId) chooseValue(selfId);
+    });
+
     const list = document.createElement("ul");
     list.id = listboxId;
     list.className = "person-picker-list";
@@ -1796,7 +1806,7 @@ initScrollHints();
     emptyNotice.textContent = "Keine Person gefunden.";
     emptyNotice.hidden = true;
 
-    menu.append(searchWrap, list, emptyNotice);
+    menu.append(searchWrap, selfBtn, list, emptyNotice);
     root.append(control, menu);
     select.insertAdjacentElement("afterend", root);
 
@@ -1936,12 +1946,27 @@ initScrollHints();
       setActive(shown > 0 ? 0 : -1);
     }
 
+    function renderSelfShortcut() {
+      const selfOpt = selfId ? Array.from(select.options).find((opt) => opt.value === selfId) : null;
+      if (!selfOpt || selfOpt.selected || isMultiple) {
+        selfBtn.hidden = true;
+        return;
+      }
+      const meta = optionMeta(selfOpt);
+      selfBtn.innerHTML = "";
+      const text = document.createElement("span");
+      text.textContent = "Mir zuweisen";
+      selfBtn.append(buildAvatar(meta), text);
+      selfBtn.hidden = false;
+    }
+
     function openMenu() {
       if (!menu.hidden) return;
       document.querySelectorAll(".person-picker.is-open").forEach((other) => {
         if (other !== root) other.dispatchEvent(new CustomEvent("person-picker:close"));
       });
       renderOptions();
+      renderSelfShortcut();
       searchInput.value = "";
       filterOptions("");
       menu.hidden = false;
