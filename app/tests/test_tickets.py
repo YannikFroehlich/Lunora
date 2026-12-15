@@ -2641,3 +2641,106 @@ class ComponentTests(TestCase):
         self.assertEqual(rows["LUNORA"]["components"], [{"name": "API", "default_assignee": "bob"}])
         exported = {task["title"]: task for task in _tasks(self.user)["tasks"]}
         self.assertEqual(exported["Per KI 2"]["component"], "API")
+
+
+class AssistantTicketToolTests(TestCase):
+    """LUNORA-116: the MCP covers components, sprint reports, release notes, copies and stars."""
+
+    def setUp(self):
+        from app.services.assistant_access import TOOL_HANDLERS, ToolError
+
+        self.tools, self.ToolError = TOOL_HANDLERS, ToolError
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+
+    def call(self, tool, /, **arguments):
+        return self.tools[tool](self.user, arguments)
+
+    def test_components(self):
+        self.assertIn("ohne Standard-Bearbeiter", self.call("component_save", project="LUNORA", name="API"))
+        text = self.call(
+            "component_save", project="LUNORA", name="api", rename_to="Backend", default_assignee="bob"
+        )
+        self.assertIn("„Backend“", text)
+        component = ProjectComponent.objects.get(project=self.project)
+        self.assertEqual((component.name, component.default_assignee), ("Backend", self.bob))
+        # Left out, the default assignee stays; "me" is the user.
+        self.call("component_save", project="LUNORA", name="Backend")
+        component.refresh_from_db()
+        self.assertEqual(component.default_assignee, self.bob)
+        self.call("component_save", project="LUNORA", name="Backend", default_assignee="me")
+        component.refresh_from_db()
+        self.assertEqual(component.default_assignee, self.user)
+        with self.assertRaisesMessage(self.ToolError, "gibt es in LUNORA schon"):
+            self.call("component_save", project="LUNORA", name="Neu", rename_to="backend")
+
+        ticket = Task.objects.create(
+            user=self.user, task_list=self.project, title="Eins", component=component
+        )
+        Task.objects.create(user=self.user, task_list=self.project, title="Zwei")
+        listed = self.call("tickets_list", component="Backend")
+        self.assertIn("Eins", listed)
+        self.assertIn("Komponente Backend", listed)
+        self.assertNotIn("Zwei", listed)
+        self.assertIn("Zwei", self.call("tickets_list", component="none"))
+        self.assertIn("Eins", self.call("tickets_list", assignee="me"))
+
+        other = TaskList.objects.create(owner=self.bob, name="Bobs", key="BOB")
+        with self.assertRaises(self.ToolError):
+            self.call("component_save", project=other.key, name="Fremd")
+        self.assertIn("1 Tickets", self.call("component_delete", project="LUNORA", name="backend"))
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.component)
+
+    def test_resolution_filter_report_notes_copy_and_star(self):
+        sprint = Sprint.objects.create(
+            owner=self.user, name="S1", state=Sprint.STATE_ACTIVE, goal="Fertig werden"
+        )
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        done = Task.objects.create(
+            user=self.user, task_list=self.project, title="Geschafft", sprint=sprint, release=release
+        )
+        dup = Task.objects.create(
+            user=self.user, task_list=self.project, title="Doppelt", sprint=sprint, release=release
+        )
+        Task.objects.create(user=self.user, task_list=self.project, title="Offen", sprint=sprint)
+        set_task_status(self.user, done.pk, "done")
+        self.call("task_set_status", key=dup.key, status="done", resolution="duplicate")
+
+        listed = self.call("tickets_list", resolution="duplicate")
+        self.assertIn("Doppelt", listed)
+        self.assertIn("Erledigt: Duplikat", listed)
+        self.assertNotIn("Geschafft", listed)
+        self.assertIn("Geschafft", self.call("tickets_list", resolution="done"))
+
+        report = self.call("sprint_report_get", sprint="active")
+        self.assertIn("Ziel: Fertig werden", report)
+        self.assertIn("Zugesagt 3, erledigt 2", report)
+        self.assertIn("Noch offen im Sprint:", report)
+
+        notes = self.call("release_notes_get", project="lunora", name="1.0")
+        self.assertTrue(notes.startswith("## 1.0"))
+        self.assertIn(f"- {done.key}: Geschafft", notes)
+        self.assertIn("### Nicht umgesetzt", notes)
+
+        component = ProjectComponent.objects.create(project=self.project, name="API")
+        done.component = component
+        done.save()
+        Task.objects.create(user=self.user, parent=done, title="Teil")
+        text = self.call("ticket_duplicate", key=done.key)
+        self.assertIn("mit 1 Unteraufgaben", text)
+        clone = Task.objects.get(title="Geschafft (Kopie)")
+        self.assertEqual((clone.component, clone.is_done), (component, False))
+        self.call("ticket_duplicate", key=done.key, include_subtasks=False)
+        self.assertEqual(Task.objects.filter(title="Geschafft (Kopie)").count(), 2)
+
+        self.assertIn("mit Stern", self.call("ticket_star", key=done.key))
+        self.call("ticket_star", key=done.key)  # Setting it twice keeps it.
+        self.assertTrue(TicketStar.objects.filter(user=self.user, task=done).exists())
+        self.call("ticket_star", key=done.key, starred=False)
+        self.assertFalse(TicketStar.objects.filter(user=self.user, task=done).exists())
+        self.call("ticket_star", project="LUNORA")
+        self.assertTrue(TicketStar.objects.filter(user=self.user, project=self.project).exists())
+        with self.assertRaises(self.ToolError):
+            self.call("ticket_star")

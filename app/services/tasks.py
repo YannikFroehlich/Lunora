@@ -419,11 +419,11 @@ def create_task_from_template(user, template_id, *, due_at=None, task_list_id=No
 
 @transaction.atomic
 def duplicate_ticket(user, task_id, *, include_subtasks=True):
-    """Clone an own ticket (title, description, priority, kind, labels, dates and optionally subtasks)
-    as a fresh open ticket."""
+    """Clone an own ticket (title, description, priority, kind, labels, component, dates and optionally
+    subtasks) as a fresh open ticket."""
     original = (
         Task.objects.filter(user=user, pk=task_id if str(task_id or "").isdigit() else 0)
-        .select_related("task_list", "epic", "sprint", "release", "parent")
+        .select_related("task_list", "epic", "component", "sprint", "release", "parent")
         .prefetch_related("labels", "subtasks")
         .first()
     )
@@ -455,6 +455,9 @@ def duplicate_ticket(user, task_id, *, include_subtasks=True):
         kind=original.kind,
         task_list=original.task_list,
         epic=epic,
+        component=original.component
+        if original.component and original.component.project_id == original.task_list_id
+        else None,
         parent=original.parent,
         start_date=original.start_date,
         due_at=original.due_at,
