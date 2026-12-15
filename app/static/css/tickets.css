@@ -4336,6 +4336,18 @@ a.tickets-project-card-head {
   color: var(--color-accent-strong);
 }
 
+/* Priorities keep their colors, as in the icon dropdown and on the cards (LUNORA-91). */
+.tickets-context-menu .ticket-priority {
+  width: 16px;
+  flex: 0 0 auto;
+  text-align: center;
+}
+
+.tickets-context-menu button .ticket-priority i {
+  width: auto;
+  color: inherit;
+}
+
 .tickets-context-chevron {
   margin-left: auto;
   font-size: var(--text-2xs);

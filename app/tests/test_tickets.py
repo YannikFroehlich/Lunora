@@ -432,6 +432,12 @@ class TicketBoardTests(TestCase):
         self.assertContains(response, 'id="board-context-menu" role="menu"')
         self.assertContains(response, "hidden data-soft data-backlog-context-form")
         self.assertContains(response, 'data-context-action="delete" data-context-own')
+        # LUNORA-91: the priorities in the menu use the dropdown's colored marks.
+        self.assertContains(
+            response,
+            'data-context-value="high"><span class="ticket-priority is-high" aria-hidden="true">'
+            '<i class="fa-solid fa-angles-up"></i></span>',
+        )
 
         self.client.post(
             "/tasks/",

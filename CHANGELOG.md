@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Kontextmenüs (Board und Backlog): „Priorität setzen“ zeigt die Prioritäten mit denselben farbigen Symbolen wie die Auswahlbox (LUNORA-91).
 - Ticket-Board: Ein Rechtsklick auf eine Karte öffnet ein eigenes Kontextmenü mit Öffnen, Status, Priorität, „Zurück ins Backlog“, Archivieren und Papierkorb; per Tastatur mit Shift+F10 oder der Kontextmenü-Taste (LUNORA-90).
 - Ticket-Seitenleiste: Der „Mit Stern markieren“-Button neben einem Projekt ist jetzt ein kleines, dezentes Symbol statt eines großen runden Knopfs (LUNORA-89).
 - Tickets: Seiten im Ticketbereich werden schon geladen, während die Maus auf einem Link ruht oder er angetippt wird, und der angeklickte Eintrag in Seitenleiste oder Tabs ist sofort markiert. Seitenwechsel fühlen sich dadurch deutlich schneller an (LUNORA-88).

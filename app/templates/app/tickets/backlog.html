@@ -408,10 +408,10 @@
     <details class="tickets-context-sub">
         <summary><i class="fa-solid fa-signal" aria-hidden="true"></i><span>Priorität setzen</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
         <div class="tickets-context-sub-list">
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="high"><i class="fa-solid fa-angles-up" aria-hidden="true"></i><span>Hoch</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="medium"><i class="fa-solid fa-equals" aria-hidden="true"></i><span>Mittel</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="low"><i class="fa-solid fa-angle-down" aria-hidden="true"></i><span>Niedrig</span></button>
-            <button type="button" role="menuitem" data-context-action="priority" data-context-value="none"><i class="fa-solid fa-minus" aria-hidden="true"></i><span>Keine</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="high"><span class="ticket-priority is-high" aria-hidden="true"><i class="fa-solid {{ "high"|priority_icon }}"></i></span><span>Hoch</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="medium"><span class="ticket-priority is-medium" aria-hidden="true"><i class="fa-solid {{ "medium"|priority_icon }}"></i></span><span>Mittel</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="low"><span class="ticket-priority is-low" aria-hidden="true"><i class="fa-solid {{ "low"|priority_icon }}"></i></span><span>Niedrig</span></button>
+            <button type="button" role="menuitem" data-context-action="priority" data-context-value="none"><span class="ticket-priority is-none" aria-hidden="true"><i class="fa-solid {{ "none"|priority_icon }}"></i></span><span>Keine</span></button>
         </div>
     </details>
     {% if backlog.epics %}
