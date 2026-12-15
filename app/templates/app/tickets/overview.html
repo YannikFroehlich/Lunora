@@ -106,6 +106,64 @@
     {% endif %}
 </section>
 
+<section class="tickets-panel" aria-labelledby="components-title">
+    <div class="ticket-panel-head">
+        <h2 id="components-title">Komponenten</h2>
+        <span class="ticket-muted">{{ components|length }}</span>
+    </div>
+    {% if components %}
+    <ul class="project-components">
+        {% for component in components %}
+        <li class="project-component">
+            {% if project.owner_id == request.user.pk %}
+            <form method="post" action="{% url 'tasks' %}" class="project-component-form">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="project_component_save">
+                <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+                <input type="hidden" name="component_id" value="{{ component.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}">
+                <input class="yf-input" type="text" name="name" value="{{ component.name }}" maxlength="60" required aria-label="Name der Komponente {{ component.name }}">
+                <select class="yf-select" name="default_assignee" aria-label="Standard-Bearbeiter für {{ component.name }}">
+                    <option value="">Kein Standard-Bearbeiter</option>
+                    {% for pk, name in component_people %}<option value="{{ pk }}" {% if pk == component.default_assignee_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                </select>
+                <button class="ghost-button" type="submit">Speichern</button>
+            </form>
+            {% else %}
+            <strong>{{ component.name }}</strong>
+            {% endif %}
+            <a class="project-component-count" href="{{ request.path }}backlog/?component={{ component.pk }}&amp;group=component">{{ component.open }} offen · {{ component.total }} gesamt</a>
+            {% if project.owner_id == request.user.pk %}
+            <form method="post" action="{% url 'tasks' %}" data-confirm="Komponente {{ component.name }} löschen? Ihre Tickets bleiben, nur ohne Komponente.">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="project_component_delete">
+                <input type="hidden" name="component_id" value="{{ component.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}">
+                <button class="icon-button" type="submit" aria-label="Komponente {{ component.name }} löschen" title="Löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ticket-muted">Keine Komponenten. Sie teilen ein Projekt in Bereiche wie „Frontend“ oder „API“; neue Tickets einer Komponente gehen an ihren Standard-Bearbeiter.</p>
+    {% endif %}
+    {% if project.owner_id == request.user.pk %}
+    <form method="post" action="{% url 'tasks' %}" class="project-component-form is-new">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="project_component_save">
+        <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.path }}">
+        <input class="yf-input" type="text" name="name" maxlength="60" required placeholder="Neue Komponente" aria-label="Name der neuen Komponente">
+        <select class="yf-select" name="default_assignee" aria-label="Standard-Bearbeiter der neuen Komponente">
+            <option value="">Kein Standard-Bearbeiter</option>
+            {% for pk, name in component_people %}<option value="{{ pk }}">{{ name }}</option>{% endfor %}
+        </select>
+        <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
+    </form>
+    {% endif %}
+</section>
+
 <div class="overview-grid">
     <section class="tickets-panel" aria-labelledby="due-title">
         <h2 id="due-title">Bald fällig</h2>

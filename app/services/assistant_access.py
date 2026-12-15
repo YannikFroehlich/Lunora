@@ -28,6 +28,7 @@ from app.forms import ShoppingItemForm, TaskForm, WishListForm
 from app.models import (
     TASK_COLOR_CHOICES,
     Profile,
+    ProjectComponent,
     ShoppingItem,
     Sprint,
     Task,
@@ -71,6 +72,7 @@ from app.services.tasks import (
     record_ticket_created,
     rename_task_list,
     reschedule_task,
+    set_task_resolution,
     set_task_status,
     ticket_context,
     ticket_snapshot,
@@ -87,6 +89,7 @@ from app.services.tickets import (
     delete_sprint,
     delete_ticket_link,
     mine_filter,
+    project_components,
     project_overview_extras,
     save_release,
     save_sprint,
@@ -424,6 +427,13 @@ _TASK_EXTRA_PROPERTIES = {
         "type": "string",
         "description": 'Schlüssel eines offenen Epics im selben Projekt, z. B. „LUNORA-3“; "" nimmt es weg',
     },
+    "component": {
+        "type": "string",
+        "description": (
+            'Name einer Komponente im Projekt des Tickets (projects_get nennt sie); "" nimmt sie weg. '
+            "Ein neues Ticket ohne Bearbeiter geht an den Standard-Bearbeiter der Komponente"
+        ),
+    },
     "assignee": {
         "type": "string",
         "description": 'Bearbeiter: Name, E-Mail oder Benutzername eines anderen Lunora-Nutzers; "" nimmt ihn weg',
@@ -550,6 +560,14 @@ TOOLS += [
                     "description": (
                         "done = erledigt (Standard), in_progress = in Arbeit, in_review = in Review, "
                         "in_test = in Test, open = wieder offen"
+                    ),
+                },
+                "resolution": {
+                    "type": "string",
+                    "enum": [choice for choice, _label in Task.RESOLUTION_CHOICES],
+                    "description": (
+                        "Nur mit status done: warum erledigt. done = erledigt (Standard), duplicate = "
+                        "Duplikat, wont_do = wird nicht gemacht, cannot_reproduce = nicht reproduzierbar"
                     ),
                 },
             },
@@ -1157,7 +1175,7 @@ TOOLS += [
         "description": (
             "Ohne project: listet alle sichtbaren Projekte mit Schlüssel, Name, offenen/erledigten/"
             "überfälligen Tickets und Fortschritt. Mit project: zeigt die Projektübersicht mit "
-            "Status-Verteilung, Epics samt Fortschritt, bald fälligen Tickets und letzten Änderungen."
+            "Status-Verteilung, Epics samt Fortschritt, Komponenten, bald fälligen Tickets und letzten Änderungen."
         ),
         "inputSchema": {
             "type": "object",
@@ -1609,6 +1627,7 @@ def _task_form_data(user, task):
         "task_list": task.task_list_id or "",
         "kind": task.kind,
         "epic": task.epic_id or "",
+        "component": task.component_id or "",
         "parent": task.parent_id or "",
         "priority": task.priority or Task.PRIORITY_NONE,
         "labels": [str(pk) for pk in task.labels.values_list("pk", flat=True)],
@@ -1649,6 +1668,14 @@ def _apply_task_arguments(user, arguments, data):
         if key.strip() and project is None:
             raise ToolError(f"Ein eigenes Projekt {key} gibt es nicht; tasks_get nennt die Projekte.")
         data["task_list"] = project.pk if project else ""
+    if "component" in arguments:
+        data["component"] = _component_argument(user, arguments["component"], data.get("task_list"))
+    elif ("project" in arguments or "list_id" in arguments) and data.get("component"):
+        # A ticket moved to another project leaves its old project's component behind.
+        if not ProjectComponent.objects.filter(
+            pk=data["component"], project_id=data.get("task_list") or 0
+        ).exists():
+            data["component"] = ""
     if "kind" in arguments:
         if arguments["kind"] not in dict(Task.KIND_CHOICES):
             raise ToolError("kind muss task, story, bug oder epic sein.")
@@ -1717,6 +1744,20 @@ def _apply_task_arguments(user, arguments, data):
         until = _date_argument(arguments, "repeat_until")
         data["recurrence_until"] = until.isoformat() if until else ""
     return data
+
+
+def _component_argument(user, name, project_id):
+    """The pk of the named component in the ticket's project, or "" for none; ToolError otherwise."""
+    if not isinstance(name, str):
+        raise ToolError("component muss der Name einer Komponente sein.")
+    if not name.strip():
+        return ""
+    components = list(ProjectComponent.objects.filter(project__owner=user, project_id=project_id or 0))
+    for component in components:
+        if component.name.casefold() == name.strip().casefold():
+            return component.pk
+    known = ", ".join(component.name for component in components) or "keine"
+    raise ToolError(f"Eine Komponente {name} gibt es im Projekt nicht. Komponenten: {known}.")
 
 
 def _save_task_form(user, data, instance=None, *, initial_stage=None):
@@ -1959,10 +2000,20 @@ def _task_set_status(user, arguments):
     before = visible_tasks(user).filter(pk=task_id).first()
     if before is None:
         raise ToolError("Diese Aufgabe gibt es nicht oder sie ist nicht (mehr) mit dir geteilt.")
+    resolution = arguments.get("resolution") or ""
+    if resolution and (status != Task.STATUS_DONE or resolution not in dict(Task.RESOLUTION_CHOICES)):
+        raise ToolError(
+            "resolution geht nur mit status done: done, duplicate, wont_do oder cannot_reproduce."
+        )
     started = timezone.now()
-    task = set_task_status(user, task_id, status, via_assistant=True)
+    if resolution:
+        task = set_task_resolution(user, task_id, resolution, via_assistant=True)
+    else:
+        task = set_task_status(user, task_id, status, via_assistant=True)
     name = f"{task.key} „{task.title}“" if task.key else f"„{task.title}“"
     text = f"{name} ist jetzt {dict(Task.STATUS_CHOICES)[status]}."
+    if task.is_undone_resolution:
+        text = f"{name} ist jetzt erledigt ({task.resolution_label})."
     if status == Task.STATUS_DONE and not before.is_done and task.recurrence_rule != Task.RECURRENCE_NONE:
         following = (
             Task.objects.filter(
@@ -1996,7 +2047,7 @@ def _ticket_get(user, arguments):
     context = ticket_context(user, task)
     lines = [
         f"{task.key} ({task.kind_label}, task_id {task.pk}): {task.title}",
-        f"Status: {context['status_name']}",
+        f"Status: {context['status_name']}" + (f" ({task.resolution_label})" if task.resolution else ""),
         f"Projekt: {task.task_list.name} ({task.task_list.key})",
     ]
     if task.sprint_id:
@@ -2011,6 +2062,8 @@ def _ticket_get(user, arguments):
         lines.append(f"Release: {task.release.name}")
     if task.epic_id:
         lines.append(f"Epic: {task.epic.key} {task.epic.title}")
+    if task.component_id:
+        lines.append(f"Komponente: {task.component.name}")
     if task.parent_id:
         lines.append(f"Unteraufgabe von: {task.parent.key} {task.parent.title}")
     lines.append(f"Priorität: {task.get_priority_display()}")
@@ -2867,6 +2920,16 @@ def _projects_get(user, arguments):
                 f"- {epic['task'].key}: {epic['task'].title} "
                 f"({epic['done']} von {epic['total']} erledigt, {epic['percent']} %)"
             )
+    components = project_components(user, project)
+    if components:
+        lines += ["", "Komponenten:"]
+        for component in components:
+            lead = (
+                f", Standard-Bearbeiter {_owner_name(component.default_assignee)}"
+                if component.default_assignee_id
+                else ""
+            )
+            lines.append(f"- {component.name} ({component.open} offen, {component.total} gesamt{lead})")
     if overview["due_soon_items"]:
         lines += ["", "Bald fällig / überfällig:"]
         for item in overview["due_soon_items"]:

@@ -24,6 +24,7 @@
     <label>Priorität {{ form.priority }}</label>
     <label>Bearbeiter {{ form.assignee }}{% for error in form.assignee.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     <label>Epic {{ form.epic }}{% for error in form.epic.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
+    {% if form.fields.component.queryset or form.component.errors %}<label>Komponente {{ form.component }}{% for error in form.component.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>{% endif %}
     <label>Start {{ form.start_date }}{% for error in form.start_date.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     <label>Fällig {{ form.due_at }}</label>
 </div>

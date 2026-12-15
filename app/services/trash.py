@@ -21,6 +21,7 @@ from app.models import (
     Habit,
     HabitCheck,
     MealPlanEntry,
+    ProjectComponent,
     Recipe,
     Release,
     Sprint,
@@ -252,6 +253,12 @@ def _restorable(user, item, deserialized):
             obj.sprint_id = (
                 obj.sprint_id
                 if obj.task_list_id and Sprint.objects.filter(pk=obj.sprint_id, owner_id=user.pk).exists()
+                else None
+            )
+            obj.component_id = (
+                obj.component_id
+                if obj.task_list_id
+                and ProjectComponent.objects.filter(pk=obj.component_id, project_id=obj.task_list_id).exists()
                 else None
             )
             obj.assignee_id = obj.assignee_id if obj.assignee_id in people and obj.parent_id is None else None

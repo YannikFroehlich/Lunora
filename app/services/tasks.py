@@ -106,6 +106,25 @@ def toggle_task(user, task_id, is_done, *, now=None):
     return set_task_status(user, task_id, Task.STATUS_DONE if is_done else Task.STATUS_OPEN, now=now)
 
 
+def set_task_resolution(user, task_id, resolution, *, now=None, via_assistant=False):
+    """Mark a visible ticket done with a resolution (LUNORA-99): "Erledigt", "Duplikat", "Wird nicht
+    gemacht" or "Nicht reproduzierbar". An open ticket is closed on the way."""
+    if resolution not in dict(Task.RESOLUTION_CHOICES):
+        return None
+    task = visible_tasks(user).filter(pk=task_id).first()
+    if not task:
+        return None
+    before = ticket_snapshot(task)
+    if not task.is_done:
+        _apply_task_status(task, Task.STATUS_DONE, now=now)
+    stored = "" if resolution == Task.RESOLUTION_DONE else resolution
+    if task.resolution != stored:
+        task.resolution = stored
+        task.save(update_fields=["resolution", "updated_at"])
+    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("status", "resolution"))
+    return task
+
+
 def set_task_status(user, task_id, status, *, now=None, via_assistant=False):
     """Move a visible task to one of Task.STATUS_CHOICES (the board's columns); the change goes
     into the ticket's history as the user's (or their assistant's)."""
@@ -130,6 +149,7 @@ TRACKED_FIELDS = {
     "priority": "Priorität",
     "assignee": "Bearbeiter",
     "epic": "Epic",
+    "component": "Komponente",
     "release": "Release",
     "sprint": "Sprint",
     "archive": "Archiv",
@@ -137,6 +157,7 @@ TRACKED_FIELDS = {
     "start_date": "Start",
     "due_at": "Fällig",
     "description": "Beschreibung",
+    "resolution": "Lösung",
 }
 
 
@@ -145,10 +166,13 @@ def ticket_snapshot(task):
     return {
         "title": task.title,
         "status": dict(Task.STATUS_CHOICES).get(task.stage, task.stage),
+        # Only a resolution someone picked; a plain "done" is the status line already.
+        "resolution": dict(Task.RESOLUTION_CHOICES).get(task.resolution, "") if task.is_done else "",
         "kind": task.kind_label,
         "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
         "assignee": display_name(task.assignee) if task.assignee_id else "",
         "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
+        "component": task.component.name if task.component_id else "",
         "release": task.release.name if task.release_id else "",
         "sprint": task.sprint.name if task.sprint_id else "Backlog",
         "archive": "Archiviert" if task.archived_at else "",
@@ -196,8 +220,17 @@ def _apply_task_status(task, status, *, now=None):
     elif not task.is_done:
         task.completed_at = None
         task.archived_at = None
+        task.resolution = ""
     task.save(
-        update_fields=["stage", "is_done", "is_in_progress", "completed_at", "archived_at", "updated_at"]
+        update_fields=[
+            "stage",
+            "is_done",
+            "is_in_progress",
+            "completed_at",
+            "archived_at",
+            "resolution",
+            "updated_at",
+        ]
     )
     if is_done:
         # Finishing a task stops every timer still running on it.
@@ -219,6 +252,7 @@ def _apply_task_status(task, status, *, now=None):
             task_list=task.task_list,
             kind=task.kind,
             epic=task.epic,
+            component=task.component,
             parent=task.parent,
             title=task.title,
             description=task.description,

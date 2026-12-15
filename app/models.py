@@ -913,6 +913,27 @@ class Release(models.Model):
         return self.name
 
 
+class ProjectComponent(models.Model):
+    """A part of a project ("Frontend", "API", LUNORA-100) that tickets are sorted into; a new ticket
+    with a component and no assignee goes to its default assignee (TaskForm.clean)."""
+
+    project = models.ForeignKey(TaskList, on_delete=models.CASCADE, related_name="components")
+    name = models.CharField(max_length=60)
+    default_assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "name"], name="unique_component_name_per_project")
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Sprint(models.Model):
     """A Jira-like sprint over the user's tickets: name, goal, timeframe or infinite, and lifecycle state."""
 
@@ -1034,6 +1055,10 @@ class Task(models.Model):
     release = models.ForeignKey(
         Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
     )
+    # The project component (LUNORA-100); same project, checked by TaskForm.clean.
+    component = models.ForeignKey(
+        ProjectComponent, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
+    )
     # The sprint the ticket belongs to; None means the ticket sits in the backlog.
     sprint = models.ForeignKey(
         Sprint, on_delete=models.SET_NULL, blank=True, null=True, related_name="tickets"
@@ -1066,6 +1091,8 @@ class Task(models.Model):
     # One of STATUS_CHOICES. is_done and is_in_progress follow it (save keeps them in step), so code
     # that only knows open/in progress/done keeps working.
     stage = models.CharField(max_length=12, default="open")
+    # Why a done ticket is done (LUNORA-99): "" means plainly done; cleared when it reopens.
+    resolution = models.CharField(max_length=20, blank=True, default="")
     # True in every stage between open and done ("In Arbeit", "In Review", "In Test").
     is_in_progress = models.BooleanField(default=False)
     # When the task was last ticked off; None while it isn't done. Set by _apply_task_status.
@@ -1088,6 +1115,18 @@ class Task(models.Model):
         (STATUS_DONE, "Erledigt"),
     ]
     WORKING_STAGES = {STATUS_IN_PROGRESS, STATUS_IN_REVIEW, STATUS_IN_TEST}
+    RESOLUTION_DONE = "done"
+    RESOLUTION_DUPLICATE = "duplicate"
+    RESOLUTION_WONT_DO = "wont_do"
+    RESOLUTION_CANNOT_REPRODUCE = "cannot_reproduce"
+    RESOLUTION_CHOICES = [
+        (RESOLUTION_DONE, "Erledigt"),
+        (RESOLUTION_DUPLICATE, "Duplikat"),
+        (RESOLUTION_WONT_DO, "Wird nicht gemacht"),
+        (RESOLUTION_CANNOT_REPRODUCE, "Nicht reproduzierbar"),
+    ]
+    # Done without being done: left out of velocity and the release notes' groups.
+    UNDONE_RESOLUTIONS = {RESOLUTION_DUPLICATE, RESOLUTION_WONT_DO, RESOLUTION_CANNOT_REPRODUCE}
 
     class Meta:
         ordering = ["is_done", "-created_at"]
@@ -1121,6 +1160,17 @@ class Task(models.Model):
     @property
     def is_archived(self):
         return self.archived_at is not None
+
+    @property
+    def resolution_label(self):
+        """The resolution as shown ("Duplikat"); a done ticket without one is plainly "Erledigt"."""
+        if not self.is_done:
+            return ""
+        return dict(self.RESOLUTION_CHOICES).get(self.resolution or self.RESOLUTION_DONE, "Erledigt")
+
+    @property
+    def is_undone_resolution(self):
+        return self.is_done and self.resolution in self.UNDONE_RESOLUTIONS
 
     @property
     def kind_label(self):

@@ -420,6 +420,15 @@ def _project_rows(user, archive):
     rows = []
     for project in TaskList.objects.filter(owner=user).select_related("repository"):
         row = {"id": project.pk, "name": project.name, "key": project.key, "color": project.color}
+        row["components"] = [
+            {
+                "name": component.name,
+                "default_assignee": component.default_assignee.get_username()
+                if component.default_assignee_id
+                else None,
+            }
+            for component in project.components.select_related("default_assignee")
+        ]
         repository = getattr(project, "repository", None)
         if repository:
             # The webhook secret and address are credentials and stay out of the export.
@@ -516,7 +525,7 @@ def _notes(user, archive):
 def _tasks(user, archive=None):
     tasks = (
         Task.objects.filter(user=user)
-        .select_related("release")
+        .select_related("release", "component")
         .prefetch_related(
             "labels",
             "comments__author",
@@ -567,6 +576,7 @@ def _tasks(user, archive=None):
                 "is_done": task.is_done,
                 "is_in_progress": task.is_in_progress,
                 "status": task.status,
+                "resolution": task.resolution,
                 "completed_at": task.completed_at,
                 "archived_at": task.archived_at,
                 "sprint_id": task.sprint_id,
@@ -599,6 +609,7 @@ def _tasks(user, archive=None):
                     for event in task.events.all()
                 ],
                 "release": task.release.name if task.release_id else None,
+                "component": task.component.name if task.component_id else None,
                 "attachments": [
                     {
                         "name": item.original_name,

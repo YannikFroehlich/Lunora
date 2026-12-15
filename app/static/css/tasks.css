@@ -2319,6 +2319,8 @@
 .ticket-status-chip.is-in_review { --status: var(--status-in_review); }
 .ticket-status-chip.is-in_test { --status: var(--status-in_test); }
 .ticket-status-chip.is-done { --status: var(--status-done); }
+/* Done without being done ("Duplikat", LUNORA-99): grey, like an open ticket. */
+.ticket-status-chip.is-undone { --status: var(--status-open); }
 
 .ticket-progress {
   width: 100%;

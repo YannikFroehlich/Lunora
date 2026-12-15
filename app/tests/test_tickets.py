@@ -4,12 +4,14 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from app.models import (
     TASK_COLOR_CHOICES,
     Note,
     Profile,
+    ProjectComponent,
     Release,
     Sprint,
     Task,
@@ -2387,3 +2389,255 @@ class SprintAndArchiveTests(TestCase):
         )
         ticket.refresh_from_db()
         self.assertEqual(ticket.assignee_id, self.bob.pk)
+
+
+class ResolutionTests(TestCase):
+    """LUNORA-99: why a done ticket is done."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        self.ticket = Task.objects.create(
+            user=self.user, task_list=self.project, title="Doppelt", sprint=self.sprint
+        )
+        self.real = Task.objects.create(
+            user=self.user, task_list=self.project, title="Echt", sprint=self.sprint
+        )
+        self.client.force_login(self.user)
+
+    def bulk(self, ids, value):
+        return self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_bulk",
+                "bulk_action": "resolution",
+                "bulk_resolution": value,
+                "task_ids": ids,
+            },
+        )
+
+    def test_a_resolution_closes_the_ticket_and_reopening_clears_it(self):
+        self.bulk([self.ticket.pk], "duplicate")
+        self.ticket.refresh_from_db()
+        self.assertEqual((self.ticket.stage, self.ticket.resolution), ("done", "duplicate"))
+        self.assertEqual(self.ticket.resolution_label, "Duplikat")
+        fields = list(TicketEvent.objects.filter(task=self.ticket).values_list("field", "new_value"))
+        self.assertIn(("status", "Erledigt"), fields)
+        self.assertIn(("resolution", "Duplikat"), fields)
+        set_task_status(self.user, self.ticket.pk, "open")
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.resolution, "")
+        self.assertEqual(self.bulk([self.ticket.pk], "made_up").status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertFalse(self.ticket.is_done)
+
+    def test_pages_show_it_and_the_backlog_filters_by_it(self):
+        self.bulk([self.ticket.pk], "wont_do")
+        set_task_status(self.user, self.real.pk, "done")
+        page = self.client.get(reverse("ticket_detail", args=["LUNORA-1"]))
+        self.assertContains(page, 'name="bulk_resolution"')
+        self.assertContains(page, '<option value="wont_do" selected>Wird nicht gemacht</option>', html=True)
+        board = self.client.get("/tickets/")
+        self.assertContains(board, "Erledigt: Nicht reproduzierbar")
+        self.assertContains(
+            board, 'class="ticket-status-chip is-done is-undone">Wird nicht gemacht<', html=False
+        )
+        done = self.client.get("/tickets/backlog/", {"view": "done", "resolution": "wont_do"})
+        self.assertContains(done, "Doppelt")
+        self.assertNotContains(done, ">Echt<")
+        plain = self.client.get("/tickets/backlog/", {"view": "done", "resolution": "done"})
+        self.assertContains(plain, ">Echt<")
+        self.assertNotContains(plain, "Doppelt")
+
+    def test_velocity_and_release_notes_leave_out_undone_tickets(self):
+        release = Release.objects.create(task_list=self.project, name="1.0")
+        Task.objects.filter(pk__in=[self.ticket.pk, self.real.pk]).update(release=release)
+        self.bulk([self.ticket.pk], "duplicate")
+        set_task_status(self.user, self.real.pk, "done")
+        complete_sprint(self.user, self.sprint.pk)
+        self.sprint.refresh_from_db()
+        report = sprint_report(self.user, self.sprint)
+        self.assertEqual(report["velocity"][-1]["done"], 1)
+        notes = self.client.get(
+            reverse("ticket_project_tab", args=["LUNORA", "releases"]), {"notes": release.pk}
+        )
+        text = notes.content.decode()
+        self.assertIn("- LUNORA-2: Echt", text)
+        self.assertIn("### Nicht umgesetzt", text)
+        self.assertIn("- LUNORA-1: Doppelt (Duplikat)", text)
+
+
+class ComponentTests(TestCase):
+    """LUNORA-100: components of a project."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.other = TaskList.objects.create(owner=self.user, name="Andere", key="AND")
+        self.client.force_login(self.user)
+
+    def save(self, name, assignee="", component_id="", project=None):
+        return self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "project_component_save",
+                "task_list_id": (project or self.project).pk,
+                "name": name,
+                "default_assignee": assignee,
+                "component_id": component_id,
+            },
+        )
+
+    def test_owner_manages_components_and_new_tickets_get_the_default_assignee(self):
+        self.save("  Frontend ", assignee=self.bob.pk)
+        component = ProjectComponent.objects.get(project=self.project)
+        self.assertEqual((component.name, component.default_assignee), ("Frontend", self.bob))
+        self.save("frontend", project=self.project)
+        self.assertEqual(ProjectComponent.objects.filter(project=self.project).count(), 1)
+
+        self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_add",
+                "title": "Knopf",
+                "task_list": self.project.pk,
+                "component": component.pk,
+            },
+        )
+        ticket = Task.objects.get(title="Knopf")
+        self.assertEqual((ticket.component, ticket.assignee), (component, self.bob))
+        # Someone picked explicitly wins over the default.
+        self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_add",
+                "title": "Mein Knopf",
+                "task_list": self.project.pk,
+                "component": component.pk,
+                "assignee": self.user.pk,
+            },
+        )
+        self.assertEqual(Task.objects.get(title="Mein Knopf").assignee, self.user)
+        # A component of another project is refused.
+        self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_add",
+                "title": "Falsch",
+                "task_list": self.other.pk,
+                "component": component.pk,
+            },
+        )
+        self.assertFalse(Task.objects.filter(title="Falsch").exists())
+
+        page = self.client.get(reverse("ticket_project", args=[self.project.key]))
+        self.assertContains(page, "Komponenten")
+        self.assertContains(page, 'value="Frontend"')
+
+        self.client.post(
+            reverse("tasks"), {"form_name": "project_component_delete", "component_id": component.pk}
+        )
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.component)
+        self.assertTrue(
+            TicketEvent.objects.filter(task=ticket, field="component", old_value="Frontend").exists()
+        )
+
+    def test_others_cannot_change_components(self):
+        component = ProjectComponent.objects.create(project=self.project, name="API")
+        self.client.force_login(self.bob)
+        self.save("Gekapert", component_id=component.pk)
+        self.client.post(
+            reverse("tasks"), {"form_name": "project_component_delete", "component_id": component.pk}
+        )
+        component.refresh_from_db()
+        self.assertEqual(component.name, "API")
+
+    def test_bulk_inline_filter_and_grouping(self):
+        api = ProjectComponent.objects.create(project=self.project, name="API")
+        elsewhere = ProjectComponent.objects.create(project=self.other, name="Fremd")
+        first = Task.objects.create(user=self.user, task_list=self.project, title="Eins")
+        second = Task.objects.create(user=self.user, task_list=self.project, title="Zwei")
+        self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_bulk",
+                "bulk_action": "component",
+                "bulk_component": api.pk,
+                "task_ids": [first.pk],
+            },
+        )
+        first.refresh_from_db()
+        self.assertEqual(first.component, api)
+        self.assertTrue(TicketEvent.objects.filter(task=first, field="component", new_value="API").exists())
+        # The inline field on the ticket page; a component of another project is refused.
+        self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "ticket_field",
+                "field": "component",
+                "task_id": second.pk,
+                "component": elsewhere.pk,
+            },
+        )
+        second.refresh_from_db()
+        self.assertIsNone(second.component)
+        self.client.post(
+            reverse("tasks"),
+            {"form_name": "ticket_field", "field": "component", "task_id": second.pk, "component": api.pk},
+        )
+        second.refresh_from_db()
+        self.assertEqual(second.component, api)
+        # Changing another field keeps the component.
+        self.client.post(
+            reverse("tasks"),
+            {"form_name": "ticket_field", "field": "priority", "task_id": second.pk, "priority": "high"},
+        )
+        second.refresh_from_db()
+        self.assertEqual((second.component, second.priority), (api, "high"))
+
+        third = Task.objects.create(user=self.user, task_list=self.project, title="Drei")
+        backlog = ticket_backlog(self.user, [self.project], {"component": str(api.pk)})
+        titles = [card["title"] for group in backlog["groups"] for card in group["cards"]]
+        self.assertEqual(sorted(titles), ["Eins", "Zwei"])
+        backlog = ticket_backlog(self.user, [self.project], {"component": "none"})
+        self.assertEqual([card["title"] for group in backlog["groups"] for card in group["cards"]], ["Drei"])
+        backlog = ticket_backlog(self.user, [self.project], {"group": "component"})
+        self.assertEqual(
+            [(group["component"], len(group["cards"])) for group in backlog["groups"]], [(api, 2), (None, 1)]
+        )
+        page = self.client.get(
+            reverse("tickets_backlog") + f"?project=LUNORA&group=component&component={api.pk}"
+        )
+        self.assertContains(page, "Gruppieren: Komponente")
+        self.assertNotContains(page, third.title)
+
+    def test_assistant_tools_and_export(self):
+        from app.services.assistant_access import TOOL_HANDLERS, ToolError
+        from app.services.data_export import _project_rows, _tasks
+
+        ProjectComponent.objects.create(project=self.project, name="API", default_assignee=self.bob)
+        TOOL_HANDLERS["task_add"](self.user, {"title": "Per KI", "project": "LUNORA", "component": "api"})
+        ticket = Task.objects.get(title="Per KI")
+        self.assertEqual((ticket.component.name, ticket.assignee), ("API", self.bob))
+        with self.assertRaisesMessage(ToolError, "Komponenten: API"):
+            TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "component": "Gibtsnicht"})
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "title": "Per KI 2"})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.component.name, "API")
+        self.assertIn("Komponente: API", TOOL_HANDLERS["ticket_get"](self.user, {"key": ticket.key}))
+        self.assertIn("- API (1 offen", TOOL_HANDLERS["projects_get"](self.user, {"project": "LUNORA"}))
+        # Moving it to another project drops the old project's component.
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "project": "AND"})
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.component)
+
+        ticket.task_list = self.project
+        ticket.component = ProjectComponent.objects.get(name="API")
+        ticket.save()
+        rows = {row["key"]: row for row in _project_rows(self.user, None)}
+        self.assertEqual(rows["LUNORA"]["components"], [{"name": "API", "default_assignee": "bob"}])
+        exported = {task["title"]: task for task in _tasks(self.user)["tasks"]}
+        self.assertEqual(exported["Per KI 2"]["component"], "API")

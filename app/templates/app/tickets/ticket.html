@@ -250,7 +250,7 @@
                 <input type="hidden" name="form_name" value="ticket_link_add">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <select class="yf-select is-sm is-auto" name="link_kind" aria-label="Art der Verknüpfung">
+                <select class="yf-select is-auto" name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
                 <div class="ticket-link-combobox" data-link-combobox>
@@ -420,6 +420,21 @@
     <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title" id="ticket-details" data-soft-region>
         <h2 id="ticket-details-title">Details</h2>
         <dl>
+            {% if ticket.is_done %}
+            <dt>Lösung</dt>
+            <dd>
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-resolution-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="task_bulk">
+                    <input type="hidden" name="bulk_action" value="resolution">
+                    <input type="hidden" name="task_ids" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    <select class="yf-select is-sm is-auto" name="bulk_resolution" aria-label="Lösung" data-auto-submit>
+                        {% for value, name in resolution_choices %}<option value="{{ value }}" {% if value == ticket.resolution or value == "done" and not ticket.resolution %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                    </select>
+                </form>
+            </dd>
+            {% endif %}
             <dt>Bearbeiter</dt>
             <dd>
                 {% if inline_form and not ticket.parent_id %}
@@ -478,6 +493,20 @@
                 </form>
             </dd>
             {% elif ticket.epic %}<dt>Epic</dt><dd><a class="ticket-epic-tag" href="{% url 'ticket_detail' ticket.epic.key %}">{{ ticket.epic.title }}</a></dd>{% endif %}
+            {% if inline_form and ticket.task_list_id and inline_form.fields.component.queryset %}
+            <dt>Komponente</dt>
+            <dd>
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-component-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="component">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.component }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+            </dd>
+            {% elif ticket.component %}<dt>Komponente</dt><dd>{{ ticket.component.name }}</dd>{% endif %}
             {% if ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
             <dt>Sprint</dt>
             <dd>

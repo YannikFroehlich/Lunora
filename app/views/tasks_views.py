@@ -19,7 +19,7 @@ from app.forms import (
     TaskTimeEntryForm,
     task_form_data,
 )
-from app.models import AuditLogEntry, ProjectRepository, Task, TaskLabel, TaskList
+from app.models import AuditLogEntry, ProjectComponent, ProjectRepository, Task, TaskLabel, TaskList
 from app.services import audit_log, github_integration
 from app.services.notes import display_name
 from app.services.notifications import (
@@ -65,12 +65,14 @@ from app.services.tickets import (
     archive_ticket,
     bulk_update_tickets,
     complete_sprint,
+    delete_component,
     delete_sprint,
     delete_ticket_link,
     label_names,
     own_release,
     own_sprint,
     record_label_change,
+    save_component,
     save_release,
     save_sprint,
     save_wip_limits,
@@ -546,6 +548,25 @@ def tasks(request):
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name in ("project_github_save", "project_github_secret", "project_github_remove"):
         return _project_github_action(request, form_name)
+    elif form_name == "project_component_save":
+        try:
+            component = save_component(
+                request.user,
+                request.POST.get("task_list_id"),
+                name=request.POST.get("name"),
+                default_assignee_id=request.POST.get("default_assignee"),
+                component_id=request.POST.get("component_id"),
+            )
+            django_messages.success(request, f"Komponente „{component.name}“ gespeichert.")
+        except (TaskList.DoesNotExist, ProjectComponent.DoesNotExist):
+            django_messages.error(request, "Die Komponente ließ sich nicht speichern.")
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "project_component_delete":
+        if component := delete_component(request.user, request.POST.get("component_id")):
+            django_messages.success(request, f"Komponente „{component.name}“ gelöscht.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_label_add":
         label_form = TaskLabelForm(request.POST)
         if label_form.is_valid():
