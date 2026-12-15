@@ -196,6 +196,7 @@
                         <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
                         <button class="ticket-check" type="submit" {% if not row.is_done %}name="is_done" value="on"{% endif %} aria-pressed="{{ row.is_done|yesno:'true,false' }}" aria-label="{{ row.key }} erledigt"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
                     </form>
+                    {% include "app/tickets/partials/kind_icon.html" with kind="subtask" label="Unteraufgabe" %}
                     <a class="ticket-subtask-key" href="{% url 'ticket_detail' row.key %}">{{ row.key }}</a>
                     <span class="ticket-row-title">{{ row.title }}</span>
                     {% if row.priority and row.priority != "none" %}{% include "app/tickets/partials/priority_icon.html" with priority=row.priority label=row.priority_label %}{% endif %}
@@ -266,7 +267,7 @@
                     <ul class="ticket-link-listbox" id="ticket-link-listbox" role="listbox" aria-label="Ticket-Vorschläge" hidden data-link-listbox>
                         {% for other in link_candidates %}
                         <li class="ticket-link-option" id="ticket-link-opt-{{ other.pk }}" role="option" aria-selected="false" data-link-option="{{ other.key }}" data-search-text="{{ other.key }} {{ other.title }}">
-                            {% include "app/tickets/partials/kind_icon.html" with kind=other.kind label=other.get_kind_display %}
+                            {% include "app/tickets/partials/kind_icon.html" with kind=other.display_kind label=other.kind_label %}
                             <strong class="ticket-link-opt-key">{{ other.key }}</strong>
                             <span class="ticket-link-opt-title">{{ other.title }}</span>
                             <span class="ticket-status-dot is-{{ other.status }}" title="{{ other.get_stage_display }}" aria-hidden="true"></span>

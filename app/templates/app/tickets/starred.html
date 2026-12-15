@@ -52,7 +52,7 @@
             {% for item in starred_tickets %}
             <li>
                 <a class="ticket-starred-link" href="{{ item.url }}">
-                    {% include "app/tickets/partials/kind_icon.html" with kind=item.task.kind label=item.task.get_kind_display %}
+                    {% include "app/tickets/partials/kind_icon.html" with kind=item.task.display_kind label=item.task.kind_label %}
                     <span class="backlog-key">{{ item.key }}</span>
                     <strong>{{ item.title }}</strong>
                 </a>

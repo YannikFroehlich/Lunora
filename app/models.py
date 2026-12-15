@@ -1180,6 +1180,10 @@ class Task(models.Model):
         return self.is_done and self.resolution in self.UNDONE_RESOLUTIONS
 
     @property
+    def display_kind(self):
+        return "subtask" if self.parent_id else self.kind
+
+    @property
     def kind_label(self):
         return "Unteraufgabe" if self.parent_id else dict(self.KIND_CHOICES).get(self.kind, "Aufgabe")
 

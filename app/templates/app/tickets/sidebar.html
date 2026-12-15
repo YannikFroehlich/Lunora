@@ -42,7 +42,7 @@
                             {% if item.kind == "project" %}
                             {% if item.project.image %}<img class="tickets-project-dot is-image" src="{{ item.project.image.url }}" alt="" width="18" height="18" loading="lazy">{% else %}<span class="tickets-project-dot tone-{{ item.project.color }}" aria-hidden="true"></span>{% endif %}
                             {% else %}
-                            {% include "app/tickets/partials/kind_icon.html" with kind=item.task.kind label=item.task.get_kind_display %}
+                            {% include "app/tickets/partials/kind_icon.html" with kind=item.task.display_kind label=item.task.kind_label %}
                             {% endif %}
                             <span class="tickets-starred-copy">
                                 <strong>{{ item.title }}</strong>
