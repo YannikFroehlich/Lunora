@@ -26,6 +26,7 @@ from app.models import (
     TicketLink,
     TicketStar,
 )
+from app.services.github_integration import dev_items_context
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.tasks import (
     TICKET_KEY_PATTERN,
@@ -1180,6 +1181,7 @@ def ticket_page_context(user, task, *, activity="comments"):
             {
                 "actor": _person(event.actor) if event.actor else None,
                 "via_assistant": event.via_assistant,
+                "via_github": event.via_github,
                 "time_label": format_user_datetime(event.created_at, user),
                 "text": line[0],
                 "old": line[1],
@@ -1200,6 +1202,8 @@ def ticket_page_context(user, task, *, activity="comments"):
         timer_running=running is not None and running.task_id == task.pk,
         comment_count=task.comments.count(),
         event_count=len(events),
+        dev=dev_items_context(task),
+        dev_repository=getattr(task.task_list, "repository", None) if task.task_list_id else None,
     )
     return context
 

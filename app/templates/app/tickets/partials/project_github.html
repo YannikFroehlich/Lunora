@@ -1,0 +1,60 @@
+{% comment %}
+GitHub link of a project (LUNORA-102), only rendered for its owner. The webhook secret is a
+credential: it appears only here, on the owner's own page.
+{% endcomment %}
+{% with repository=github.repository %}
+<dialog class="ticket-dialog" id="project-github" aria-labelledby="project-github-title">
+    <div class="glass-panel ticket-dialog-panel">
+        <header class="ticket-dialog-head">
+            <h2 id="project-github-title"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub</h2>
+            <button class="icon-button" type="button" commandfor="project-github" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <p class="ticket-muted">Commits, Branches und Pull Requests, die einen Schlüssel wie {{ project.key }}-12 im Namen, in der Nachricht oder in der Beschreibung tragen, erscheinen am Ticket.</p>
+        <form method="post" action="{% url 'tasks' %}" class="ticket-form-grid" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="project_github_save">
+            <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.path }}">
+            <label class="is-wide">Repository <input class="yf-input" type="text" name="full_name" value="{{ repository.full_name|default:'' }}" maxlength="140" required placeholder="besitzer/repository" autocomplete="off" spellcheck="false"></label>
+            <label class="is-wide ticket-form-checks"><input type="checkbox" name="auto_status" value="1" {% if repository.auto_status %}checked{% endif %}> Status beim Mergen automatisch setzen</label>
+            <label>Nach In Test bei Merge in <input class="yf-input" type="text" name="test_branch" value="{% if repository %}{{ repository.test_branch }}{% else %}develop{% endif %}" maxlength="100" autocomplete="off" spellcheck="false"></label>
+            <label>Nach Erledigt bei Merge in <input class="yf-input" type="text" name="release_branch" value="{% if repository %}{{ repository.release_branch }}{% else %}main{% endif %}" maxlength="100" autocomplete="off" spellcheck="false"></label>
+            <p class="is-wide ticket-muted">Ein gemergter Pull Request schiebt die Tickets, die er nennt, weiter; ebenso Commits, die direkt auf diesen Branch gepusht werden. Zurück geht es nie.</p>
+            <div class="is-wide ticket-dialog-foot"><button class="primary-button" type="submit">{% if repository %}Speichern{% else %}Verknüpfen{% endif %}</button></div>
+        </form>
+        {% if repository %}
+        <section class="project-github-hook" aria-labelledby="project-github-hook-title">
+            <h3 id="project-github-hook-title">Webhook auf GitHub</h3>
+            <p class="ticket-muted">Im Repository unter Settings → Webhooks → Add webhook eintragen. Content type: <code>application/json</code>. Ereignisse: {% for event in github.events %}<code>{{ event }}</code>{% if not forloop.last %}, {% endif %}{% endfor %} (Pushes, Pull requests, Branch or tag creation und deletion).</p>
+            <div class="project-github-copy">
+                <label for="project-github-url">Payload URL</label>
+                <input class="yf-input" id="project-github-url" type="text" value="{{ github.webhook_url }}" readonly spellcheck="false">
+                <button class="ghost-button is-compact" type="button" data-copy-link="{{ github.webhook_url }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> <span data-copy-label>Kopieren</span></button>
+            </div>
+            <div class="project-github-copy">
+                <label for="project-github-secret">Secret</label>
+                <input class="yf-input" id="project-github-secret" type="password" value="{{ repository.webhook_secret }}" readonly spellcheck="false" autocomplete="off">
+                <button class="ghost-button is-compact" type="button" data-copy-link="{{ repository.webhook_secret }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> <span data-copy-label>Kopieren</span></button>
+            </div>
+            <p class="ticket-muted">{% if github.last_delivery %}Letzte Lieferung: {{ github.last_delivery }} ({{ repository.last_event }}){% else %}Noch keine Lieferung von GitHub empfangen.{% endif %}</p>
+            <div class="project-github-actions">
+                <form method="post" action="{% url 'tasks' %}" data-confirm="Neues Secret erzeugen? Der Webhook auf GitHub braucht dann auch das neue." data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="project_github_secret">
+                    <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.path }}">
+                    <button class="ghost-button" type="submit"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Secret neu erzeugen</button>
+                </form>
+                <form method="post" action="{% url 'tasks' %}" data-confirm="Verknüpfung mit {{ repository.full_name }} lösen? Bereits angezeigte Commits und Pull Requests bleiben an den Tickets." data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="project_github_remove">
+                    <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.path }}">
+                    <button class="ghost-button is-danger" type="submit"><i class="fa-solid fa-link-slash" aria-hidden="true"></i> Verknüpfung lösen</button>
+                </form>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+</dialog>
+{% endwith %}

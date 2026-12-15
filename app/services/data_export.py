@@ -418,8 +418,17 @@ def _add_file(archive, name, field_file):
 
 def _project_rows(user, archive):
     rows = []
-    for project in TaskList.objects.filter(owner=user):
+    for project in TaskList.objects.filter(owner=user).select_related("repository"):
         row = {"id": project.pk, "name": project.name, "key": project.key, "color": project.color}
+        repository = getattr(project, "repository", None)
+        if repository:
+            # The webhook secret and address are credentials and stay out of the export.
+            row["github"] = {
+                "repository": repository.full_name,
+                "auto_status": repository.auto_status,
+                "test_branch": repository.test_branch,
+                "release_branch": repository.release_branch,
+            }
         if project.image and archive is not None:
             extension = posixpath.splitext(project.image.name)[1]
             row["image"] = _add_file(archive, f"tickets/projekt-{project.key}{extension}", project.image)
@@ -516,6 +525,7 @@ def _tasks(user, archive=None):
             "links_out__to_task__task_list",
             "links_in__from_task__task_list",
             "attachments",
+            "dev_items",
         )
         .order_by("id")
     )
@@ -580,6 +590,7 @@ def _tasks(user, archive=None):
                     {
                         "actor": event.actor.get_username() if event.actor else None,
                         "via_assistant": event.via_assistant,
+                        "via_github": event.via_github,
                         "field": event.field,
                         "old": event.old_value,
                         "new": event.new_value,
@@ -603,6 +614,20 @@ def _tasks(user, archive=None):
                         else None,
                     }
                     for item in task.attachments.all()
+                ],
+                "development": [
+                    {
+                        "kind": item.kind,
+                        "ref": item.ref,
+                        "title": item.title,
+                        "url": item.url,
+                        "state": item.state,
+                        "branch": item.branch,
+                        "base_branch": item.base_branch,
+                        "author": item.author,
+                        "at": item.occurred_at,
+                    }
+                    for item in task.dev_items.all()
                 ],
                 "links": [
                     {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}

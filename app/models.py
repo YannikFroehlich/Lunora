@@ -1226,6 +1226,8 @@ class TicketEvent(models.Model):
     )
     # Changed through an AI assistant (MCP) on the actor's behalf.
     via_assistant = models.BooleanField(default=False)
+    # Changed by a GitHub webhook (LUNORA-102): a merged pull request or a push moved the status.
+    via_github = models.BooleanField(default=False)
     field = models.CharField(max_length=20)
     old_value = models.CharField(max_length=200, blank=True, default="")
     new_value = models.CharField(max_length=200, blank=True, default="")
@@ -1296,6 +1298,70 @@ class TicketAttachment(models.Model):
 
     def __str__(self):
         return self.original_name
+
+
+class ProjectRepository(models.Model):
+    """The GitHub repository linked to a project (LUNORA-102). GitHub posts its webhooks to
+    ``/integrations/github/<webhook_id>/``, signed with ``webhook_secret`` (a credential: shown only
+    to the project owner, never logged or exported); see app/services/github_integration.py."""
+
+    project = models.OneToOneField(TaskList, on_delete=models.CASCADE, related_name="repository")
+    full_name = models.CharField(max_length=140)
+    webhook_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    webhook_secret = models.CharField(max_length=64)
+    # Move the tickets a merge names: into ``test_branch`` -> In Test, into ``release_branch`` -> Erledigt.
+    auto_status = models.BooleanField(default=False)
+    test_branch = models.CharField(max_length=100, blank=True, default="develop")
+    release_branch = models.CharField(max_length=100, blank=True, default="main")
+    last_delivery_at = models.DateTimeField(blank=True, null=True)
+    last_event = models.CharField(max_length=40, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.full_name
+
+
+class TicketDevItem(models.Model):
+    """A commit, branch or pull request on GitHub that names a ticket's key (LUNORA-102)."""
+
+    KIND_COMMIT = "commit"
+    KIND_BRANCH = "branch"
+    KIND_PULL = "pull"
+    KIND_CHOICES = [(KIND_COMMIT, "Commit"), (KIND_BRANCH, "Branch"), (KIND_PULL, "Pull Request")]
+    STATE_OPEN = "open"
+    STATE_DRAFT = "draft"
+    STATE_MERGED = "merged"
+    STATE_CLOSED = "closed"
+    STATE_DELETED = "deleted"
+    STATE_CHOICES = [
+        (STATE_OPEN, "Offen"),
+        (STATE_DRAFT, "Entwurf"),
+        (STATE_MERGED, "Gemerged"),
+        (STATE_CLOSED, "Geschlossen"),
+        (STATE_DELETED, "Gelöscht"),
+    ]
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="dev_items")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    # The commit's SHA, the branch name or the pull request's number.
+    ref = models.CharField(max_length=200)
+    title = models.CharField(max_length=300, blank=True, default="")
+    url = models.URLField(max_length=500)
+    state = models.CharField(max_length=10, choices=STATE_CHOICES, blank=True, default="")
+    branch = models.CharField(max_length=200, blank=True, default="")
+    base_branch = models.CharField(max_length=200, blank=True, default="")
+    author = models.CharField(max_length=100, blank=True, default="")
+    occurred_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["task", "kind", "ref"], name="unique_ticket_dev_item"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.ref}"
 
 
 class TicketStar(models.Model):
@@ -2304,6 +2370,7 @@ class AuditLogEntry(models.Model):
     ACTION_ASSISTANT_CALL = "assistant_call"
     ACTION_ASSISTANT_REVOKED = "assistant_revoked"
     ACTION_ASSISTANT_ALLOWED = "assistant_allowed"
+    ACTION_GITHUB_WEBHOOK = "github_webhook"
     ACTION_CHOICES = [
         (ACTION_LOGIN, "Anmeldung"),
         (ACTION_LOGIN_FAILED, "Fehlgeschlagene Anmeldung"),
@@ -2326,6 +2393,7 @@ class AuditLogEntry(models.Model):
         (ACTION_ASSISTANT_CALL, "Änderung durch KI-Assistent"),
         (ACTION_ASSISTANT_REVOKED, "KI-Assistent getrennt"),
         (ACTION_ASSISTANT_ALLOWED, "KI-Assistent wieder zugelassen"),
+        (ACTION_GITHUB_WEBHOOK, "GitHub-Verknüpfung geändert"),
     ]
 
     actor = models.ForeignKey(

@@ -1,0 +1,47 @@
+{% comment %}
+The ticket's "Entwicklung" block (LUNORA-102): pull requests, branches and commits on GitHub that
+name the ticket's key. Links leave Lunora, so they open in a new tab without a referrer.
+{% endcomment %}
+<div class="ticket-dev" aria-labelledby="ticket-dev-title">
+    <h3 id="ticket-dev-title"><i class="fa-brands fa-github" aria-hidden="true"></i> Entwicklung</h3>
+    {% if not dev.any %}
+    <p class="ticket-muted">Noch nichts auf GitHub. Commits, Branches und Pull Requests mit {{ ticket.key }} im Namen erscheinen hier.</p>
+    {% endif %}
+    {% if dev.pulls %}
+    <ul class="ticket-dev-list" aria-label="Pull Requests">
+        {% for item in dev.pulls %}
+        <li>
+            <i class="fa-solid fa-code-pull-request ticket-dev-icon is-{{ item.state }}" aria-hidden="true"></i>
+            <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">#{{ item.ref }} {{ item.title }}</a>
+            <span class="ticket-dev-state is-{{ item.state }}">{{ item.get_state_display }}</span>
+            {% if item.base_branch %}<small class="ticket-muted">{{ item.branch }} → {{ item.base_branch }}</small>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if dev.branches %}
+    <ul class="ticket-dev-list" aria-label="Branches">
+        {% for item in dev.branches %}
+        <li class="{% if item.state == 'deleted' %}is-deleted{% endif %}">
+            <i class="fa-solid fa-code-branch ticket-dev-icon" aria-hidden="true"></i>
+            <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.ref }}</a>
+            {% if item.state == 'deleted' %}<span class="ticket-dev-state is-deleted">Gelöscht</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if dev.commits %}
+    <details class="disclosure disclosure--compact ticket-dev-commits">
+        <summary>{{ dev.commit_count }} Commit{{ dev.commit_count|pluralize }}</summary>
+        <ul class="ticket-dev-list" aria-label="Commits">
+            {% for item in dev.commits %}
+            <li>
+                <a class="ticket-dev-sha" href="{{ item.url }}" target="_blank" rel="noopener noreferrer" aria-label="Commit {{ item.ref|slice:':7' }}">{{ item.ref|slice:":7" }}</a>
+                <span class="ticket-dev-title">{{ item.title }}</span>
+                <small class="ticket-muted">{% if item.author %}{{ item.author }} · {% endif %}{{ item.branch }}</small>
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</div>

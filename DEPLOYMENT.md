@@ -262,6 +262,12 @@ Cloudflare Access darf nicht vor die gesamte Website geschaltet werden, weil die
 Registrierung öffentlich bleiben soll. WAF, Bot-Schutz und Rate Limits können dagegen
 für Login, Registrierung und Passwort-Reset aktiviert werden.
 
+GitHub-Webhooks der Ticket-Projekte (LUNORA-102) gehen an `/integrations/github/<id>/`. Der Pfad
+braucht keinen Login (jede Lieferung ist mit dem Secret des Projekts signiert) und darf daher
+weder hinter Cloudflare Access noch hinter einer Bot-Challenge liegen. Auf der Dev-Instanz,
+die ganz hinter Access steht, kommen Webhooks deshalb nur mit einer Bypass-Regel für diesen
+Pfad an.
+
 ## Prüfungen
 
 ```bash

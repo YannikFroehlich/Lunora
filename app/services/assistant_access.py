@@ -2048,6 +2048,20 @@ def _ticket_get(user, arguments):
             f"- {item['label']} {item['other'].key} [{item['status_name']}] {item['other'].title}"
             for item in links
         ]
+    dev_items = list(task.dev_items.all())
+    if dev_items:
+        lines += ["", "Entwicklung (GitHub):"]
+        for item in dev_items:
+            state = f" [{item.get_state_display()}]" if item.state else ""
+            name = (
+                f"#{item.ref} {item.title}"
+                if item.kind == "pull"
+                else item.ref[:7]
+                if item.kind == "commit"
+                else item.ref
+            )
+            extra = f" {item.title}" if item.kind == "commit" else ""
+            lines.append(f"- {item.get_kind_display()} {name}{extra}{state}: {item.url}")
     if context["comments"]:
         lines += ["", "Kommentare:"]
         for c in context["comments"]:
@@ -2059,7 +2073,9 @@ def _ticket_get(user, arguments):
             lines += ["", "Verlauf (neueste zuerst):"]
             for event in events:
                 action, old, new = _ticket_event_line(event)
-                who = _owner_name(event.actor) if event.actor else "System"
+                who = (
+                    _owner_name(event.actor) if event.actor else ("GitHub" if event.via_github else "System")
+                )
                 if event.via_assistant:
                     who += " (KI)"
                 when = format_user_datetime(event.created_at, user)

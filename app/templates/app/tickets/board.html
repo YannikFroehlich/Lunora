@@ -114,7 +114,7 @@
                         </form>
                     </div>
                     {% endif %}
-                    <ol class="ticket-cards">
+                    <ol class="ticket-cards" id="board-cards-{{ lane.project.key }}-{{ cell.status }}">
                         {% for card in cell.cards %}{% include "app/tickets/partials/board_card.html" with show_project=False %}{% endfor %}
                     </ol>
                     {% if cell.status != "done" and lane.project.owner_id == request.user.pk %}
@@ -152,7 +152,7 @@
                 <a class="tickets-filter-reset" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}">Archiv ({{ board.archived_count }})</a>
             </div>
             {% endif %}
-            <ol class="ticket-cards">
+            <ol class="ticket-cards" id="board-cards-{{ column.status }}">
                 {% for card in column.cards %}{% include "app/tickets/partials/board_card.html" with show_project=show_project %}{% endfor %}
             </ol>
             {% if column.status == "done" and not column.cards %}

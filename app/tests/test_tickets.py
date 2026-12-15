@@ -1059,6 +1059,9 @@ class OneBoardTests(TestCase):
         self.assertContains(response, '<select class="yf-select" name="task_list" required')
         # On phones the chips sit in a dropdown whose button names the pick (LUNORA-94).
         self.assertContains(response, 'aria-label="Projekte: Alle Projekte"')
+        # Each column's card list has an id, so a soft swap keeps where it was scrolled (LUNORA-114).
+        for stage in ("open", "in_progress", "in_review", "in_test", "done"):
+            self.assertContains(response, f'<ol class="ticket-cards" id="board-cards-{stage}">', count=1)
         self.assertEqual(
             self.client.get("/tickets/?project=LUNORA&project=HAUS").context["scope_chips"]["label"],
             "Lunora +1",
@@ -1079,6 +1082,7 @@ class OneBoardTests(TestCase):
 
     def test_grouping_splits_the_board_into_project_lanes(self):
         response = self.client.get("/tickets/?group=project")
+        self.assertContains(response, 'id="board-cards-HAUS-in_progress"', count=1)
         lanes = response.context["board"]["lanes"]
         self.assertEqual([lane["project"] for lane in lanes], [self.lunora, self.haus])
         self.assertEqual(

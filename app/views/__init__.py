@@ -39,6 +39,7 @@ from .core_views import (
     wrapped,
 )
 from .expense_views import expense_group_detail, expense_groups
+from .github_views import github_webhook
 from .loan_views import loans
 from .message_views import chat_attachment_download, chat_typing_ping, messages, messages_live_updates
 from .note_views import (
@@ -150,6 +151,7 @@ from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "github_webhook",
     "assistant_mcp",
     "assistant_oauth_resource",
     "wrapped",
