@@ -261,6 +261,8 @@
 .tickets-project-star-form .ticket-star-button {
   width: 26px;
   height: 26px;
+  /* The inherited 6px side padding left less room than the star is wide: it sat off-center. */
+  padding: 0;
   font-size: var(--text-xs);
   background: transparent;
   border-color: transparent;
