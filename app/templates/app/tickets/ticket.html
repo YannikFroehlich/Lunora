@@ -149,7 +149,9 @@
                     <input type="hidden" name="field" value="description">
                     <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                     <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                    <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                    <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
+                        <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                    </div>
                     <div class="ticket-inline-actions">
                         <button class="primary-button is-compact" type="submit">Speichern</button>
                         <button class="ghost-button is-compact" type="button" data-inline-cancel>Abbrechen</button>
@@ -378,7 +380,9 @@
                 <input type="hidden" name="form_name" value="task_comment">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
-                <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+                <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
+                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+                </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
             {% endif %}
@@ -398,7 +402,9 @@
                                 <input type="hidden" name="form_name" value="task_comment_edit">
                                 <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
                                 <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
-                                <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
+                                <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
+                                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}">{{ item.comment.body }}</textarea>
+                                </div>
                                 <div class="ticket-comment-actions">
                                     <button class="primary-button is-compact" type="submit">Speichern</button>
                                     <button class="ghost-button is-compact" type="submit" name="form_name" value="task_comment_delete" formnovalidate data-confirm="Kommentar löschen?"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
@@ -466,6 +472,22 @@
                 </form>
                 {% elif card.priority %}{{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}
             </dd>
+            {% if ticket.kind != "epic" and not ticket.parent_id %}
+            <dt>Story Points</dt>
+            <dd>
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" id="ticket-story-points-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="story_points">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                    {{ inline_form.story_points }}
+                    <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
+                </form>
+                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">Keine Schätzung</span>{% endif %}
+            </dd>
+            {% endif %}
             {% if inline_form and ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
             <dt>Typ</dt>
             <dd>

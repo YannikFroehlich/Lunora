@@ -147,6 +147,7 @@ TRACKED_FIELDS = {
     "status": "Status",
     "kind": "Typ",
     "priority": "Priorität",
+    "story_points": "Story Points",
     "assignee": "Bearbeiter",
     "epic": "Epic",
     "component": "Komponente",
@@ -170,6 +171,7 @@ def ticket_snapshot(task):
         "resolution": dict(Task.RESOLUTION_CHOICES).get(task.resolution, "") if task.is_done else "",
         "kind": task.kind_label,
         "priority": task.get_priority_display() if task.priority not in ("", Task.PRIORITY_NONE) else "",
+        "story_points": "" if task.story_points is None else str(task.story_points),
         "assignee": display_name(task.assignee) if task.assignee_id else "",
         "epic": f"{task.epic.key} {task.epic.title}".strip() if task.epic_id else "",
         "component": task.component.name if task.component_id else "",
@@ -253,6 +255,7 @@ def _apply_task_status(task, status, *, now=None):
             kind=task.kind,
             epic=task.epic,
             component=task.component,
+            story_points=task.story_points,
             parent=task.parent,
             title=task.title,
             description=task.description,
@@ -419,8 +422,8 @@ def create_task_from_template(user, template_id, *, due_at=None, task_list_id=No
 
 @transaction.atomic
 def duplicate_ticket(user, task_id, *, include_subtasks=True):
-    """Clone an own ticket (title, description, priority, kind, labels, component, dates and optionally
-    subtasks) as a fresh open ticket."""
+    """Clone an own ticket (title, description, priority, story points, kind, labels, component, dates
+    and optionally subtasks) as a fresh open ticket."""
     original = (
         Task.objects.filter(user=user, pk=task_id if str(task_id or "").isdigit() else 0)
         .select_related("task_list", "epic", "component", "sprint", "release", "parent")
@@ -452,6 +455,7 @@ def duplicate_ticket(user, task_id, *, include_subtasks=True):
         title=title,
         description=original.description,
         priority=original.priority,
+        story_points=original.story_points,
         kind=original.kind,
         task_list=original.task_list,
         epic=epic,

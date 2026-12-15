@@ -442,6 +442,16 @@ _TASK_EXTRA_PROPERTIES = {
             "Ein neues Ticket ohne Bearbeiter geht an den Standard-Bearbeiter der Komponente"
         ),
     },
+    "story_points": {
+        "type": ["integer", "null"],
+        "minimum": 0,
+        "maximum": Task.STORY_POINT_MAX,
+        "description": (
+            "Schätzung in Story Points, ganze Zahl von 0 bis 100 (üblich: 1, 2, 3, 5, 8, 13, 21, 40); "
+            "null nimmt sie weg. "
+            "Epics und Unteraufgaben haben keine"
+        ),
+    },
     "assignee": {
         "type": "string",
         "description": 'Bearbeiter: Name, E-Mail oder Benutzername eines anderen Lunora-Nutzers; "" nimmt ihn weg',
@@ -1774,6 +1784,7 @@ def _task_form_data(user, task):
         "component": task.component_id or "",
         "parent": task.parent_id or "",
         "priority": task.priority or Task.PRIORITY_NONE,
+        "story_points": "" if task.story_points is None else task.story_points,
         "labels": [str(pk) for pk in task.labels.values_list("pk", flat=True)],
         "recurrence_rule": task.recurrence_rule or Task.RECURRENCE_NONE,
         "recurrence_interval": task.recurrence_interval or 1,
@@ -1799,6 +1810,15 @@ def _apply_task_arguments(user, arguments, data):
         if arguments["priority"] not in dict(Task.PRIORITY_CHOICES):
             raise ToolError("priority muss none, low, medium oder high sein.")
         data["priority"] = arguments["priority"]
+    if "story_points" in arguments:
+        points = arguments["story_points"]
+        if points is not None and (
+            isinstance(points, bool) or not isinstance(points, int) or not 0 <= points <= Task.STORY_POINT_MAX
+        ):
+            raise ToolError(
+                f"story_points muss eine ganze Zahl von 0 bis {Task.STORY_POINT_MAX} oder null sein."
+            )
+        data["story_points"] = "" if points is None else points
     if "list_id" in arguments:
         list_id = _id_argument(arguments, "list_id", "tasks_get")
         data["task_list"] = list_id or ""
@@ -2211,6 +2231,8 @@ def _ticket_get(user, arguments):
     if task.parent_id:
         lines.append(f"Unteraufgabe von: {task.parent.key} {task.parent.title}")
     lines.append(f"Priorität: {task.get_priority_display()}")
+    if task.story_points is not None:
+        lines.append(f"Story Points: {task.story_points}")
     if task.start_date:
         lines.append(f"Start: {format_user_date(task.start_date, user)}")
     lines.append(f"Fällig: {context['due_label']}")
@@ -2393,6 +2415,8 @@ def _tickets_list(user, arguments):
             details[0] = f"{details[0]}: {task.resolution_label}"
         if task.priority and task.priority != Task.PRIORITY_NONE:
             details.append(f"Priorität {task.get_priority_display().lower()}")
+        if task.story_points is not None:
+            details.append(f"{task.story_points} SP")
         if task.assignee_id:
             details.append(f"Bearbeiter {_owner_name(task.assignee)}")
         if task.due_at:
@@ -2620,6 +2644,8 @@ def _component_delete(user, arguments):
 def _report_line(card, suffix=""):
     task = card["task"]
     details = [task.kind_label]
+    if task.story_points is not None:
+        details.append(f"{task.story_points} SP")
     if card.get("resolution"):
         details.append(card["resolution"])
     if task.assignee_id:
@@ -2640,6 +2666,8 @@ def _sprint_report_get(user, arguments):
         f"Zugesagt {report['committed']}, erledigt {len(report['done'])} ({report['percent']} %), "
         f"nicht erledigt {report['not_done']}."
     )
+    if report["points_total"] is not None:
+        lines.append(f"Story Points: {report['points_done']} von {report['points_total']} erledigt.")
     for title, cards in (("Erledigt", report["done"]), ("Noch offen im Sprint", report["still_open"])):
         if cards:
             lines += ["", f"{title}:"] + [_report_line(card) for card in cards]

@@ -47,10 +47,11 @@
             </div>
             {% if board.active_sprint.goal %}<p class="sprint-goal">{{ board.active_sprint.goal }}</p>{% endif %}
         </div>
-        {% if board.burndown %}{% include "app/tickets/partials/burndown.html" %}{% endif %}
+        {% if board.burndown %}{% include "app/tickets/partials/burndown.html" with soft=True %}{% endif %}
         <div class="sprint-banner-side">
             <div class="sprint-progress-box">
                 <span class="ticket-muted"><span aria-hidden="true">{{ board.done_count }}/{{ board.sprint_total }} erledigt</span><span class="visually-hidden">{{ board.done_count }} von {{ board.sprint_total }} erledigt</span></span>
+                {% if board.points_total is not None %}<span class="ticket-muted sprint-points" title="Story Points: {{ board.points_done }} von {{ board.points_total }} erledigt"><span aria-hidden="true">{{ board.points_done }}/{{ board.points_total }} SP</span><span class="visually-hidden">{{ board.points_done }} von {{ board.points_total }} Story Points erledigt</span></span>{% endif %}
                 <progress class="ticket-progress" value="{{ board.done_count }}" max="{{ board.sprint_total|default:1 }}" aria-label="Fortschritt von {{ board.active_sprint.name }}"></progress>
             </div>
             {% if board.active_sprint_is_owner %}
@@ -249,8 +250,9 @@
 </dialog>
 {% endif %}
 {% if board.active_sprint %}
-{% comment %}Right-click on a card (LUNORA-90): the backlog's context menu script (tickets.js) on the board's
-cards, sending task_bulk for the one card; data-soft swaps the board from the answer.{% endcomment %}
+{% comment %}Right-click on a card (LUNORA-90) or a row of the backlog drawer (LUNORA-113): the backlog's context
+menu script (tickets.js) sends task_bulk for that one ticket; data-soft swaps the board from the answer.
+"Ins Board" (drawer rows only) posts the board's pull form with the chosen column instead.{% endcomment %}
 <form method="post" action="{% url 'tasks' %}" hidden data-soft data-backlog-context-form>
     {% csrf_token %}
     <input type="hidden" name="form_name" value="task_bulk">
@@ -292,6 +294,17 @@ cards, sending task_bulk for the one card; data-soft swaps the board from the an
             <button type="button" role="menuitem" data-context-action="priority" data-context-value="medium"><span class="ticket-priority is-medium" aria-hidden="true"><i class="fa-solid {{ "medium"|priority_icon }}"></i></span><span>Mittel</span></button>
             <button type="button" role="menuitem" data-context-action="priority" data-context-value="low"><span class="ticket-priority is-low" aria-hidden="true"><i class="fa-solid {{ "low"|priority_icon }}"></i></span><span>Niedrig</span></button>
             <button type="button" role="menuitem" data-context-action="priority" data-context-value="none"><span class="ticket-priority is-none" aria-hidden="true"><i class="fa-solid {{ "none"|priority_icon }}"></i></span><span>Keine</span></button>
+        </div>
+    </details>
+    <details class="tickets-context-sub" data-context-board-sub data-context-own hidden>
+        <summary><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Ins Board</span><i class="fa-solid fa-chevron-right tickets-context-chevron" aria-hidden="true"></i></summary>
+        <div class="tickets-context-sub-list">
+            {% for column in board.columns %}
+            <button type="button" role="menuitem" data-context-action="board" data-context-value="{{ column.status }}">
+                <span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>
+                <span>{{ column.name }}</span>
+            </button>
+            {% endfor %}
         </div>
     </details>
     <button type="button" role="menuitem" data-context-action="sprint" data-context-value="" data-context-backlog-btn data-context-own>

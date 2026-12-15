@@ -35,6 +35,7 @@ from app.services.tasks import (
 )
 from app.services.tickets import (
     BACKLOG_PAGE_SIZE,
+    bulk_update_tickets,
     complete_sprint,
     project_releases,
     save_sprint,
@@ -464,6 +465,39 @@ class TicketBoardTests(TestCase):
             },
         )
         self.assertTrue(Task.objects.filter(pk=theirs.pk).exists())
+
+    def test_backlog_drawer_rows_carry_what_the_context_menu_needs(self):
+        # LUNORA-113: the drawer's rows open the board's right-click menu, which offers "Ins Board"
+        # with one entry per column and posts the board's pull form for it.
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+        waiting = Task.objects.create(user=self.user, title="Später", task_list=project)
+
+        response = self.client.get("/tickets/")
+        row = (
+            f'data-backlog-card="{waiting.pk}" data-ticket-key="LUNORA-1" data-ticket-url="/browse/LUNORA-1/" '
+            f'data-ticket-status="open">'
+        )
+        self.assertContains(response, row)
+        self.assertContains(response, "data-context-board-sub data-context-own hidden")
+        self.assertContains(response, 'data-context-action="board" data-context-value="in_progress"')
+        self.assertContains(response, "hidden data-board-pull-form")
+        # Rows loaded later come from the drawer's own endpoint, with the same attributes.
+        self.assertContains(self.client.get("/tickets/board/backlog/"), row)
+
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_sprint",
+                "task_id": waiting.pk,
+                "sprint_id": sprint.pk,
+                "stage": Task.STATUS_IN_PROGRESS,
+                "return_to": "/tickets/",
+            },
+        )
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.sprint_id, sprint.pk)
+        self.assertEqual(waiting.stage, Task.STATUS_IN_PROGRESS)
 
     def test_old_kanban_links_land_on_the_tasks(self):
         self.assertRedirects(self.client.get("/tools/kanban/7/"), "/tasks/", status_code=301)
@@ -1249,6 +1283,23 @@ class SprintBurndownTests(TestCase):
             new_value=new,
             created_at=self.now - timedelta(days=days),
         )
+
+    def test_burndown_can_count_story_points(self):
+        # LUNORA-95: each ticket weighs its current estimate; unestimated ones (the removed one) count 0.
+        Task.objects.filter(pk=self.done.pk).update(story_points=5)
+        Task.objects.filter(pk=self.open.pk).update(story_points=3)
+        Task.objects.filter(pk=self.added.pk).update(story_points=8)
+        chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now, points=True)
+        self.assertEqual([row["actual"] for row in chart["rows"]], [8, 3, 11, 11, None, None, None])
+        self.assertEqual(chart["start_value"], 8)
+        self.assertIn("Story Points offen", chart["summary"])
+        self.assertTrue(chart["has_points"])
+        self.assertTrue(sprint_burndown(self.user, self.sprint, [self.project], now=self.now)["has_points"])
+
+        board = self.client.get("/tickets/?unit=points")
+        self.assertContains(board, "Offene Story Points")
+        self.assertContains(board, 'href="?unit=points" aria-current="true" data-soft-link>Story Points</a>')
+        self.assertContains(board, "5/16 SP")
 
     def test_open_tickets_per_day_follow_status_and_sprint_history(self):
         chart = sprint_burndown(self.user, self.sprint, [self.project], now=self.now)
@@ -2116,7 +2167,7 @@ class SprintAndArchiveTests(TestCase):
         self.assertIn(
             '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Doku</a>', html
         )
-        self.assertIn("<pre><code>", html)
+        self.assertIn('<div class="md-code" data-lang="python">', html)
         # XSS escaped and javascript: links blocked.
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertNotIn("<script>bad()</script>", html)
@@ -2744,3 +2795,342 @@ class AssistantTicketToolTests(TestCase):
         self.assertTrue(TicketStar.objects.filter(user=self.user, project=self.project).exists())
         with self.assertRaises(self.ToolError):
             self.call("ticket_star")
+
+
+class StoryPointTests(TestCase):
+    """LUNORA-95: an optional story point estimate on tickets."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(self.user)
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)
+
+    def ticket(self, title, **fields):
+        return Task.objects.create(user=self.user, title=title, task_list=self.project, **fields)
+
+    def test_set_inline_with_history_and_kept_by_forms_without_the_field(self):
+        ticket = self.ticket("Schätzen", sprint=self.sprint)
+        page = self.client.get(f"/browse/{ticket.key}/")
+        self.assertContains(page, 'id="ticket-story-points-form"')
+        self.assertContains(page, 'name="story_points"')
+        self.assertContains(page, 'max="100"')
+
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": "8"},
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 8)
+        event = TicketEvent.objects.get(task=ticket, field="story_points")
+        self.assertEqual((event.old_value, event.new_value), ("", "8"))
+
+        # Another inline field leaves the estimate alone; any whole number up to 100 goes (LUNORA-117),
+        # more or a negative one is refused.
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "priority", "task_id": ticket.pk, "priority": "high"},
+        )
+        for refused in ("101", "-1", "2.5"):
+            self.client.post(
+                "/tasks/",
+                {
+                    "form_name": "ticket_field",
+                    "field": "story_points",
+                    "task_id": ticket.pk,
+                    "story_points": refused,
+                },
+            )
+        ticket.refresh_from_db()
+        self.assertEqual((ticket.priority, ticket.story_points), ("high", 8))
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "ticket_field",
+                "field": "story_points",
+                "task_id": ticket.pk,
+                "story_points": "100",
+            },
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 100)
+        self.client.post(
+            "/tasks/",
+            {"form_name": "ticket_field", "field": "story_points", "task_id": ticket.pk, "story_points": ""},
+        )
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.story_points)
+
+    def test_epics_carry_no_points(self):
+        from app.forms import TaskForm
+
+        form = TaskForm(
+            {"title": "Großes Ding", "task_list": self.project.pk, "kind": "epic", "story_points": "5"},
+            user=self.user,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.save(commit=False).story_points)
+
+    def test_cards_backlog_and_sprint_sums(self):
+        self.ticket("Fertig", sprint=self.sprint, story_points=5, stage=Task.STATUS_DONE, is_done=True)
+        self.ticket("Offen", sprint=self.sprint, story_points=3)
+        self.ticket(
+            "Doppelt",
+            sprint=self.sprint,
+            story_points=2,
+            stage=Task.STATUS_DONE,
+            is_done=True,
+            resolution=Task.RESOLUTION_DUPLICATE,
+        )
+        self.ticket("Ohne", sprint=self.sprint)
+        self.ticket("Wartet", story_points=13)
+
+        board = self.client.get("/tickets/")
+        self.assertContains(
+            board, 'title="3 Story Points">3<span class="visually-hidden"> Story Points</span>'
+        )
+        # The duplicate isn't done work: 5 of 10 points.
+        self.assertContains(board, "5/10 SP")
+        self.assertContains(board, 'title="13 Story Points">13')  # the backlog drawer
+
+        backlog = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog, "5/10 SP")
+        self.assertContains(backlog, 'title="13 Story Points">13')
+        self.assertContains(backlog, 'name="bulk_points"')
+
+    def test_no_sum_without_estimates(self):
+        self.ticket("Ohne", sprint=self.sprint)
+        board = self.client.get("/tickets/")
+        self.assertNotContains(board, " SP</span>")
+        self.assertNotContains(board, "burndown-unit")
+
+    def test_bulk_set_and_clear(self):
+        one = self.ticket("Eins")
+        two = self.ticket("Zwei")
+        epic = self.ticket("Epic", kind=Task.KIND_EPIC)
+        data = {
+            "form_name": "task_bulk",
+            "bulk_action": "points",
+            "bulk_points": "3",
+            "task_ids": [one.pk, two.pk, epic.pk],
+            "return_to": "/tickets/backlog/",
+        }
+        self.client.post("/tasks/", data)
+        self.assertEqual(
+            list(
+                Task.objects.filter(pk__in=[one.pk, two.pk, epic.pk])
+                .order_by("pk")
+                .values_list("story_points", flat=True)
+            ),
+            [3, 3, None],
+        )
+        self.assertEqual(TicketEvent.objects.filter(field="story_points").count(), 2)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "101"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "x"), 0)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk], "points", "100"), 1)
+        self.assertEqual(bulk_update_tickets(self.user, [one.pk, two.pk], "points", ""), 2)
+        self.assertFalse(Task.objects.filter(story_points__isnull=False).exists())
+
+    def test_sprint_report_velocity_in_points(self):
+        done_sprint = Sprint.objects.create(
+            owner=self.user, name="Alt", state=Sprint.STATE_COMPLETED, completed_at=timezone.now()
+        )
+        self.ticket("A", sprint=done_sprint, story_points=8, stage=Task.STATUS_DONE, is_done=True)
+        self.ticket("B", sprint=done_sprint, story_points=5, stage=Task.STATUS_DONE, is_done=True)
+        report = sprint_report(self.user, done_sprint, points=True)
+        self.assertEqual([row["done"] for row in report["velocity"]], [13])
+        self.assertEqual((report["points_done"], report["points_total"]), (13, 13))
+        self.assertEqual([row["done"] for row in sprint_report(self.user, done_sprint)["velocity"]], [2])
+        page = self.client.get(f"/tickets/sprints/{done_sprint.pk}/?unit=points")
+        self.assertContains(page, "Story Points erledigt")
+
+    def test_copy_csv_export_and_import_keep_points(self):
+        from app.services.tasks import duplicate_ticket
+        from app.services.ticket_csv import export_tickets, preview_import
+
+        ticket = self.ticket("Kopieren", story_points=5)
+        self.assertEqual(duplicate_ticket(self.user, ticket.pk).story_points, 5)
+        csv_text = export_tickets(self.user, [self.project], {})
+        self.assertIn("Story Points", csv_text.splitlines()[0])
+        self.assertIn(";5;", csv_text)
+
+        preview = preview_import(
+            self.user,
+            self.project,
+            ["Titel", "Story Points"],
+            [["Neu", "8.0"], ["Frei", "40"], ["Falsch", "150"]],
+            ["title", "points"],
+        )
+        self.assertEqual(preview[0]["form"].cleaned_data["story_points"], 8)
+        self.assertEqual(preview[1]["form"].cleaned_data["story_points"], 40)
+        self.assertIn("Story Points „150“ gehen nicht", preview[2]["errors"][0])
+
+    def test_assistant_tools(self):
+        from app.services.assistant_access import TOOL_HANDLERS, ToolError
+
+        added = TOOL_HANDLERS["task_add"](
+            self.user, {"title": "Per KI", "project": "LUNORA", "story_points": 3}
+        )
+        ticket = Task.objects.get(title="Per KI")
+        self.assertEqual(ticket.story_points, 3, added)
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 13})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 13)
+        self.assertIn("Story Points: 13", TOOL_HANDLERS["ticket_get"](self.user, {"key": ticket.key}))
+        self.assertIn("13 SP", TOOL_HANDLERS["tickets_list"](self.user, {"project": "LUNORA"}))
+        # Another change keeps the estimate; null removes it, any whole number up to 100 goes.
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": 40})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 40)
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "priority": "high"})
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.story_points, 40)
+        for refused in (101, -1, 2.5, True):
+            with self.assertRaises(ToolError):
+                TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": refused})
+        TOOL_HANDLERS["task_update"](self.user, {"key": ticket.key, "story_points": None})
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.story_points)
+
+    def test_data_export_has_points(self):
+        from app.services.data_export import _tasks
+
+        self.ticket("Export", story_points=2)
+        self.assertEqual(_tasks(self.user)["tasks"][0]["story_points"], 2)
+
+
+class TicketMarkdownTests(TestCase):
+    """LUNORA-112: code blocks with a language, tables, the editor's preview and the release notes."""
+
+    def render(self, text, **kwargs):
+        from app.services.ticket_markdown import render_ticket_markdown
+
+        return str(render_ticket_markdown(text, **kwargs))
+
+    def test_code_block_names_and_highlights_its_language(self):
+        html = self.render('```python\ndef f():  # Hinweis\n    return "<b>" if True else 42\n```')
+        self.assertIn('<div class="md-code" data-lang="python">', html)
+        self.assertIn('<span class="md-code-lang">Python</span>', html)
+        self.assertIn('<code class="language-python"><span class="md-tok-keyword">def</span> f():', html)
+        self.assertIn('<span class="md-tok-comment"># Hinweis</span>', html)
+        self.assertIn('<span class="md-tok-string">&quot;&lt;b&gt;&quot;</span>', html)
+        self.assertIn('<span class="md-tok-literal">True</span>', html)
+        self.assertIn('<span class="md-tok-number">42</span>', html)
+        # Ticket keys and Markdown inside code stay text.
+        html = self.render(
+            "```js\nconst key = 'LUNORA-1'; // **nicht fett**\n```",
+            ticket_map={"LUNORA-1": {"title": "x", "url": "/browse/LUNORA-1/"}},
+        )
+        self.assertIn('<span class="md-tok-comment">// **nicht fett**</span>', html)
+        self.assertNotIn("ticket-key-link", html)
+        self.assertIn("JavaScript", html)
+
+    def test_every_language_and_unknown_ones(self):
+        from app.services.code_highlight import highlight_code, language_label
+
+        samples = {
+            "bash": ("echo $HOME --force # x", "md-tok-variable"),
+            "json": ('{"a": true, "b": 1}', "md-tok-property"),
+            "sql": ("SELECT * FROM t WHERE id = 1 -- x", "md-tok-keyword"),
+            "css": (".a { color: #fff; margin: 2px; }", "md-tok-literal"),
+            "html": ('<a href="/x">y</a>', "md-tok-attr"),
+            "ts": ("let x: number = 1", "md-tok-keyword"),
+        }
+        for lang, (code, token) in samples.items():
+            with self.subTest(lang=lang):
+                self.assertIn(f'class="{token}"', highlight_code(code, lang))
+        self.assertEqual(language_label("ts"), "TypeScript")
+        self.assertEqual(language_label("rust"), "rust")
+        self.assertEqual(highlight_code("<x> & y", "rust"), "&lt;x&gt; &amp; y")
+        html = self.render("```\nplain\n```")
+        self.assertIn('<div class="md-code"><div class="md-code-head"></div>', html)
+
+    def test_code_and_tables_never_let_html_through(self):
+        attack = "<img src=x onerror=alert(1)>"
+        for lang in ("python", "html", "js", "unknown", ""):
+            with self.subTest(lang=lang):
+                html = self.render(f'```{lang}\n{attack}\n"</span><script>x()</script>\n```')
+                self.assertNotIn("<img", html)
+                self.assertNotIn("<script>", html)
+                self.assertNotIn("</span><script", html)
+        html = self.render("| a | b |\n| --- | --- |\n| <script>x()</script> | [k](javascript:alert(1)) |")
+        self.assertNotIn("<script>", html)
+        self.assertNotIn('href="javascript:', html)
+        # A fence with an odd language word is no fence: its line stays escaped text.
+        html = self.render('```a"><b\nx\n```')
+        self.assertNotIn('"><b', html)
+        self.assertIn("&quot;&gt;&lt;b", html)
+
+    def test_tables_with_alignment(self):
+        html = self.render(
+            "Vorher\n| Name | Menge | Preis |\n|:--|:-:|--:|\n| **Äpfel** | 3 | 1,20 € |\n| a \\| b |\n\nDanach"
+        )
+        self.assertIn("<p>Vorher</p>", html)
+        self.assertIn('<div class="md-table-wrap" tabindex="0" role="region" aria-label="Tabelle">', html)
+        self.assertIn(
+            '<thead><tr><th scope="col">Name</th><th scope="col" class="is-center">Menge</th>'
+            '<th scope="col" class="is-right">Preis</th></tr></thead>',
+            html,
+        )
+        self.assertIn('<td><strong>Äpfel</strong></td><td class="is-center">3</td>', html)
+        # A short row is filled up; an escaped pipe stays in its cell.
+        self.assertIn('<tr><td>a | b</td><td class="is-center"></td><td class="is-right"></td></tr>', html)
+        self.assertIn("<p>Danach</p>", html)
+        # Not a table: a pipe over a plain rule, or a separator with another number of cells.
+        self.assertNotIn("<table>", self.render("a | b\n---"))
+        self.assertNotIn("<table>", self.render("| a | b |\n| --- |"))
+
+    def test_preview_endpoint(self):
+        user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        mine = TaskList.objects.create(owner=user, name="Lunora", key="LUNORA")
+        secret = TaskList.objects.create(owner=other, name="Geheim", key="GEHEIM")
+        Task.objects.create(user=user, title="Sichtbar", task_list=mine)
+        Task.objects.create(user=other, title="Versteckt", task_list=secret)
+        url = reverse("ticket_markdown_preview")
+
+        self.assertEqual(self.client.post(url, {"text": "x"}).status_code, 302)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        response = self.client.post(url, {"text": "**fett** LUNORA-1 GEHEIM-1 <script>x</script>"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        html = response.json()["html"]
+        self.assertIn("<strong>fett</strong>", html)
+        self.assertIn('href="/browse/LUNORA-1/"', html)
+        self.assertNotIn("/browse/GEHEIM-1/", html)
+        self.assertNotIn("Versteckt", html)
+        self.assertNotIn("<script>", html)
+
+        from app.models import SystemSettings
+
+        settings = SystemSettings.objects.get_or_create(pk=1)[0]
+        settings.tasks_enabled = False
+        settings.save()
+        self.assertEqual(self.client.post(url, {"text": "x"}).status_code, 503)
+
+    def test_ticket_page_offers_the_editor_and_release_notes_render(self):
+        user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.client.force_login(user)
+        project = TaskList.objects.create(owner=user, name="Lunora", key="LUNORA")
+        release = Release.objects.create(task_list=project, name="1.0")
+        ticket = Task.objects.create(
+            user=user,
+            title="Mit Code",
+            task_list=project,
+            release=release,
+            description="```sql\nSELECT 1\n```",
+        )
+        TaskComment.objects.create(task=ticket, author=user, body="| a |\n| - |\n| 1 |")
+        page = self.client.get(f"/browse/{ticket.key}/")
+        # Description, new comment, comment edit, and the ticket dialogs' description fields.
+        self.assertContains(
+            page, 'data-markdown-field data-preview-url="/tickets/markdown/preview/"', count=5
+        )
+        self.assertContains(page, '<span class="md-tok-keyword">SELECT</span>')
+        self.assertContains(page, "<table>")
+
+        set_task_status(user, ticket.pk, Task.STATUS_DONE)
+        releases = self.client.get(f"/tickets/{project.key}/releases/")
+        self.assertContains(releases, "Release-Notes ansehen")
+        self.assertContains(releases, f'href="/browse/{ticket.key}/"')

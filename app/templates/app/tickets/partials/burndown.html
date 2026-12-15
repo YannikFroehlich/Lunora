@@ -1,9 +1,17 @@
 {% load l10n %}{% with chart=board.burndown %}
 <details class="sprint-burndown disclosure disclosure--compact" id="sprint-burndown-{{ board.active_sprint.pk }}"{% if chart_open %} open{% endif %}>
-    <summary>Burndown <span class="ticket-muted">· {{ chart.current.actual }} offen{% if chart.current.ideal is not None %}, Ideal {{ chart.current.ideal_label }}{% endif %}</span></summary>
+    <summary>Burndown <span class="ticket-muted">· {{ chart.current.actual }}{% if chart.points %} SP{% endif %} offen{% if chart.current.ideal is not None %}, Ideal {{ chart.current.ideal_label }}{% endif %}</span></summary>
     <div class="sprint-burndown-body">
+        {% if chart.has_points %}
+        {% comment %}Tickets or story points (LUNORA-95): ?unit=points, kept with the page's other parameters;
+        the board swaps its regions for it (data-soft-link), the sprint report loads anew.{% endcomment %}
+        <nav class="burndown-unit" aria-label="Burndown zählt">
+            <a class="ghost-button is-compact" href="{% querystring unit=None %}"{% if not chart.points %} aria-current="true"{% endif %}{% if soft %} data-soft-link{% endif %}>Tickets</a>
+            <a class="ghost-button is-compact" href="{% querystring unit="points" %}"{% if chart.points %} aria-current="true"{% endif %}{% if soft %} data-soft-link{% endif %}>Story Points</a>
+        </nav>
+        {% endif %}
         <ul class="burndown-legend" aria-hidden="true">
-            <li><span class="burndown-swatch is-actual"></span> Offene Tickets</li>
+            <li><span class="burndown-swatch is-actual"></span> Offene {% if chart.points %}Story Points{% else %}Tickets{% endif %}</li>
             {% if chart.has_ideal %}<li><span class="burndown-swatch is-ideal"></span> Ideallinie</li>{% endif %}
         </ul>
         {% localize off %}
@@ -22,7 +30,7 @@
             <circle class="burndown-end" cx="{{ chart.current.x }}" cy="{{ chart.current.y }}" r="4"></circle>
             {% for row in chart.rows %}
             <g class="burndown-hit">
-                <title>{{ row.label }}: {% if row.actual is not None %}{{ row.actual }} offen{% else %}noch offen{% endif %}{% if row.ideal is not None %} · Ideal {{ row.ideal_label }}{% endif %}</title>
+                <title>{{ row.label }}: {% if row.actual is not None %}{{ row.actual }}{% if chart.points %} SP{% endif %} offen{% else %}noch offen{% endif %}{% if row.ideal is not None %} · Ideal {{ row.ideal_label }}{% endif %}</title>
                 <rect x="{{ row.hit_x }}" y="{{ chart.hit_top }}" width="{{ chart.hit_w }}" height="{{ chart.hit_h }}"></rect>
                 <line class="burndown-cursor" x1="{{ row.x }}" x2="{{ row.x }}" y1="{{ chart.hit_top }}" y2="{{ chart.plot_bottom }}"></line>
                 {% if row.y is not None %}<circle class="burndown-dot" cx="{{ row.x }}" cy="{{ row.y }}" r="4"></circle>{% endif %}
@@ -33,7 +41,7 @@
         <details class="disclosure disclosure--compact burndown-table-toggle" id="burndown-table-{{ board.active_sprint.pk }}">
             <summary>Als Tabelle</summary>
             <table class="burndown-table">
-                <thead><tr><th scope="col">Tag</th><th scope="col">Offen</th>{% if chart.has_ideal %}<th scope="col">Ideal</th>{% endif %}</tr></thead>
+                <thead><tr><th scope="col">Tag</th><th scope="col">Offen{% if chart.points %} (SP){% endif %}</th>{% if chart.has_ideal %}<th scope="col">Ideal</th>{% endif %}</tr></thead>
                 <tbody>
                     {% for row in chart.rows %}
                     <tr{% if row.is_today %} aria-current="date"{% endif %}><th scope="row">{{ row.label }}</th><td>{% if row.actual is not None %}{{ row.actual }}{% else %}–{% endif %}</td>{% if chart.has_ideal %}<td>{% if row.ideal is not None %}{{ row.ideal_label }}{% else %}–{% endif %}</td>{% endif %}</tr>

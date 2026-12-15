@@ -55,6 +55,10 @@
         </div>
         {% endif %}
     </div>
+    <details class="disclosure disclosure--compact release-notes-view" id="release-notes-view-{{ item.release.pk }}">
+        <summary>Release-Notes ansehen</summary>
+        <div class="ticket-markdown">{{ item.notes_html }}</div>
+    </details>
     {% if item.cards %}
     <ul class="overview-list">
         {% for card in item.cards %}

@@ -1,0 +1,1 @@
+{# A ticket's story point estimate as a small round chip (LUNORA-95); nothing when it has none. #}{% if points is not None %}<span class="ticket-points" title="{{ points }} Story Point{{ points|pluralize }}">{{ points }}<span class="visually-hidden"> Story Point{{ points|pluralize }}</span></span>{% endif %}

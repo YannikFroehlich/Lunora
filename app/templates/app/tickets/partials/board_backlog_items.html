@@ -1,14 +1,16 @@
 {% comment %}Rows of the board's backlog drawer (LUNORA-93): rendered with the board for the first page and
 by ticket_board_backlog for the next ones (tickets.js appends them). The last row offers the next page,
-which tickets.js loads as soon as it scrolls into view.{% endcomment %}
+which tickets.js loads as soon as it scrolls into view. The data-ticket-* attributes feed the right-click
+menu (LUNORA-113), as on the board's cards.{% endcomment %}
 {% for card in backlog.cards %}
-<li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}">
+<li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}>
     <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
     {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}
     {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
     <a class="backlog-key-link" href="{% url 'ticket_detail' card.key %}">{{ card.key }}</a>
     <a class="board-backlog-title" href="{% url 'ticket_detail' card.key %}">{{ card.title }}</a>
     {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
+    {% include "app/tickets/partials/story_points.html" with points=card.story_points %}
     {% if card.task.user_id == request.user.pk and active_sprint %}
     <form method="post" action="{% url 'tasks' %}">
         {% csrf_token %}

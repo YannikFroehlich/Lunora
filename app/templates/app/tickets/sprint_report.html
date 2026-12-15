@@ -19,6 +19,7 @@
     <div class="overview-tile"><span class="ticket-status-dot is-done" aria-hidden="true"></span><strong>{{ report.done|length }}</strong><span>Erledigt</span></div>
     <div class="overview-tile"><i class="fa-solid fa-share" aria-hidden="true"></i><strong>{{ report.not_done }}</strong><span>{% if sprint.state == "completed" %}Nicht geschafft{% else %}Noch offen{% endif %}</span></div>
     <div class="overview-tile"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i><strong>{{ report.percent }} %</strong><span>Abschlussquote</span></div>
+    {% if report.points_total is not None %}<div class="overview-tile"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><strong>{{ report.points_done }}/{{ report.points_total }}</strong><span>Story Points erledigt</span></div>{% endif %}
 </div>
 
 {% if report.burndown %}
@@ -31,13 +32,19 @@
 <section class="tickets-panel sprint-report-panel" aria-labelledby="sprint-velocity-title">
     <div class="ticket-panel-head">
         <h2 id="sprint-velocity-title">Velocity</h2>
-        <span class="ticket-muted">Erledigte Tickets der letzten {{ report.velocity|length }} abgeschlossenen Sprints · Schnitt {{ report.velocity_average|floatformat:"-1" }}</span>
+        {% if report.points or report.points_total is not None %}
+        <nav class="burndown-unit" aria-label="Velocity zählt">
+            <a class="ghost-button is-compact" href="{% querystring unit=None %}"{% if not report.points %} aria-current="true"{% endif %}>Tickets</a>
+            <a class="ghost-button is-compact" href="{% querystring unit="points" %}"{% if report.points %} aria-current="true"{% endif %}>Story Points</a>
+        </nav>
+        {% endif %}
+        <span class="ticket-muted">Erledigte {% if report.points %}Story Points{% else %}Tickets{% endif %} der letzten {{ report.velocity|length }} abgeschlossenen Sprints · Schnitt {{ report.velocity_average|floatformat:"-1" }}</span>
     </div>
     <ol class="sprint-velocity">
         {% for row in report.velocity %}
         <li{% if row.is_current %} aria-current="true"{% endif %}>
             <span class="sprint-velocity-bar" style="--velocity: {{ row.percent }}%"><strong>{{ row.done }}</strong></span>
-            <a href="{% url 'ticket_sprint_report' row.sprint.pk %}">{{ row.sprint.name }}</a>
+            <a href="{% url 'ticket_sprint_report' row.sprint.pk %}{% if report.points %}?unit=points{% endif %}">{{ row.sprint.name }}</a>
         </li>
         {% endfor %}
     </ol>

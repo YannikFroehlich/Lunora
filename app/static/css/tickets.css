@@ -5406,3 +5406,314 @@ a.tickets-project-card-head {
 .ticket-import-check .ticket-dialog-foot {
   margin-top: 16px;
 }
+
+/* Story points (LUNORA-95): a small round chip on cards, drawer and backlog rows. */
+.ticket-points {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.25rem;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sprint-points {
+  white-space: nowrap;
+}
+
+/* Tickets / Story Points switch of the burndown and the velocity. */
+.burndown-unit {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.burndown-unit a[aria-current="true"] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-text);
+}
+
+/* Markdown editor (LUNORA-112): toolbar and "Schreiben / Vorschau" above a description or comment. */
+.md-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.md-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.md-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.md-modes,
+.md-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.md-modes {
+  padding: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-control);
+}
+
+.md-field .md-toolbar button {
+  align-self: auto;
+  min-height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.md-mode {
+  padding: 3px 10px;
+}
+
+.md-mode[aria-pressed="true"] {
+  background: var(--surface-panel-solid);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.md-tool {
+  width: 30px;
+  padding: 0;
+}
+
+.md-field .md-toolbar .md-tool:hover:not(:disabled),
+.md-field .md-toolbar .md-mode:hover {
+  background: var(--surface-control-hover);
+  color: var(--color-text);
+}
+
+.md-field .md-toolbar .md-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.md-preview {
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 1px dashed var(--yf-line-2);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-md);
+}
+
+.md-preview[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+/* Code blocks: language label and buttons on top, highlighted code below. */
+.ticket-markdown .md-code {
+  --tok-keyword: #8250df;
+  --tok-string: #0a7c3c;
+  --tok-number: #b35900;
+  --tok-literal: #0550ae;
+  --tok-tag: #116329;
+  --tok-attr: #8250df;
+  --tok-variable: #953800;
+
+  margin: 8px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-xs);
+  background: var(--surface-control);
+}
+
+[data-theme="dark"] .ticket-markdown .md-code {
+  --tok-keyword: #c8a8ff;
+  --tok-string: #7ee2a8;
+  --tok-number: #ffb86b;
+  --tok-literal: #79c0ff;
+  --tok-tag: #7ee787;
+  --tok-attr: #d2a8ff;
+  --tok-variable: #ffa657;
+}
+
+.ticket-markdown .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 6px 2px 12px;
+  border-bottom: 1px solid var(--yf-line);
+  color: var(--color-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ticket-markdown .md-code-head:empty {
+  display: none;
+}
+
+.md-code-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.md-code-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-2xs);
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.md-code-button:hover,
+.md-code-button[aria-pressed="true"] {
+  background: var(--surface-control-hover);
+  color: var(--color-text);
+}
+
+.ticket-markdown .md-code pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  tab-size: 4;
+}
+
+.ticket-markdown .md-code.is-wrapped pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-tok-comment {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.md-tok-keyword {
+  color: var(--tok-keyword);
+}
+
+.md-tok-string {
+  color: var(--tok-string);
+}
+
+.md-tok-number {
+  color: var(--tok-number);
+}
+
+.md-tok-literal,
+.md-tok-property {
+  color: var(--tok-literal);
+}
+
+.md-tok-tag {
+  color: var(--tok-tag);
+}
+
+.md-tok-attr {
+  color: var(--tok-attr);
+}
+
+.md-tok-variable {
+  color: var(--tok-variable);
+}
+
+/* GFM tables; wider ones scroll sideways inside their own box (on phones too). */
+.ticket-markdown .md-table-wrap {
+  margin: 8px 0 10px;
+  overflow-x: auto;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-xs);
+}
+
+.ticket-markdown .md-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.ticket-markdown .md-table-wrap :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--yf-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ticket-markdown .md-table-wrap th {
+  background: var(--surface-control);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ticket-markdown .md-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ticket-markdown .md-table-wrap :is(th, td).is-center {
+  text-align: center;
+}
+
+.ticket-markdown .md-table-wrap :is(th, td).is-right {
+  text-align: right;
+}
+
+.release-notes-view {
+  margin: 0 0 10px;
+}
+
+/* The scrollable <pre> sits in the rounded block, which clips its own ring: the block shows it. */
+.ticket-markdown .md-code:has(pre:focus-visible) {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
+.ticket-markdown .md-code pre:focus-visible {
+  box-shadow: none;
+}
+
+/* Story points are a free number up to 100 (LUNORA-117). */
+.ticket-inline-select input[type="number"] {
+  width: 100%;
+  max-width: 180px;
+  padding: 4px 6px;
+  font-size: var(--text-sm);
+}
+
+.ticket-bulk .backlog-bulk-points {
+  width: 6em;
+  min-height: 36px;
+  padding: 4px 8px 4px 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+}

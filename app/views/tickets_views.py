@@ -1,9 +1,9 @@
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.text import slugify
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from app.forms import TaskForm, TaskLabelForm, TaskListForm, inline_ticket_form
 from app.models import (
@@ -26,6 +26,7 @@ from app.services.ticket_files import (
     find_visible_attachment,
     ticket_attachments,
 )
+from app.services.ticket_markdown import render_ticket_markdown, visible_ticket_map
 from app.services.tickets import (
     BACKLOG_PAGE_SIZE,
     board_active_sprint,
@@ -135,6 +136,23 @@ def tickets_home(request, view="board"):
 
 # Query parameters of the drawer's own requests, left out of the board URL its forms return to.
 BACKLOG_DRAWER_PARAMS = ("offset", "limit", "search")
+# Longer than any description (5000) or comment (2000) needs.
+MARKDOWN_PREVIEW_LIMIT = 10000
+
+
+@login_required
+@require_POST
+def ticket_markdown_preview(request):
+    """/tickets/markdown/preview/: the editor's "Vorschau" tab (LUNORA-112). Renders the posted
+    ``text`` with the same Markdown renderer as descriptions and comments, ticket keys linked for
+    what this user sees; it stores nothing."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks", json_response=True)
+    text = (request.POST.get("text") or "")[:MARKDOWN_PREVIEW_LIMIT]
+    html = render_ticket_markdown(text, ticket_map=visible_ticket_map(request.user, [text]))
+    response = JsonResponse({"html": str(html)})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required
@@ -243,6 +261,10 @@ def ticket_project(request, key, tab="overview"):
         context["releases"] = project_releases(request.user, project)
         if "notes" in request.GET:
             return release_notes_download(context["releases"], request.GET["notes"])
+        # The notes as the ticket pages render Markdown (LUNORA-112), shown under "Release-Notes ansehen".
+        ticket_map = visible_ticket_map(request.user, [item["notes"] for item in context["releases"]])
+        for item in context["releases"]:
+            item["notes_html"] = render_ticket_markdown(item["notes"], ticket_map=ticket_map)
         return render(request, "app/tickets/releases.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
@@ -311,7 +333,7 @@ def ticket_sprint_report(request, sprint_id):
     sprint = find_sprint(request.user, sprint_id)
     if sprint is None:
         raise Http404("Diesen Sprint gibt es nicht oder du siehst ihn nicht.")
-    report = sprint_report(request.user, sprint)
+    report = sprint_report(request.user, sprint, points=request.GET.get("unit") == "points")
     context = {
         **ticket_shell_context(request, None, "backlog"),
         "report": report,
