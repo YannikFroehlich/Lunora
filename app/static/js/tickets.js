@@ -2642,6 +2642,7 @@ document.addEventListener("change", (event) => {
         form.className = "ticket-reaction-form";
         form.method = "post";
         form.action = reactUrl;
+        form.dataset.noSoft = "";
 
         const csrfInput = document.createElement("input");
         csrfInput.type = "hidden";
@@ -2671,37 +2672,47 @@ document.addEventListener("change", (event) => {
     );
   };
 
-  document.addEventListener("submit", async (event) => {
-    const form = event.target.closest(".ticket-reaction-form");
-    if (!form) return;
-    const container = form.closest("[data-comment-reactions]");
-    if (!container) return;
-    event.preventDefault();
+  document.addEventListener(
+    "submit",
+    async (event) => {
+      const form = event.target.closest(".ticket-reaction-form");
+      if (!form) return;
+      const container = form.closest("[data-comment-reactions]");
+      if (!container) return;
+      event.preventDefault();
+      event.stopPropagation();
 
-    const reactUrl = container.dataset.reactUrl || form.action;
-    const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
-    const csrfToken = csrfInput ? csrfInput.value : "";
-    const picker = form.closest("details.ticket-reaction-picker");
-    if (picker) picker.open = false;
+      if (form.dataset.busy === "1") return;
+      form.dataset.busy = "1";
 
-    try {
-      const response = await fetch(reactUrl, {
-        method: "POST",
-        headers: {
-          "X-Requested-With": "fetch",
-          Accept: "application/json",
-          "X-CSRFToken": csrfToken,
-        },
-        credentials: "same-origin",
-        body: new FormData(form),
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      if (data.ok && Array.isArray(data.reactions)) {
-        renderCommentReactions(container, data.reactions, reactUrl, csrfToken);
+      const reactUrl = container.dataset.reactUrl || form.action;
+      const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+      const csrfToken = csrfInput ? csrfInput.value : "";
+      const picker = form.closest("details.ticket-reaction-picker");
+      if (picker) picker.open = false;
+
+      try {
+        const response = await fetch(reactUrl, {
+          method: "POST",
+          headers: {
+            "X-Requested-With": "fetch",
+            Accept: "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+          credentials: "same-origin",
+          body: new FormData(form),
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.ok && Array.isArray(data.reactions)) {
+          renderCommentReactions(container, data.reactions, reactUrl, csrfToken);
+        }
+      } catch {
+        // Fall back silently; next reload or click reconciles.
+      } finally {
+        delete form.dataset.busy;
       }
-    } catch {
-      // Fall back silently; next reload or click reconciles.
-    }
-  });
+    },
+    { capture: true },
+  );
 })();

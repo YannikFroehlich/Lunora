@@ -414,7 +414,7 @@
                         >
                             <div class="ticket-reaction-list" data-reaction-list>
                                 {% for r in item.reactions %}
-                                <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}">
+                                <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
                                     {% csrf_token %}
                                     <input type="hidden" name="emoji" value="{{ r.emoji }}">
                                     <button
@@ -436,7 +436,7 @@
                                 </summary>
                                 <div class="ticket-reaction-popover" role="group" aria-label="Reaktion auswählen">
                                     {% for emoji in reaction_emojis %}
-                                    <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}">
+                                    <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
                                         {% csrf_token %}
                                         <input type="hidden" name="emoji" value="{{ emoji }}">
                                         <button class="ticket-reaction-option" type="submit" aria-label="Mit {{ emoji }} reagieren">{{ emoji }}</button>
