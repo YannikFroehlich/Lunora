@@ -784,6 +784,96 @@
     }).catch(() => {});
   });
 
+  // Instant in-place toggle for retro card emoji reactions (LUNORA-150).
+  const renderRetroReactions = (container, cardId, reactions, csrfToken) => {
+    const list = container.querySelector("[data-retro-reaction-list]");
+    if (!list) return;
+    list.replaceChildren(
+      ...reactions.map((rx) => {
+        const form = document.createElement("form");
+        form.method = "post";
+        form.className = "retro-reaction-form";
+        form.dataset.noSoft = "";
+
+        const csrf = document.createElement("input");
+        csrf.type = "hidden";
+        csrf.name = "csrfmiddlewaretoken";
+        csrf.value = csrfToken;
+
+        const fn = document.createElement("input");
+        fn.type = "hidden";
+        fn.name = "form_name";
+        fn.value = "retro_card_react";
+
+        const cid = document.createElement("input");
+        cid.type = "hidden";
+        cid.name = "card_id";
+        cid.value = String(cardId);
+
+        const em = document.createElement("input");
+        em.type = "hidden";
+        em.name = "emoji";
+        em.value = rx.emoji;
+
+        const btn = document.createElement("button");
+        btn.type = "submit";
+        btn.className = `retro-reaction-chip${rx.reacted ? " is-active" : ""}`;
+        if (rx.names) btn.title = rx.names;
+        btn.setAttribute("aria-pressed", rx.reacted ? "true" : "false");
+
+        const span = document.createElement("span");
+        span.textContent = rx.emoji;
+        const small = document.createElement("small");
+        small.textContent = String(rx.count);
+        btn.append(span, small);
+        form.append(csrf, fn, cid, em, btn);
+        return form;
+      }),
+    );
+  };
+
+  document.addEventListener(
+    "submit",
+    async (event) => {
+      const form = event.target.closest(".retro-reaction-form");
+      if (!form) return;
+      const container = form.closest("[data-retro-reactions]");
+      if (!container) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (form.dataset.busy === "1") return;
+      form.dataset.busy = "1";
+
+      const picker = form.closest("details.retro-reaction-picker");
+      if (picker) picker.open = false;
+
+      const csrfToken = form.querySelector('input[name="csrfmiddlewaretoken"]')?.value || "";
+      try {
+        const response = await fetch(window.location.href, {
+          method: "POST",
+          headers: {
+            "X-Requested-With": "fetch",
+            Accept: "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+          credentials: "same-origin",
+          body: new FormData(form),
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.ok && Array.isArray(data.reactions)) {
+          renderRetroReactions(container, data.card_id, data.reactions, csrfToken);
+        }
+      } catch {
+        // Next poll reconciles.
+      } finally {
+        delete form.dataset.busy;
+      }
+    },
+    { capture: true },
+  );
+
   // Export retro board as HiDPI PNG by rasterizing the server-rendered SVG (LUNORA-119).
   document.addEventListener("click", async (event) => {
     const btn = event.target.closest("[data-retro-export-png]");

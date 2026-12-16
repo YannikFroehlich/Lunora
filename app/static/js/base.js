@@ -1091,62 +1091,86 @@ function softFocusKey(element) {
   return [form.getAttribute("action") || "", ...fields, element.tagName, element.name || ""].join("&");
 }
 
+const SOFT_CSRF_RE = /(name="csrfmiddlewaretoken" value=")[^"]*/g;
+
+function softRegionSignature(element) {
+  return element.outerHTML.replace(SOFT_CSRF_RE, "$1");
+}
+
 function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
   const active = document.activeElement;
   const activeRegion = active?.closest?.(SOFT_REGION);
   const activeKey = activeRegion ? softFocusKey(active) : null;
+  const savedScrollX = window.scrollX;
+  const savedScrollY = window.scrollY;
+  const prevMinHeight = document.body.style.minHeight;
+  document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;
 
-  document.querySelectorAll(SOFT_REGION).forEach((region) => {
-    const fresh = region.id && freshDocument.getElementById(region.id);
-    if (!fresh) return;
-    const openDetails = [...region.querySelectorAll("details[open][id]")].map((details) => details.id);
-    const scrolled = [...region.querySelectorAll("[id]")]
-      .filter((element) => element.scrollTop || element.scrollLeft)
-      .map((element) => [element.id, element.scrollTop, element.scrollLeft]);
-    // The region element itself stays, so scripts holding it keep working; only its attributes
-    // and children follow the server.
-    [...region.attributes].forEach(({ name }) => {
-      if (!fresh.hasAttribute(name)) region.removeAttribute(name);
+  let swappedAny = false;
+  try {
+    document.querySelectorAll(SOFT_REGION).forEach((region) => {
+      const fresh = region.id && freshDocument.getElementById(region.id);
+      if (!fresh) return;
+      // Skip regions whose markup did not change (ignoring rotating CSRF tokens):
+      // avoids re-decoding images, collapsing layout height, and scroll jumps.
+      if (softRegionSignature(region) === softRegionSignature(fresh)) return;
+      swappedAny = true;
+      const openDetails = [...region.querySelectorAll("details[open][id]")].map((details) => details.id);
+      const scrolled = [...region.querySelectorAll("[id]")]
+        .filter((element) => element.scrollTop || element.scrollLeft)
+        .map((element) => [element.id, element.scrollTop, element.scrollLeft]);
+      // The region element itself stays, so scripts holding it keep working; only its attributes
+      // and children follow the server.
+      [...region.attributes].forEach(({ name }) => {
+        if (!fresh.hasAttribute(name)) region.removeAttribute(name);
+      });
+      [...fresh.attributes].forEach(({ name, value }) => region.setAttribute(name, value));
+      region.replaceChildren(...fresh.childNodes);
+      openDetails.forEach((id) => {
+        const details = document.getElementById(id);
+        if (details) details.open = true;
+      });
+      scrolled.forEach(([id, top, left]) => {
+        const element = document.getElementById(id);
+        if (element) element.scrollTo(left, top);
+      });
     });
-    [...fresh.attributes].forEach(({ name, value }) => region.setAttribute(name, value));
-    region.replaceChildren(...fresh.childNodes);
-    openDetails.forEach((id) => {
-      const details = document.getElementById(id);
-      if (details) details.open = true;
-    });
-    scrolled.forEach(([id, top, left]) => {
-      const element = document.getElementById(id);
-      if (element) element.scrollTo(left, top);
-    });
-  });
 
-  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
-  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
-  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
-  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
-  if (freshFlash && !keepFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
-
-  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
-  window.YFComponents?.init();
-
-  // Focus was on something that is gone now: move it to the same control in the new markup (after
-  // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
-  // restart at the top of the page.
-  if (activeRegion && !active.isConnected) {
-    let target = active.id ? document.getElementById(active.id) : null;
-    if (activeKey) {
-      target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
-        (candidate) => softFocusKey(candidate) === activeKey,
-      );
+    const freshFlash = freshDocument.querySelector("[data-flash-stack]");
+    // Like a page load: the previous action's message goes, the new one (if any) comes. A background
+    // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
+    if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
+    if (freshFlash && !keepFlash) {
+      document.querySelector("main")?.prepend(freshFlash);
+      initFlashMessages();
     }
-    if (!target && activeRegion.isConnected && activeRegion.getClientRects().length) {
-      activeRegion.tabIndex = -1;
-      target = activeRegion;
+
+    if (swappedAny) {
+      document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+      window.YFComponents?.init();
     }
-    target?.focus({ preventScroll: true });
+
+    // Focus was on something that is gone now: move it to the same control in the new markup (after
+    // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
+    // restart at the top of the page.
+    if (activeRegion && !active.isConnected) {
+      let target = active.id ? document.getElementById(active.id) : null;
+      if (activeKey) {
+        target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
+          (candidate) => softFocusKey(candidate) === activeKey,
+        );
+      }
+      if (!target && activeRegion.isConnected && activeRegion.getClientRects().length) {
+        activeRegion.tabIndex = -1;
+        target = activeRegion;
+      }
+      target?.focus({ preventScroll: true });
+    }
+  } finally {
+    if (window.scrollX !== savedScrollX || window.scrollY !== savedScrollY) {
+      window.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: "instant" });
+    }
+    document.body.style.minHeight = prevMinHeight;
   }
 }
 
@@ -1331,18 +1355,9 @@ async function softSubmit(form, submitter) {
     if (!inRegion) form.reset();
   }
   const freshDocument = new DOMParser().parseFromString(html, "text/html");
-  // The old state cross-fades into the new one, like page loads do (@view-transition in base.css).
-  // Not from a dialog, which fades out on its own, and not for the background refreshes of shared
-  // boards, which call swapSoftRegions directly and shouldn't flicker while someone works.
-  if (
-    document.startViewTransition &&
-    !form.closest("dialog") &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    document.startViewTransition(() => swapSoftRegions(freshDocument));
-  } else {
-    swapSoftRegions(freshDocument);
-  }
+  // Swap only changed soft regions directly in place without full-viewport view transitions
+  // so inline actions (reactions, comments, status toggles) stay rock-solid and never jump.
+  swapSoftRegions(freshDocument);
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
     shownLocation = `${url.pathname}${url.search}`;

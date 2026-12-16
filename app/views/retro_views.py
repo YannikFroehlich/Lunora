@@ -337,7 +337,28 @@ def _handle_participant(request, board, participant, form_name):
     if form_name == "retro_vote":
         return retro.vote(board, participant, card, -1 if request.POST.get("direction") == "down" else 1)
     if form_name == "retro_card_react":
-        return retro.toggle_card_reaction(board, participant, card, (request.POST.get("emoji") or "").strip())
+        error = retro.toggle_card_reaction(
+            board, participant, card, (request.POST.get("emoji") or "").strip()
+        )
+        is_fetch = request.headers.get("X-Requested-With") == "fetch"
+        if error:
+            if is_fetch:
+                return JsonResponse({"error": error}, status=400)
+            return error
+        if is_fetch:
+            retro.touch_board(board)
+            target = card.group or card
+            ctx = retro.board_context(board, participant)
+            all_cards = [c for col in ctx["columns"] for c in col["cards"]]
+            matched = next((c for c in all_cards if c["id"] == target.pk), None)
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "card_id": target.pk,
+                    "reactions": matched["reactions"] if matched else [],
+                }
+            )
+        return None
     if form_name == "retro_card_move":
         column_id = posted_id(request, "column_id")
         target_col = board.columns.filter(pk=column_id).first() if column_id else None

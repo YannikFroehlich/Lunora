@@ -32,9 +32,10 @@
 
     {% if not card.hidden %}
     {% if card.reactions or card.can_react %}
-    <div class="retro-reactions" role="group" aria-label="Reaktionen">
+    <div class="retro-reactions" role="group" aria-label="Reaktionen" data-retro-reactions="{{ card.id }}">
+        <div class="retro-reaction-list" data-retro-reaction-list>
         {% for rx in card.reactions %}
-        <form method="post" class="retro-reaction-form">
+        <form method="post" class="retro-reaction-form" data-no-soft>
             {% csrf_token %}
             <input type="hidden" name="form_name" value="retro_card_react">
             <input type="hidden" name="card_id" value="{{ card.id }}">
@@ -44,12 +45,13 @@
             </button>
         </form>
         {% endfor %}
+        </div>
         {% if card.can_react %}
         <details class="retro-reaction-picker">
             <summary class="retro-reaction-add" title="Reagieren" aria-label="Reaktion hinzufügen"><i class="fa-regular fa-face-smile" aria-hidden="true"></i></summary>
             <div class="retro-reaction-popover">
                 {% for emoji in reaction_emojis %}
-                <form method="post" class="retro-reaction-form">
+                <form method="post" class="retro-reaction-form" data-no-soft>
                     {% csrf_token %}
                     <input type="hidden" name="form_name" value="retro_card_react">
                     <input type="hidden" name="card_id" value="{{ card.id }}">
