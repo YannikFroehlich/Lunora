@@ -24,6 +24,8 @@ from app.models import (
     SavedTicketFilter,
     Sprint,
     Task,
+    TaskComment,
+    TaskCommentReaction,
     TaskLabel,
     TaskList,
     TicketAttachment,
@@ -1387,6 +1389,47 @@ def _event_line(event):
     return f"hat {name} geändert", event.old_value or "–", event.new_value or "–"
 
 
+COMMENT_REACTION_EMOJIS = tuple(emoji for emoji, _label in TaskCommentReaction.EMOJI_CHOICES)
+
+
+def comment_reactions_summary(reactions, user):
+    """Aggregate comment reactions by emoji in canonical order with user tooltips (LUNORA-118)."""
+    grouped = {}
+    for reaction in reactions:
+        entry = grouped.setdefault(reaction.emoji, {"names": [], "reacted": False})
+        entry["names"].append(display_name(reaction.user))
+        if reaction.user_id == user.pk:
+            entry["reacted"] = True
+    order = {emoji: idx for idx, emoji in enumerate(COMMENT_REACTION_EMOJIS)}
+    return [
+        {
+            "emoji": emoji,
+            "count": len(data["names"]),
+            "reacted": data["reacted"],
+            "names": ", ".join(data["names"]),
+        }
+        for emoji, data in sorted(grouped.items(), key=lambda item: order.get(item[0], 99))
+    ]
+
+
+def toggle_comment_reaction(user, task, comment_id, emoji):
+    """Toggle one predefined emoji reaction on a comment belonging to ``task``."""
+    if emoji not in COMMENT_REACTION_EMOJIS:
+        return None
+    comment = TaskComment.objects.filter(pk=comment_id, task=task).first()
+    if comment is None:
+        return None
+    existing = TaskCommentReaction.objects.filter(comment=comment, user=user, emoji=emoji)
+    if existing.exists():
+        existing.delete()
+        reacted = False
+    else:
+        TaskCommentReaction.objects.create(comment=comment, user=user, emoji=emoji)
+        reacted = True
+    reactions = list(comment.reactions.select_related("user__profile"))
+    return reacted, comment_reactions_summary(reactions, user)
+
+
 def ticket_page_context(user, task, *, activity="comments"):
     """Everything the ticket page shows on top of ticket_context: people, labels, subtask progress,
     and the activity tab (comments, history or the user's own tracked time)."""
@@ -1408,7 +1451,9 @@ def ticket_page_context(user, task, *, activity="comments"):
     linked_note = (
         task.note if task.note_id and task.note_id in readable_note_ids(user, [task.note_id]) else None
     )
-    comments = list(task.comments.select_related("author__profile"))
+    comments = list(
+        task.comments.select_related("author__profile").prefetch_related("reactions__user__profile")
+    )
     ticket_map = visible_ticket_map(user, [task.description, *(comment.body for comment in comments)])
     mention_map = visible_mention_map(task, user)
     mention_candidates = ticket_mention_candidates(task)
@@ -1445,6 +1490,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
         can_comment=True,
+        reaction_emojis=COMMENT_REACTION_EMOJIS,
         comment_items=[
             {
                 "comment": comment,
@@ -1454,6 +1500,7 @@ def ticket_page_context(user, task, *, activity="comments"):
                 "author": _person(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "is_own": comment.author_id == user.pk,
+                "reactions": comment_reactions_summary(comment.reactions.all(), user),
             }
             for comment in comments
         ],

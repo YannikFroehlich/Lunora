@@ -784,6 +784,51 @@
     }).catch(() => {});
   });
 
+  // Export retro board as HiDPI PNG by rasterizing the server-rendered SVG (LUNORA-119).
+  document.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-retro-export-png]");
+    if (!btn) return;
+    const svgUrl = btn.dataset.retroExportPng;
+    const filename = btn.dataset.filename || "retro.png";
+    const menu = btn.closest("details.retro-export-menu");
+    if (menu) menu.open = false;
+    btn.disabled = true;
+    try {
+      const response = await fetch(svgUrl, { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) return;
+      const svgText = await response.text();
+      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = blobUrl;
+      });
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = (img.naturalWidth || 1600) * scale;
+      canvas.height = (img.naturalHeight || 1000) * scale;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        const pngUrl = canvas.toDataURL("image/png");
+        const link = document.createElement("a");
+        link.href = pngUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // Ignore export errors gracefully.
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   document.addEventListener("lunora:soft-update", () => {
     syncPresent();
     tickTimer();

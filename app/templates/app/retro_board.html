@@ -83,6 +83,14 @@
                 {% endfor %}
             </ul>
 
+            <details class="retro-export-menu">
+                <summary class="icon-button" title="Board als Bild exportieren" aria-label="Board als Bild exportieren"><i class="fa-solid fa-download" aria-hidden="true"></i></summary>
+                <div class="retro-export-popover">
+                    <a class="retro-export-item" href="{% url 'retro_board' board.id %}?export=svg" download><i class="fa-regular fa-file-code" aria-hidden="true"></i> Als SVG herunterladen</a>
+                    <button type="button" class="retro-export-item" data-retro-export-png="{% url 'retro_board' board.id %}?export=svg" data-filename="retro-{{ board.id }}.png"><i class="fa-regular fa-image" aria-hidden="true"></i> Als PNG herunterladen</button>
+                </div>
+            </details>
+
             {% if is_owner %}
             <button type="button" class="icon-button" data-retro-settings-open title="Einstellungen" aria-label="Einstellungen"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>
             {% if next_phase %}

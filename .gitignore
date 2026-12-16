@@ -50,4 +50,5 @@ htmlcov/
 node_modules/
 build/
 dist/
+!app/static/dist/
 *.egg-info/

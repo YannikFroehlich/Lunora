@@ -5714,3 +5714,127 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
     display: none;
   }
 }
+
+/* Retro card reactions & image export menu (LUNORA-119) */
+.retro-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.retro-reaction-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.retro-reaction-chip,
+.retro-reaction-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.retro-reaction-chip.is-active {
+  background: color-mix(in srgb, var(--color-accent) 20%, var(--surface-control));
+  border-color: var(--color-accent-strong);
+}
+
+.retro-reaction-chip:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.retro-reaction-picker,
+.retro-export-menu {
+  position: relative;
+}
+
+.retro-reaction-picker > summary,
+.retro-export-menu > summary {
+  list-style: none;
+}
+
+.retro-reaction-picker > summary::-webkit-details-marker,
+.retro-export-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.retro-reaction-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 5px);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--shadow-md);
+}
+
+.retro-reaction-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.retro-reaction-option:hover {
+  background: var(--surface-control-hover);
+}
+
+.retro-export-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--shadow-md);
+}
+
+.retro-export-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.retro-export-item:hover {
+  background: var(--surface-control-hover);
+}

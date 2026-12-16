@@ -1275,6 +1275,38 @@ class TaskComment(models.Model):
         return self.body[:80]
 
 
+class TaskCommentReaction(models.Model):
+    """Emoji reaction on a ticket comment (LUNORA-118)."""
+
+    EMOJI_CHOICES = [
+        ("👍", "👍"),
+        ("❤️", "❤️"),
+        ("🎉", "🎉"),
+        ("👀", "👀"),
+        ("🚀", "🚀"),
+        ("😄", "😄"),
+    ]
+
+    comment = models.ForeignKey(TaskComment, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_comment_reactions"
+    )
+    emoji = models.CharField(max_length=8, choices=EMOJI_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["comment", "user", "emoji"],
+                name="unique_task_comment_reaction",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.emoji} von {self.user}"
+
+
 class TicketEvent(models.Model):
     """One line of a ticket's history ("Verlauf"): who changed which field from what to what.
 
@@ -1825,6 +1857,35 @@ class RetroVote(models.Model):
 
     card = models.ForeignKey(RetroCard, on_delete=models.CASCADE, related_name="votes")
     participant = models.ForeignKey(RetroParticipant, on_delete=models.CASCADE, related_name="votes")
+
+
+class RetroCardReaction(models.Model):
+    """Quick emoji reaction on a retro card, toggled per participant and emoji (LUNORA-119)."""
+
+    EMOJI_CHOICES = [
+        ("👍", "👍"),
+        ("❤️", "❤️"),
+        ("🔥", "🔥"),
+        ("🎉", "🎉"),
+        ("👀", "👀"),
+    ]
+
+    card = models.ForeignKey(RetroCard, on_delete=models.CASCADE, related_name="reactions")
+    participant = models.ForeignKey(RetroParticipant, on_delete=models.CASCADE, related_name="card_reactions")
+    emoji = models.CharField(max_length=8, choices=EMOJI_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["card", "participant", "emoji"],
+                name="unique_retro_card_reaction",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.emoji} auf {self.card_id}"
 
 
 class RetroAction(models.Model):

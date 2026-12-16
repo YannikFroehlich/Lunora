@@ -1097,3 +1097,61 @@ class RetroCanvasModelTests(TestCase):
         canvas_board.refresh_from_db()
         self.assertEqual(canvas_board.icebreaker, "Ein Wort für heute?")
         self.assertContains(self.client.get(canvas_url), "Ein Wort für heute?")
+
+    def test_card_reactions_and_svg_export(self):
+        from app.models import RetroCard, RetroCardReaction
+
+        board = create_retro(
+            self.owner,
+            "Export-Retro",
+            "",
+            mode=RetroBoard.MODE_CANVAS,
+            canvas_template=RetroBoard.CANVAS_SAILBOAT,
+            hide_cards=True,
+        )
+        url = f"/tools/retro/{board.pk}/"
+        col = board.columns.first()
+        self.client.force_login(self.owner)
+        self.client.post(
+            url,
+            {
+                "form_name": "retro_card_add",
+                "column_id": col.pk,
+                "text": "Schneller Build",
+                "pos_x": 120,
+                "pos_y": 140,
+            },
+        )
+        card = RetroCard.objects.get(board=board)
+
+        # Guest joins; cannot react to hidden card in collect phase.
+        guest_client = self.client.__class__()
+        guest_client.post(f"/retro/join/{board.join_token}/", {"name": "Gast"})
+        guest_client.post(url, {"form_name": "retro_card_react", "card_id": card.pk, "emoji": "🔥"})
+        self.assertEqual(RetroCardReaction.objects.filter(card=card).count(), 0)
+
+        # Move to discuss phase -> guest and owner can toggle reactions.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "discuss"})
+        guest_client.post(url, {"form_name": "retro_card_react", "card_id": card.pk, "emoji": "🔥"})
+        self.client.post(url, {"form_name": "retro_card_react", "card_id": card.pk, "emoji": "🔥"})
+        self.assertEqual(RetroCardReaction.objects.filter(card=card, emoji="🔥").count(), 2)
+        self.assertContains(self.client.get(url), "🔥")
+
+        # Toggle off removes owner's reaction.
+        self.client.post(url, {"form_name": "retro_card_react", "card_id": card.pk, "emoji": "🔥"})
+        self.assertEqual(RetroCardReaction.objects.filter(card=card, emoji="🔥").count(), 1)
+
+        # SVG export works for canvas board and includes title, card text and reaction.
+        svg_res = self.client.get(f"{url}?export=svg")
+        self.assertEqual(svg_res.status_code, 200)
+        self.assertIn("image/svg+xml", svg_res["Content-Type"])
+        svg_body = svg_res.content.decode("utf-8")
+        self.assertIn("<svg ", svg_body)
+        self.assertIn("Export-Retro", svg_body)
+        self.assertIn("Schneller Build", svg_body)
+        self.assertIn("🔥 1", svg_body)
+
+        # Done phase blocks new reactions.
+        self.client.post(url, {"form_name": "retro_phase", "phase": "done"})
+        self.client.post(url, {"form_name": "retro_card_react", "card_id": card.pk, "emoji": "👍"})
+        self.assertEqual(RetroCardReaction.objects.filter(card=card, emoji="👍").count(), 0)

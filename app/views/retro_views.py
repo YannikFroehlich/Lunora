@@ -2,9 +2,10 @@ from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Count
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from app.forms import RetroSettingsForm
@@ -335,6 +336,8 @@ def _handle_participant(request, board, participant, form_name):
     card = get_object_or_404(board.cards.select_related("group"), pk=posted_id(request, "card_id"))
     if form_name == "retro_vote":
         return retro.vote(board, participant, card, -1 if request.POST.get("direction") == "down" else 1)
+    if form_name == "retro_card_react":
+        return retro.toggle_card_reaction(board, participant, card, (request.POST.get("emoji") or "").strip())
     if form_name == "retro_card_move":
         column_id = posted_id(request, "column_id")
         target_col = board.columns.filter(pk=column_id).first() if column_id else None
@@ -420,6 +423,13 @@ def retro_board(request, board_id):
         return JsonResponse(
             retro.canvas_live_state(board, participant), headers={"Cache-Control": "no-store"}
         )
+    if request.method == "GET" and request.GET.get("export") == "svg":
+        svg = retro.render_board_svg(board, participant)
+        filename = f"retro-{slugify(board.title) or board.pk}.svg"
+        response = HttpResponse(svg, content_type="image/svg+xml; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "no-store"
+        return response
 
     if request.method == "POST":
         form_name = request.POST.get("form_name", "")

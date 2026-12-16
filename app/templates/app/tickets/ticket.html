@@ -407,6 +407,44 @@
                     <div>
                         <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
                         <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
+                        <div
+                            class="ticket-comment-reactions"
+                            data-comment-reactions
+                            data-react-url="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}"
+                        >
+                            <div class="ticket-reaction-list" data-reaction-list>
+                                {% for r in item.reactions %}
+                                <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="emoji" value="{{ r.emoji }}">
+                                    <button
+                                        class="ticket-reaction-chip{% if r.reacted %} is-active{% endif %}"
+                                        type="submit"
+                                        title="{{ r.names }}"
+                                        aria-label="{{ r.emoji }} ({{ r.count }}): {{ r.names }}"
+                                        aria-pressed="{% if r.reacted %}true{% else %}false{% endif %}"
+                                    >
+                                        <span>{{ r.emoji }}</span>
+                                        <small>{{ r.count }}</small>
+                                    </button>
+                                </form>
+                                {% endfor %}
+                            </div>
+                            <details class="ticket-reaction-picker">
+                                <summary class="ticket-reaction-add" title="Reaktion hinzufügen" aria-label="Reaktion hinzufügen">
+                                    <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
+                                </summary>
+                                <div class="ticket-reaction-popover" role="group" aria-label="Reaktion auswählen">
+                                    {% for emoji in reaction_emojis %}
+                                    <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="emoji" value="{{ emoji }}">
+                                        <button class="ticket-reaction-option" type="submit" aria-label="Mit {{ emoji }} reagieren">{{ emoji }}</button>
+                                    </form>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                        </div>
                         {% if item.is_own %}
                         <details class="ticket-comment-manage disclosure disclosure--compact">
                             <summary>Bearbeiten</summary>

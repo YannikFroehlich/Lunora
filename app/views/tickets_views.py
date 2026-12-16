@@ -56,6 +56,7 @@ from app.services.tickets import (
     ticket_scope,
     ticket_sidebar,
     ticket_timeline,
+    toggle_comment_reaction,
 )
 from app.services.user_preferences import format_user_datetime
 
@@ -399,6 +400,40 @@ def ticket_detail(request, key):
                 auto_id="id_subtask_%s",
             )
     return render(request, "app/tickets/ticket.html", context)
+
+
+@login_required
+@require_POST
+def ticket_comment_reaction(request, key, comment_id):
+    """Toggle an emoji reaction on a visible ticket comment (LUNORA-118)."""
+    is_fetch = request.headers.get("X-Requested-With") == "fetch" or "application/json" in (
+        request.headers.get("Accept") or ""
+    )
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks", json_response=is_fetch)
+    task = find_ticket(request.user, key)
+    if task is None:
+        if is_fetch:
+            return JsonResponse({"error": "Ticket nicht gefunden."}, status=404)
+        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    emoji = (request.POST.get("emoji") or "").strip()
+    result = toggle_comment_reaction(request.user, task, comment_id, emoji)
+    if result is None:
+        if is_fetch:
+            return JsonResponse({"error": "Ungültige Reaktion oder Kommentar nicht gefunden."}, status=400)
+        return redirect("ticket_detail", task.key)
+    reacted, summary = result
+    if is_fetch:
+        return JsonResponse(
+            {
+                "ok": True,
+                "comment_id": comment_id,
+                "emoji": emoji,
+                "reacted": reacted,
+                "reactions": summary,
+            }
+        )
+    return redirect(f"{reverse('ticket_detail', args=[task.key])}#ticket-activity")
 
 
 @login_required

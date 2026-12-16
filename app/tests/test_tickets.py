@@ -3567,3 +3567,81 @@ class TicketChecklistTests(TestCase):
         board = self.client.get(f"/tickets/?project={self.project.key}")
         self.assertContains(board, "1/3")
         self.assertContains(board, "Checklisten-Punkte erledigt")
+
+
+class TicketCommentReactionTests(TestCase):
+    """Emoji reactions on ticket comments (LUNORA-118) and static minification (LUNORA-124)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="rx_owner", password="pw")
+        self.viewer = User.objects.create_user(username="rx_viewer", password="pw")
+        self.outsider = User.objects.create_user(username="rx_outsider", password="pw")
+        self.project = TaskList.objects.create(owner=self.owner, name="Rx", key="RX")
+        self.ticket = Task.objects.create(
+            user=self.owner,
+            task_list=self.project,
+            number=1,
+            title="Reaktionen testen",
+        )
+        TaskShare.objects.create(task=self.ticket, user=self.viewer)
+        self.comment = TaskComment.objects.create(task=self.ticket, author=self.owner, body="Sieht gut aus!")
+
+    def test_toggle_reaction_json_and_permissions(self):
+        url = reverse("ticket_comment_reaction", args=[self.ticket.key, self.comment.pk])
+
+        # Outsider gets 404
+        self.client.force_login(self.outsider)
+        res = self.client.post(url, {"emoji": "👍"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(res.status_code, 404)
+
+        # Invalid emoji returns 400
+        self.client.force_login(self.owner)
+        bad = self.client.post(url, {"emoji": "INVALID"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(bad.status_code, 400)
+
+        # Owner adds 👍 and 🚀
+        add1 = self.client.post(url, {"emoji": "👍"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(add1.status_code, 200)
+        self.assertTrue(add1.json()["reacted"])
+        self.assertEqual(add1.json()["reactions"][0]["count"], 1)
+
+        add2 = self.client.post(url, {"emoji": "🚀"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(add2.status_code, 200)
+        self.assertEqual(len(add2.json()["reactions"]), 2)
+
+        # Shared viewer can react too
+        self.client.force_login(self.viewer)
+        v_add = self.client.post(url, {"emoji": "👍"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(v_add.status_code, 200)
+        thumbs = next(item for item in v_add.json()["reactions"] if item["emoji"] == "👍")
+        self.assertEqual(thumbs["count"], 2)
+        self.assertTrue(thumbs["reacted"])
+
+        # Ticket page renders chips
+        page = self.client.get(reverse("ticket_detail", args=[self.ticket.key]))
+        self.assertContains(page, "ticket-reaction-chip")
+        self.assertContains(page, "👍")
+
+        # Toggle off removes viewer's reaction
+        v_off = self.client.post(url, {"emoji": "👍"}, headers={"X-Requested-With": "fetch"})
+        self.assertFalse(v_off.json()["reacted"])
+        thumbs = next(item for item in v_off.json()["reactions"] if item["emoji"] == "👍")
+        self.assertEqual(thumbs["count"], 1)
+
+    def test_versioned_static_serves_minified_assets_in_production(self):
+        from django.test import override_settings
+
+        from app.templatetags.static_versioning import versioned_static
+
+        with override_settings(DEBUG=True):
+            dev_url = versioned_static("css/tickets.css")
+            self.assertIn("css/tickets.css?v=", dev_url)
+            self.assertNotIn("dist/css/tickets.min.css", dev_url)
+
+        with override_settings(DEBUG=False):
+            prod_url = versioned_static("css/tickets.css")
+            self.assertIn("dist/css/tickets.min.css?v=", prod_url)
+            sw = self.client.get(reverse("service_worker"))
+            self.assertEqual(sw.status_code, 200)
+            self.assertContains(sw, "dist/css/base.min.css?v=")
+            self.assertContains(sw, "dist/js/base.min.js?v=")
