@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Kommentare: Auf Kommentare lässt sich mit 👍, ❤️, 🎉, 👀, 🚀 und 😄 reagieren. Die Reaktionen stehen mit Zähler unter dem Kommentar, ein Tooltip nennt die Personen, ein weiterer Klick nimmt die eigene Reaktion zurück (LUNORA-118).
+- Retrospektive: Das Board lässt sich in beiden Modi (Spalten und Freie Fläche) als PNG oder SVG herunterladen. Auf Karten kann man mit 👍, ❤️, 🔥, 🎉 und 👀 reagieren, auch als Gast; auf verdeckte Karten anderer und nach Abschluss der Retro geht das nicht (LUNORA-119).
+- Schnellere Ladezeiten: CSS- und JavaScript-Dateien werden in Produktion minifiziert ausgeliefert und sind zusammen gut ein Drittel kleiner (LUNORA-124).
+- Reaktionen, Kommentare, Statuswechsel, Filter und Tabs aktualisieren die Seite an Ort und Stelle, ohne Neuladen und ohne dass die Scroll-Position springt (LUNORA-150).
 - Planning Poker: Neues Werkzeug unter `/tools/poker/` für gemeinsame Live-Schätz-Sessions im Team inkl. Gast-Beitritt ohne Konto per Einladungslink, Kartendecks (Fibonacci, Modifiziert, T-Shirt), verdeckter Abstimmung, Aufdecken mit Durchschnitt/Median/Konsens/Ausreißern, Zuschauer-Modus, Ticket-Import aus Projekten/Sprints, 1-Klick-Übernahme der Story Points zurück ins Ticket sowie CSV- und Datenexport (LUNORA-126).
 - Ticket-Board: Angehängte Bilder erscheinen optional als kompakte Cover-Vorschau oben auf den Kanban-Karten und lassen sich über „Cover ausblenden“/„Cover anzeigen“ im Board-Kopf ein- und ausblenden (LUNORA-136).
 - Retro-Canvas: Live-Cursor werden jetzt pro Teilnehmer unter eigenem Cache-Key gespeichert statt über ein gemeinsames Dict, sodass gleichzeitige Updates mehrerer Teilnehmender sich nicht mehr gegenseitig überschreiben (LUNORA-121).
