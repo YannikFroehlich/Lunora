@@ -5944,3 +5944,114 @@ a.tickets-project-card-head {
   flex: 1;
   min-width: 0;
 }
+
+/* Ticket comment emoji reactions (LUNORA-118) */
+.ticket-comment-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ticket-reaction-list {
+  display: contents;
+}
+
+.ticket-reaction-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.ticket-reaction-chip,
+.ticket-reaction-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--yf-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.ticket-reaction-chip:hover,
+.ticket-reaction-add:hover {
+  background: var(--surface-control-hover);
+  border-color: var(--focus-border);
+}
+
+.ticket-reaction-chip.is-active {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--surface-control));
+  border-color: var(--color-accent-strong);
+}
+
+.ticket-reaction-chip small {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+.ticket-reaction-chip.is-active small {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.ticket-reaction-picker {
+  position: relative;
+}
+
+.ticket-reaction-picker > summary {
+  list-style: none;
+}
+
+.ticket-reaction-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ticket-reaction-add {
+  padding: 2px 8px;
+  color: var(--color-muted);
+}
+
+.ticket-reaction-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  box-shadow: var(--shadow-md);
+}
+
+.ticket-reaction-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: var(--text-md);
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.ticket-reaction-option:hover {
+  background: var(--surface-control-hover);
+  transform: scale(1.15);
+}

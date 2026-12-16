@@ -4,7 +4,7 @@ import globals from "globals";
 
 export default [
   {
-    ignores: ["node_modules/**", "app/static/js/bundles/**"],
+    ignores: ["node_modules/**", "app/static/js/bundles/**", "app/static/dist/**"],
   },
   js.configs.recommended,
   {

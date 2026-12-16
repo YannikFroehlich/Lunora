@@ -5,16 +5,27 @@ session (``retro_guests``), which is what identifies them on later requests."""
 
 import re
 import secrets
+import textwrap
 import time
 from collections import defaultdict
 from datetime import timedelta
+from xml.sax.saxutils import escape as xml_escape
 
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from app.models import RetroAction, RetroBoard, RetroCard, RetroColumn, RetroParticipant, RetroVote, Task
+from app.models import (
+    RetroAction,
+    RetroBoard,
+    RetroCard,
+    RetroCardReaction,
+    RetroColumn,
+    RetroParticipant,
+    RetroVote,
+    Task,
+)
 from app.services.data_import import create_markdown_note
 from app.services.notes import display_name
 
@@ -498,6 +509,155 @@ def group_card(card, target):
     members.update(group=root)
 
 
+CARD_REACTION_EMOJIS = tuple(emoji for emoji, _label in RetroCardReaction.EMOJI_CHOICES)
+
+
+def toggle_card_reaction(board, participant, card, emoji):
+    """Toggle a quick emoji reaction on a retro card, respecting phase and card visibility (LUNORA-119)."""
+    if emoji not in CARD_REACTION_EMOJIS:
+        return "Ungültige Reaktion."
+    if board.phase == RetroBoard.PHASE_DONE:
+        return "Nach Abschluss der Retro sind keine Reaktionen mehr möglich."
+    target = card.group or card
+    if board.phase == RetroBoard.PHASE_COLLECT and board.hide_cards and target.author_id != participant.pk:
+        return "Auf verdeckte Karten kann noch nicht reagiert werden."
+    existing = RetroCardReaction.objects.filter(card=target, participant=participant, emoji=emoji)
+    if existing.exists():
+        existing.delete()
+    else:
+        RetroCardReaction.objects.create(card=target, participant=participant, emoji=emoji)
+    return None
+
+
+_SVG_TONES = {
+    "sand": ("#f7efe1", "#d4b483", "#6b4f26"),
+    "sage": ("#e8f3eb", "#7eb08e", "#265438"),
+    "sky": ("#e7f1fa", "#7aa9d6", "#234a73"),
+    "rose": ("#fae9ec", "#d48a98", "#732c3b"),
+    "amber": ("#fbf1df", "#d9a452", "#704a14"),
+}
+
+
+def _svg_wrap(text, width=28, max_lines=5):
+    lines = []
+    for paragraph in (text or "").splitlines() or [""]:
+        wrapped = textwrap.wrap(paragraph, width=width) or [""]
+        lines.extend(wrapped)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1][: max(1, width - 1)].rstrip() + "…"
+    return lines
+
+
+def render_board_svg(board, participant):
+    """Render a standalone SVG snapshot of the retro board (canvas or column mode, LUNORA-119)."""
+    ctx = board_context(board, participant)
+    is_canvas = board.mode == RetroBoard.MODE_CANVAS
+    icebreaker = ctx.get("icebreaker")
+    ice_answers = [a for a in (icebreaker["answers"] if icebreaker else []) if a.get("text")]
+    header_h = 84 + (44 if icebreaker else 0)
+
+    if is_canvas:
+        width = CANVAS_WIDTH
+        height = header_h + CANVAS_HEIGHT + 24
+    else:
+        cols = ctx["columns"] or []
+        col_w = 340
+        gap = 20
+        width = max(760, 48 + len(cols) * col_w + max(0, len(cols) - 1) * gap)
+        max_cards = max((len(c["cards"]) for c in cols), default=0)
+        height = max(560, header_h + 100 + max_cards * 148 + 40)
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
+        f'<rect width="{width}" height="{height}" fill="#f8f7f4"/>',
+        f'<text x="28" y="42" font-size="24" font-weight="700" fill="#18181b">{xml_escape(board.title)}</text>',
+        f'<text x="28" y="66" font-size="13" fill="#71717a">'
+        f"Lunora Retro · {ctx['card_count']} Karten · {len(ctx['participants'])} Teilnehmende</text>",
+    ]
+    if icebreaker:
+        ice_text = icebreaker["question"]
+        if ice_answers:
+            sample = " · ".join(f"{a['name']}: {a['text']}" for a in ice_answers[:4])
+            ice_text = f"{ice_text} — {sample}"
+        parts.append(
+            f'<rect x="28" y="80" width="{width - 56}" height="32" rx="8" fill="#efeae0" stroke="#dfd7c8"/>'
+            f'<text x="40" y="101" font-size="12" fill="#3f3f46">{xml_escape(ice_text[:130])}</text>'
+        )
+
+    def _draw_card(x, y, w, card, tone_key):
+        bg, border, accent = _SVG_TONES.get(tone_key, _SVG_TONES["sand"])
+        body_text = "verdeckt" if card["hidden"] else card["text"]
+        lines = _svg_wrap(body_text, width=max(18, int((w - 28) / 7.5)), max_lines=5)
+        child_count = len(card.get("children") or [])
+        rx_items = card.get("reactions") or []
+        meta_parts = []
+        if card.get("votes") is not None and card["votes"] > 0:
+            meta_parts.append(f"● {card['votes']}")
+        if rx_items:
+            meta_parts.append(" ".join(f"{r['emoji']} {r['count']}" for r in rx_items))
+        if child_count:
+            meta_parts.append(f"+{child_count} gruppiert")
+        if card.get("author"):
+            meta_parts.append(card["author"])
+        h = max(84, 34 + len(lines) * 18 + (24 if meta_parts else 0))
+        parts.append(
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" '
+            f'fill="{bg}" stroke="{border}" stroke-width="1.5"/>'
+        )
+        text_y = y + 24
+        fill = "#71717a" if card["hidden"] else "#18181b"
+        for line in lines:
+            parts.append(
+                f'<text x="{x + 14}" y="{text_y}" font-size="13" fill="{fill}">{xml_escape(line)}</text>'
+            )
+            text_y += 18
+        if meta_parts:
+            parts.append(
+                f'<text x="{x + 14}" y="{y + h - 12}" font-size="11" fill="{accent}">'
+                f"{xml_escape('  ·  '.join(meta_parts))}</text>"
+            )
+        return h
+
+    if is_canvas:
+        oy = header_h
+        parts.append(f'<g transform="translate(0, {oy})">')
+        for zone in ctx.get("canvas_zones") or []:
+            bg, border, accent = _SVG_TONES.get(zone["tone"], _SVG_TONES["sand"])
+            parts.append(
+                f'<rect x="{zone["x"]}" y="{zone["y"]}" width="{zone["w"]}" height="{zone["h"]}" '
+                f'rx="18" fill="{bg}" fill-opacity="0.38" stroke="{border}" stroke-dasharray="6 4"/>'
+                f'<text x="{zone["x"] + 16}" y="{zone["y"] + 28}" font-size="15" font-weight="600" '
+                f'fill="{accent}">{xml_escape(zone["title"])}</text>'
+            )
+        for card in ctx.get("canvas_cards") or []:
+            _draw_card(card["pos_x"], card["pos_y"], 220, card, card.get("tone") or "sand")
+        parts.append("</g>")
+    else:
+        cols = ctx["columns"] or []
+        col_w = 340
+        gap = 20
+        for idx, col in enumerate(cols):
+            cx = 24 + idx * (col_w + gap)
+            cy = header_h + 12
+            bg, border, accent = _SVG_TONES.get(col["tone"], _SVG_TONES["sand"])
+            parts.append(
+                f'<rect x="{cx}" y="{cy}" width="{col_w}" height="{height - cy - 20}" '
+                f'rx="14" fill="#ffffff" stroke="#e4e4e7"/>'
+                f'<rect x="{cx}" y="{cy}" width="{col_w}" height="40" rx="14" fill="{bg}"/>'
+                f'<text x="{cx + 16}" y="{cy + 25}" font-size="15" font-weight="700" '
+                f'fill="{accent}">{xml_escape(col["title"])} ({len(col["cards"])})</text>'
+            )
+            card_y = cy + 52
+            for card in col["cards"]:
+                h = _draw_card(cx + 12, card_y, col_w - 24, card, col["tone"])
+                card_y += h + 12
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 @transaction.atomic
 def ungroup_card(card):
     """Takes a card out of its group; a group's top card hands the group to its oldest member."""
@@ -840,15 +1000,39 @@ def board_context(board, participant):
         if card.group_id:
             children[card.group_id].append(card)
 
+    # Card emoji reactions (LUNORA-119): grouped by card and emoji in canonical order.
+    reaction_rows = defaultdict(lambda: defaultdict(list))
+    my_reactions = defaultdict(set)
+    for card_id, reactor_id, emoji in RetroCardReaction.objects.filter(card__board=board).values_list(
+        "card_id", "participant_id", "emoji"
+    ):
+        reaction_rows[card_id][emoji].append(names.get(reactor_id, "?"))
+        if reactor_id == participant.pk:
+            my_reactions[card_id].add(emoji)
+    reaction_order = {emoji: idx for idx, emoji in enumerate(CARD_REACTION_EMOJIS)}
+
     def card_item(card):
         own = card.author_id == participant.pk
         visible = own or revealed
+        card_rx = [
+            {
+                "emoji": emoji,
+                "count": len(reactors),
+                "reacted": emoji in my_reactions[card.pk],
+                "names": "" if board.anonymous else ", ".join(reactors),
+            }
+            for emoji, reactors in sorted(
+                reaction_rows[card.pk].items(), key=lambda item: reaction_order.get(item[0], 99)
+            )
+        ]
         return {
             "id": card.pk,
             "text": card.text if visible else "",
             "hidden": not visible,
             "own": own,
             "can_change": can_change_card(board, participant, card),
+            "can_react": visible and phase != RetroBoard.PHASE_DONE,
+            "reactions": card_rx if visible else [],
             # Authors show from grouping on, and never on anonymous boards.
             "author": names.get(card.author_id, "") if show_authors else "",
             "votes": card.vote_count if votes_shown else None,
@@ -987,6 +1171,7 @@ def board_context(board, participant):
     return {
         "board": board,
         "is_owner": is_owner,
+        "reaction_emojis": CARD_REACTION_EMOJIS,
         "is_canvas": board.mode == RetroBoard.MODE_CANVAS,
         "canvas_width": CANVAS_WIDTH,
         "canvas_height": CANVAS_HEIGHT,

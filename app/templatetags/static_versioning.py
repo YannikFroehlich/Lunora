@@ -1,4 +1,5 @@
 import hashlib
+import json
 from functools import lru_cache
 from pathlib import Path
 
@@ -55,11 +56,38 @@ def _static_digest(path):
     )
 
 
+@lru_cache(maxsize=4)
+def _load_dist_manifest(manifest_path, modified_ns, size):
+    del modified_ns, size
+    try:
+        data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _effective_path(path):
+    """Serve the prebuilt minified asset in production (LUNORA-124), raw source in DEBUG."""
+    use_minified = getattr(settings, "USE_MINIFIED_STATIC", not settings.DEBUG)
+    if not use_minified:
+        return path
+    manifest_file = _served_file("dist/manifest.json")
+    if manifest_file is None:
+        return path
+    stat = manifest_file.stat()
+    manifest = _load_dist_manifest(str(manifest_file), stat.st_mtime_ns, stat.st_size)
+    minified = manifest.get(path)
+    if minified and _served_file(minified) is not None:
+        return minified
+    return path
+
+
 @register.simple_tag
 def versioned_static(path):
     """Build a static URL with a version derived from the file contents."""
-    url = static(path)
-    digest = _static_digest(path)
+    effective = _effective_path(path)
+    url = static(effective)
+    digest = _static_digest(effective)
     if not digest:
         return url
 
@@ -72,8 +100,9 @@ def static_version(*paths):
     """Build one stable version from several static files."""
     digest = hashlib.sha256()
     for path in paths:
-        digest.update(path.encode("utf-8"))
-        digest.update(_static_digest(path).encode("ascii"))
+        effective = _effective_path(path)
+        digest.update(effective.encode("utf-8"))
+        digest.update(_static_digest(effective).encode("ascii"))
     return digest.hexdigest()[:12]
 
 

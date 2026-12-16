@@ -89,25 +89,28 @@ class StaticVersioningTests(SimpleTestCase):
         self.assertEqual(mimetypes.guess_type("notes.js")[0], "application/javascript")
 
     def test_versioned_static_uses_file_content_hash(self):
-        static_path = BASE_DIR / "app" / "static" / "css" / "base.css"
+        static_path = BASE_DIR / "app" / "static" / "dist" / "css" / "base.min.css"
         expected_version = hashlib.sha256(DIGEST_SALT + static_path.read_bytes()).hexdigest()[:12]
 
         with TemporaryDirectory() as empty_root, override_settings(STATIC_ROOT=empty_root):
             self.assertEqual(
                 versioned_static("css/base.css"),
-                f"/static/css/base.css?v={expected_version}",
+                f"/static/dist/css/base.min.css?v={expected_version}",
             )
 
     def test_versioned_static_hashes_the_collected_file_nginx_serves(self):
         # During a deploy the source is already new while STATIC_ROOT still holds the old
         # file: the URL must follow the served file, or a CDN caches old content under it.
         with TemporaryDirectory() as root, override_settings(STATIC_ROOT=root, DEBUG=False):
-            collected = Path(root) / "css" / "base.css"
+            collected = Path(root) / "dist" / "css" / "base.min.css"
             collected.parent.mkdir(parents=True)
             collected.write_bytes(b"/* collected */")
             expected_version = hashlib.sha256(DIGEST_SALT + b"/* collected */").hexdigest()[:12]
 
-            self.assertEqual(versioned_static("css/base.css"), f"/static/css/base.css?v={expected_version}")
+            self.assertEqual(
+                versioned_static("css/base.css"),
+                f"/static/dist/css/base.min.css?v={expected_version}",
+            )
 
     def test_nginx_immutably_caches_only_versioned_static_assets(self):
         nginx_config = (BASE_DIR / "deploy" / "nginx-lunora.conf").read_text(encoding="utf-8")
@@ -297,11 +300,11 @@ class PwaTests(TestCase):
         self.assertNotContains(response, "ignoreSearch")
         self.assertRegex(
             response.content.decode("utf-8"),
-            r'"/static/css/base\.css\?v=[0-9a-f]{12}"',
+            r'"/static/dist/css/base\.min\.css\?v=[0-9a-f]{12}"',
         )
         self.assertRegex(
             response.content.decode("utf-8"),
-            r'"/static/js/base\.js\?v=[0-9a-f]{12}"',
+            r'"/static/dist/js/base\.min\.js\?v=[0-9a-f]{12}"',
         )
 
     def test_service_worker_does_not_precache_personal_pages_or_media(self):
@@ -452,7 +455,7 @@ class PwaTests(TestCase):
         self.assertContains(response, 'formaction="/home/bookmarks/" name="form_name" value="bookmark_add"')
         self.assertContains(response, 'formaction="/tools/recipes/" name="form_name" value="recipe_import"')
         self.assertContains(response, "Auf „Geschenke“")
-        self.assertContains(response, "js/share.js")
+        self.assertContains(response, "dist/js/share.min.js")
 
     def test_shared_text_and_link_become_a_note(self):
         self.client.login(username="pwa@example.com", password="secret-12345")

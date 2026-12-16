@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node scripts/minify-assets.mjs",
+    "build:assets": "node scripts/minify-assets.mjs",
+    "watch:assets": "node scripts/minify-assets.mjs --watch",
     "test": "vitest run",
     "lint": "eslint frontend app/static/js",
     "lint:fix": "eslint frontend app/static/js --fix",

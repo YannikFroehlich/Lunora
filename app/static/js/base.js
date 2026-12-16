@@ -55,7 +55,7 @@ function restoreScrollPosition() {
     window.scrollTo({
       left: savedPosition.left,
       top: savedPosition.top,
-      behavior: "auto",
+      behavior: "instant",
     });
   };
 
@@ -1091,62 +1091,86 @@ function softFocusKey(element) {
   return [form.getAttribute("action") || "", ...fields, element.tagName, element.name || ""].join("&");
 }
 
+const SOFT_CSRF_RE = /(name="csrfmiddlewaretoken" value=")[^"]*/g;
+
+function softRegionSignature(element) {
+  return element.outerHTML.replace(SOFT_CSRF_RE, "$1");
+}
+
 function swapSoftRegions(freshDocument, { keepFlash = false } = {}) {
   const active = document.activeElement;
   const activeRegion = active?.closest?.(SOFT_REGION);
   const activeKey = activeRegion ? softFocusKey(active) : null;
+  const savedScrollX = window.scrollX;
+  const savedScrollY = window.scrollY;
+  const prevMinHeight = document.body.style.minHeight;
+  document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;
 
-  document.querySelectorAll(SOFT_REGION).forEach((region) => {
-    const fresh = region.id && freshDocument.getElementById(region.id);
-    if (!fresh) return;
-    const openDetails = [...region.querySelectorAll("details[open][id]")].map((details) => details.id);
-    const scrolled = [...region.querySelectorAll("[id]")]
-      .filter((element) => element.scrollTop || element.scrollLeft)
-      .map((element) => [element.id, element.scrollTop, element.scrollLeft]);
-    // The region element itself stays, so scripts holding it keep working; only its attributes
-    // and children follow the server.
-    [...region.attributes].forEach(({ name }) => {
-      if (!fresh.hasAttribute(name)) region.removeAttribute(name);
+  let swappedAny = false;
+  try {
+    document.querySelectorAll(SOFT_REGION).forEach((region) => {
+      const fresh = region.id && freshDocument.getElementById(region.id);
+      if (!fresh) return;
+      // Skip regions whose markup did not change (ignoring rotating CSRF tokens):
+      // avoids re-decoding images, collapsing layout height, and scroll jumps.
+      if (softRegionSignature(region) === softRegionSignature(fresh)) return;
+      swappedAny = true;
+      const openDetails = [...region.querySelectorAll("details[open][id]")].map((details) => details.id);
+      const scrolled = [...region.querySelectorAll("[id]")]
+        .filter((element) => element.scrollTop || element.scrollLeft)
+        .map((element) => [element.id, element.scrollTop, element.scrollLeft]);
+      // The region element itself stays, so scripts holding it keep working; only its attributes
+      // and children follow the server.
+      [...region.attributes].forEach(({ name }) => {
+        if (!fresh.hasAttribute(name)) region.removeAttribute(name);
+      });
+      [...fresh.attributes].forEach(({ name, value }) => region.setAttribute(name, value));
+      region.replaceChildren(...fresh.childNodes);
+      openDetails.forEach((id) => {
+        const details = document.getElementById(id);
+        if (details) details.open = true;
+      });
+      scrolled.forEach(([id, top, left]) => {
+        const element = document.getElementById(id);
+        if (element) element.scrollTo(left, top);
+      });
     });
-    [...fresh.attributes].forEach(({ name, value }) => region.setAttribute(name, value));
-    region.replaceChildren(...fresh.childNodes);
-    openDetails.forEach((id) => {
-      const details = document.getElementById(id);
-      if (details) details.open = true;
-    });
-    scrolled.forEach(([id, top, left]) => {
-      const element = document.getElementById(id);
-      if (element) element.scrollTo(left, top);
-    });
-  });
 
-  const freshFlash = freshDocument.querySelector("[data-flash-stack]");
-  // Like a page load: the previous action's message goes, the new one (if any) comes. A background
-  // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
-  if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
-  if (freshFlash && !keepFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
-
-  document.dispatchEvent(new CustomEvent("lunora:soft-update"));
-  window.YFComponents?.init();
-
-  // Focus was on something that is gone now: move it to the same control in the new markup (after
-  // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
-  // restart at the top of the page.
-  if (activeRegion && !active.isConnected) {
-    let target = active.id ? document.getElementById(active.id) : null;
-    if (activeKey) {
-      target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
-        (candidate) => softFocusKey(candidate) === activeKey,
-      );
+    const freshFlash = freshDocument.querySelector("[data-flash-stack]");
+    // Like a page load: the previous action's message goes, the new one (if any) comes. A background
+    // refresh keeps it: its fresh copy never carries one, the user's last message should stay.
+    if (!keepFlash) document.querySelector("[data-flash-stack]")?.remove();
+    if (freshFlash && !keepFlash) {
+      document.querySelector("main")?.prepend(freshFlash);
+      initFlashMessages();
     }
-    if (!target && activeRegion.isConnected && activeRegion.getClientRects().length) {
-      activeRegion.tabIndex = -1;
-      target = activeRegion;
+
+    if (swappedAny) {
+      document.dispatchEvent(new CustomEvent("lunora:soft-update"));
+      window.YFComponents?.init();
     }
-    target?.focus({ preventScroll: true });
+
+    // Focus was on something that is gone now: move it to the same control in the new markup (after
+    // YFComponents rebuilt its dropdowns), or at least into the region, so keyboard users don't
+    // restart at the top of the page.
+    if (activeRegion && !active.isConnected) {
+      let target = active.id ? document.getElementById(active.id) : null;
+      if (activeKey) {
+        target ||= [...document.querySelectorAll(`${SOFT_REGION} :is(input, button, select, textarea, a[href])`)].find(
+          (candidate) => softFocusKey(candidate) === activeKey,
+        );
+      }
+      if (!target && activeRegion.isConnected && activeRegion.getClientRects().length) {
+        activeRegion.tabIndex = -1;
+        target = activeRegion;
+      }
+      target?.focus({ preventScroll: true });
+    }
+  } finally {
+    if (window.scrollX !== savedScrollX || window.scrollY !== savedScrollY) {
+      window.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: "instant" });
+    }
+    document.body.style.minHeight = prevMinHeight;
   }
 }
 
@@ -1331,18 +1355,9 @@ async function softSubmit(form, submitter) {
     if (!inRegion) form.reset();
   }
   const freshDocument = new DOMParser().parseFromString(html, "text/html");
-  // The old state cross-fades into the new one, like page loads do (@view-transition in base.css).
-  // Not from a dialog, which fades out on its own, and not for the background refreshes of shared
-  // boards, which call swapSoftRegions directly and shouldn't flicker while someone works.
-  if (
-    document.startViewTransition &&
-    !form.closest("dialog") &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    document.startViewTransition(() => swapSoftRegions(freshDocument));
-  } else {
-    swapSoftRegions(freshDocument);
-  }
+  // Swap only changed soft regions directly in place without full-viewport view transitions
+  // so inline actions (reactions, comments, status toggles) stay rock-solid and never jump.
+  swapSoftRegions(freshDocument);
   if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
     shownLocation = `${url.pathname}${url.search}`;
@@ -1387,17 +1402,50 @@ async function softNavigate(url, push) {
   const target = new URL(url);
   shownLocation = `${target.pathname}${target.search}`;
   swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
-  // The clicked tab was re-rendered; keyboard users stay on it.
+  // The clicked tab was re-rendered; keyboard users stay on it without scrolling.
   if (focusedHref)
-    document.querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)?.focus();
+    document
+      .querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)
+      ?.focus({ preventScroll: true });
+}
+
+function isSoftQueryLink(link) {
+  if (link.hasAttribute("data-no-soft") || link.hasAttribute("download") || link.target) return false;
+  if (link.hasAttribute("data-soft-link")) return true;
+  if (!link.closest(SOFT_REGION) || link.closest(SOFT_PAGE)) return false;
+  const href = link.getAttribute("href") || "";
+  if (!href || href.startsWith("#")) return false;
+  const url = new URL(link.href, window.location.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return false;
+  // Skip explicit file export/download query parameters (e.g. ?export=svg).
+  if (url.searchParams.has("export") || url.searchParams.has("download")) return false;
+  return Boolean(url.search) || Boolean(window.location.search);
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest?.("a[data-soft-link]");
+  const link = event.target.closest?.("a[href]");
   if (!link || event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+  if (!isSoftQueryLink(link)) return;
   const url = new URL(link.href);
   if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  if (url.search === window.location.search && url.hash) return;
+  event.preventDefault();
+  softNavigate(url.href, true);
+});
+
+// Same-path GET filter forms inside a [data-soft-region] (outside data-soft-page, which handles
+// its own GET forms) update regions in place without a full page reload.
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== "get") return;
+  if (form.target || form.hasAttribute("data-no-soft") || form.closest(SOFT_PAGE)) return;
+  if (!form.closest(SOFT_REGION)) return;
+  const url = new URL(form.action || window.location.href, window.location.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  const fields = [...new FormData(form, event.submitter)].filter(([, value]) => typeof value === "string");
+  url.search = new URLSearchParams(fields).toString();
+  url.hash = "";
   event.preventDefault();
   softNavigate(url.href, true);
 });
@@ -1667,31 +1715,42 @@ async function softPageNavigate(url, { push }) {
         .map((node) => [node.id, node.scrollTop, node.scrollLeft])
     : [];
 
-  [...page.attributes].forEach(({ name }) => {
-    if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
-  });
-  [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
-  page.replaceChildren(...freshPage.childNodes);
-  document.title = fresh.title;
-  openDetails.forEach((id) => {
-    const details = document.getElementById(id);
-    if (details) details.open = true;
-  });
-  scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
+  const savedX = window.scrollX;
+  const savedY = window.scrollY;
+  const prevMinHeight = document.body.style.minHeight;
+  if (samePath) document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;
 
-  document.querySelector("[data-flash-stack]")?.remove();
-  const freshFlash = fresh.querySelector("[data-flash-stack]");
-  if (freshFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
+  try {
+    [...page.attributes].forEach(({ name }) => {
+      if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
+    });
+    [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
+    page.replaceChildren(...freshPage.childNodes);
+    document.title = fresh.title;
+    openDetails.forEach((id) => {
+      const details = document.getElementById(id);
+      if (details) details.open = true;
+    });
+    scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
 
-  if (!push) {
-    window.scrollTo(0, softPageScroll.get(softPageEntry) ?? 0);
-  } else if (finalUrl.hash) {
-    document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
-  } else if (!samePath) {
-    window.scrollTo(0, 0);
+    document.querySelector("[data-flash-stack]")?.remove();
+    const freshFlash = fresh.querySelector("[data-flash-stack]");
+    if (freshFlash) {
+      document.querySelector("main")?.prepend(freshFlash);
+      initFlashMessages();
+    }
+
+    if (!push) {
+      window.scrollTo({ left: 0, top: softPageScroll.get(softPageEntry) ?? 0, behavior: "instant" });
+    } else if (finalUrl.hash) {
+      document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
+    } else if (!samePath) {
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    } else if (window.scrollX !== savedX || window.scrollY !== savedY) {
+      window.scrollTo({ left: savedX, top: savedY, behavior: "instant" });
+    }
+  } finally {
+    if (samePath) document.body.style.minHeight = prevMinHeight;
   }
 
   // Page scripts and YFComponents first: they rebuild controls (dropdowns) that may get the focus back.
