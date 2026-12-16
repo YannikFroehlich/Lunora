@@ -55,7 +55,7 @@ function restoreScrollPosition() {
     window.scrollTo({
       left: savedPosition.left,
       top: savedPosition.top,
-      behavior: "auto",
+      behavior: "instant",
     });
   };
 
@@ -1402,17 +1402,50 @@ async function softNavigate(url, push) {
   const target = new URL(url);
   shownLocation = `${target.pathname}${target.search}`;
   swapSoftRegions(new DOMParser().parseFromString(html, "text/html"));
-  // The clicked tab was re-rendered; keyboard users stay on it.
+  // The clicked tab was re-rendered; keyboard users stay on it without scrolling.
   if (focusedHref)
-    document.querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)?.focus();
+    document
+      .querySelector(`a[data-soft-link][href="${CSS.escape(target.search + target.hash)}"]`)
+      ?.focus({ preventScroll: true });
+}
+
+function isSoftQueryLink(link) {
+  if (link.hasAttribute("data-no-soft") || link.hasAttribute("download") || link.target) return false;
+  if (link.hasAttribute("data-soft-link")) return true;
+  if (!link.closest(SOFT_REGION) || link.closest(SOFT_PAGE)) return false;
+  const href = link.getAttribute("href") || "";
+  if (!href || href.startsWith("#")) return false;
+  const url = new URL(link.href, window.location.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return false;
+  // Skip explicit file export/download query parameters (e.g. ?export=svg).
+  if (url.searchParams.has("export") || url.searchParams.has("download")) return false;
+  return Boolean(url.search) || Boolean(window.location.search);
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest?.("a[data-soft-link]");
+  const link = event.target.closest?.("a[href]");
   if (!link || event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+  if (!isSoftQueryLink(link)) return;
   const url = new URL(link.href);
   if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  if (url.search === window.location.search && url.hash) return;
+  event.preventDefault();
+  softNavigate(url.href, true);
+});
+
+// Same-path GET filter forms inside a [data-soft-region] (outside data-soft-page, which handles
+// its own GET forms) update regions in place without a full page reload.
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== "get") return;
+  if (form.target || form.hasAttribute("data-no-soft") || form.closest(SOFT_PAGE)) return;
+  if (!form.closest(SOFT_REGION)) return;
+  const url = new URL(form.action || window.location.href, window.location.href);
+  if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+  const fields = [...new FormData(form, event.submitter)].filter(([, value]) => typeof value === "string");
+  url.search = new URLSearchParams(fields).toString();
+  url.hash = "";
   event.preventDefault();
   softNavigate(url.href, true);
 });
@@ -1682,31 +1715,42 @@ async function softPageNavigate(url, { push }) {
         .map((node) => [node.id, node.scrollTop, node.scrollLeft])
     : [];
 
-  [...page.attributes].forEach(({ name }) => {
-    if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
-  });
-  [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
-  page.replaceChildren(...freshPage.childNodes);
-  document.title = fresh.title;
-  openDetails.forEach((id) => {
-    const details = document.getElementById(id);
-    if (details) details.open = true;
-  });
-  scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
+  const savedX = window.scrollX;
+  const savedY = window.scrollY;
+  const prevMinHeight = document.body.style.minHeight;
+  if (samePath) document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;
 
-  document.querySelector("[data-flash-stack]")?.remove();
-  const freshFlash = fresh.querySelector("[data-flash-stack]");
-  if (freshFlash) {
-    document.querySelector("main")?.prepend(freshFlash);
-    initFlashMessages();
-  }
+  try {
+    [...page.attributes].forEach(({ name }) => {
+      if (!freshPage.hasAttribute(name)) page.removeAttribute(name);
+    });
+    [...freshPage.attributes].forEach(({ name, value }) => page.setAttribute(name, value));
+    page.replaceChildren(...freshPage.childNodes);
+    document.title = fresh.title;
+    openDetails.forEach((id) => {
+      const details = document.getElementById(id);
+      if (details) details.open = true;
+    });
+    scrolled.forEach(([id, top, left]) => document.getElementById(id)?.scrollTo(left, top));
 
-  if (!push) {
-    window.scrollTo(0, softPageScroll.get(softPageEntry) ?? 0);
-  } else if (finalUrl.hash) {
-    document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
-  } else if (!samePath) {
-    window.scrollTo(0, 0);
+    document.querySelector("[data-flash-stack]")?.remove();
+    const freshFlash = fresh.querySelector("[data-flash-stack]");
+    if (freshFlash) {
+      document.querySelector("main")?.prepend(freshFlash);
+      initFlashMessages();
+    }
+
+    if (!push) {
+      window.scrollTo({ left: 0, top: softPageScroll.get(softPageEntry) ?? 0, behavior: "instant" });
+    } else if (finalUrl.hash) {
+      document.getElementById(decodeURIComponent(finalUrl.hash.slice(1)))?.scrollIntoView();
+    } else if (!samePath) {
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    } else if (window.scrollX !== savedX || window.scrollY !== savedY) {
+      window.scrollTo({ left: savedX, top: savedY, behavior: "instant" });
+    }
+  } finally {
+    if (samePath) document.body.style.minHeight = prevMinHeight;
   }
 
   // Page scripts and YFComponents first: they rebuild controls (dropdowns) that may get the focus back.
