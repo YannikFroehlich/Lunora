@@ -3,12 +3,12 @@
 
 {% block title %}Planning Poker beitreten • Lunora{% endblock %}
 
-{% block extra_css %}
+{% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/poker.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="poker-join-wrap">
+<section class="page-shell poker-join-wrap">
     <section class="glass-panel poker-join-card" aria-labelledby="poker-join-heading">
         <p class="poker-eyebrow">Planning Poker</p>
         <h1 id="poker-join-heading">{{ session.title }}</h1>
@@ -29,5 +29,5 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Beitreten</button>
         </form>
     </section>
-</div>
+</section>
 {% endblock %}
