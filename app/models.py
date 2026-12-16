@@ -1,4 +1,5 @@
 import re
+import secrets
 import uuid
 import zoneinfo
 from datetime import time
@@ -3385,3 +3386,118 @@ class TrashedItem(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} „{self.title}“ im Papierkorb"
+
+
+def _poker_token():
+    return secrets.token_urlsafe(24)
+
+
+class PokerSession(models.Model):
+    """A Planning Poker estimation session with optional guest access via invite link (LUNORA-126)."""
+
+    DECK_FIBONACCI = "fibonacci"
+    DECK_MODIFIED = "modified"
+    DECK_TSHIRT = "tshirt"
+    DECK_CHOICES = [
+        (DECK_FIBONACCI, "Fibonacci (0, 1, 2, 3, 5, 8, 13, 21, ?, ☕)"),
+        (DECK_MODIFIED, "Modifiziert (0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100, ?, ☕)"),
+        (DECK_TSHIRT, "T-Shirt-Größen (XS, S, M, L, XL, XXL, ?, ☕)"),
+    ]
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="poker_sessions"
+    )
+    title = models.CharField(max_length=120)
+    deck = models.CharField(max_length=16, choices=DECK_CHOICES, default=DECK_FIBONACCI)
+    project = models.ForeignKey(
+        TaskList, on_delete=models.SET_NULL, blank=True, null=True, related_name="poker_sessions"
+    )
+    join_token = models.CharField(max_length=48, unique=True, default=_poker_token)
+    active_round = models.ForeignKey(
+        "PokerRound", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+
+    def __str__(self):
+        return self.title
+
+
+class PokerParticipant(models.Model):
+    """A signed-in user or guest taking part in a Planning Poker session."""
+
+    session = models.ForeignKey(PokerSession, on_delete=models.CASCADE, related_name="participants")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        blank=True,
+        null=True,
+        related_name="poker_participations",
+    )
+    guest_token = models.CharField(max_length=48, blank=True, default="")
+    guest_name = models.CharField(max_length=60, blank=True, default="")
+    is_spectator = models.BooleanField(default=False)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["joined_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["session", "user"],
+                condition=Q(user__isnull=False),
+                name="unique_poker_user_participant",
+            ),
+        ]
+
+    def __str__(self):
+        return self.guest_name or (self.user.username if self.user_id else f"Gast #{self.pk}")
+
+
+class PokerRound(models.Model):
+    """One estimation round in a Planning Poker session, optionally linked to a Lunora ticket."""
+
+    STATE_VOTING = "voting"
+    STATE_REVEALED = "revealed"
+    STATE_CHOICES = [
+        (STATE_VOTING, "Abstimmung läuft"),
+        (STATE_REVEALED, "Aufgedeckt"),
+    ]
+
+    session = models.ForeignKey(PokerSession, on_delete=models.CASCADE, related_name="rounds")
+    task = models.ForeignKey(
+        Task, on_delete=models.SET_NULL, blank=True, null=True, related_name="poker_rounds"
+    )
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True, default="")
+    state = models.CharField(max_length=12, choices=STATE_CHOICES, default=STATE_VOTING)
+    final_estimate = models.CharField(max_length=16, blank=True, default="")
+    applied_story_points = models.PositiveSmallIntegerField(blank=True, null=True)
+    position = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class PokerVote(models.Model):
+    """A single hidden or revealed card vote cast by a participant in a Planning Poker round."""
+
+    round = models.ForeignKey(PokerRound, on_delete=models.CASCADE, related_name="votes")
+    participant = models.ForeignKey(PokerParticipant, on_delete=models.CASCADE, related_name="votes")
+    value = models.CharField(max_length=16)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["round", "participant"], name="unique_poker_vote_per_round"),
+        ]
+
+    def __str__(self):
+        return f"{self.participant}: {self.value}"

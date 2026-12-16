@@ -299,6 +299,10 @@ class PwaTests(TestCase):
             response.content.decode("utf-8"),
             r'"/static/css/base\.css\?v=[0-9a-f]{12}"',
         )
+        self.assertRegex(
+            response.content.decode("utf-8"),
+            r'"/static/js/base\.js\?v=[0-9a-f]{12}"',
+        )
 
     def test_service_worker_does_not_precache_personal_pages_or_media(self):
         response = self.client.get("/service-worker.js")

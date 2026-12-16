@@ -17,6 +17,7 @@ const APP_SHELL_URLS = [
   "{% static 'yfserver/logo.svg' %}",
   "{% versioned_static 'css/base.css' %}",
   "{% versioned_static 'css/offline.css' %}",
+  "{% versioned_static 'js/base.js' %}",
   "{% versioned_static 'js/offline.js' %}",
   "{% static 'img/lunora_logo.svg' %}?v=brand-4",
   "{% app_icon 'icon-192.png' %}?v=brand-4",

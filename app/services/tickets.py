@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, CharField, Count, F, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, CharField, Count, F, IntegerField, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Cast, Concat, Lower
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +26,7 @@ from app.models import (
     Task,
     TaskLabel,
     TaskList,
+    TicketAttachment,
     TicketEvent,
     TicketLink,
     TicketStar,
@@ -541,6 +542,11 @@ def ticket_card(ticket, user, now):
         "checklist_done": (check_counts := checklist_progress(ticket.description))[0],
         "checklist_total": check_counts[1],
         "comment_count": getattr(ticket, "comment_count", 0),
+        "cover_url": (
+            reverse("ticket_attachment", args=[cover_id, "inline"])
+            if (cover_id := getattr(ticket, "cover_file_id", None))
+            else ""
+        ),
     }
 
 
@@ -561,11 +567,17 @@ def story_point_sums(tickets):
 
 
 def board_annotations(tickets):
-    """Subtask progress and comment count for the board cards, in the same query (no N+1)."""
+    """Subtask progress, comment count and first image cover for board cards in the same query."""
+    cover_subquery = (
+        TicketAttachment.objects.filter(task_id=OuterRef("pk"), kind=TicketAttachment.KIND_IMAGE)
+        .order_by("created_at", "id")
+        .values("file_id")[:1]
+    )
     return tickets.annotate(
         subtask_total=Count("subtasks", distinct=True),
         subtask_done=Count("subtasks", filter=Q(subtasks__is_done=True), distinct=True),
         comment_count=Count("comments", distinct=True),
+        cover_file_id=Subquery(cover_subquery),
     )
 
 
