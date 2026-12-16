@@ -3,15 +3,15 @@
 
 {% block title %}Planning Poker • Lunora{% endblock %}
 
-{% block extra_css %}
+{% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/poker.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="poker-page">
+<section class="page-shell poker-page">
     <header class="poker-head">
         <div>
-            <p class="poker-eyebrow"><a href="{% url 'tools' %}">Werkzeuge</a></p>
+            <p class="poker-eyebrow"><a href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a></p>
             <h1>Planning Poker</h1>
             <p class="poker-lead">Schätzt Tickets gemeinsam live im Team – verdeckt abstimmen, gemeinsam aufdecken und Story Points direkt übernehmen.</p>
         </div>
@@ -81,5 +81,5 @@
             {% endif %}
         </section>
     </div>
-</div>
+</section>
 {% endblock %}
