@@ -1,0 +1,33 @@
+{% extends 'app/base.html' %}
+{% load static_versioning %}
+
+{% block title %}Planning Poker beitreten • Lunora{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/poker.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="poker-join-wrap">
+    <section class="glass-panel poker-join-card" aria-labelledby="poker-join-heading">
+        <p class="poker-eyebrow">Planning Poker</p>
+        <h1 id="poker-join-heading">{{ session.title }}</h1>
+        <p class="poker-lead">Tritt als Gast ohne Lunora-Konto bei und stimme direkt am Tisch mit ab.</p>
+        {% if error %}
+        <p class="poker-error" role="alert">{{ error }}</p>
+        {% endif %}
+        <form method="post" class="poker-form" data-no-soft>
+            {% csrf_token %}
+            <div class="poker-field">
+                <label for="poker-guest-name">Dein Name</label>
+                <input id="poker-guest-name" class="yf-input" type="text" name="name" maxlength="{{ name_max_length }}" required autocomplete="name" placeholder="z. B. Alex">
+            </div>
+            <label class="poker-check">
+                <input type="checkbox" name="is_spectator" value="1">
+                <span>Als Zuschauer beitreten (nicht mit abstimmen)</span>
+            </label>
+            <button class="primary-button" type="submit"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Beitreten</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

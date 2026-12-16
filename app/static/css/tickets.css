@@ -1614,6 +1614,23 @@
   justify-content: center;
 }
 
+.ticket-card-cover {
+  display: block;
+  margin: -12px -12px 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  overflow: hidden;
+  background: var(--surface-control);
+  aspect-ratio: 16 / 8;
+  max-height: 132px;
+}
+
+.ticket-card-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* Board grouped by project: one lane per project, the status columns side by side in each. */
 .ticket-lanes {
   display: flex;

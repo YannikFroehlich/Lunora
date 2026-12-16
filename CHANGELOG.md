@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Planning Poker: Neues Werkzeug unter `/tools/poker/` für gemeinsame Live-Schätz-Sessions im Team inkl. Gast-Beitritt ohne Konto per Einladungslink, Kartendecks (Fibonacci, Modifiziert, T-Shirt), verdeckter Abstimmung, Aufdecken mit Durchschnitt/Median/Konsens/Ausreißern, Zuschauer-Modus, Ticket-Import aus Projekten/Sprints, 1-Klick-Übernahme der Story Points zurück ins Ticket sowie CSV- und Datenexport (LUNORA-126).
+- Ticket-Board: Angehängte Bilder erscheinen optional als kompakte Cover-Vorschau oben auf den Kanban-Karten und lassen sich über „Cover ausblenden“/„Cover anzeigen“ im Board-Kopf ein- und ausblenden (LUNORA-136).
+- Retro-Canvas: Live-Cursor werden jetzt pro Teilnehmer unter eigenem Cache-Key gespeichert statt über ein gemeinsames Dict, sodass gleichzeitige Updates mehrerer Teilnehmender sich nicht mehr gegenseitig überschreiben (LUNORA-121).
+- PWA Service Worker: `js/base.js` wird jetzt beim Installieren in `APP_SHELL_URLS` vorab gecacht (LUNORA-122).
 - Ticket-Board: Das Board hat jetzt auch in niedrigen Fenstern eine Mindesthöhe von 480 Pixeln, statt bis auf die Spaltentitel zusammenzuschrumpfen; die Seite scrollt dann (LUNORA-137).
 - Retrospektive: Beim Anlegen lässt sich jetzt zwischen **Spalten** und **Freier Fläche** (Metro-Retro-Stil) mit 5 Light-/Dark-Mode-fähigen SVG-Vorlagen (Segelboot, Heißluftballon, Seestern, Wütend/Traurig/Froh, Leer) wählen; Haftnotizen lassen sich frei platzieren, einfärben, per Maus/Touch/Tastatur verschieben, übereinander gruppieren und live inkl. Teilnehmer-Cursorn synchronisieren. Vorlage und Bereiche lassen sich direkt über „Design“ anpassen, und in beiden Modi kann optional ein **Icebreaker** (mit Vorschlägen und Antworten aller Teilnehmenden) gesetzt werden (LUNORA-104).
 - Ticket-Kommentare und -Beschreibungen: Personen mit Zugriff auf das Ticket lassen sich per `@benutzername` mit Autovervollständigung erwähnen, werden als Link-Chip gerendert und erhalten eine Benachrichtigung im Posteingang sowie per E-Mail/Web-Push nach Einstellung (LUNORA-96).

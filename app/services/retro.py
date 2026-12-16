@@ -415,12 +415,12 @@ def set_card_tone(board, participant, card, tone):
 CURSOR_TTL_SECONDS = 12
 
 
-def _cursor_cache_key(board_id):
-    return f"retro-canvas-cursors:{board_id}"
+def _cursor_cache_key(board_id, participant_id):
+    return f"retro-canvas-cursor:{board_id}:{participant_id}"
 
 
 def update_canvas_cursor(board, participant, pos_x, pos_y):
-    """Store a participant's latest canvas cursor position in cache (no DB write)."""
+    """Store a participant's latest canvas cursor position under its own cache key (no read-modify-write)."""
     if board.mode != RetroBoard.MODE_CANVAS:
         return
     try:
@@ -428,35 +428,36 @@ def update_canvas_cursor(board, participant, pos_x, pos_y):
         y = max(0, min(int(round(float(pos_y))), CANVAS_HEIGHT))
     except (TypeError, ValueError):
         return
-    now = time.time()
-    key = _cursor_cache_key(board.pk)
-    cursors = cache.get(key) or {}
-    fresh = {pid: data for pid, data in cursors.items() if now - data.get("ts", 0) <= CURSOR_TTL_SECONDS}
     name = participant_name(participant)
-    fresh[str(participant.pk)] = {
-        "name": name,
-        "initials": initials(name),
-        "x": x,
-        "y": y,
-        "ts": now,
-    }
-    cache.set(key, fresh, timeout=CURSOR_TTL_SECONDS * 2)
+    cache.set(
+        _cursor_cache_key(board.pk, participant.pk),
+        {
+            "name": name,
+            "initials": initials(name),
+            "x": x,
+            "y": y,
+            "ts": time.time(),
+        },
+        timeout=CURSOR_TTL_SECONDS,
+    )
 
 
 def canvas_live_state(board, participant):
     """Lightweight JSON snapshot for canvas live sync: card positions and active participant cursors."""
     now = time.time()
-    cursors_raw = cache.get(_cursor_cache_key(board.pk)) or {}
+    other_ids = list(board.participants.exclude(pk=participant.pk).values_list("pk", flat=True))
+    key_to_pid = {_cursor_cache_key(board.pk, pid): str(pid) for pid in other_ids}
+    cached = cache.get_many(list(key_to_pid.keys())) if key_to_pid else {}
     cursors = [
         {
-            "id": pid,
+            "id": key_to_pid[key],
             "name": data["name"],
             "initials": data["initials"],
             "x": data["x"],
             "y": data["y"],
         }
-        for pid, data in cursors_raw.items()
-        if pid != str(participant.pk) and now - data.get("ts", 0) <= CURSOR_TTL_SECONDS
+        for key, data in cached.items()
+        if isinstance(data, dict) and now - data.get("ts", 0) <= CURSOR_TTL_SECONDS
     ]
     positions = [
         {

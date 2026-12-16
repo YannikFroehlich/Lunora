@@ -81,6 +81,8 @@ def _tool_for_path(path):
     """The tool a URL belongs to: /tools/<id>/... (ids are the URL segments), plus the retro guest link."""
     if path.startswith("/retro/join/"):
         return "retro"
+    if path.startswith("/poker/join/"):
+        return "poker"
     parts = path.split("/")
     if len(parts) > 3 and parts[1] == "tools" and parts[2] in TOOL_IDS:
         return parts[2]

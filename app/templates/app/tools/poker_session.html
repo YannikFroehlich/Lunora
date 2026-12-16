@@ -1,0 +1,267 @@
+{% extends 'app/base.html' %}
+{% load static_versioning %}
+
+{% block title %}{{ session.title }} · Planning Poker • Lunora{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/poker.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% versioned_static 'js/poker.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="poker-page" data-background-refresh="3000">
+    <header class="poker-head">
+        <div>
+            <p class="poker-eyebrow">
+                {% if request.user.is_authenticated %}<a href="{% url 'poker_sessions' %}">Planning Poker</a>{% else %}Planning Poker{% endif %}
+            </p>
+            <h1>{{ session.title }}</h1>
+        </div>
+        <div class="poker-head-actions">
+            <form method="post" data-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="poker_toggle_spectator">
+                <button class="ghost-button" type="submit">
+                    <i class="fa-regular {% if viewer.is_spectator %}fa-hand{% else %}fa-eye{% endif %}" aria-hidden="true"></i>
+                    {% if viewer.is_spectator %}Mit abstimmen{% else %}Zuschauer-Modus{% endif %}
+                </button>
+            </form>
+            <button class="ghost-button" type="button" data-poker-copy="{{ join_url }}">
+                <i class="fa-solid fa-link" aria-hidden="true"></i> Einladungslink kopieren
+            </button>
+            <a class="ghost-button" href="?export=csv" download>
+                <i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV-Export
+            </a>
+            {% if is_owner %}
+            <form method="post" data-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="poker_link_renew">
+                <button class="ghost-button" type="submit" title="Alten Link ungültig machen">
+                    <i class="fa-solid fa-rotate" aria-hidden="true"></i> Link erneuern
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="poker-layout">
+        <div class="poker-main-col" id="poker-table-region" data-soft-region>
+            <section class="glass-panel poker-stage" aria-labelledby="poker-round-heading">
+                {% if active_round %}
+                <div class="poker-round-head">
+                    <div>
+                        <span class="poker-state-pill {% if is_revealed %}is-revealed{% else %}is-voting{% endif %}">
+                            {% if is_revealed %}Aufgedeckt{% else %}Abstimmung läuft · {{ voters_voted }}/{{ voters_total }}{% endif %}
+                        </span>
+                        <h2 id="poker-round-heading">{{ active_round.title }}</h2>
+                        {% if active_round.task and request.user.is_authenticated %}
+                        <p class="poker-round-ticket">
+                            Verknüpftes Ticket: <a href="{% url 'ticket_detail' active_round.task.key %}">{{ active_round.task.key }}</a>
+                            {% if active_round.applied_story_points is not None %} · Übernommen: <strong>{{ active_round.applied_story_points }} SP</strong>{% endif %}
+                        </p>
+                        {% endif %}
+                        {% if active_round.description %}
+                        <p class="poker-round-desc">{{ active_round.description }}</p>
+                        {% endif %}
+                    </div>
+                    {% if is_owner %}
+                    <div class="poker-round-controls">
+                        {% if not is_revealed %}
+                        <form method="post" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="poker_reveal">
+                            <button class="primary-button" type="submit"><i class="fa-regular fa-eye" aria-hidden="true"></i> Karten aufdecken</button>
+                        </form>
+                        {% else %}
+                        <form method="post" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="poker_reset">
+                            <button class="ghost-button" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Neu schätzen</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <ul class="poker-seats" aria-label="Teilnehmende am Tisch">
+                    {% for seat in seats %}
+                    <li class="poker-seat{% if seat.is_self %} is-self{% endif %}{% if seat.is_spectator %} is-spectator{% endif %}{% if seat.is_outlier %} is-outlier{% endif %}">
+                        <div class="poker-seat-card{% if is_revealed and seat.value %} is-revealed{% elif seat.has_voted %} is-ready{% endif %}" aria-label="{{ seat.name }}: {% if seat.is_spectator %}Zuschauer{% elif is_revealed and seat.value %}{{ seat.value }}{% elif seat.has_voted %}Abgestimmt{% else %}Wartet{% endif %}">
+                            {% if seat.is_spectator %}
+                            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                            {% elif is_revealed and seat.value %}
+                            <span>{{ seat.value }}</span>
+                            {% elif seat.has_voted %}
+                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+                            {% else %}
+                            <span class="poker-seat-empty">–</span>
+                            {% endif %}
+                        </div>
+                        <span class="poker-seat-name">{{ seat.name }}</span>
+                        {% if seat.is_spectator %}<span class="poker-seat-role">Zuschauer</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                {% if is_revealed and stats %}
+                <div class="poker-results">
+                    <div class="poker-stats-row">
+                        <div class="poker-stat">
+                            <span>Stimmen</span>
+                            <strong>{{ stats.count }}</strong>
+                        </div>
+                        <div class="poker-stat">
+                            <span>Durchschnitt</span>
+                            <strong>{% if stats.average is not None %}{{ stats.average }}{% else %}–{% endif %}</strong>
+                        </div>
+                        <div class="poker-stat">
+                            <span>Median</span>
+                            <strong>{% if stats.median is not None %}{{ stats.median }}{% else %}–{% endif %}</strong>
+                        </div>
+                        <div class="poker-stat">
+                            <span>Konsens</span>
+                            <strong>{% if stats.consensus %}Einig{% else %}Diskussion{% endif %}</strong>
+                        </div>
+                    </div>
+
+                    {% if stats.distribution %}
+                    <div class="poker-dist" aria-label="Stimmenverteilung">
+                        {% for item in stats.distribution %}
+                        <span class="poker-dist-chip"><strong>{{ item.value }}</strong> × {{ item.count }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {% if is_owner %}
+                    <form method="post" class="poker-apply-form" data-soft>
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="poker_apply_points">
+                        <label for="poker-story-points">Story Points (0–100)</label>
+                        <input id="poker-story-points" class="yf-input poker-points-input" type="number" name="story_points" min="0" max="100" required value="{% if active_round.applied_story_points is not None %}{{ active_round.applied_story_points }}{% elif stats.suggested_points is not None %}{{ stats.suggested_points }}{% endif %}">
+                        <button class="primary-button" type="submit">
+                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+                            {% if active_round.task %}In {{ active_round.task.key }} übernehmen{% else %}Ergebnis speichern{% endif %}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if not viewer.is_spectator %}
+                <div class="poker-deck-wrap">
+                    <p class="poker-deck-label">Deine Karte wählen{% if my_vote %} (gewählt: <strong>{{ my_vote }}</strong>){% endif %}</p>
+                    <div class="poker-deck" role="group" aria-label="Kartendeck">
+                        {% for card in cards %}
+                        <form method="post" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="poker_vote">
+                            <input type="hidden" name="value" value="{{ card }}">
+                            <button class="poker-card-btn{% if my_vote == card %} is-selected{% endif %}" type="submit" {% if is_revealed %}disabled{% endif %} data-poker-card-index="{{ forloop.counter }}">
+                                {{ card }}
+                            </button>
+                        </form>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="poker-empty-stage">
+                    <h2 id="poker-round-heading">Noch keine Runde angelegt</h2>
+                    <p class="poker-empty">{% if is_owner %}Füge rechts eine Runde hinzu oder importiere Tickets aus einem Projekt.{% else %}Warte, bis die Sitzungsleitung die erste Runde startet.{% endif %}</p>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <section class="poker-side-col" aria-label="Runden und Ticket-Import">
+            <div class="glass-panel poker-rounds-panel" id="poker-rounds-region" data-soft-region>
+                <h2>Runden ({{ rounds|length }})</h2>
+                {% if rounds %}
+                <ol class="poker-round-list">
+                    {% for r in rounds %}
+                    <li class="poker-round-item{% if active_round and active_round.pk == r.pk %} is-active{% endif %}">
+                        {% if is_owner %}
+                        <form method="post" class="poker-round-select" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="poker_round_select">
+                            <input type="hidden" name="round_id" value="{{ r.pk }}">
+                            <button type="submit" class="poker-round-btn">
+                                <span class="poker-round-title">{{ r.title }}</span>
+                                <span class="poker-round-badge">{% if r.applied_story_points is not None %}{{ r.applied_story_points }} SP{% elif r.state == 'revealed' %}Aufgedeckt{% else %}Offen{% endif %}</span>
+                            </button>
+                        </form>
+                        <form method="post" data-soft>
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="poker_round_delete">
+                            <input type="hidden" name="round_id" value="{{ r.pk }}">
+                            <button class="ghost-button is-compact" type="submit" aria-label="Runde {{ r.title }} entfernen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        </form>
+                        {% else %}
+                        <div class="poker-round-btn">
+                            <span class="poker-round-title">{{ r.title }}</span>
+                            <span class="poker-round-badge">{% if r.applied_story_points is not None %}{{ r.applied_story_points }} SP{% elif r.state == 'revealed' %}Aufgedeckt{% else %}Offen{% endif %}</span>
+                        </div>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% else %}
+                <p class="poker-empty">Noch keine Runden.</p>
+                {% endif %}
+            </div>
+
+            {% if is_owner %}
+            <div class="glass-panel poker-side-panel">
+                <h2>Runde hinzufügen</h2>
+                <form method="post" class="poker-form" data-soft data-refresh-ignore>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="poker_round_add">
+                    <div class="poker-field">
+                        <label for="poker-new-round-title">Titel</label>
+                        <input id="poker-new-round-title" class="yf-input" type="text" name="title" maxlength="{{ round_title_max_length }}" required placeholder="z. B. Login-Flow überarbeiten">
+                    </div>
+                    <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
+                </form>
+            </div>
+
+            {% if projects %}
+            <div class="glass-panel poker-side-panel">
+                <h2>Tickets importieren</h2>
+                <form method="post" class="poker-form" data-soft data-refresh-ignore>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="poker_import_tickets">
+                    <div class="poker-field">
+                        <label for="poker-import-project">Projekt</label>
+                        <select id="poker-import-project" class="yf-select" name="project_id">
+                            <option value="">Alle Projekte</option>
+                            {% for project in projects %}
+                            <option value="{{ project.pk }}"{% if session.project_id == project.pk %} selected{% endif %}>{{ project.name }} ({{ project.key }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="poker-field">
+                        <label for="poker-import-sprint">Sprint / Backlog</label>
+                        <select id="poker-import-sprint" class="yf-select" name="sprint_id">
+                            <option value="">Alle offenen Tickets</option>
+                            <option value="backlog">Nur Backlog</option>
+                            {% for sp in sprints %}
+                            <option value="{{ sp.pk }}">{{ sp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <label class="poker-check">
+                        <input type="checkbox" name="only_unestimated" value="1" checked>
+                        <span>Nur Tickets ohne Story Points</span>
+                    </label>
+                    <button class="ghost-button" type="submit"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Tickets laden</button>
+                </form>
+            </div>
+            {% endif %}
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}

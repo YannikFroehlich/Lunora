@@ -876,6 +876,18 @@ class RetroCanvasModelTests(TestCase):
         guest_state = guest.get(f"{url}?canvas_state=1").json()
         self.assertEqual(guest_state["cursors"], [])
 
+        # Second guest updates cursor independently: per-participant cache keys must never overwrite each other.
+        guest2 = Client()
+        guest2.post(f"/retro/join/{board.join_token}/", {"name": "Sam"})
+        guest2.post(
+            url,
+            {"form_name": "retro_cursor", "pos_x": "120", "pos_y": "450"},
+            HTTP_ACCEPT="application/json",
+        )
+        owner_state_both = self.client.get(f"{url}?canvas_state=1").json()
+        by_name = {c["name"]: (c["x"], c["y"]) for c in owner_state_both["cursors"]}
+        self.assertEqual(by_name, {"Kim": (640, 320), "Sam": (120, 450)})
+
     def test_canvas_phases_hidden_cards_grouping_voting_presenting_and_guards(self):
         self.client.login(username="lea", password="secret-12345")
         board = create_retro(

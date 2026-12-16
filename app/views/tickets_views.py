@@ -146,12 +146,20 @@ def tickets_home(request, view="board"):
         toggled.pop("group")
     else:
         toggled["group"] = "project"
+    show_covers = request.GET.get("covers") != "0"
+    covers_query = request.GET.copy()
+    if show_covers:
+        covers_query["covers"] = "0"
+    else:
+        covers_query.pop("covers", None)
     context.update(
         board=ticket_board(request.user, projects, request.GET, grouped=grouped),
         board_return=request.get_full_path(),
         backlog_url=reverse("ticket_board_backlog") + (f"?{request.GET.urlencode()}" if request.GET else ""),
         grouped=grouped,
         group_url=f"?{toggled.urlencode()}",
+        show_covers=show_covers,
+        covers_url=f"?{covers_query.urlencode()}" if covers_query else request.path,
     )
     return render(request, "app/tickets/board.html", context)
 

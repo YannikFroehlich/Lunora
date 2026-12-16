@@ -58,6 +58,7 @@ from app.services.habits import habit_items
 from app.services.message_queries import last_messages_by_conversation, unread_total_for_user
 from app.services.notes import accessible_notes
 from app.services.notifications import dashboard_latest_notifications
+from app.services.poker import accessible_poker_sessions
 from app.services.retro import accessible_retros
 from app.services.saved_searches import saved_search_items
 from app.services.shopping import group_items
@@ -465,6 +466,7 @@ def get_tools_context(user):
     diagram_count = UmlDiagram.objects.filter(owner=user).count()
     whiteboard_count = accessible_whiteboards(user).count()
     retro_count = accessible_retros(user).count()
+    poker_count = accessible_poker_sessions(user).count()
     vocabulary_count = VocabularyList.objects.filter(owner=user).count()
     due_cards = (
         VocabularyCard.objects.filter(vocabulary_list__owner=user).filter(due_filter(timezone.now())).count()
@@ -490,6 +492,7 @@ def get_tools_context(user):
         "uml": f"{diagram_count} Diagramm(e)" if diagram_count else "Noch keine Diagramme",
         "whiteboard": f"{whiteboard_count} Whiteboard(s)" if whiteboard_count else "Noch keine Whiteboards",
         "retro": f"{retro_count} Retro(s)" if retro_count else "Noch keine Retros",
+        "poker": f"{poker_count} Session(s)" if poker_count else "Noch keine Sessions",
         "vocabulary": (
             f"{vocabulary_count} Liste(n) · {due_cards} fällig"
             if vocabulary_count

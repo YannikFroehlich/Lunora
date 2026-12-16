@@ -32,6 +32,7 @@ from app.models import (
     NoteFolderShare,
     NoteTag,
     NoteTemplate,
+    PokerSession,
     Recipe,
     Release,
     RetroBoard,
@@ -78,6 +79,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - whiteboards/*-bilder/: die Bilder darauf, benannt nach der file-Angabe im JSON
 - whiteboard-kommentare.json: deine Kommentare auf Whiteboards
 - retros.json: deine Retrospektiven mit Karten, Stimmen und Actions (ohne Einladungslink)
+- planning_poker.json: deine Planning-Poker-Sessions mit Runden und Ergebnissen (ohne Einladungslink)
 - urlaub.json: Urlaubsjahre, Urlaube und eigene Feiertage
 - gewohnheiten.json: Gewohnheiten mit allen abgehakten Tagen
 - lesezeichen.json: Lesezeichen mit Beschreibung und Tags
@@ -310,6 +312,7 @@ def write_user_export(user, fileobj):
                 extension = Path(image.file.name).suffix
                 _add_file(archive, f"whiteboards/{board.pk}-bilder/{image.file_id}{extension}", image.file)
         _add_json(archive, "retros.json", _retros(user))
+        _add_json(archive, "planning_poker.json", _poker_sessions(user))
         _add_json(
             archive,
             "whiteboard-kommentare.json",
@@ -318,6 +321,30 @@ def write_user_export(user, fileobj):
                 for comment in WhiteboardComment.objects.filter(author=user).select_related("board")
             ],
         )
+
+
+def _poker_sessions(user):
+    """Own Planning Poker sessions; invite tokens stay out of exports."""
+    sessions = []
+    for session in PokerSession.objects.filter(owner=user).prefetch_related("rounds__task"):
+        sessions.append(
+            {
+                "title": session.title,
+                "deck": session.deck,
+                "created_at": session.created_at.isoformat(),
+                "rounds": [
+                    {
+                        "title": r.title,
+                        "ticket_key": r.task.key if r.task_id and r.task.key else "",
+                        "state": r.state,
+                        "final_estimate": r.final_estimate,
+                        "applied_story_points": r.applied_story_points,
+                    }
+                    for r in session.rounds.all()
+                ],
+            }
+        )
+    return sessions
 
 
 def _retros(user):

@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, CharField, Count, F, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, CharField, Count, F, IntegerField, Prefetch, Q, Sum, Value, When
 from django.db.models.functions import Cast, Concat, Lower
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +26,7 @@ from app.models import (
     Task,
     TaskLabel,
     TaskList,
+    TicketAttachment,
     TicketEvent,
     TicketLink,
     TicketStar,
@@ -541,6 +542,12 @@ def ticket_card(ticket, user, now):
         "checklist_done": (check_counts := checklist_progress(ticket.description))[0],
         "checklist_total": check_counts[1],
         "comment_count": getattr(ticket, "comment_count", 0),
+        "cover_url": (
+            reverse("ticket_attachment", args=[images[0].file_id, "inline"])
+            if (images := getattr(ticket, "image_attachments", None))
+            else ""
+        ),
+        "cover_name": images[0].original_name if images else "",
     }
 
 
@@ -1116,7 +1123,16 @@ def ticket_board(user, projects, params, *, grouped=False):
             .filter(parent__isnull=True, sprint=active_sprint, archived_at__isnull=True)
             .exclude(kind=Task.KIND_EPIC)
             .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
-            .prefetch_related("labels")
+            .prefetch_related(
+                "labels",
+                Prefetch(
+                    "attachments",
+                    queryset=TicketAttachment.objects.filter(kind=TicketAttachment.KIND_IMAGE).order_by(
+                        "created_at", "id"
+                    ),
+                    to_attr="image_attachments",
+                ),
+            )
         )
         blocked = blocked_ticket_ids(tickets)
         for ticket in board_annotations(tickets):

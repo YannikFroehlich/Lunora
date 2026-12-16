@@ -181,3 +181,34 @@ class TicketAttachmentTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             delete_account(self.owner)
         self.assertFalse(self._file_exists(attachment))
+
+    def test_board_card_cover_preview_and_toggle(self):
+        from app.models import Sprint
+
+        sprint = Sprint.objects.create(owner=self.owner, name="Sprint Cover", state=Sprint.STATE_ACTIVE)
+        self.ticket.sprint = sprint
+        self.ticket.save(update_fields=["sprint"])
+
+        # Non-image attachment alone does not render a cover preview.
+        self._upload(text("notes.log"))
+        res_no_img = self.client.get("/tickets/")
+        self.assertEqual(res_no_img.status_code, 200)
+        self.assertNotContains(res_no_img, "ticket-card-cover")
+
+        # Uploading an image shows the first image as card cover on the board.
+        self._upload(png("first.png"))
+        img = TicketAttachment.objects.get(kind=TicketAttachment.KIND_IMAGE)
+        cover_url = f"/browse/attachments/{img.file_id}/inline/"
+        res = self.client.get("/tickets/")
+        self.assertContains(res, "ticket-card-cover")
+        self.assertContains(res, cover_url)
+        self.assertContains(res, "Cover ausblenden")
+
+        # Board toggle (?covers=0) hides covers while keeping the toggle link.
+        res_hidden = self.client.get("/tickets/?covers=0")
+        self.assertNotContains(res_hidden, "ticket-card-cover")
+        self.assertContains(res_hidden, "Cover anzeigen")
+
+        # Unauthorized user cannot access the cover attachment.
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(cover_url).status_code, 404)
