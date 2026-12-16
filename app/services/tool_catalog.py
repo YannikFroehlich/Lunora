@@ -96,6 +96,13 @@ TOOLS = (
         "url_name": "retro_boards",
     },
     {
+        "id": "poker",
+        "title": "Planning Poker",
+        "description": "Gemeinsam im Team Story Points schätzen – mit Kartendecks, Gast-Link und direkter Ticket-Übernahme.",
+        "icon": "fa-layer-group",
+        "url_name": "poker_sessions",
+    },
+    {
         "id": "vocabulary",
         "title": "Vokabeltrainer",
         "description": "Vokabellisten anlegen, per Karteikarte, Eintippen oder Multiple Choice abfragen – mit Lernkartei.",
