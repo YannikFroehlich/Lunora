@@ -5799,7 +5799,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   border: none;
   border-radius: 50%;
   background: transparent;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   cursor: pointer;
 }
 

@@ -43,7 +43,7 @@ class PlanningPokerTests(TestCase):
 
         overview = self.client.get("/tools/poker/")
         self.assertEqual(overview.status_code, 200)
-        self.assertContains(overview, "/static/css/poker.css")
+        self.assertContains(overview, "/static/dist/css/poker.min.css")
 
         res = self.client.post(
             "/tools/poker/",
@@ -57,8 +57,8 @@ class PlanningPokerTests(TestCase):
             follow=True,
         )
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "/static/css/poker.css")
-        self.assertContains(res, "/static/js/poker.js")
+        self.assertContains(res, "/static/dist/css/poker.min.css")
+        self.assertContains(res, "/static/dist/js/poker.min.js")
         session = PokerSession.objects.get()
         self.assertEqual(session.title, "Sprint 3 Schätzung")
         self.assertEqual(session.rounds.count(), 1)
