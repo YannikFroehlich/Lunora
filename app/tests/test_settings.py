@@ -3,6 +3,7 @@ import re
 import zipfile
 from datetime import datetime, time, timedelta
 from io import BytesIO
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -1662,6 +1663,23 @@ class DataExportTests(TestCase):
             self._download()
 
         temporary_file.assert_called_once_with(dir=settings.PRIVATE_MEDIA_ROOT)
+
+    def test_readme_lists_every_exported_file(self):
+        from app.services import data_export
+
+        self.client.force_login(self.lea)
+        archive = self._download()[1]
+
+        # Files written for every account, plus the folders that only appear with content.
+        names = {name.split("/")[0] + ("/" if "/" in name else "") for name in archive.namelist()}
+        source = Path(data_export.__file__).read_text(encoding="utf-8")
+        names |= set(re.findall(r'f"([a-z-]+/)', source))
+        names.remove("LIESMICH.txt")
+        self.assertIn("tickets/", names)
+        readme = archive.read("LIESMICH.txt").decode("utf-8")
+        for name in sorted(names):
+            with self.subTest(name=name):
+                self.assertRegex(readme, rf"(?m)^- (.*, )?{re.escape(name)}")
 
     def test_export_contains_own_data_and_attachments_only(self):
         note = Note.objects.create(owner=self.lea, title="Mathe", plain_text="Integrale")
