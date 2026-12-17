@@ -2595,6 +2595,57 @@
   --dev-state: var(--color-danger);
 }
 
+/* The ticket's pull requests on top of its page, and the number on board cards (LUNORA-152) */
+.ticket-pulls {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 8px 14px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  font-size: var(--text-sm);
+}
+
+.ticket-pull {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.ticket-pull-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  /* Icon and title share the first line; the branches stay on GitHub. */
+  .ticket-pull-title {
+    flex: 1 1 calc(100% - 30px);
+  }
+
+  .ticket-pull > small {
+    display: none;
+  }
+}
+
+.ticket-pulls-more .ticket-pull {
+  margin-top: 6px;
+}
+
+.ticket-card-pull {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ticket-card-pull:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
 .ticket-dev-commits summary {
   font-size: var(--text-sm);
 }
@@ -6028,7 +6079,9 @@ a.tickets-project-card-head {
   background: transparent;
   font-size: var(--text-md);
   cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    background-color 0.14s ease;
 }
 
 .ticket-reaction-option:hover {

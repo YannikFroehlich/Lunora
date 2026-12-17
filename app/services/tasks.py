@@ -595,8 +595,11 @@ def move_task_list(user, *, task_list_id, target_id, placement):
     _reindex_task_lists(siblings)
 
 
-def create_task_list(user, *, name, color=None, key="", image=None):
-    """A new project; without a key one is made from the name (suggest_project_key)."""
+def create_task_list(user, *, name, repository, color=None, key="", image=None):
+    """A new project with its GitHub repository (``owner/name``, required since LUNORA-152); without
+    a key one is made from the name (suggest_project_key)."""
+    from app.services.github_integration import clean_repository_name, save_repository
+
     if image:
         validate_project_image_file(image)
     clean_name = (name or "").strip()
@@ -612,15 +615,19 @@ def create_task_list(user, *, name, color=None, key="", image=None):
             )
         if TaskList.objects.filter(key=clean_key).exists():
             raise ValidationError(f"Den Schlüssel {clean_key} gibt es schon.")
+    clean_repository = clean_repository_name(repository)
     next_position = (TaskList.objects.filter(owner=user).aggregate(Max("position"))["position__max"] or 0) + 1
-    return TaskList.objects.create(
-        owner=user,
-        name=clean_name,
-        key=clean_key,
-        color=color or "blue",
-        position=next_position,
-        image=image or "",
-    )
+    with transaction.atomic():
+        project = TaskList.objects.create(
+            owner=user,
+            name=clean_name,
+            key=clean_key,
+            color=color or "blue",
+            position=next_position,
+            image=image or "",
+        )
+        save_repository(user, project.pk, full_name=clean_repository)
+    return project
 
 
 def rename_task_list(user, task_list_id, *, name, color=None, image=None, remove_image=False):

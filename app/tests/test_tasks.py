@@ -473,7 +473,10 @@ class TaskTests(TestCase):
     def test_task_list_crud_and_task_falls_back_to_inbox_when_list_deleted(self):
         self._login()
 
-        self.client.post("/tasks/", {"form_name": "task_list_add", "name": "Projekt Alpha", "color": "blue"})
+        project = {"form_name": "task_list_add", "name": "Projekt Alpha", "color": "blue"}
+        self.client.post("/tasks/", project)
+        self.assertFalse(TaskList.objects.exists())  # no project without a repository (LUNORA-152)
+        self.client.post("/tasks/", {**project, "repository": "ada/alpha"})
         task_list = TaskList.objects.get(owner=self.user, name="Projekt Alpha")
 
         response = self.client.post(

@@ -1401,6 +1401,20 @@ class CalendarEventMoveForm(forms.Form):
 
 
 class TaskListForm(forms.ModelForm):
+    # Checked by create_task_list, which also refuses an empty one.
+    repository = forms.CharField(
+        label="GitHub-Repository",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "besitzer/repository",
+                "autocomplete": "off",
+                "spellcheck": "false",
+                "required": True,
+            }
+        ),
+    )
     # Checked by create_task_list; empty means one is made from the name.
     key = forms.CharField(
         label="Schlüssel",

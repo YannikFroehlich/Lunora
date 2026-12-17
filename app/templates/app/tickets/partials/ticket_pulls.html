@@ -1,0 +1,41 @@
+{% comment %}
+The ticket's pull requests on top of its page (LUNORA-152): the first one (sorted_pulls) with a button,
+the others folded. Links leave Lunora, so they open in a new tab without a referrer.
+{% endcomment %}
+{% if not dev.pulls %}
+<p class="ticket-pull is-empty"><i class="fa-solid fa-code-pull-request ticket-dev-icon" aria-hidden="true"></i> Noch kein PR{% if not dev_repository %}<span class="ticket-muted">Projekt ohne GitHub-Repository.{% if project.owner_id == request.user.pk %} <a href="{% url 'ticket_project' project.key %}">Jetzt verknüpfen</a>{% endif %}</span>{% endif %}</p>
+{% endif %}
+{% for item in dev.pulls %}
+{% if forloop.counter == 2 %}<details class="disclosure disclosure--compact ticket-pulls-more"><summary>{{ dev.pulls|length|add:"-1" }} weitere{% if dev.pulls|length == 2 %}r{% endif %} PR{{ dev.pulls|length|add:"-1"|pluralize:"s" }}</summary>{% endif %}
+<div class="ticket-pull">
+    <i class="fa-solid fa-code-pull-request ticket-dev-icon is-{{ item.state }}" aria-hidden="true"></i>
+    <a class="ticket-pull-title" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">PR #{{ item.ref }}{% if item.title %} {{ item.title }}{% endif %}</a>
+    {% if item.state %}<span class="ticket-dev-state is-{{ item.state }}">{{ item.get_state_display }}</span>{% endif %}
+    {% if item.base_branch %}<small class="ticket-muted">{{ item.branch }} → {{ item.base_branch }}</small>{% endif %}
+    {% if forloop.first %}<a class="ghost-button is-compact" href="{{ item.url }}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github" aria-hidden="true"></i> PR öffnen</a>{% endif %}
+    {% if can_edit %}
+    <form method="post" action="{% url 'tasks' %}" data-confirm="PR #{{ item.ref }} von {{ ticket.key }} lösen?">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_pull_unlink">
+        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+        <input type="hidden" name="pull" value="{{ item.ref }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <button class="icon-button" type="submit" aria-label="PR #{{ item.ref }} lösen" title="Verknüpfung lösen"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>
+    </form>
+    {% endif %}
+</div>
+{% if forloop.last and not forloop.first %}</details>{% endif %}
+{% endfor %}
+{% if can_edit and dev_repository %}
+<details class="disclosure disclosure--compact ticket-pull-add">
+    <summary>PR verknüpfen</summary>
+    <form class="ticket-subtask-add" method="post" action="{% url 'tasks' %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="ticket_pull_link">
+        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+        <input class="yf-input" type="text" name="pull" maxlength="300" required placeholder="Nummer oder Link" aria-label="Nummer oder Link eines Pull Requests aus {{ dev_repository.full_name }}" autocomplete="off" spellcheck="false">
+        <button class="ghost-button" type="submit">Verknüpfen</button>
+    </form>
+</details>
+{% endif %}

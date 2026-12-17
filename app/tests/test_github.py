@@ -3,13 +3,14 @@ import hmac
 import io
 import json
 import zipfile
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from app.models import AuditLogEntry, ProjectRepository, Task, TaskList, TicketDevItem, TicketEvent
+from app.models import AuditLogEntry, ProjectRepository, Sprint, Task, TaskList, TicketDevItem, TicketEvent
 from app.services.data_export import write_user_export
 from app.services.github_integration import save_repository, ticket_numbers
 from app.services.trash import restore_item, trash_task
@@ -225,12 +226,97 @@ class GitHubIntegrationTests(TestCase):
         self.repository.refresh_from_db()
         self.assertEqual(self.repository.full_name, "ada/lunora")
 
+    def test_a_repository_can_be_changed_but_not_removed(self):
+        self.deliver("ping", {})
         self.client.force_login(self.owner)
+        overview = reverse("ticket_project", args=["LUNORA"])
+        self.assertNotContains(self.client.get(overview), "Webhook einrichten")
         self.client.post(
             reverse("tasks"), {"form_name": "project_github_remove", "task_list_id": self.project.pk}
         )
-        self.assertFalse(ProjectRepository.objects.exists())
-        self.assertEqual(self.client.post(self.url, b"{}", content_type="application/json").status_code, 404)
+        self.assertEqual(ProjectRepository.objects.get().full_name, "ada/lunora")
+        # The new repository has no webhook yet, so the overview asks for it again.
+        save_repository(self.owner, self.project.pk, full_name="ada/neu")
+        self.assertContains(self.client.get(overview), "Webhook einrichten")
+        self.assertEqual(
+            self.deliver("push", self.push("x", "LUNORA-1")).json()["status"], "other_repository"
+        )
+        self.assertContains(self.client.get(overview), "Webhook einrichten")
+        ProjectRepository.objects.all().delete()
+        self.assertContains(self.client.get(overview), "Repository verknüpfen")
+
+    def link(self, value, *, task=None, answer=None):
+        data = {"form_name": "ticket_pull_link", "task_id": (task or self.ticket).pk, "pull": value}
+        with patch("app.services.github_integration._fetch_pull", return_value=answer) as fetch_pull:
+            self.client.post(reverse("tasks"), data)
+        return fetch_pull
+
+    def test_a_pull_request_linked_by_hand_follows_the_webhook(self):
+        self.client.force_login(self.owner)
+        for wrong in ("", "abc", "0", "https://github.com/eve/evil/pull/7", "https://evil.example/pull/7"):
+            self.link(wrong).assert_not_called()
+        self.assertFalse(TicketDevItem.objects.exists())
+
+        self.link("https://github.com/Ada/Lunora/pull/7/files").assert_called_once_with("ada/lunora", 7)
+        item = TicketDevItem.objects.get()
+        self.assertEqual((item.ref, item.state, item.manual), ("7", "", True))
+        self.assertEqual(item.url, "https://github.com/ada/lunora/pull/7")
+        page = reverse("ticket_detail", args=["LUNORA-1"])
+        self.assertContains(self.client.get(page), "PR öffnen")
+
+        # The pull request names no key and still updates and moves the ticket.
+        merged = self.pull("closed", merged=True, title="Ohne Schlüssel", body="")
+        merged["pull_request"]["head"]["ref"] = "fix"
+        self.assertEqual(self.deliver("pull_request", merged).json()["moved"], 1)
+        item.refresh_from_db()
+        self.ticket.refresh_from_db()
+        self.assertEqual((item.state, item.title, self.ticket.stage), ("merged", "Ohne Schlüssel", "in_test"))
+
+    def test_linking_reads_title_and_state_from_github(self):
+        self.client.force_login(self.owner)
+        self.link("#7", answer=self.pull("closed", merged=True)["pull_request"])
+        self.assertEqual(TicketDevItem.objects.get().state, "merged")
+
+    def test_an_unlinked_pull_request_stays_away_until_linked_again(self):
+        self.client.force_login(self.owner)
+        self.deliver("pull_request", self.pull("opened"))
+        data = {"form_name": "ticket_pull_unlink", "task_id": self.ticket.pk, "pull": "7"}
+        self.client.post(reverse("tasks"), data)
+        self.assertEqual(self.deliver("pull_request", self.pull("closed", merged=True)).json()["moved"], 0)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.stage, "open")
+        page = reverse("ticket_detail", args=["LUNORA-1"])
+        self.assertContains(self.client.get(page), "Noch kein PR")
+        self.link("7")
+        # Nothing from GitHub's API: the row kept what the webhook last said.
+        self.assertContains(self.client.get(page), "Gemerged")
+        self.assertEqual(TicketEvent.objects.filter(task=self.ticket, field="link").count(), 2)
+
+    def test_only_the_ticket_owner_links_and_unlinks(self):
+        self.deliver("pull_request", self.pull("opened"))
+        self.client.force_login(User.objects.create_user("eve", "eve@example.com", "pw-123456789"))
+        self.link("8").assert_not_called()
+        self.client.post(
+            reverse("tasks"), {"form_name": "ticket_pull_unlink", "task_id": self.ticket.pk, "pull": "7"}
+        )
+        self.assertEqual(TicketDevItem.objects.get(task=self.ticket).dismissed, False)
+
+    def test_the_feature_comes_before_the_release_on_page_and_card(self):
+        self.deliver("pull_request", self.pull("opened"))
+        release = self.pull("opened", base="main", title="Release", body="LUNORA-1")
+        release["pull_request"].update(number=8, html_url="https://github.com/ada/lunora/pull/8")
+        self.deliver("pull_request", release)
+        sprint = Sprint.objects.create(owner=self.owner, name="Eins", state=Sprint.STATE_ACTIVE)
+        Task.objects.filter(pk=self.ticket.pk).update(sprint=sprint)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("ticket_detail", args=["LUNORA-1"]))
+        self.assertEqual([item.ref for item in page.context["dev"]["pulls"]], ["7", "8"])
+        self.assertContains(page, "1 weiterer PR")
+        board = self.client.get(reverse("tickets_home")).content.decode()
+        self.assertIn(
+            'class="ticket-card-count ticket-card-pull" href="https://github.com/ada/lunora/pull/7"', board
+        )
+        self.assertNotIn("/pull/8", board)
 
     def test_export_and_trash_keep_the_items_but_never_the_secret(self):
         self.deliver("push", self.push("feature", "LUNORA-1 work"))

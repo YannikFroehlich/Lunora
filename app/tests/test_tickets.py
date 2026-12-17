@@ -61,13 +61,13 @@ class ProjectKeyTests(TestCase):
         self.assertEqual(suggest_project_key("42"), "PX")
 
     def test_create_checks_a_given_key(self):
-        project = create_task_list(self.user, name="RoundRush", key="rrush")
+        project = create_task_list(self.user, name="RoundRush", key="rrush", repository="ada/rrush")
         self.assertEqual(project.key, "RRUSH")
         for key in ("R", "1ABC", "TOO-LONG", "ABCDEFGHIJK"):
             with self.assertRaises(ValidationError):
-                create_task_list(self.user, name=f"Projekt {key}", key=key)
+                create_task_list(self.user, name=f"Projekt {key}", key=key, repository="ada/x")
         with self.assertRaisesMessage(ValidationError, "Den Schlüssel RRUSH gibt es schon."):
-            create_task_list(self.user, name="Anderes", key="RRUSH")
+            create_task_list(self.user, name="Anderes", key="RRUSH", repository="ada/x")
 
 
 class TicketNumberTests(TestCase):
@@ -779,7 +779,7 @@ class ProjectBoardTests(TestCase):
         for body in ("Erster", "Zweiter", "Dritter"):
             TaskComment.objects.create(task=ticket, author=self.user, body=body)
 
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):
             board = ticket_board(self.user, [self.project], {"label": str(label.pk)})
         card = board["columns"][0]["cards"][0]
         self.assertEqual(
@@ -1744,6 +1744,7 @@ class ProjectImageTests(TestCase):
                 "form_name": "task_list_add",
                 "name": "Website",
                 "key": "WEB",
+                "repository": "ada/web",
                 "color": "red",
                 "image": self.upload(),
             },
@@ -1794,6 +1795,7 @@ class ProjectImageTests(TestCase):
             {
                 "form_name": "task_list_add",
                 "name": "Web",
+                "repository": "ada/web",
                 "image": self.upload(data=b"<svg onload=alert(1)>"),
             },
         )

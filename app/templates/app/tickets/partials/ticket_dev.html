@@ -1,23 +1,11 @@
 {% comment %}
-The ticket's "Entwicklung" block (LUNORA-102): pull requests, branches and commits on GitHub that
-name the ticket's key. Links leave Lunora, so they open in a new tab without a referrer.
+The ticket's "Entwicklung" block (LUNORA-102): branches and commits on GitHub that name the ticket's
+key; its pull requests are on top of the page (ticket_pulls.html). Links leave Lunora, so they open in a new tab without a referrer.
 {% endcomment %}
 <div class="ticket-dev" aria-labelledby="ticket-dev-title">
     <h3 id="ticket-dev-title"><i class="fa-brands fa-github" aria-hidden="true"></i> Entwicklung</h3>
     {% if not dev.any %}
-    <p class="ticket-muted">Noch nichts auf GitHub. Commits, Branches und Pull Requests mit {{ ticket.key }} im Namen erscheinen hier.</p>
-    {% endif %}
-    {% if dev.pulls %}
-    <ul class="ticket-dev-list" aria-label="Pull Requests">
-        {% for item in dev.pulls %}
-        <li>
-            <i class="fa-solid fa-code-pull-request ticket-dev-icon is-{{ item.state }}" aria-hidden="true"></i>
-            <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">#{{ item.ref }} {{ item.title }}</a>
-            <span class="ticket-dev-state is-{{ item.state }}">{{ item.get_state_display }}</span>
-            {% if item.base_branch %}<small class="ticket-muted">{{ item.branch }} → {{ item.base_branch }}</small>{% endif %}
-        </li>
-        {% endfor %}
-    </ul>
+    <p class="ticket-muted">Noch nichts auf GitHub. Commits und Branches mit {{ ticket.key }} im Namen erscheinen hier.</p>
     {% endif %}
     {% if dev.branches %}
     <ul class="ticket-dev-list" aria-label="Branches">
