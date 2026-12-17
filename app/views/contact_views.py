@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from app.forms import ContactForm
-from app.models import Contact
+from app.models import Contact, TrashedItem
 from app.services.contacts import (
     MAX_CONTACTS,
     MONTH_CHOICES,
@@ -16,8 +16,10 @@ from app.services.contacts import (
     import_vcard_file,
 )
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.services.trash import trash_tool_item
 from app.services.user_preferences import localtime_for_user
 from app.views.navigation import posted_id
+from app.views.trash_views import trashed_message
 
 
 def _form_errors(form):
@@ -54,8 +56,9 @@ def contacts(request):
             for key in ("birth_day", "birth_month", "birth_year", "remind_days"):
                 new_values[key] = int(new_values[key]) if new_values[key].isdigit() else None
         elif contact is not None and form_name == "contact_delete":
-            contact.delete()
-            django_messages.success(request, f"„{contact.name}“ gelöscht.")
+            item = trash_tool_item(request.user, TrashedItem.KIND_CONTACT, contact.pk)
+            if item is not None:
+                trashed_message(request, item, f"„{contact.name}“ in den Papierkorb gelegt.")
             return redirect("contacts")
         elif form_name == "contact_import":
             _import(request)

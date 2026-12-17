@@ -20,6 +20,7 @@ from app.models import (
     TaskTemplate,
     TaskTimeEntry,
     TicketEvent,
+    TicketLink,
     UserNotification,
 )
 from app.services.image_uploads import validate_project_image_file
@@ -1329,7 +1330,9 @@ def project_timeline(user, projects, start=None, scale="months", *, ticket_qs=No
             "start_label": format_user_date(span[0], user) if span else "",
             "end_label": format_user_date(span[1], user) if span else "",
             "rolled_up": rolled_up,
+            "span": span,
             "bar": bar,
+            "waits_for": [],
             # Own tickets with their own dates can be dragged (shift_ticket_dates).
             "movable": ticket.user_id == user.pk and not rolled_up and span is not None,
             "has_children": bool(children.get(ticket.pk)),
@@ -1345,6 +1348,19 @@ def project_timeline(user, projects, start=None, scale="months", *, ticket_qs=No
         for ticket in tickets
         if ticket.kind != Task.KIND_EPIC and ticket.epic_id not in epic_ids
     )
+
+    # Arrows between blocking tickets, drawn by tickets.js from one bar to the other. A successor is in
+    # conflict when it starts (without a start date: is due) before its open predecessor ends.
+    by_id = {item["task"].pk: item for item in rows if item["bar"]}
+    links = []
+    for link in TicketLink.objects.filter(
+        kind=TicketLink.KIND_BLOCKS, from_task__in=list(by_id), to_task__in=list(by_id)
+    ).order_by("pk"):
+        before, after = by_id[link.from_task_id], by_id[link.to_task_id]
+        planned = after["span"][0] if after["task"].start_date or after["rolled_up"] else after["span"][1]
+        conflict = not before["is_done"] and not after["is_done"] and planned < before["span"][1]
+        links.append({"from": link.from_task_id, "to": link.to_task_id, "conflict": conflict})
+        after["waits_for"].append({"key": before["key"], "conflict": conflict})
 
     positioned_markers = []
     for item in markers or ():
@@ -1363,6 +1379,7 @@ def project_timeline(user, projects, start=None, scale="months", *, ticket_qs=No
 
     return {
         "rows": rows,
+        "links": links,
         "columns": columns,
         "markers": positioned_markers,
         "window_days": window_days,

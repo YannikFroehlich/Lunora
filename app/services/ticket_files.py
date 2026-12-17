@@ -9,6 +9,7 @@ is gone for good (emptied, expired or the account deleted); restoring brings the
 import contextvars
 import uuid
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
@@ -16,7 +17,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.template.defaultfilters import filesizeformat
 
-from app.models import TicketAttachment, TicketEvent
+from app.models import TicketAttachment, TicketEvent, WhiteboardImage
 from app.services.note_files import (
     DOCUMENT_CONTENT_TYPES,
     IMAGE_EXTENSIONS,
@@ -63,23 +64,22 @@ def attachment_deleted(sender, instance, **kwargs):
 
 
 def trashed_item_deleted(sender, instance, **kwargs):
-    """post_delete of a TrashedItem: its ticket files go too, except those whose rows came back
-    (a restore deletes the item after re-inserting them)."""
-    names = [
-        entry["fields"].get("file")
-        for entry in instance.payload or []
-        if entry.get("model") == "app.ticketattachment" and entry.get("fields", {}).get("file")
-    ]
-    if not names:
-        return
-    storage = TicketAttachment._meta.get_field("file").storage
+    """post_delete of a TrashedItem: its ticket files and whiteboard pictures go too, except those
+    whose rows came back (a restore deletes the item after re-inserting them)."""
+    for model in (TicketAttachment, WhiteboardImage):
+        names = {
+            entry["fields"]["file"]
+            for entry in instance.payload or []
+            if entry.get("model") == model._meta.label_lower and entry.get("fields", {}).get("file")
+        }
+        if names:
+            transaction.on_commit(partial(_delete_unused_files, model, names))
 
-    def delete_unused():
-        live = set(TicketAttachment.objects.filter(file__in=names).values_list("file", flat=True))
-        for name in set(names) - live:
-            storage.delete(name)
 
-    transaction.on_commit(delete_unused)
+def _delete_unused_files(model, names):
+    storage = model._meta.get_field("file").storage
+    for name in names - set(model.objects.filter(file__in=names).values_list("file", flat=True)):
+        storage.delete(name)
 
 
 def connect_signals():

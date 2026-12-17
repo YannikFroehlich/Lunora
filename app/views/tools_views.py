@@ -20,6 +20,7 @@ from app.models import (
     MealPlanEntry,
     Recipe,
     ShoppingItem,
+    TrashedItem,
     UmlDiagram,
     Whiteboard,
     WhiteboardImage,
@@ -53,7 +54,7 @@ from app.services.shopping_products import add_shopping_item, attach_products, s
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import visible_tasks
 from app.services.time_tracking import running_entry, start_timer, stop_timer, week_start_for
-from app.services.trash import trash_habit, trash_recipe
+from app.services.trash import trash_habit, trash_recipe, trash_tool_item
 from app.services.uml_content import validate_uml_document
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 from app.services.whiteboard_comments import add_comment, comment_threads, delete_comment, set_resolved
@@ -65,7 +66,6 @@ from app.services.whiteboards import (
     accessible_whiteboards,
     add_whiteboard_image,
     copy_whiteboard_images,
-    delete_whiteboards,
     end_whiteboard_share,
     save_whiteboard,
     share_whiteboard,
@@ -535,9 +535,9 @@ def uml_diagrams(request):
         django_messages.success(request, "Diagramm dupliziert.")
         return redirect("uml_diagram_editor", diagram_id=diagram.pk)
     if form_name == "uml_delete":
-        deleted, _ = UmlDiagram.objects.filter(owner=request.user, pk=_posted_diagram_id(request)).delete()
-        if deleted:
-            django_messages.success(request, "Diagramm gelöscht.")
+        item = trash_tool_item(request.user, TrashedItem.KIND_UML, _posted_diagram_id(request))
+        if item is not None:
+            trashed_message(request, item, "Diagramm in den Papierkorb gelegt.")
         return redirect("uml_diagrams")
 
     diagrams = [
@@ -632,11 +632,9 @@ def whiteboards(request):
         django_messages.success(request, "Whiteboard dupliziert.")
         return redirect("whiteboard_editor", board_id=board.pk)
     if form_name == "whiteboard_delete":
-        deleted = delete_whiteboards(
-            Whiteboard.objects.filter(owner=request.user, pk=posted_id(request, "board_id"))
-        )
-        if deleted:
-            django_messages.success(request, "Whiteboard gelöscht.")
+        item = trash_tool_item(request.user, TrashedItem.KIND_WHITEBOARD, posted_id(request, "board_id"))
+        if item is not None:
+            trashed_message(request, item, "Whiteboard in den Papierkorb gelegt.")
         return redirect("whiteboards")
     if form_name == "whiteboard_share":
         board = get_object_or_404(Whiteboard, owner=request.user, pk=posted_id(request, "board_id"))
@@ -921,8 +919,9 @@ def contracts(request):
             contract.save(update_fields=["cancelled_on"])
             return redirect("contracts")
         elif contract is not None and form_name == "contract_delete":
-            contract.delete()
-            django_messages.success(request, "Vertrag gelöscht.")
+            item = trash_tool_item(request.user, TrashedItem.KIND_CONTRACT, contract.pk)
+            if item is not None:
+                trashed_message(request, item, "Vertrag in den Papierkorb gelegt.")
             return redirect("contracts")
         else:
             return redirect("contracts")

@@ -2,6 +2,17 @@
 // to the backlog, backlog drawer items drag directly onto board columns, and backlog rows drag
 // between Backlog and Sprints. Every drag posts the same form as its keyboard route inside a
 // soft region, so base.js re-renders the affected regions from the server's answer.
+
+// Asks before tickets an open ticket still blocks move to "In Arbeit" (LUNORA-141). The move buttons
+// carry the same question as data-confirm; this covers dragging and changing several at once.
+function confirmBlocked(items, status) {
+  if (status !== "in_progress") return true;
+  const lines = [...items]
+    .filter((item) => item?.dataset.blockedBy)
+    .map((item) => `${item.dataset.ticketKey} wird noch von ${item.dataset.blockedBy} blockiert.`);
+  return !lines.length || window.confirm(`${lines.join("\n")}\nTrotzdem verschieben?`);
+}
+
 (() => {
   // Delegated: a soft page navigation (LUNORA-87) brings a new filter form.
   document.addEventListener("change", (event) => {
@@ -122,7 +133,7 @@
       clearTargets();
       const board = document.querySelector("[data-ticket-board]");
       const form = board?.querySelector("[data-board-pull-form]");
-      if (!board || !form) return;
+      if (!board || !form || !confirmBlocked([item], column.dataset.ticketColumn)) return;
       form.elements.task_id.value = item.dataset.backlogCard;
       form.elements.sprint_id.value = board.dataset.activeSprint || "";
       form.elements.stage.value = column.dataset.ticketColumn || "";
@@ -154,7 +165,7 @@
       clearTargets();
       if (card.closest("[data-ticket-column]") === column) return;
       const template = card.querySelector("form[data-card-status-form]") || card.querySelector("form");
-      if (!template) return;
+      if (!template || !confirmBlocked([card], column.dataset.ticketColumn)) return;
       const form = template.cloneNode(true);
       form.hidden = true;
       const status = document.createElement("input");
@@ -557,8 +568,16 @@ const BULK_CONFIRM_FROM = 10;
   document.addEventListener(
     "submit",
     (event) => {
-      if (!event.target.closest?.("[data-ticket-bulk]")) return;
-      const ticked = document.querySelectorAll("[data-bulk-item]:checked").length;
+      const form = event.target.closest?.("[data-ticket-bulk]");
+      if (!form) return;
+      const items = [...document.querySelectorAll("[data-bulk-item]:checked")];
+      const rows = items.map((box) => box.closest("[data-backlog-row]"));
+      if (event.submitter?.value === "status" && !confirmBlocked(rows, form.elements.bulk_status?.value)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const ticked = items.length;
       if (ticked < BULK_CONFIRM_FROM || event.submitter?.dataset.confirm) return;
       const label = event.submitter?.getAttribute("aria-label") || event.submitter?.textContent.trim() || "Ändern";
       if (!window.confirm(`${label}: ${ticked} Tickets auf einmal ändern?`)) {
@@ -700,6 +719,10 @@ const BULK_CONFIRM_FROM = 10;
         return;
       }
     } else if (ids.length >= BULK_CONFIRM_FROM && !window.confirm(`${ids.length} Tickets auf einmal ändern?`)) {
+      closeMenu();
+      return;
+    }
+    if ((action === "board" || action === "status") && !confirmBlocked(activeRows, value)) {
       closeMenu();
       return;
     }
@@ -1279,6 +1302,54 @@ document.addEventListener("change", (event) => {
   });
   document.addEventListener("lunora:soft-update", apply);
   apply();
+})();
+
+// Timeline: the arrows between blocking tickets (LUNORA-141), from the end of one bar to the start of
+// the other. The server renders the paths; only the browser knows where the bars ended up.
+(() => {
+  const BEND = 8;
+  const draw = () => {
+    const svg = document.querySelector("[data-timeline-links]");
+    const table = svg?.parentElement.querySelector("table");
+    if (!table) return;
+    svg.setAttribute("width", table.offsetWidth);
+    svg.setAttribute("height", table.offsetHeight);
+    const origin = svg.getBoundingClientRect();
+    const boxOf = (id) => svg.parentElement.querySelector(`[data-timeline-node="${id}"]`)?.getBoundingClientRect();
+    svg.querySelectorAll("[data-from]").forEach((path) => {
+      const from = boxOf(path.dataset.from);
+      const to = boxOf(path.dataset.to);
+      // A row inside a collapsed epic has no box: no arrow.
+      if (!from?.width || !to?.width) {
+        path.removeAttribute("d");
+        return;
+      }
+      const x1 = from.right - origin.left;
+      const y1 = from.top + from.height / 2 - origin.top;
+      const x2 = to.left - origin.left;
+      const y2 = to.top + to.height / 2 - origin.top;
+      if (x2 - x1 >= 2 * BEND) {
+        path.setAttribute("d", `M${x1} ${y1}H${x1 + BEND}V${y2}H${x2}`);
+        return;
+      }
+      // The successor starts too early to go straight there: pass between the rows.
+      const gap = y2 + (y2 > y1 ? -1 : 1) * (to.height / 2 + BEND);
+      path.setAttribute("d", `M${x1} ${y1}H${x1 + BEND}V${gap}H${x2 - BEND}V${y2}H${x2}`);
+    });
+  };
+  // Collapsing an epic, resizing the window and late fonts all change the table's size.
+  const observer = new ResizeObserver(draw);
+  const watch = () => {
+    observer.disconnect();
+    const table = document.querySelector("[data-timeline-links]")?.parentElement.querySelector("table");
+    if (table) observer.observe(table);
+  };
+  document.addEventListener("lunora:soft-update", watch);
+  document.addEventListener("lunora:soft-page", watch);
+  document.addEventListener("pointermove", (event) => {
+    if (event.target.closest?.(".timeline-bar.is-dragging")) draw();
+  });
+  watch();
 })();
 
 // Board drag auto-scroll (LUNORA-71): scroll inner column lists or the board container when

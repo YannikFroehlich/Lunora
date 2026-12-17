@@ -146,7 +146,7 @@ Details in [docs/architecture/tasks.md](docs/architecture/tasks.md). Domain logi
 
 ### Trash
 
-Details in [docs/architecture/trash.md](docs/architecture/trash.md). Deleting tasks, events, habits, vocabulary lists and recipes goes through `app/services/trash.py` (`trash_*` snapshot, then real delete) plus `trashed_message` for the undo flash. A new model hanging off a trashed one belongs in its snapshot and in `CHILDREN`.
+Details in [docs/architecture/trash.md](docs/architecture/trash.md). Deleting tasks, events, habits, vocabulary lists, recipes, contracts, contacts, loans, bookmarks, wish lists, retros, UML diagrams and whiteboards goes through `app/services/trash.py` (`trash_*` snapshot, then real delete) plus `trashed_message` for the undo flash. A new model hanging off a trashed one belongs in its snapshot and in `CHILDREN` (for the kinds in `TOOL_KINDS` the snapshot is enough).
 
 ### Vacation planner
 

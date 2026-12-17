@@ -333,7 +333,7 @@ menu script (tickets.js) sends task_bulk for that one ticket; data-soft swaps th
 {% endif %}
 {% if not board.active_sprint %}
 {% for item in board.planned_sprints %}
-{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=item.sprint prefix="sprint-start" mode="start" %}
+{% include "app/tickets/partials/sprint_edit_dialog.html" with sprint=item.sprint prefix="sprint-start" mode="start" blockers=item.blockers %}
 {% endfor %}
 {% endif %}
 {% endblock %}

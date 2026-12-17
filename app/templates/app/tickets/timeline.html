@@ -77,15 +77,16 @@
                                 {% endfor %}
                                 {% endif %}
                                 {% if row.bar.off == "before" %}
-                                <span class="timeline-off is-before" title="Liegt vor diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></span>
+                                <span class="timeline-off is-before" data-timeline-node="{{ row.task.pk }}" title="Liegt vor diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}{% for wait in row.waits_for %} · wartet auf {{ wait.key }}{% if wait.conflict %} (Terminkonflikt){% endif %}{% endfor %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></span>
                                 {% elif row.bar.off == "after" %}
-                                <span class="timeline-off is-after" title="Liegt nach diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                                <span class="timeline-off is-after" data-timeline-node="{{ row.task.pk }}" title="Liegt nach diesem Zeitraum: {{ row.start_label }} – {{ row.end_label }}{% for wait in row.waits_for %} · wartet auf {{ wait.key }}{% if wait.conflict %} (Terminkonflikt){% endif %}{% endfor %}"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
                                 {% elif row.bar %}
                                 <a class="timeline-bar is-{{ row.status }} kind-{{ row.task.kind }}{% if row.rolled_up %} is-rolled-up{% endif %}{% if row.bar.cut_start %} is-cut-start{% endif %}{% if row.bar.cut_end %} is-cut-end{% endif %}"
+                                   data-timeline-node="{{ row.task.pk }}"
                                    style="left: {{ row.bar.left }}%; width: {{ row.bar.width }}%"
                                    href="{% url 'ticket_detail' row.key %}"
                                    {% if row.movable %}draggable="false" data-timeline-bar="{{ row.task.pk }}" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"{% endif %}
-                                   title="{{ row.key }} {{ row.title }}: {{ row.start_label }} – {{ row.end_label }}{% if row.movable %} · Ziehen verschiebt, rechter Rand ändert das Ende (Alt+Pfeile, mit Umschalt das Ende){% endif %}"><span class="visually-hidden">{{ row.key }} {{ row.start_label }} bis {{ row.end_label }}</span>{% if row.movable %}<span class="timeline-bar-end" aria-hidden="true"></span>{% endif %}</a>
+                                   title="{{ row.key }} {{ row.title }}: {{ row.start_label }} – {{ row.end_label }}{% for wait in row.waits_for %} · wartet auf {{ wait.key }}{% if wait.conflict %} (Terminkonflikt){% endif %}{% endfor %}{% if row.movable %} · Ziehen verschiebt, rechter Rand ändert das Ende (Alt+Pfeile, mit Umschalt das Ende){% endif %}"><span class="visually-hidden">{{ row.key }} {{ row.start_label }} bis {{ row.end_label }}{% for wait in row.waits_for %} · wartet auf {{ wait.key }}{% if wait.conflict %} (Terminkonflikt){% endif %}{% endfor %}</span>{% if row.movable %}<span class="timeline-bar-end" aria-hidden="true"></span>{% endif %}</a>
                                 {% endif %}
                             </div>
                         </td>
@@ -93,12 +94,25 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% if timeline.links %}
+            <svg class="timeline-links" aria-hidden="true" data-timeline-links>
+                <defs>
+                    <marker id="timeline-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8z"/></marker>
+                    <marker id="timeline-arrow-conflict" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8z"/></marker>
+                </defs>
+                {% for link in timeline.links %}<path class="timeline-link{% if link.conflict %} is-conflict{% endif %}" data-from="{{ link.from }}" data-to="{{ link.to }}"/>{% endfor %}
+            </svg>
+            {% endif %}
         </div>
         <ul class="timeline-legend" aria-label="Legende">
             <li><span class="timeline-bar kind-epic" aria-hidden="true"></span>Epic</li>
             <li><span class="timeline-bar kind-epic is-rolled-up" aria-hidden="true"></span>Epic ohne eigene Daten (aus seinen Tickets)</li>
             {% for value, name in status_choices %}<li><span class="timeline-bar is-{{ value }}" aria-hidden="true"></span>{{ name }}</li>{% endfor %}
             <li><span class="timeline-legend-today" aria-hidden="true"></span>Heute</li>
+            {% if timeline.links %}
+            <li><span class="timeline-legend-link" aria-hidden="true"></span>Blockiert</li>
+            <li><span class="timeline-legend-link is-conflict" aria-hidden="true"></span>Terminkonflikt: beginnt, bevor der Vorgänger fertig ist</li>
+            {% endif %}
             {% if timeline.show_markers and timeline.markers %}
             <li><span class="timeline-legend-marker is-release" aria-hidden="true"></span>Release</li>
             <li><span class="timeline-legend-marker is-sprint" aria-hidden="true"></span>Sprint-Grenze</li>

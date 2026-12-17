@@ -15,6 +15,9 @@ from app.services.data_import import import_shared_note
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.templatetags.static_versioning import app_icon_url
 
+# App shortcuts (long press on the icon) of features an admin can switch off on /administration/.
+SHORTCUT_FLAGS = {"/tickets/": "tasks", "/tools/shopping/": "tool_shopping", "/notes/": "notes"}
+
 
 @require_GET
 def service_worker(request):
@@ -37,8 +40,14 @@ def web_manifest(request):
         (settings.BASE_DIR / "app" / "static" / "site.webmanifest").read_text(encoding="utf-8")
     )
     manifest["name"] = manifest["short_name"] = settings.LUNORA_APP_NAME
+    # Phones show only the first three or four, so the file lists the most useful ones first.
+    manifest["shortcuts"] = [
+        shortcut
+        for shortcut in manifest["shortcuts"]
+        if shortcut["url"] not in SHORTCUT_FLAGS or feature_enabled(SHORTCUT_FLAGS[shortcut["url"]])
+    ]
     # The dev instance's icons carry a "DEV" badge (LUNORA_ICON_DIR).
-    for entry in [manifest, *manifest.get("shortcuts", [])]:
+    for entry in [manifest, *manifest["shortcuts"]]:
         for icon in entry.get("icons", []):
             icon["src"] = icon["src"].replace(static("img/"), app_icon_url(""), 1)
     response = JsonResponse(

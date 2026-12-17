@@ -54,6 +54,7 @@ from app.services.safe_fetch import FetchError
 from app.services.school_holidays import refresh_if_due, school_holiday_status
 from app.services.storage_quota import storage_summary
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.services.trash import trash_bookmarks
 from app.services.user_preferences import format_user_datetime, localtime_for_user
 from app.services.user_sessions import (
     active_sessions,
@@ -65,6 +66,7 @@ from app.services.user_sessions import (
 from app.services.wrapped import available_years, year_in_review
 from app.view_models import calendar_subscription_items, get_dashboard_context, get_settings_context
 from app.views.calendar_views import handle_subscription_form
+from app.views.trash_views import trashed_message
 
 
 def get_safe_settings_return_url(request):
@@ -185,7 +187,9 @@ def dashboard_bookmarks(request):
                 request, " ".join(error for errors in form.errors.values() for error in errors)
             )
     elif form_name == "bookmark_delete":
-        Bookmark.objects.filter(owner=request.user, pk=request.POST.get("bookmark_id") or 0).delete()
+        item = trash_bookmarks(request.user, Bookmark.objects.filter(pk=request.POST.get("bookmark_id") or 0))
+        if item is not None:
+            trashed_message(request, item, "Lesezeichen in den Papierkorb gelegt.")
     return redirect("home")
 
 

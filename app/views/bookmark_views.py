@@ -20,8 +20,10 @@ from app.services.bookmarks import (
     tag_counts,
 )
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.services.trash import trash_bookmarks
 from app.services.user_preferences import format_user_date
 from app.views.navigation import posted_id
+from app.views.trash_views import trashed_message
 
 
 def _form_errors(form):
@@ -113,11 +115,11 @@ def _handle_post(request):
         django_messages.success(request, text)
         return
     if form_name == "bookmark_delete_broken":
-        # Bookmarks have no trash, so this deletes for good; the button asks first.
-        deleted, _detail = Bookmark.objects.filter(
-            owner=request.user, unreachable_since__isnull=False
-        ).delete()
-        django_messages.success(request, f"{deleted} nicht erreichbare Lesezeichen gelöscht.")
+        item = trash_bookmarks(request.user, Bookmark.objects.filter(unreachable_since__isnull=False))
+        if item is not None:
+            trashed_message(
+                request, item, f"{item.item_count} nicht erreichbare Lesezeichen in den Papierkorb gelegt."
+            )
         return
 
     bookmark = Bookmark.objects.filter(owner=request.user, pk=posted_id(request, "bookmark_id")).first()
@@ -146,5 +148,6 @@ def _handle_post(request):
         else:
             django_messages.error(request, "Die Seite liefert keine Beschreibung.")
     elif form_name == "bookmark_delete":
-        bookmark.delete()
-        django_messages.success(request, "Lesezeichen gelöscht.")
+        item = trash_bookmarks(request.user, Bookmark.objects.filter(pk=bookmark.pk))
+        if item is not None:
+            trashed_message(request, item, "Lesezeichen in den Papierkorb gelegt.")
