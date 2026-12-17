@@ -43,6 +43,7 @@
         </form>
         {% endif %}
         {% if edit_form %}<button class="ghost-button" type="button" id="ticket-edit-open" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
+        <div class="tickets-sheet" id="tickets-head-more" popover>
         {% if can_edit and ticket.is_done and not ticket.is_archived and not ticket.parent_id and ticket.kind != "epic" %}
         <form method="post" action="{% url 'tasks' %}">
             {% csrf_token %}
@@ -98,9 +99,11 @@
             <input type="hidden" name="form_name" value="task_delete">
             <input type="hidden" name="task_id" value="{{ ticket.pk }}">
             <input type="hidden" name="return_to" value="{% url 'tickets_home' %}?project={{ project.key }}">
-            <button class="ghost-button" type="submit" aria-label="Ticket löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+            <button class="ghost-button" type="submit" aria-label="Ticket löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span class="tickets-sheet-label">Löschen</span></button>
         </form>
         {% endif %}
+        </div>
+        <button class="ghost-button tickets-sheet-toggle" type="button" popovertarget="tickets-head-more" aria-label="Weitere Aktionen"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </div>
 </header>
 
@@ -474,6 +477,7 @@
 
     <section class="tickets-panel ticket-details" aria-labelledby="ticket-details-title" id="ticket-details" data-soft-region>
         <h2 id="ticket-details-title">Details</h2>
+        <button class="tickets-fold-toggle" type="button" data-tickets-fold="details" aria-expanded="false" aria-label="Alle Details"><span>{% if card.priority %}{{ card.priority_label }} · {% endif %}{{ worker.name|default:"Nicht zugewiesen" }}{% if ticket.sprint %} · {{ ticket.sprint.name }}{% endif %}</span> <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
         <dl>
             {% if ticket.is_done %}
             <dt>Lösung</dt>
