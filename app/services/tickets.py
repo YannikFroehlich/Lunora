@@ -33,7 +33,7 @@ from app.models import (
     TicketLink,
     TicketStar,
 )
-from app.services.github_integration import dev_items_context
+from app.services.github_integration import card_pull, dev_items_context, with_pulls
 from app.services.notes import display_name, note_title, readable_note_ids
 from app.services.tasks import (
     TICKET_KEY_PATTERN,
@@ -544,6 +544,7 @@ def ticket_card(ticket, user, now):
         "checklist_done": (check_counts := checklist_progress(ticket.description))[0],
         "checklist_total": check_counts[1],
         "comment_count": getattr(ticket, "comment_count", 0),
+        "pull": card_pull(ticket),
         "cover_url": (
             reverse("ticket_attachment", args=[cover_id, "inline"])
             if (cover_id := getattr(ticket, "cover_file_id", None))
@@ -569,13 +570,14 @@ def story_point_sums(tickets):
 
 
 def board_annotations(tickets):
-    """Subtask progress, comment count and first image cover for board cards in the same query."""
+    """Subtask progress, comment count and first image cover for board cards in the same query, and
+    their pull requests in one more."""
     cover_subquery = (
         TicketAttachment.objects.filter(task_id=OuterRef("pk"), kind=TicketAttachment.KIND_IMAGE)
         .order_by("created_at", "id")
         .values("file_id")[:1]
     )
-    return tickets.annotate(
+    return with_pulls(tickets).annotate(
         subtask_total=Count("subtasks", distinct=True),
         subtask_done=Count("subtasks", filter=Q(subtasks__is_done=True), distinct=True),
         comment_count=Count("comments", distinct=True),

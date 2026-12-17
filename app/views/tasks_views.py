@@ -388,6 +388,25 @@ def tasks(request):
     elif form_name == "ticket_link_delete":
         delete_ticket_link(request.user, request.POST.get("link_id"))
         return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_pull_link":
+        try:
+            item = github_integration.link_pull_request(
+                request.user, request.POST.get("task_id"), request.POST.get("pull")
+            )
+            if not item.state:
+                django_messages.info(
+                    request,
+                    f"PR #{item.ref} verknüpft. GitHub hat Titel und Status nicht verraten, "
+                    "sie kommen mit der nächsten Änderung am PR.",
+                )
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_pull_unlink":
+        github_integration.unlink_pull_request(
+            request.user, request.POST.get("task_id"), request.POST.get("pull")
+        )
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_attachment_add":
         error = add_ticket_attachments(
             request.user, request.POST.get("task_id"), request.FILES.getlist("attachments")
@@ -565,8 +584,16 @@ def tasks(request):
                     color=list_form.cleaned_data["color"],
                     key=list_form.cleaned_data["key"],
                     image=list_form.cleaned_data.get("image"),
+                    repository=list_form.cleaned_data["repository"],
+                )
+                audit_log.record(
+                    AuditLogEntry.ACTION_GITHUB_WEBHOOK,
+                    request,
+                    summary=f"Projekt {project.key} mit {project.repository.full_name} verknüpft",
                 )
                 django_messages.success(request, f"Projekt {project.key} erstellt.")
+                # Its overview says what is still missing: the webhook.
+                return redirect("ticket_project", key=project.key)
             except ValidationError as error:
                 django_messages.error(request, " ".join(error.messages))
         else:
@@ -599,7 +626,7 @@ def tasks(request):
         except TaskList.DoesNotExist:
             pass
         return redirect(local_return_to(request) or request.get_full_path())
-    elif form_name in ("project_github_save", "project_github_secret", "project_github_remove"):
+    elif form_name in ("project_github_save", "project_github_secret"):
         return _project_github_action(request, form_name)
     elif form_name == "project_component_save":
         try:
@@ -791,7 +818,7 @@ def _created_message(task, quick_add_result, user):
 
 
 def _project_github_action(request, form_name):
-    """Link, change or unlink a project's GitHub repository, or renew its webhook secret (LUNORA-102)."""
+    """Link or change a project's GitHub repository, or renew its webhook secret (LUNORA-102)."""
     project_id = request.POST.get("task_list_id")
     back = redirect(local_return_to(request) or request.get_full_path())
     try:
@@ -813,7 +840,7 @@ def _project_github_action(request, form_name):
             )
             if created:
                 audit_log.record(AuditLogEntry.ACTION_GITHUB_WEBHOOK, request, summary=summary)
-        elif form_name == "project_github_secret":
+        else:
             repository = github_integration.regenerate_secret(request.user, project_id)
             audit_log.record(
                 AuditLogEntry.ACTION_GITHUB_WEBHOOK,
@@ -821,15 +848,6 @@ def _project_github_action(request, form_name):
                 summary=f"Webhook-Secret für {repository.project.key} neu erzeugt",
             )
             django_messages.success(request, "Neues Secret erzeugt. Trage es auch auf GitHub ein.")
-        else:
-            project = TaskList.objects.get(owner=request.user, pk=project_id)
-            if github_integration.remove_repository(request.user, project.pk):
-                audit_log.record(
-                    AuditLogEntry.ACTION_GITHUB_WEBHOOK,
-                    request,
-                    summary=f"GitHub-Verknüpfung von {project.key} gelöst",
-                )
-                django_messages.success(request, "GitHub-Verknüpfung gelöst.")
     except (TaskList.DoesNotExist, ProjectRepository.DoesNotExist, ValueError):
         pass
     except ValidationError as error:

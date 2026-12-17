@@ -1447,6 +1447,10 @@ class TicketDevItem(models.Model):
     author = models.CharField(max_length=100, blank=True, default="")
     occurred_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
+    # Pull requests only (LUNORA-152): linked by hand, so the key need not be in it, and unlinked by
+    # hand, kept as a hidden row so the next webhook doesn't bring the link back.
+    manual = models.BooleanField(default=False)
+    dismissed = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-occurred_at", "-id"]

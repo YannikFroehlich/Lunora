@@ -123,6 +123,12 @@
 {% endif %}
 </div>
 
+{% if ticket.number %}{% if dev.pulls or ticket.kind != "epic" %}
+<section class="ticket-pulls" id="ticket-pulls" aria-label="Pull Requests" data-soft-region>
+{% include "app/tickets/partials/ticket_pulls.html" %}
+</section>
+{% endif %}{% endif %}
+
 <div class="ticket-stepper" role="group" aria-label="Status setzen" id="ticket-stepper" data-soft-region>
     {% for value, name in status_choices %}
     <form method="post" action="{% url 'tasks' %}">
