@@ -942,12 +942,16 @@ class AssistantTicketTests(TestCase):
         colleague = get_user_model().objects.create_user(
             username="mia", email="mia@example.com", password="pw"
         )
-        text, is_error = self.call("project_create", name="Haushalt", key="HAUS", color="green")
+        text, is_error = self.call(
+            "project_create", name="Haushalt", key="HAUS", color="green", repository="ada/haus"
+        )
         self.assertFalse(is_error, text)
         project = TaskList.objects.get(key="HAUS")
         self.assertEqual((project.owner, project.color), (self.user, "green"))
-        _text, is_error = self.call("project_create", name="Haushalt")
-        self.assertTrue(is_error)
+        self.assertEqual(project.repository.full_name, "ada/haus")
+        for taken_or_bare in ({"name": "Haushalt", "repository": "ada/x"}, {"name": "Garten"}):
+            _text, is_error = self.call("project_create", **taken_or_bare)
+            self.assertTrue(is_error)
         text, is_error = self.call("project_update", project="haus", name="Wohnung")
         self.assertFalse(is_error, text)
         project.refresh_from_db()

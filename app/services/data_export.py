@@ -686,6 +686,8 @@ def _tasks(user, archive=None):
                         "base_branch": item.base_branch,
                         "author": item.author,
                         "at": item.occurred_at,
+                        "linked_by_hand": item.manual,
+                        "unlinked": item.dismissed,
                     }
                     for item in task.dev_items.all()
                 ],

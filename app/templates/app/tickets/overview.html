@@ -29,6 +29,13 @@
     </div>
 </header>
 
+{% if github and not github.last_delivery %}
+<div class="ticket-archive-banner" role="status">
+    <span><i class="fa-brands fa-github" aria-hidden="true"></i> {% if github.repository %}{{ github.repository.full_name }} ist verknüpft, aber GitHub hat noch nichts geschickt. Ohne Webhook erscheinen keine Pull Requests an den Tickets.{% else %}Dieses Projekt hat noch kein GitHub-Repository. Ohne Repository erscheinen keine Pull Requests an den Tickets.{% endif %}</span>
+    <button class="ghost-button is-compact" type="button" commandfor="project-github" command="show-modal">{% if github.repository %}Webhook einrichten{% else %}Repository verknüpfen{% endif %}</button>
+</div>
+{% endif %}
+
 {% with counts=overview.stage_counts base=request.path|add:"backlog/" %}
 <div class="overview-tiles">
     <a class="overview-tile" href="{{ base }}?status=open"><span class="ticket-status-dot is-open" aria-hidden="true"></span><strong>{{ counts.open|default:0 }}</strong><span>Offen</span></a>

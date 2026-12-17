@@ -45,13 +45,6 @@ credential: it appears only here, on the owner's own page.
                     <input type="hidden" name="return_to" value="{{ request.path }}">
                     <button class="ghost-button" type="submit"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Secret neu erzeugen</button>
                 </form>
-                <form method="post" action="{% url 'tasks' %}" data-confirm="Verknüpfung mit {{ repository.full_name }} lösen? Bereits angezeigte Commits und Pull Requests bleiben an den Tickets." data-no-soft>
-                    {% csrf_token %}
-                    <input type="hidden" name="form_name" value="project_github_remove">
-                    <input type="hidden" name="task_list_id" value="{{ project.pk }}">
-                    <input type="hidden" name="return_to" value="{{ request.path }}">
-                    <button class="ghost-button is-danger" type="submit"><i class="fa-solid fa-link-slash" aria-hidden="true"></i> Verknüpfung lösen</button>
-                </form>
             </div>
         </section>
         {% endif %}

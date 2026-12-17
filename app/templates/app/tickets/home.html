@@ -74,6 +74,7 @@
         <input type="hidden" name="return_to" value="{{ request.path }}">
         <label>Name {{ task_list_form.name }}</label>
         <label>Schlüssel {{ task_list_form.key }}</label>
+        <label>GitHub-Repository {{ task_list_form.repository }}</label>
         <fieldset class="task-color-grid">
             <legend class="visually-hidden">Farbe</legend>
             {% for value, label in task_list_form.fields.color.choices %}

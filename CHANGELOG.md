@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Der verknüpfte Pull Request steht jetzt mit Status und Button „PR öffnen“ oben auf der Ticketseite und mit Nummer auf der Board-Karte. PRs lassen sich von Hand verknüpfen und lösen. Neue Projekte brauchen ein GitHub-Repository; bei bestehenden weist die Projektübersicht darauf hin, wenn Repository oder Webhook fehlen (LUNORA-152).
 - Tickets: Die Zeitachse zeigt Abhängigkeiten als Pfeile und hebt Terminkonflikte rot hervor. Bevor ein noch blockiertes Ticket auf „In Arbeit“ wandert, fragt Lunora nach, und der Dialog zum Sprint-Start nennt Blocker, die noch im Backlog liegen (LUNORA-141).
 - Papierkorb: Verträge, Kontakte, Ausleihen, Lesezeichen, Wunschlisten, Retros, UML-Diagramme und Whiteboards landen beim Löschen jetzt 30 Tage im Papierkorb und lassen sich samt Inhalt wiederherstellen (LUNORA-148).
 - Installierte App: Langes Drücken auf das App-Icon führt jetzt auch direkt zu Ticket-Board und Einkaufszettel. Abgeschaltete Funktionen tauchen dort nicht mehr auf (LUNORA-149).

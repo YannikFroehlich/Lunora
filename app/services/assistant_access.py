@@ -849,16 +849,18 @@ TOOLS += [
         "title": "Projekt anlegen",
         "description": (
             "Legt ein Projekt an. Ohne key bildet Lunora den Schlüssel aus dem Namen; mit ihm beginnen "
-            "alle Ticket-Schlüssel (z. B. LUNORA-1). Der Schlüssel lässt sich später nicht ändern."
+            "alle Ticket-Schlüssel (z. B. LUNORA-1). Der Schlüssel lässt sich später nicht ändern. "
+            "Jedes Projekt gehört zu einem GitHub-Repository."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "name": {"type": "string", "description": "Projektname"},
                 "key": {"type": "string", "description": "2–10 Großbuchstaben oder Ziffern, z. B. „HAUS“"},
+                "repository": {"type": "string", "description": "GitHub-Repository als „besitzer/name“"},
                 "color": _COLOR_ARGUMENT,
             },
-            "required": ["name"],
+            "required": ["name", "repository"],
         },
         "annotations": {**_WRITES, "idempotentHint": False},
     },
@@ -2270,7 +2272,7 @@ def _ticket_get(user, arguments):
             f"- {item['label']} {item['other'].key} [{item['status_name']}] {item['other'].title}"
             for item in links
         ]
-    dev_items = list(task.dev_items.all())
+    dev_items = list(task.dev_items.filter(dismissed=False))
     if dev_items:
         lines += ["", "Entwicklung (GitHub):"]
         for item in dev_items:
@@ -2519,13 +2521,19 @@ def _color_argument(arguments):
 
 def _project_create(user, arguments):
     name, key = arguments.get("name"), arguments.get("key") or ""
-    if not isinstance(name, str) or not isinstance(key, str):
-        raise ToolError("name und key müssen Text sein.")
+    repository = arguments.get("repository") or ""
+    if not all(isinstance(value, str) for value in (name, key, repository)):
+        raise ToolError("name, key und repository müssen Text sein.")
     try:
-        project = create_task_list(user, name=name, color=_color_argument(arguments), key=key)
+        project = create_task_list(
+            user, name=name, repository=repository, color=_color_argument(arguments), key=key
+        )
     except ValidationError as error:
         raise ToolError(" ".join(error.messages)) from error
-    return f"Projekt {project.key} „{project.name}“ angelegt; seine Tickets heißen {project.key}-1, {project.key}-2 …"
+    return (
+        f"Projekt {project.key} „{project.name}“ angelegt; seine Tickets heißen {project.key}-1, "
+        f"{project.key}-2 … Den GitHub-Webhook richtet der Nutzer in der Projektübersicht unter „GitHub“ ein."
+    )
 
 
 def _project_update(user, arguments):

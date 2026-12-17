@@ -8,11 +8,16 @@ ticket keys (``LUNORA-12``, any case) become ``TicketDevItem`` rows on those tic
 ``auto_status`` on, a merge into ``test_branch`` moves the named tickets to In Test and one into
 ``release_branch`` to Erledigt, never backwards; those changes land in the history as GitHub's.
 
+A pull request can also be linked or unlinked by hand (``link_pull_request``, LUNORA-152); its state
+then follows the webhook like any other. Title and state of one linked by hand are read once from
+GitHub's public API, which answers only for public repositories.
+
 The secret is a credential: it is shown only to the project owner and never logged or exported.
 """
 
 import hashlib
 import hmac
+import json
 import re
 import secrets
 from datetime import UTC, datetime
@@ -20,14 +25,23 @@ from urllib.parse import quote
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from app.models import ProjectRepository, Task, TaskList, TicketDevItem, TicketEvent
+from app.services.safe_fetch import FetchError, fetch, read_capped
 from app.services.tasks import _apply_task_status, visible_tasks
 
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9_.-]{1,100}$")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
 GITHUB_URL_PREFIX = "https://github.com/"
+GITHUB_API_PREFIX = "https://api.github.com/"
+MAX_API_BYTES = 1024 * 1024
+# What "PR verknüpfen" takes: 296, #296, owner/name#296 or the pull request's address.
+PULL_PATTERN = re.compile(
+    r"^(?:#|(?:https://github\.com/)?(?P<repository>[A-Za-z0-9-]+/[A-Za-z0-9_.-]+)(?:/pull/|#))?"
+    r"(?P<number>[1-9]\d{0,8})(?:[/?#].*)?$"
+)
 # The events the webhook needs ("Let me select individual events" on GitHub).
 WEBHOOK_EVENTS = ("push", "pull_request", "create", "delete")
 # A push carries at most 20 commits with details; a forced long history is cut here.
@@ -54,12 +68,18 @@ def _clean_branch(value, label):
     return branch
 
 
+def clean_repository_name(value):
+    """``owner/name`` from what was typed, also from the repository's address."""
+    name = (value or "").strip().removeprefix(GITHUB_URL_PREFIX).strip("/").removesuffix(".git")
+    if not REPOSITORY_PATTERN.match(name):
+        raise ValidationError("Bitte das GitHub-Repository als „besitzer/name“ angeben.")
+    return name
+
+
 def save_repository(user, project_id, *, full_name, auto_status=False, test_branch="", release_branch=""):
     """Link (or change) the GitHub repository of one of the user's own projects."""
     project = TaskList.objects.get(owner=user, pk=project_id)
-    name = (full_name or "").strip().removeprefix(GITHUB_URL_PREFIX).removesuffix(".git").strip("/")
-    if not REPOSITORY_PATTERN.match(name):
-        raise ValidationError("Bitte das Repository als „besitzer/name“ angeben.")
+    name = clean_repository_name(full_name)
     test = _clean_branch(test_branch, "Test-Branch")
     release = _clean_branch(release_branch, "Release-Branch")
     if test and test == release:
@@ -67,6 +87,10 @@ def save_repository(user, project_id, *, full_name, auto_status=False, test_bran
     repository, created = ProjectRepository.objects.get_or_create(
         project=project, defaults={"full_name": name, "webhook_secret": new_secret()}
     )
+    if repository.full_name.lower() != name.lower():
+        # The new repository has no webhook yet, so the project says so again.
+        repository.last_delivery_at = None
+        repository.last_event = ""
     repository.full_name = name
     repository.auto_status = bool(auto_status)
     repository.test_branch = test
@@ -80,11 +104,6 @@ def regenerate_secret(user, project_id):
     repository.webhook_secret = new_secret()
     repository.save(update_fields=["webhook_secret"])
     return repository
-
-
-def remove_repository(user, project_id):
-    """Unlink the repository. The commits and pull requests already on tickets stay there."""
-    return ProjectRepository.objects.filter(project__owner=user, project_id=project_id).delete()[0] > 0
 
 
 def signature_valid(secret, body, header):
@@ -251,12 +270,8 @@ def _handle_ref(repository, payload, *, deleted):
     return {"linked": _link_branch(repository, branch, numbers, payload), "moved": 0}
 
 
-def _handle_pull_request(repository, payload):
-    pull = payload.get("pull_request")
-    if not isinstance(pull, dict) or not pull.get("number"):
-        return {"linked": 0, "moved": 0}
-    head = _text((pull.get("head") or {}).get("ref"), 200)
-    base = _text((pull.get("base") or {}).get("ref"), 200)
+def _pull_fields(pull):
+    """The TicketDevItem fields of a pull request as GitHub's webhook and API describe it."""
     if pull.get("merged"):
         state = TicketDevItem.STATE_MERGED
     elif pull.get("state") == "closed":
@@ -265,38 +280,124 @@ def _handle_pull_request(repository, payload):
         state = TicketDevItem.STATE_DRAFT
     else:
         state = TicketDevItem.STATE_OPEN
-    url = _github_url(pull.get("html_url"))
-    if not url:
+    return {
+        "title": _text(pull.get("title"), 300),
+        "url": _github_url(pull.get("html_url")),
+        "state": state,
+        "branch": _text((pull.get("head") or {}).get("ref"), 200),
+        "base_branch": _text((pull.get("base") or {}).get("ref"), 200),
+        "author": _text((pull.get("user") or {}).get("login"), 100),
+        "occurred_at": _when(pull.get("merged_at") or pull.get("updated_at") or pull.get("created_at")),
+    }
+
+
+def _handle_pull_request(repository, payload):
+    pull = payload.get("pull_request")
+    if not isinstance(pull, dict) or not pull.get("number"):
         return {"linked": 0, "moved": 0}
-    numbers = ticket_numbers(
-        repository.project.key, pull.get("title"), str(pull.get("body") or "")[:20000], head
+    fields = _pull_fields(pull)
+    if not fields["url"]:
+        return {"linked": 0, "moved": 0}
+    project = repository.project
+    ref = str(pull["number"])[:20]
+    named = _tickets(
+        repository,
+        ticket_numbers(project.key, pull.get("title"), str(pull.get("body") or "")[:20000], fields["branch"]),
     )
-    tasks = _tickets(repository, numbers)
     linked = 0
-    for task in tasks:
+    for task in named:
         _, created = TicketDevItem.objects.update_or_create(
-            task=task,
-            kind=TicketDevItem.KIND_PULL,
-            ref=str(pull["number"])[:20],
-            defaults={
-                "title": _text(pull.get("title"), 300),
-                "url": url,
-                "state": state,
-                "branch": head,
-                "base_branch": base,
-                "author": _text((pull.get("user") or {}).get("login"), 100),
-                "occurred_at": _when(
-                    pull.get("merged_at") or pull.get("updated_at") or pull.get("created_at")
-                ),
-            },
+            task=task, kind=TicketDevItem.KIND_PULL, ref=ref, defaults=fields
         )
         linked += int(created)
+    # Every ticket showing this pull request follows it, also one that no longer names it.
+    items = TicketDevItem.objects.filter(
+        task__task_list=project, kind=TicketDevItem.KIND_PULL, ref=ref, url__iexact=fields["url"]
+    )
+    items.update(**fields, updated_at=timezone.now())
     moved = 0
-    if payload.get("action") == "closed" and state == TicketDevItem.STATE_MERGED:
-        stage = _target_stage(repository, base)
+    if payload.get("action") == "closed" and fields["state"] == TicketDevItem.STATE_MERGED:
+        stage = _target_stage(repository, fields["base_branch"])
         if stage:
-            moved = len(advance_tickets(tasks, stage))
+            # Linked by hand counts like being named; unlinked by hand doesn't move.
+            moving = items.filter(Q(manual=True) | Q(task__in=named), dismissed=False)
+            tasks = visible_tasks(project.owner).filter(pk__in=moving.values("task_id"))
+            moved = len(advance_tickets(list(tasks), stage))
     return {"linked": linked, "moved": moved}
+
+
+def _fetch_pull(full_name, number):
+    """The pull request from GitHub's public API, or None (private repository, GitHub down)."""
+    try:
+        body = fetch(
+            f"{GITHUB_API_PREFIX}repos/{full_name}/pulls/{number}",
+            lambda response: read_capped(response, MAX_API_BYTES, "Die Antwort von GitHub ist zu groß."),
+            user_agent="Lunora",
+            accept="application/vnd.github+json",
+            server="GitHub",
+        )
+        pull = json.loads(body)
+    except (FetchError, ValueError):
+        return None
+    return pull if isinstance(pull, dict) and pull.get("number") == number else None
+
+
+def _own_ticket(user, task_id):
+    task_id = task_id if str(task_id).isdigit() else 0
+    return (
+        Task.objects.filter(user=user, pk=task_id, number__isnull=False)
+        .select_related("task_list__repository")
+        .first()
+    )
+
+
+def _record_pull(task, actor, *, added="", removed=""):
+    TicketEvent.objects.create(task=task, actor=actor, field="link", old_value=removed, new_value=added)
+
+
+def link_pull_request(user, task_id, value):
+    """Link a pull request of the project's repository to the user's own ticket by hand."""
+    task = _own_ticket(user, task_id)
+    if task is None:
+        raise ValidationError("Ticket nicht gefunden.")
+    repository = getattr(task.task_list, "repository", None)
+    if repository is None:
+        raise ValidationError("Verknüpfe das Projekt zuerst mit einem GitHub-Repository.")
+    match = PULL_PATTERN.match((value or "").strip())
+    if not match:
+        raise ValidationError("Bitte die Nummer oder den Link des Pull Requests angeben.")
+    if match["repository"] and match["repository"].lower() != repository.full_name.lower():
+        raise ValidationError(f"Der Pull Request muss aus {repository.full_name} sein.")
+    ref = match["number"]
+    if task.dev_items.filter(kind=TicketDevItem.KIND_PULL, ref=ref, dismissed=False).exists():
+        raise ValidationError(f"PR #{ref} ist schon mit {task.key} verknüpft.")
+    pull = _fetch_pull(repository.full_name, int(ref))
+    fields = _pull_fields(pull) if pull else {}
+    if not fields.get("url"):
+        fields["url"] = f"{GITHUB_URL_PREFIX}{repository.full_name}/pull/{ref}"
+    with transaction.atomic():
+        item, _ = TicketDevItem.objects.update_or_create(
+            task=task,
+            kind=TicketDevItem.KIND_PULL,
+            ref=ref,
+            defaults={**fields, "manual": True, "dismissed": False},
+        )
+        _record_pull(task, user, added=f"PR #{ref}")
+    return item
+
+
+def unlink_pull_request(user, task_id, ref):
+    """Take a pull request off the user's own ticket, for good: the webhook doesn't link it again."""
+    task = _own_ticket(user, task_id)
+    if task is None:
+        return False
+    with transaction.atomic():
+        changed = task.dev_items.filter(
+            kind=TicketDevItem.KIND_PULL, ref=str(ref or ""), dismissed=False
+        ).update(dismissed=True, manual=False)
+        if changed:
+            _record_pull(task, user, removed=f"PR #{ref}")
+    return bool(changed)
 
 
 HANDLERS = {
@@ -320,16 +421,48 @@ def handle_delivery(repository, event, payload):
         else:
             with transaction.atomic():
                 result = {"status": "ok", **HANDLERS[event](repository, payload)}
-    repository.last_delivery_at = timezone.now()
-    repository.last_event = _text(event, 40)
-    repository.save(update_fields=["last_delivery_at", "last_event"])
+    if result["status"] != "other_repository":
+        repository.last_delivery_at = timezone.now()
+        repository.last_event = _text(event, 40)
+        repository.save(update_fields=["last_delivery_at", "last_event"])
     return result
 
 
+def sorted_pulls(pulls, repository):
+    """The ticket's own pull request first: a release names many tickets and comes after it, one
+    closed without a merge last. Otherwise the given order (newest first)."""
+    release_branch = repository.release_branch if repository else ""
+    return sorted(
+        pulls,
+        key=lambda item: (
+            item.state == TicketDevItem.STATE_CLOSED,
+            bool(release_branch) and item.base_branch == release_branch,
+        ),
+    )
+
+
+def with_pulls(tickets):
+    """Prefetch what ``card_pull`` needs for a whole board."""
+    pulls = TicketDevItem.objects.filter(kind=TicketDevItem.KIND_PULL, dismissed=False)
+    return tickets.select_related("task_list__repository").prefetch_related(
+        Prefetch("dev_items", queryset=pulls, to_attr="pull_items")
+    )
+
+
+def card_pull(ticket):
+    """The pull request a board card shows, and how many more there are."""
+    pulls = getattr(ticket, "pull_items", None)
+    if not pulls:
+        return None
+    first = sorted_pulls(pulls, getattr(ticket.task_list, "repository", None))[0]
+    return {"item": first, "more": len(pulls) - 1}
+
+
 def dev_items_context(task):
-    """The ticket page's "Entwicklung" block: pull requests, branches and the latest commits."""
-    items = list(task.dev_items.all())
-    pulls = [item for item in items if item.kind == TicketDevItem.KIND_PULL]
+    """The ticket page's pull requests, and its "Entwicklung" block: branches and latest commits."""
+    items = [item for item in task.dev_items.all() if not item.dismissed]
+    repository = getattr(task.task_list, "repository", None) if task.task_list_id else None
+    pulls = sorted_pulls([item for item in items if item.kind == TicketDevItem.KIND_PULL], repository)
     branches = [item for item in items if item.kind == TicketDevItem.KIND_BRANCH]
     commits = [item for item in items if item.kind == TicketDevItem.KIND_COMMIT]
     return {
@@ -337,5 +470,5 @@ def dev_items_context(task):
         "branches": branches,
         "commits": commits,
         "commit_count": len(commits),
-        "any": bool(items),
+        "any": bool(branches or commits),
     }
