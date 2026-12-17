@@ -806,30 +806,7 @@
   /* On small screens the sidebar turns into a strip of views above the page. */
   .tickets-sidebar {
     position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 8px;
-  }
-
-  .tickets-switcher {
-    flex: 1 1 100%;
-  }
-
-  .tickets-nav-title,
-  .tickets-nav-group.is-projects,
-  .tickets-nav-group.is-foot {
-    display: none;
-  }
-
-  .tickets-nav-group {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .tickets-nav-group > a > span {
-    flex: none;
+    padding: 6px;
   }
 }
 
@@ -4745,8 +4722,8 @@ a.tickets-project-card-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
-    padding: 12px 12px 12px 8px;
+    gap: 6px 8px;
+    padding: 10px 10px 10px 32px;
     border-bottom: 1px solid var(--yf-line);
   }
 
@@ -4771,7 +4748,8 @@ a.tickets-project-card-head {
   /* Checkbox, key and the row's menu on top, the title on a line of its own, the rest below. */
   .backlog-table:not(.is-epics) .is-check {
     order: 0;
-    width: auto;
+    width: 16px;
+    margin-left: -24px;
   }
 
   .backlog-table:not(.is-epics) tbody td:nth-child(2) {
@@ -4786,10 +4764,20 @@ a.tickets-project-card-head {
   }
 
   .backlog-table:not(.is-epics) tbody th {
+    display: contents;
+  }
+
+  .backlog-table:not(.is-epics) .backlog-title {
     order: 3;
     flex: 1 1 100%;
-    padding-left: 30px;
     font-size: var(--text-md);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  /* Points and labels follow status, priority, person and due date on the line below the title. */
+  .backlog-table:not(.is-epics) tbody th > :not(.backlog-title) {
+    order: 5;
   }
 
   .backlog-table:not(.is-epics) tbody td {
@@ -4801,42 +4789,9 @@ a.tickets-project-card-head {
     color: var(--color-muted);
   }
 
-  .backlog-table:not(.is-epics) tbody td:nth-child(4) {
-    margin-left: 30px;
-  }
-
   /* An empty "–" cell says nothing once the column heads are gone. */
   .backlog-table:not(.is-epics) tbody td:has(> .ticket-muted:only-child) {
     display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  /* The views strip stays one line that scrolls sideways instead of taking half the screen. */
-  .tickets-sidebar {
-    flex-wrap: nowrap;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-
-  .tickets-nav-group {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .tickets-nav-group + .tickets-nav-group {
-    padding-left: 4px;
-    border-left: 1px solid var(--yf-line);
-  }
-
-  .tickets-nav-group > a {
-    flex: none;
-    gap: 8px;
-  }
-
-  .tickets-nav-group > a > span {
-    overflow: visible;
   }
 }
 
@@ -4861,28 +4816,8 @@ a.tickets-project-card-head {
 }
 
 @media (max-width: 560px) {
-  .tickets-head-actions {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .tickets-head-actions > :is(a, button) {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
   .ticket-page-title h1 {
     font-size: var(--text-xl);
-  }
-
-  /* "Link kopieren" keeps its name for screen readers but shows only the icon. */
-  .ticket-page-head [data-copy-label] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   /* All five statuses stay on one row: the dot above a small label. */
@@ -5002,23 +4937,9 @@ a.tickets-project-card-head {
   border-radius: var(--radius-xs);
 }
 
-/* Phones and tablets (LUNORA-39): column chips above the board, a fade where a strip goes on. */
+/* Phones and tablets (LUNORA-39): column chips above the board. */
 .ticket-column-jump {
   display: none;
-}
-
-@media (max-width: 900px) {
-  .tickets-sidebar[data-more-after] {
-    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-  }
-
-  .tickets-sidebar[data-more-before] {
-    mask-image: linear-gradient(to right, transparent, #000 48px);
-  }
-
-  .tickets-sidebar[data-more-before][data-more-after] {
-    mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
-  }
 }
 
 @media (min-width: 721px) and (max-width: 1100px) {
@@ -6054,4 +5975,332 @@ a.tickets-project-card-head {
 .ticket-reaction-option:hover {
   background: var(--surface-control-hover);
   transform: scale(1.15);
+}
+
+/* Phones and tablets (LUNORA-151): rare actions and the rest of the navigation move into a sheet at
+   the bottom of the screen. On larger screens the wrapper has no box, so its content stays in the row. */
+.tickets-sheet {
+  display: contents;
+  color: inherit;
+}
+
+.tickets-sheet-label,
+.tickets-fold-toggle,
+.tickets-head-actions > .tickets-sheet-toggle,
+.tickets-nav-group > .tickets-sheet-toggle,
+.tickets-filters > .tickets-filters-toggle {
+  display: none;
+}
+
+.tickets-filters-more {
+  display: contents;
+}
+
+@media (max-width: 900px) {
+  .tickets-sheet {
+    display: none;
+  }
+
+  .tickets-sheet:popover-open {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: min(100%, 560px);
+    max-height: 80dvh;
+    margin: 0 auto;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--yf-line-2);
+    border-bottom: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface-panel-solid);
+    box-shadow: var(--yf-shadow);
+    color: var(--color-text);
+    font-size: var(--text-md);
+  }
+
+  .tickets-sheet::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+  }
+
+  .tickets-sheet-label {
+    display: inline;
+  }
+
+  .tickets-head-actions > .tickets-sheet-toggle {
+    display: inline-flex;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  /* Actions as plain rows. */
+  #tickets-head-more :is(.ghost-button, .ticket-card-menu-list a, .ticket-duplicate-popover button) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--text-md);
+  }
+
+  #tickets-head-more :is(.ghost-button, .ticket-card-menu-list a, .ticket-duplicate-popover button):hover {
+    background: var(--surface-control-hover);
+  }
+
+  #tickets-head-more :is(a, button, summary) > i {
+    width: 18px;
+    text-align: center;
+  }
+
+  #tickets-head-more :is(.ticket-card-menu-list, .ticket-duplicate-popover) {
+    position: static;
+    padding: 0 0 0 18px;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* Views strip: Board, Backlog, Zeitachse and "Mehr" share the width. */
+  .tickets-sidebar > .tickets-nav-group {
+    flex-direction: row;
+  }
+
+  .tickets-sidebar > .tickets-nav-group > .tickets-nav-title {
+    display: none;
+  }
+
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) {
+    display: flex;
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+  }
+
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) > span {
+    flex: none;
+  }
+
+  /* The open page sits behind "Mehr". */
+  .tickets-sidebar:has(#tickets-nav-more [aria-current="page"]) .tickets-sheet-toggle {
+    background: var(--surface-control-hover);
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  #tickets-nav-more .tickets-nav-group {
+    flex: none;
+  }
+
+  #tickets-nav-more .tickets-nav-group + .tickets-nav-group {
+    margin-top: 10px;
+  }
+
+  #tickets-nav-more .tickets-nav-group > :is(a, .tickets-nav-button) {
+    min-height: 44px;
+  }
+
+  #tickets-nav-more .tickets-starred-menu > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 1100px) {
+  /* One column: the details come right after the description instead of below the comments. */
+  .ticket-page-main {
+    display: contents;
+  }
+
+  .ticket-page-grid > .ticket-details {
+    order: -1;
+  }
+
+  #ticket-description {
+    order: -2;
+  }
+}
+
+@media (max-width: 720px) {
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) > i {
+    display: none;
+  }
+
+  .tickets-head-row {
+    gap: 4px 8px;
+  }
+
+  .tickets-head-row h1 {
+    font-size: var(--text-xl);
+  }
+
+  .tickets-head-meta {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  /* Folded parts: tickets.js keeps the open ones in <html data-tickets-open="…">. */
+  .tickets-fold-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+
+  .tickets-fold-toggle > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tickets-fold-toggle > i {
+    font-size: var(--text-2xs);
+    transition: transform 0.15s ease;
+  }
+
+  .tickets-fold-toggle[aria-expanded="true"] > i {
+    transform: rotate(180deg);
+  }
+
+  .tickets-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .tickets-filters > .tickets-filters-toggle {
+    display: inline-flex;
+    min-height: 36px;
+  }
+
+  .tickets-filters-toggle small {
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .tickets-filters-more {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tickets-filters-hint {
+    display: none;
+  }
+
+  .sprint-banner {
+    padding: 4px 12px;
+  }
+
+  .sprint-switcher {
+    padding-block: 6px;
+  }
+
+  .sprint-banner-info {
+    flex: 1;
+  }
+
+  .sprint-banner-row > .sprint-burndown {
+    flex: 1 1 100%;
+  }
+
+  .sprint-banner-side {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    margin: 0 0 8px;
+  }
+
+  .ticket-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    padding-block: 10px;
+  }
+
+  .ticket-details > h2 {
+    margin: 0;
+  }
+
+  .ticket-details > .tickets-fold-toggle {
+    flex: 1;
+  }
+
+  .ticket-details > :is(dl, .ticket-dev, .ticket-details-foot) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  html:not([data-tickets-open~="filters"]) .tickets-filters-more,
+  html:not([data-tickets-open~="sprint"])
+    .sprint-banner
+    :is(.sprint-burndown, .sprint-banner-side, .sprint-goal, .sprint-pill:not(.is-alert)),
+  html:not([data-tickets-open~="details"]) .ticket-details > :is(dl, .ticket-dev, .ticket-details-foot) {
+    display: none;
+  }
+
+  .sprint-box {
+    padding: 12px 10px;
+  }
+
+  /* The line above it says the same in numbers. */
+  .sprint-box-title .ticket-progress {
+    display: none;
+  }
+
+  .timeline-toolbar {
+    gap: 8px;
+  }
+
+  .timeline-toolbar .project-timeline-nav .ghost-button {
+    padding-inline: 12px;
+  }
+
+  .timeline-toolbar .ticket-segmented {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .timeline-toolbar .ticket-segmented a {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* A phone-wide backlog row shows the person as avatar only, so everything fits on one line. */
+@container (max-width: 480px) {
+  .backlog-person {
+    gap: 0;
+    font-size: 0;
+  }
 }
