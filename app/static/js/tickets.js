@@ -1034,20 +1034,12 @@ document.addEventListener("change", (event) => {
     });
   });
 
-  const markOverflow = (element) => {
-    const max = element.scrollWidth - element.clientWidth;
-    element.toggleAttribute("data-more-before", max > 1 && element.scrollLeft > 1);
-    element.toggleAttribute("data-more-after", max > 1 && element.scrollLeft < max - 1);
-  };
-  const markAllOverflow = () => document.querySelectorAll("[data-overflow-hint]").forEach(markOverflow);
-
   let frame = 0;
   document.addEventListener(
     "scroll",
     (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.matches("[data-overflow-hint]")) markOverflow(target);
       if (target.matches(".ticket-board-scroll")) {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(markCurrentColumn);
@@ -1055,13 +1047,9 @@ document.addEventListener("change", (event) => {
     },
     true,
   );
-  const refresh = () => {
-    markAllOverflow();
-    markCurrentColumn();
-  };
-  window.addEventListener("resize", refresh);
-  document.addEventListener("lunora:soft-update", refresh);
-  refresh();
+  window.addEventListener("resize", markCurrentColumn);
+  document.addEventListener("lunora:soft-update", markCurrentColumn);
+  markCurrentColumn();
 })();
 
 // Timeline on phones (LUNORA-40): the chart is wider than the screen, so it opens scrolled to today
@@ -2715,4 +2703,30 @@ document.addEventListener("change", (event) => {
     },
     { capture: true },
   );
+})();
+
+// Phones fold the filters, the sprint bar and a ticket's details (LUNORA-151). What is open sits on
+// <html>, outside every soft region, so it survives their swaps; another page starts folded again.
+(() => {
+  const root = document.documentElement;
+  const open = new Set();
+  const sync = () => {
+    root.dataset.ticketsOpen = [...open].join(" ");
+    document.querySelectorAll("[data-tickets-fold]").forEach((button) => {
+      button.setAttribute("aria-expanded", String(open.has(button.dataset.ticketsFold)));
+    });
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-tickets-fold]");
+    if (!button) return;
+    const name = button.dataset.ticketsFold;
+    if (!open.delete(name)) open.add(name);
+    sync();
+  });
+  let page = window.location.pathname;
+  document.addEventListener("lunora:soft-update", () => {
+    if (window.location.pathname !== page) open.clear();
+    page = window.location.pathname;
+    sync();
+  });
 })();

@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Bereich auf dem Handy: Board, Backlog, Zeitachse und Ticketseite zeigen die Tickets jetzt schon auf dem ersten Bildschirm. Seltene Aktionen stecken hinter „…“, die übrige Navigation samt Projekten hinter „Mehr“. Filter (mit Anzahl der aktiven), Sprint-Leiste und Ticket-Details sind eingeklappt, die Details stehen direkt unter der Beschreibung, und Backlog-Zeilen haben Status, Priorität, Person, Fälligkeit und Punkte in einer Zeile (LUNORA-151).
 - Offline-Seiten: Läuft die Anmeldung ab, speichert die installierte App die Login-Seite nicht mehr anstelle der eigentlichen Seite (LUNORA-143).
 - Einkaufszettel: Offline abgehakte Artikel bleiben nicht mehr hängen, wenn der Server eine Änderung dauerhaft ablehnt; ein Hinweis nennt, wie viele nicht gespeichert wurden. Nach einer neuen Anmeldung werden wartende Änderungen mit frischem Token gesendet, und bei abgelaufener Sitzung gehen sie nicht mehr verloren (LUNORA-144).
 - Planning Poker: Ein Doppelklick auf „Link kopieren“ lässt den Knopf nicht mehr dauerhaft auf „Link kopiert“ stehen (LUNORA-145).

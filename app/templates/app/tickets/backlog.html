@@ -8,6 +8,7 @@
     <div class="tickets-head-row">
         <h1>Backlog</h1>
         <div class="tickets-head-actions">
+            <div class="tickets-sheet" id="tickets-head-more" popover>
             <details class="backlog-csv-menu details-menu">
                 <summary class="ghost-button" title="CSV-Export und -Import"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV</summary>
                 <div class="ticket-card-menu-list">
@@ -16,7 +17,9 @@
                 </div>
             </details>
             <button class="ghost-button" type="button" commandfor="sprint-create" command="show-modal"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Sprint erstellen</button>
+            </div>
             {% include "app/tickets/partials/create_button.html" %}
+            <button class="ghost-button tickets-sheet-toggle" type="button" popovertarget="tickets-head-more" aria-label="Weitere Aktionen"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
         </div>
     </div>
 </header>

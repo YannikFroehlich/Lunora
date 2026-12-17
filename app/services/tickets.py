@@ -613,7 +613,7 @@ def board_filters(user, projects, params):
         worker = ticket.assignee or ticket.user
         people.setdefault(worker.pk, worker)
     status = params.get("status") or ""
-    return {
+    filters = {
         "q": (params.get("q") or "").strip()[:100],
         "person": params.get("person") or "",
         "epic": params.get("epic") or "",
@@ -643,6 +643,9 @@ def board_filters(user, projects, params):
         ),
         "several_projects": len(projects) > 1,
     }
+    # For the phone's folded filter bar; the search field stays visible there.
+    filters["active_count"] = sum(bool(filters[key]) for key in FILTER_KEYS if key != "q")
+    return filters
 
 
 def is_filtered(filters):

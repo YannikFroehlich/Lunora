@@ -748,6 +748,10 @@ class ProjectBoardTests(TestCase):
 
         page = self.client.get("/tickets/?project=LUNORA&blocked=1")
         self.assertContains(page, 'name="blocked" value="1" checked')
+        # The phone's folded filter bar says how many filters are on; the search stays visible there.
+        self.assertContains(page, '<small>1<span class="visually-hidden"> aktiv</span></small>', html=True)
+        board = ticket_board(self.user, [self.project], {"q": "x", "kind": "bug", "priority": "high"})
+        self.assertEqual(board["filters"]["active_count"], 2)
         self.assertContains(page, f'<option value="{release.pk}" >1.0</option>', html=False)
         backlog = self.client.get("/tickets/backlog/?project=LUNORA&status=in_review%2Cin_test")
         self.assertContains(

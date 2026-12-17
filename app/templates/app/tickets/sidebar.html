@@ -1,13 +1,16 @@
 {# The ticket area's sidebar: the shared views with counts, every project (a link filters the current view to it) and the Eingang. #}
 {% with project=sidebar.project active=sidebar.active counts=sidebar.counts %}
-<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region data-overflow-hint>
+<nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region>
     <div class="tickets-nav-group">
         <span class="tickets-nav-title">Ansichten</span>
         <a href="{% url 'tickets_home' %}" {% if active == "board" %}aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span></a>
         <a href="{% url 'tickets_backlog' %}" {% if active == "backlog" %}aria-current="page"{% endif %}><i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog</span></a>
         <a href="{% url 'tickets_timeline' %}" {% if active == "timeline" %}aria-current="page"{% endif %}><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i><span>Zeitachse</span></a>
+        <button type="button" class="tickets-nav-button tickets-sheet-toggle" popovertarget="tickets-nav-more"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span>Mehr</span></button>
     </div>
 
+    {# Below 900 px everything but the three views opens as a sheet behind "Mehr" (LUNORA-151). #}
+    <div class="tickets-sheet" id="tickets-nav-more" popover>
     <div class="tickets-nav-group">
         <span class="tickets-nav-title">Tickets</span>
         <a href="{% url 'tasks' %}" {% if active == "inbox" %}aria-current="page"{% endif %}><i class="fa-solid fa-inbox" aria-hidden="true"></i><span>Eingang</span><small>{{ counts.inbox }}</small></a>
@@ -114,6 +117,7 @@
         {% if ticket_label_form %}<button type="button" class="tickets-nav-button" commandfor="ticket-labels-manage" command="show-modal"><i class="fa-solid fa-tags" aria-hidden="true"></i><span>Labels</span>{% if ticket_labels %}<small>{{ ticket_labels|length }}</small>{% endif %}</button>{% endif %}
         <a href="{% url 'task_time_report' %}"><i class="fa-regular fa-clock" aria-hidden="true"></i><span>Zeiterfassung</span></a>
         <a href="{% url 'trash' %}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Papierkorb</span></a>
+    </div>
     </div>
 </nav>
 {% endwith %}

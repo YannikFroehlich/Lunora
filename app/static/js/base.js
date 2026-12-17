@@ -1220,7 +1220,7 @@ function initBackgroundRefresh() {
       document.visibilityState !== "visible" ||
       Boolean(
         document.querySelector(
-          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], .yf-select-wrap.is-open, [data-refresh-paused]",
+          "dialog[open], form[aria-busy='true'], [data-soft-page][aria-busy='true'], .is-dragging, .has-context-menu, .context-menu:not([hidden]), details.details-menu[open], [popover]:popover-open, .yf-select-wrap.is-open, [data-refresh-paused]",
         ),
       ) ||
       Boolean(
