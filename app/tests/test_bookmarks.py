@@ -500,7 +500,7 @@ class BookmarkCleanupAndWidgetTests(TestCase):
         response = self.client.post(
             "/tools/bookmarks/?broken=1", {"form_name": "bookmark_delete_broken"}, follow=True
         )
-        self.assertContains(response, "1 nicht erreichbare Lesezeichen gelöscht.")
+        self.assertContains(response, "1 nicht erreichbare Lesezeichen in den Papierkorb gelegt.")
         self.assertFalse(Bookmark.objects.filter(pk=broken.pk).exists())
         self.assertTrue(Bookmark.objects.filter(pk__in=[working.pk, foreign.pk]).count() == 2)
 

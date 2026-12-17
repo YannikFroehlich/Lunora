@@ -6,10 +6,11 @@ from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_GET
 
 from app.forms import WishListForm, WishListItemForm
-from app.models import WishList, WishListItem, WishListReservation
+from app.models import TrashedItem, WishList, WishListItem, WishListReservation
 from app.services.notes import display_name
 from app.services.safe_fetch import FetchError
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.services.trash import trash_tool_item
 from app.services.user_preferences import format_user_datetime
 from app.services.wishlist import (
     MAX_LISTS,
@@ -30,6 +31,7 @@ from app.services.wishlist import (
     thumbnail,
 )
 from app.views.navigation import posted_id
+from app.views.trash_views import trashed_message
 
 
 @login_required
@@ -166,8 +168,9 @@ def _handle_owner_post(request, wish_list, form_name):
     elif form_name == "wish_list_unshare" and (user_id := posted_id(request, "user_id")) is not None:
         end_wish_list_share(wish_list.pk, user_id)
     elif form_name == "wish_list_delete":
-        wish_list.delete()
-        django_messages.success(request, "Wunschliste gelöscht.")
+        item = trash_tool_item(request.user, TrashedItem.KIND_WISH_LIST, wish_list.pk)
+        if item is not None:
+            trashed_message(request, item, "Wunschliste in den Papierkorb gelegt.")
         return redirect("wish_lists")
     return redirect("wish_list_detail", list_id=wish_list.pk)
 

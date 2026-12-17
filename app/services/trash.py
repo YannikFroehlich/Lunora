@@ -1,4 +1,4 @@
-"""Trash for deleted tasks, calendar events, habits, vocabulary lists and recipes.
+"""Trash for deleted tasks, calendar events and the entries of most tools.
 
 Deleting stores a Django serializer snapshot of the rows in a TrashedItem and then deletes them as
 before, so no query on the live tables needs a trash filter. Restoring re-inserts the rows with
@@ -11,19 +11,26 @@ import json
 from django.contrib.auth import get_user_model
 from django.core import serializers
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import CASCADE, Q
 from django.utils import timezone
 
 from app.models import (
+    Bookmark,
     CalendarEvent,
     CalendarEventAttendee,
     CalendarEventComment,
+    Contact,
+    Contract,
     Habit,
     HabitCheck,
+    Loan,
     MealPlanEntry,
     ProjectComponent,
     Recipe,
     Release,
+    RetroBoard,
+    RetroCardReaction,
+    RetroVote,
     Sprint,
     Task,
     TaskComment,
@@ -36,9 +43,14 @@ from app.models import (
     TicketEvent,
     TicketLink,
     TrashedItem,
+    UmlDiagram,
     VocabularyCard,
     VocabularyList,
     VocabularyListShare,
+    Whiteboard,
+    WishList,
+    WishListItemPricePoint,
+    WishListReservation,
 )
 from app.services.calendar_service import sync_event_reminders
 from app.services.notes import TRASH_RETENTION, readable_note_ids
@@ -52,6 +64,14 @@ KIND_ICONS = {
     TrashedItem.KIND_HABIT: "fa-solid fa-seedling",
     TrashedItem.KIND_VOCABULARY: "fa-solid fa-language",
     TrashedItem.KIND_RECIPE: "fa-solid fa-utensils",
+    TrashedItem.KIND_CONTRACT: "fa-solid fa-file-signature",
+    TrashedItem.KIND_CONTACT: "fa-solid fa-address-book",
+    TrashedItem.KIND_LOAN: "fa-solid fa-handshake",
+    TrashedItem.KIND_BOOKMARK: "fa-solid fa-bookmark",
+    TrashedItem.KIND_WISH_LIST: "fa-solid fa-gift",
+    TrashedItem.KIND_RETRO: "fa-solid fa-clock-rotate-left",
+    TrashedItem.KIND_UML: "fa-solid fa-diagram-project",
+    TrashedItem.KIND_WHITEBOARD: "fa-solid fa-pen-ruler",
 }
 # Each kind is gated by the flag that gates deleting it.
 KIND_FLAGS = {
@@ -60,6 +80,14 @@ KIND_FLAGS = {
     TrashedItem.KIND_HABIT: "tool_habits",
     TrashedItem.KIND_VOCABULARY: "tool_vocabulary",
     TrashedItem.KIND_RECIPE: "tool_recipes",
+    TrashedItem.KIND_CONTRACT: "tool_contracts",
+    TrashedItem.KIND_CONTACT: "tool_contacts",
+    TrashedItem.KIND_LOAN: "tool_loans",
+    TrashedItem.KIND_BOOKMARK: "tool_bookmarks",
+    TrashedItem.KIND_WISH_LIST: "tool_wishlist",
+    TrashedItem.KIND_RETRO: "tool_retro",
+    TrashedItem.KIND_UML: "tool_uml",
+    TrashedItem.KIND_WHITEBOARD: "tool_whiteboard",
 }
 
 # The deleted things themselves and the field holding their owner.
@@ -84,6 +112,39 @@ CHILDREN = {
     VocabularyCard: ("vocabulary_list_id", ()),
     VocabularyListShare: ("vocabulary_list_id", ("user_id",)),
     MealPlanEntry: ("recipe_id", ("owner_id",)),
+}
+# What trash_tool_item deletes: the model, and the rows going with it, parents before children. What a
+# row points at is checked on restore by _cut_references, so a new child only needs adding here.
+# A whiteboard's live-editing log (WhiteboardOp) stays out: open editors reload the whole board.
+TOOL_KINDS = {
+    TrashedItem.KIND_CONTRACT: (Contract, lambda contract: []),
+    TrashedItem.KIND_CONTACT: (Contact, lambda contact: []),
+    TrashedItem.KIND_LOAN: (Loan, lambda loan: []),
+    TrashedItem.KIND_UML: (UmlDiagram, lambda diagram: []),
+    TrashedItem.KIND_WISH_LIST: (
+        WishList,
+        lambda wish_list: [
+            wish_list.items.all(),
+            wish_list.shares.all(),
+            WishListItemPricePoint.objects.filter(item__wish_list=wish_list),
+            WishListReservation.objects.filter(item__wish_list=wish_list),
+        ],
+    ),
+    TrashedItem.KIND_RETRO: (
+        RetroBoard,
+        lambda board: [
+            board.cards.all(),
+            board.columns.all(),
+            board.participants.all(),
+            RetroVote.objects.filter(card__board=board),
+            RetroCardReaction.objects.filter(card__board=board),
+            board.actions.all(),
+        ],
+    ),
+    TrashedItem.KIND_WHITEBOARD: (
+        Whiteboard,
+        lambda board: [board.images.all(), board.shares.all(), board.comments.all()],
+    ),
 }
 PERSON_FIELDS = (
     "user_id",
@@ -193,8 +254,72 @@ def trash_recipe(user, recipe):
     return item
 
 
+@transaction.atomic
+def trash_tool_item(user, kind, item_id):
+    """Move the user's own contract, contact, loan, wish list, retro, diagram or whiteboard with
+    everything on it to the trash. item_count is the size of the first group of rows (items, cards)."""
+    model, related = TOOL_KINDS[kind]
+    root = model.objects.select_for_update().filter(owner=user, pk=item_id).first()
+    if root is None:
+        return None
+    groups = [list(rows) for rows in related(root)]
+    objects = [root, *(row for rows in groups for row in rows)]
+    item = _store(user, kind, str(root), objects, len(groups[0]) if groups else 1)
+    # A whiteboard's pictures stay on disk until the trash item is gone (see ticket_files.py).
+    root.delete()
+    return item
+
+
+@transaction.atomic
+def trash_bookmarks(user, bookmarks):
+    """Move the user's own bookmarks of the queryset to the trash as one item."""
+    bookmarks = list(bookmarks.filter(owner=user).select_for_update())
+    if not bookmarks:
+        return None
+    item = _store(user, TrashedItem.KIND_BOOKMARK, bookmarks[0].title, bookmarks, len(bookmarks))
+    Bookmark.objects.filter(pk__in=[bookmark.pk for bookmark in bookmarks]).delete()
+    return item
+
+
+def _cut_references(deserialized):
+    """The rows that can go back. A reference to a row that is gone does what deleting that row would
+    have done: it is cleared (SET_NULL) or takes its own row with it (CASCADE, e.g. a share)."""
+    snapshot = {(type(entry.object), entry.object.pk) for entry in deserialized}
+    existing = {}
+
+    def exists(model, pk):
+        if (model, pk) in snapshot:
+            return True
+        if (model, pk) not in existing:
+            existing[model, pk] = model.objects.filter(pk=pk).exists()
+        return existing[model, pk]
+
+    remaining = deserialized
+    while True:
+        kept = []
+        for entry in remaining:
+            obj = entry.object
+            for field in obj._meta.concrete_fields:
+                pk = getattr(obj, field.attname) if field.is_relation else None
+                if pk is None or exists(field.related_model, pk):
+                    continue
+                if field.remote_field.on_delete is CASCADE:
+                    break
+                setattr(obj, field.attname, None)
+            else:
+                kept.append(entry)
+        if len(kept) == len(remaining):
+            return kept
+        # A dropped row may be what others point at, so look again without it.
+        snapshot = {(type(entry.object), entry.object.pk) for entry in kept}
+        existing.clear()
+        remaining = kept
+
+
 def _restorable(user, item, deserialized):
     """The snapshot objects that can go back, with references to vanished rows cut."""
+    if item.kind == TrashedItem.KIND_BOOKMARK or item.kind in TOOL_KINDS:
+        return _cut_references(deserialized)
     objects = [entry.object for entry in deserialized]
     person_ids = {getattr(obj, name) for obj in objects for name in PERSON_FIELDS if getattr(obj, name, None)}
     people = set(get_user_model().objects.filter(pk__in=person_ids).values_list("pk", flat=True))
@@ -325,6 +450,12 @@ def _detail(item):
         return "Gewohnheit", f"mit {_plural(count, 'abgehaktem Tag', 'abgehakten Tagen')}"
     if item.kind == TrashedItem.KIND_VOCABULARY:
         return "Vokabelliste", f"mit {_plural(count, 'Karte', 'Karten')}"
+    if item.kind == TrashedItem.KIND_BOOKMARK and count > 1:
+        return "Lesezeichen", f"und {count - 1} weitere"
+    if item.kind == TrashedItem.KIND_WISH_LIST:
+        return "Wunschliste", f"mit {_plural(count, 'Artikel', 'Artikeln')}"
+    if item.kind == TrashedItem.KIND_RETRO:
+        return "Retro", f"mit {_plural(count, 'Karte', 'Karten')}"
     return item.get_kind_display(), ""
 
 

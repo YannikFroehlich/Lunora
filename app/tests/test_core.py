@@ -366,7 +366,17 @@ class PwaTests(TestCase):
         self.assertTrue(any("maskable" in icon.get("purpose", "") for icon in manifest["icons"]))
         self.assertEqual(
             [shortcut["short_name"] for shortcut in manifest["shortcuts"]],
-            ["Dashboard", "Notizen", "Kalender"],
+            ["Tickets", "Einkaufszettel", "Notizen", "Kalender", "Dashboard"],
+        )
+
+    def test_manifest_leaves_out_shortcuts_of_switched_off_features(self):
+        SystemSettings.objects.create(tasks_enabled=False, disabled_tools=["shopping"])
+
+        manifest = self.client.get("/site.webmanifest").json()
+
+        self.assertEqual(
+            [shortcut["short_name"] for shortcut in manifest["shortcuts"]],
+            ["Notizen", "Kalender", "Dashboard"],
         )
 
     def test_manifest_is_served_with_the_instance_name(self):

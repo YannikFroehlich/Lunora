@@ -1,5 +1,5 @@
 {# One board card; show_project adds its project's badge and name on top (when several projects are shown together). #}
-<li class="ticket-card" draggable="true" data-ticket-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.is_done %} data-ticket-done="1"{% endif %}{% if card.task.sprint_id %} data-ticket-sprint="{{ card.task.sprint_id }}"{% endif %}{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}>
+<li class="ticket-card" draggable="true" data-ticket-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.is_done %} data-ticket-done="1"{% endif %}{% if card.task.sprint_id %} data-ticket-sprint="{{ card.task.sprint_id }}"{% endif %}{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}{% if card.blocked %} data-blocked-by="{{ card.blocked }}"{% endif %}>
     {% if show_covers and card.cover_url %}
     <a class="ticket-card-cover" href="{% url 'ticket_detail' card.key %}" tabindex="-1" aria-hidden="true">
         <img src="{{ card.cover_url }}" alt="" loading="lazy" decoding="async" width="320" height="140">
@@ -13,7 +13,7 @@
         {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
         <strong>{{ card.key }}</strong>
         {% if card.resolution %}<span class="ticket-status-chip is-done is-undone">{{ card.resolution }}</span>{% endif %}
-        {% if card.blocked %}<span class="ticket-blocked" title="Wird von einem offenen Ticket blockiert"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="visually-hidden">Blockiert</span></span>{% endif %}
+        {% if card.blocked %}<span class="ticket-blocked" title="Wird noch von {{ card.blocked }} blockiert"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="visually-hidden">Wird noch von {{ card.blocked }} blockiert</span></span>{% endif %}
         {% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}
         {% include "app/tickets/partials/story_points.html" with points=card.story_points %}
         {% if card.subtask_total %}<span class="ticket-card-count{% if card.subtask_done == card.subtask_total %} is-complete{% endif %}" title="{{ card.subtask_done }} von {{ card.subtask_total }} Unteraufgaben erledigt"><i class="fa-solid fa-list-check" aria-hidden="true"></i>{{ card.subtask_done }}/{{ card.subtask_total }}<span class="visually-hidden"> Unteraufgaben erledigt</span></span>{% endif %}
@@ -31,7 +31,7 @@
                 <input type="hidden" name="form_name" value="task_status">
                 <input type="hidden" name="task_id" value="{{ card.task.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                <button type="submit" name="status" value="{{ value }}"><span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}</button>
+                <button type="submit" name="status" value="{{ value }}"{% if value == "in_progress" and card.blocked %} data-confirm="{{ card.key }} wird noch von {{ card.blocked }} blockiert. Trotzdem verschieben?"{% endif %}><span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}</button>
             </form>
             {% endif %}{% endfor %}
             {% if card.task.user_id == request.user.pk %}

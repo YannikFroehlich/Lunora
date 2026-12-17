@@ -1098,6 +1098,7 @@ def board_backlog_page(user, projects, filters, *, offset=0, limit=BACKLOG_PAGE_
         .prefetch_related("labels")[offset : offset + limit]
     )
     cards = [ticket_card(ticket, user, now) for ticket in page]
+    mark_blocked(cards)
     # A page that isn't full is the last one: no count query needed (most backlogs fit one page).
     total = offset + len(cards) if len(cards) < limit and (cards or not offset) else tickets.count()
     next_offset = offset + len(cards)
@@ -1135,9 +1136,8 @@ def ticket_board(user, projects, params, *, grouped=False):
             .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
             .prefetch_related("labels")
         )
-        blocked = blocked_ticket_ids(tickets)
         for ticket in board_annotations(tickets):
-            card = {**ticket_card(ticket, user, now), "blocked": ticket.pk in blocked}
+            card = ticket_card(ticket, user, now)
             columns[ticket.status].append(card)
             if ticket.is_done:
                 done_count += 1
@@ -1147,6 +1147,7 @@ def ticket_board(user, projects, params, *, grouped=False):
                 open_count += 1
                 if card["is_overdue"]:
                     overdue_count += 1
+        mark_blocked([card for cards in columns.values() for card in cards])
         done_this_week = tickets.filter(is_done=True, completed_at__date__gte=week_start).count()
         for stage, cards in columns.items():
             cards.sort(key=_done_order if stage == Task.STATUS_DONE else _board_order)
@@ -1222,11 +1223,13 @@ def ticket_board(user, projects, params, *, grouped=False):
         .values_list("sprint_id")
         .annotate(Count("pk"))
     )
+    blockers = backlog_blockers(planned_sprints)
     planned_items = [
         {
             "sprint": sprint,
             "meta": _sprint_meta(sprint, user, today),
             "count": planned_counts.get(sprint.pk, 0),
+            "blockers": blockers.get(sprint.pk, []),
         }
         for sprint in planned_sprints
     ]
@@ -1475,6 +1478,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
+        blocked=", ".join(item["other"].key for item in links if item["blocks_this"]),
         link_candidates=link_candidates(user, task, [item["other"].pk for item in links]),
         project_releases=list(task.task_list.releases.order_by(*NEWEST_RELEASES_FIRST))
         if task.task_list_id
@@ -1635,6 +1639,8 @@ def ticket_backlog(user, projects, params):
         for ticket in sprint_tickets:
             by_sprint.setdefault(ticket.sprint_id, []).append(ticket_card(ticket, user, now))
         order_fn = _backlog_order(sort)
+        mark_blocked([card for cards in by_sprint.values() for card in cards])
+        blockers = backlog_blockers(shown_sprints)
         for sprint in shown_sprints:
             rows = sorted(
                 by_sprint.get(sprint.pk, []), key=lambda card: (card["task"].is_done, order_fn(card))
@@ -1652,6 +1658,7 @@ def ticket_backlog(user, projects, params):
                     "total": total,
                     "percent": round(done * 100 / total) if total else 0,
                     "is_owner": sprint.owner_id == user.pk,
+                    "blockers": blockers.get(sprint.pk, []),
                     "complete_targets": [s for s in assignable_sprints if s.pk != sprint.pk]
                     if sprint.owner_id == user.pk
                     else [],
@@ -1703,6 +1710,7 @@ def ticket_backlog(user, projects, params):
         .prefetch_related("labels")
     )
     cards = sorted((ticket_card(ticket, user, now) for ticket in tickets), key=_backlog_order(sort))
+    mark_blocked(cards)
 
     epics = list(
         scope_tickets(user, projects)
@@ -2194,13 +2202,45 @@ def record_label_change(task, user, before):
         )
 
 
-def blocked_ticket_ids(tickets):
-    """Ids of the given tickets that an open ticket still blocks (for the "blockiert" mark on cards)."""
-    return set(
+def open_blockers(ticket_ids):
+    """{ticket id: ["LUNORA-1", ...]}: the open tickets that still block each of the given ones."""
+    blockers = {}
+    for link in (
         TicketLink.objects.filter(
-            kind=TicketLink.KIND_BLOCKS, to_task__in=tickets, from_task__is_done=False
-        ).values_list("to_task_id", flat=True)
-    )
+            kind=TicketLink.KIND_BLOCKS, to_task__in=ticket_ids, from_task__is_done=False
+        )
+        .select_related("from_task__task_list")
+        .order_by("from_task__task_list__key", "from_task__number")
+    ):
+        blockers.setdefault(link.to_task_id, []).append(link.from_task.key)
+    return blockers
+
+
+def mark_blocked(cards):
+    """Set each card's "blocked" to the keys of its open blockers ("LUNORA-1, LUNORA-2"), "" without any."""
+    blockers = open_blockers([card["task"].pk for card in cards])
+    for card in cards:
+        card["blocked"] = ", ".join(blockers.get(card["task"].pk, []))
+
+
+def backlog_blockers(sprints):
+    """{sprint id: [link, ...]}: what blocks the sprints' open tickets from the backlog, where nobody
+    works on it during the sprint; the dialog that starts a sprint points at them."""
+    blockers = {}
+    for link in (
+        TicketLink.objects.filter(
+            kind=TicketLink.KIND_BLOCKS,
+            to_task__sprint__in=sprints,
+            to_task__is_done=False,
+            to_task__archived_at__isnull=True,
+            from_task__is_done=False,
+            from_task__sprint__isnull=True,
+        )
+        .select_related("from_task__task_list", "to_task__task_list")
+        .order_by("to_task__task_list__key", "to_task__number", "from_task__number")
+    ):
+        blockers.setdefault(link.to_task.sprint_id, []).append(link)
+    return blockers
 
 
 def _record_link(task, actor, *, added="", removed="", via_assistant=False):

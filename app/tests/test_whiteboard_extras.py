@@ -164,7 +164,7 @@ class WhiteboardImageTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(WhiteboardImage.objects.exists())
 
-    def test_duplicating_copies_the_pictures_and_deleting_removes_the_files(self):
+    def test_duplicating_copies_the_pictures_and_deleting_for_good_removes_the_files(self):
         file_id = self.upload(self.owner).json()["file"]
         self.board.document = document(picture("p", file_id))
         self.board.save()
@@ -185,6 +185,7 @@ class WhiteboardImageTests(TestCase):
             self.clients[self.owner].post(
                 "/tools/whiteboard/", {"form_name": "whiteboard_delete", "board_id": copy.pk}
             )
+            self.clients[self.owner].post("/trash/", {"form_name": "trash_empty"})
 
         self.assertFalse(storage.exists(name))
         self.assertTrue(self.board.images.exists())

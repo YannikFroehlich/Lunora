@@ -87,12 +87,12 @@ from app.services.tickets import (
     add_ticket_link,
     archive_done_tickets,
     archive_ticket,
-    blocked_ticket_ids,
     complete_sprint,
     delete_component,
     delete_sprint,
     delete_ticket_link,
     mine_filter,
+    open_blockers,
     project_components,
     project_overview_extras,
     project_releases,
@@ -2407,7 +2407,7 @@ def _tickets_list(user, arguments):
         tickets = tickets.filter(Q(title__icontains=query) | Q(description__icontains=query))
     rows = list(tickets.order_by("task_list__key", "number")[: MAX_TICKETS_LISTED + 1])
     shown = rows[:MAX_TICKETS_LISTED]
-    blocked = blocked_ticket_ids(shown) if shown else set()
+    blocked = open_blockers([task.pk for task in shown])
     lines = [_today_line(user)]
     if not shown:
         lines.append("Keine Tickets gefunden.")

@@ -308,17 +308,3 @@ def copy_whiteboard_images(source, target, user):
             element["file"] = mapping[element["file"]]
     target.document = document
     target.save(update_fields=["document", "updated_at"])
-
-
-def delete_whiteboards(queryset):
-    """Deletes the boards and, once the transaction commits, their picture files."""
-    with transaction.atomic():
-        files = [image.file for image in WhiteboardImage.objects.filter(board__in=queryset) if image.file]
-        deleted, _ = queryset.delete()
-
-        def delete_files():
-            for field_file in files:
-                field_file.storage.delete(field_file.name)
-
-        transaction.on_commit(delete_files)
-    return deleted

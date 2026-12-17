@@ -9,14 +9,16 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from app.forms import RetroSettingsForm
-from app.models import RetroAction, RetroBoard, RetroCard, RetroColumn
+from app.models import RetroAction, RetroBoard, RetroCard, RetroColumn, TrashedItem
 from app.services import retro
 from app.services.audit_log import client_ip
 from app.services.notes import display_name
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.throttle import count_hit
+from app.services.trash import trash_tool_item
 from app.services.user_preferences import format_user_datetime
 from app.views.navigation import posted_id
+from app.views.trash_views import trashed_message
 
 TITLE_MAX_LENGTH = RetroBoard._meta.get_field("title").max_length
 ICEBREAKER_MAX_LENGTH = RetroBoard._meta.get_field("icebreaker").max_length
@@ -276,8 +278,9 @@ def _handle_owner(request, board, form_name):
         copy = retro.duplicate_retro(board, title)
         return redirect("retro_board", board_id=copy.pk)
     elif form_name == "retro_delete":
-        board.delete()
-        django_messages.success(request, "Retro gelöscht.")
+        item = trash_tool_item(request.user, TrashedItem.KIND_RETRO, board.pk)
+        if item is not None:
+            trashed_message(request, item, "Retro in den Papierkorb gelegt.")
         return redirect("retro_boards")
     elif form_name == "retro_note":
         if not feature_enabled("notes"):

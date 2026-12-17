@@ -3416,6 +3416,65 @@ a.tickets-project-card-head {
   background: var(--color-warning);
 }
 
+/* Arrows between blocking tickets (LUNORA-141); tickets.js sets the paths. */
+.project-timeline .timeline-scroll {
+  position: relative;
+}
+
+.timeline-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.timeline-link {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.5;
+  marker-end: url("#timeline-arrow");
+}
+
+.timeline-link.is-conflict {
+  stroke: var(--color-danger);
+  stroke-width: 2;
+  marker-end: url("#timeline-arrow-conflict");
+}
+
+#timeline-arrow {
+  fill: var(--color-muted);
+}
+
+#timeline-arrow-conflict {
+  fill: var(--color-danger);
+}
+
+.timeline-legend-link {
+  width: 22px;
+  border-top: 2px solid var(--color-muted);
+}
+
+.timeline-legend-link.is-conflict {
+  border-top-color: var(--color-danger);
+}
+
+/* What blocks a sprint from the backlog, in the dialog that starts it. */
+.sprint-blockers {
+  padding: 10px 14px;
+  border-left: 3px solid var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  font-size: var(--text-sm);
+}
+
+.sprint-blockers ul {
+  max-height: 160px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
 .timeline-epic-toggle {
   flex: none;
   display: inline-flex;
