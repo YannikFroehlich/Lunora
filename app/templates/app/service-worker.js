@@ -5,6 +5,7 @@ const STATIC_CACHE = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const PAGES_CACHE = `${CACHE_PREFIX}-pages-${CACHE_VERSION}`;
 const MAX_CACHED_PAGES = 60;
 const OFFLINE_URL = "{% url 'offline' %}";
+const LOGIN_URL = "{% url 'login' %}";
 const LOGOUT_URL = "{% url 'logout' %}";
 const SHARE_URL = "{% url 'share_target' %}";
 const APP_SHELL_URLS = [
@@ -67,12 +68,21 @@ async function trimPagesCache(cache) {
   await Promise.all(keys.slice(0, overflow).map((key) => cache.delete(key)));
 }
 
+// A page reached through a redirect (an expired session landing on the login page) must not be
+// stored under the address that was asked for, and login or no-store pages are never kept.
+function isCacheablePage(request, response) {
+  if (!response.ok || response.redirected) return false;
+  const { pathname } = new URL(response.url || request.url);
+  if (pathname.startsWith(LOGIN_URL) || pathname.startsWith(LOGOUT_URL)) return false;
+  return !(response.headers.get("Cache-Control") || "").includes("no-store");
+}
+
 // Network-first so a signed-in user always sees live content when online; the last
 // successfully rendered copy of each page is kept so it can still open while offline.
 async function servePage(request) {
   try {
     const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
+    if (isCacheablePage(request, networkResponse)) {
       const cache = await caches.open(PAGES_CACHE);
       await cache.put(request, networkResponse.clone());
       await trimPagesCache(cache);
