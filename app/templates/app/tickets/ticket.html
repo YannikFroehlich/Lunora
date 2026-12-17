@@ -130,7 +130,7 @@
         <input type="hidden" name="form_name" value="task_status">
         <input type="hidden" name="task_id" value="{{ ticket.pk }}">
         <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-        <button type="submit" name="status" value="{{ value }}" aria-pressed="{% if value == ticket.status %}true{% else %}false{% endif %}">
+        <button type="submit" name="status" value="{{ value }}" aria-pressed="{% if value == ticket.status %}true{% else %}false{% endif %}"{% if value == "in_progress" and value != ticket.status and blocked %} data-confirm="{{ ticket.key }} wird noch von {{ blocked }} blockiert. Trotzdem verschieben?"{% endif %}>
             <span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}
         </button>
     </form>

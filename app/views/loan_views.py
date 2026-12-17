@@ -4,11 +4,13 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from app.forms import LoanForm
-from app.models import Contact, Loan
+from app.models import Contact, Loan, TrashedItem
 from app.services.loans import MAX_LOANS, loans_overview
 from app.services.system_settings import disabled_feature_response, feature_enabled
+from app.services.trash import trash_tool_item
 from app.services.user_preferences import localtime_for_user
 from app.views.navigation import posted_id
+from app.views.trash_views import trashed_message
 
 
 @login_required
@@ -52,8 +54,9 @@ def loans(request):
             )
             return redirect("loans")
         elif loan is not None and form_name == "loan_delete":
-            loan.delete()
-            django_messages.success(request, f"„{loan.item}“ gelöscht.")
+            item = trash_tool_item(request.user, TrashedItem.KIND_LOAN, loan.pk)
+            if item is not None:
+                trashed_message(request, item, f"„{loan.item}“ in den Papierkorb gelegt.")
             return redirect("loans")
         else:
             return redirect("loans")

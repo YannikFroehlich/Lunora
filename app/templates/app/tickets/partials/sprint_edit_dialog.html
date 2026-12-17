@@ -46,6 +46,16 @@
                 </label>
             </div>
         </div>
+        {% if blockers %}
+        <div class="sprint-blockers" role="note">
+            <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Von Tickets im Backlog blockiert</strong>
+            <ul>
+                {% for link in blockers %}
+                <li><a href="{% url 'ticket_detail' link.to_task.key %}">{{ link.to_task.key }}</a> wartet auf <a href="{% url 'ticket_detail' link.from_task.key %}">{{ link.from_task.key }}</a> {{ link.from_task.title }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
         <footer class="ticket-dialog-foot">
             <button class="ghost-button" type="button" commandfor="{{ prefix }}-{{ sprint.pk }}" command="close">Abbrechen</button>
             <button class="primary-button" type="submit">{% if mode == "start" %}Sprint starten{% else %}Speichern{% endif %}</button>

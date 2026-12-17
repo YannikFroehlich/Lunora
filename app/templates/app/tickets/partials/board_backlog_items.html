@@ -3,7 +3,7 @@ by ticket_board_backlog for the next ones (tickets.js appends them). The last ro
 which tickets.js loads as soon as it scrolls into view. The data-ticket-* attributes feed the right-click
 menu (LUNORA-113), as on the board's cards.{% endcomment %}
 {% for card in backlog.cards %}
-<li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}>
+<li class="board-backlog-item" draggable="true" data-backlog-card="{{ card.task.pk }}" data-ticket-key="{{ card.key }}" data-ticket-url="{% url 'ticket_detail' card.key %}" data-ticket-status="{{ card.status }}"{% if card.task.user_id != request.user.pk %} data-ticket-own="0"{% endif %}{% if card.blocked %} data-blocked-by="{{ card.blocked }}"{% endif %}>
     <i class="fa-solid fa-grip-vertical ticket-drag-grip" aria-hidden="true"></i>
     {% if show_project %}{% include "app/tickets/partials/project_badge.html" with project=card.task.task_list small=True %}{% endif %}
     {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -1491,6 +1491,52 @@ class TicketLinkTests(TestCase):
 
         self.client.post("/tasks/", {"form_name": "ticket_link_delete", "link_id": link.pk})
         self.assertFalse(TicketLink.objects.exists())
+
+    def test_moving_a_blocked_ticket_to_in_progress_asks_first(self):
+        question = 'data-confirm="LUNORA-2 wird noch von LUNORA-1 blockiert. Trotzdem verschieben?"'
+        TicketLink.objects.create(from_task=self.first, to_task=self.second, kind=TicketLink.KIND_BLOCKS)
+        for url in ("/tickets/", "/browse/LUNORA-2/"):
+            self.assertContains(self.client.get(url), question, count=1)
+        backlog = self.client.get("/tickets/backlog/")
+        self.assertContains(backlog, 'data-blocked-by="LUNORA-1"', count=1)
+        self.assertNotContains(self.client.get("/browse/LUNORA-1/"), "Trotzdem verschieben")
+
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": self.first.pk, "status": "done"})
+        self.assertNotContains(self.client.get("/tickets/"), "Trotzdem verschieben")
+
+    def test_starting_a_sprint_names_blockers_left_in_the_backlog(self):
+        planned = Sprint.objects.create(owner=self.user, name="Sprint 2", state=Sprint.STATE_PLANNED)
+        waiting = Task.objects.create(user=self.user, title="C", task_list=self.project, sprint=planned)
+        blocker = Task.objects.create(user=self.user, title="Im Backlog", task_list=self.project)
+        for source in (blocker, self.first):
+            TicketLink.objects.create(from_task=source, to_task=waiting, kind=TicketLink.KIND_BLOCKS)
+
+        page = self.client.get("/tickets/backlog/")
+        self.assertContains(page, "Von Tickets im Backlog blockiert", count=1)
+        blockers = {item["sprint"]: item["blockers"] for item in page.context["backlog"]["sprints"]}
+        self.assertEqual([link.from_task for link in blockers[planned]], [blocker])
+        self.assertEqual(blockers[self.sprint], [])
+
+    def test_timeline_links_blocking_tickets_and_marks_date_conflicts(self):
+        self.first.start_date, self.first.due_at = date(2026, 11, 2), datetime(2026, 11, 10, 12, tzinfo=UTC)
+        self.first.save()
+        self.second.start_date, self.second.due_at = date(2026, 11, 5), datetime(2026, 11, 20, 12, tzinfo=UTC)
+        self.second.save()
+        TicketLink.objects.create(from_task=self.first, to_task=self.second, kind=TicketLink.KIND_BLOCKS)
+
+        def link():
+            return project_timeline(self.user, [self.project], "2026-11")["links"]
+
+        self.assertEqual(link(), [{"from": self.first.pk, "to": self.second.pk, "conflict": True}])
+        page = self.client.get("/tickets/timeline/?start=2026-11")
+        self.assertContains(page, "wartet auf LUNORA-1 (Terminkonflikt)")
+        self.assertContains(page, 'class="timeline-link is-conflict"')
+        # Starting on the day the predecessor is due is fine, and so is a finished predecessor.
+        Task.objects.filter(pk=self.second.pk).update(start_date=date(2026, 11, 10))
+        self.assertFalse(link()[0]["conflict"])
+        Task.objects.filter(pk=self.second.pk).update(start_date=date(2026, 11, 5))
+        Task.objects.filter(pk=self.first.pk).update(is_done=True)
+        self.assertFalse(link()[0]["conflict"])
 
     def test_link_rules(self):
         self._link(self.first, "blocks", "LUNORA-1")

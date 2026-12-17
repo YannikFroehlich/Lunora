@@ -3416,9 +3416,9 @@ class NoteActivityNotification(models.Model):
 
 
 class TrashedItem(models.Model):
-    """Something deleted (a task with its subtasks, events, a habit, a vocabulary list, a recipe), kept
+    """Something deleted (a task with its subtasks, events, a habit, a wish list, a whiteboard ...), kept
     as a Django serializer snapshot so it can be restored for TRASH_RETENTION. item_count is the
-    number shown next to it (tasks, events, ticked days, cards). The live rows are really deleted, so no query
+    number shown next to it (tasks, events, ticked days, cards, items). The live rows are really deleted, so no query
     on tasks or events needs a trash filter; app/services/trash.py restores and purges."""
 
     KIND_TASK = "task"
@@ -3426,12 +3426,28 @@ class TrashedItem(models.Model):
     KIND_HABIT = "habit"
     KIND_VOCABULARY = "vocabulary"
     KIND_RECIPE = "recipe"
+    KIND_CONTRACT = "contract"
+    KIND_CONTACT = "contact"
+    KIND_LOAN = "loan"
+    KIND_BOOKMARK = "bookmark"
+    KIND_WISH_LIST = "wishlist"
+    KIND_RETRO = "retro"
+    KIND_UML = "uml"
+    KIND_WHITEBOARD = "whiteboard"
     KIND_CHOICES = [
         (KIND_TASK, "Aufgabe"),
         (KIND_EVENT, "Termin"),
         (KIND_HABIT, "Gewohnheit"),
         (KIND_VOCABULARY, "Vokabelliste"),
         (KIND_RECIPE, "Rezept"),
+        (KIND_CONTRACT, "Vertrag"),
+        (KIND_CONTACT, "Kontakt"),
+        (KIND_LOAN, "Ausleihe"),
+        (KIND_BOOKMARK, "Lesezeichen"),
+        (KIND_WISH_LIST, "Wunschliste"),
+        (KIND_RETRO, "Retro"),
+        (KIND_UML, "UML-Diagramm"),
+        (KIND_WHITEBOARD, "Whiteboard"),
     ]
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="trashed_items")

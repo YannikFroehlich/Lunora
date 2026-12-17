@@ -1,20 +1,32 @@
 from datetime import timedelta
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.test import TestCase
 from django.utils import timezone
 
 from app.models import (
+    Bookmark,
     CalendarEvent,
     CalendarEventAttendee,
     CalendarEventComment,
     CalendarReminder,
+    Contact,
+    Contract,
     Habit,
     HabitCheck,
+    Loan,
     MealPlanEntry,
     Note,
     Profile,
     Recipe,
+    RetroAction,
+    RetroBoard,
+    RetroCard,
+    RetroColumn,
+    RetroParticipant,
+    RetroVote,
     SystemSettings,
     Task,
     TaskComment,
@@ -23,12 +35,24 @@ from app.models import (
     TaskShare,
     TaskTimeEntry,
     TrashedItem,
+    UmlDiagram,
     VocabularyCard,
     VocabularyList,
     VocabularyListShare,
+    Whiteboard,
+    WhiteboardComment,
+    WhiteboardImage,
+    WhiteboardShare,
+    WishList,
+    WishListItem,
+    WishListItemPricePoint,
+    WishListReservation,
+    WishListShare,
 )
 from app.services.data_export import _trash
-from app.services.trash import purge_expired_trash
+from app.services.trash import purge_expired_trash, trash_bookmarks, trash_tool_item
+
+STAMPS = ("created_at", "updated_at")
 
 
 class TrashTests(TestCase):
@@ -282,3 +306,158 @@ class TrashTests(TestCase):
         self.assertRedirects(response, "/tools/recipes/", fetch_redirect_response=False)
         self._restore(TrashedItem.objects.get(kind="recipe"))
         self.assertEqual(MealPlanEntry.objects.get().recipe_id, recipe.pk)
+
+    def test_single_tool_entries_come_back_unchanged(self):
+        today = timezone.localdate()
+        entries = [
+            (
+                Contract.objects.create(
+                    owner=self.user, name="Strom", amount="42.50", start_date=today, notice_days=14
+                ),
+                "/tools/contracts/",
+                "contract_delete",
+                "contract_id",
+            ),
+            (
+                Contact.objects.create(owner=self.user, name="Ada", birth_day=10, birth_month=12),
+                "/tools/contacts/",
+                "contact_delete",
+                "contact_id",
+            ),
+            (
+                Loan.objects.create(owner=self.user, item="Bohrer", person="Ada", lent_on=today),
+                "/tools/loans/",
+                "loan_delete",
+                "loan_id",
+            ),
+            (
+                Bookmark.objects.create(owner=self.user, title="Django", url="https://example.com/"),
+                "/tools/bookmarks/",
+                "bookmark_delete",
+                "bookmark_id",
+            ),
+            (
+                UmlDiagram.objects.create(owner=self.user, title="Klassen"),
+                "/tools/uml/",
+                "uml_delete",
+                "diagram_id",
+            ),
+        ]
+        for entry, url, form_name, id_field in entries:
+            model = type(entry)
+            with self.subTest(model=model.__name__):
+                # The snapshot keeps milliseconds only.
+                stamps = [field.name for field in model._meta.fields if field.name in STAMPS]
+                model.objects.update(**dict.fromkeys(stamps, timezone.now().replace(microsecond=0)))
+                before = model.objects.values().get()
+                response = self.client.post(url, {"form_name": form_name, id_field: entry.pk}, follow=True)
+
+                self.assertContains(response, "in den Papierkorb gelegt")
+                self.assertFalse(model.objects.exists())
+                item = TrashedItem.objects.get()
+                self.assertContains(self.client.get("/trash/"), item.title)
+                self.assertTrue(_trash(self.user)[0]["items"][0])
+                self._restore(item)
+                self.assertEqual(model.objects.values().get(), before)
+                self.assertFalse(TrashedItem.objects.exists())
+
+    def test_other_peoples_tool_entries_cannot_be_trashed(self):
+        contact = Contact.objects.create(owner=self.other, name="Ada")
+        bookmark = Bookmark.objects.create(owner=self.other, title="Django", url="https://example.com/")
+
+        self.assertIsNone(trash_tool_item(self.user, TrashedItem.KIND_CONTACT, contact.pk))
+        self.assertIsNone(trash_bookmarks(self.user, Bookmark.objects.filter(pk=bookmark.pk)))
+        self.assertTrue(Contact.objects.exists() and Bookmark.objects.exists())
+
+    def test_broken_bookmarks_go_to_the_trash_as_one_item(self):
+        for name in ("a", "b"):
+            Bookmark.objects.create(
+                owner=self.user,
+                title=name,
+                url=f"https://example.com/{name}",
+                unreachable_since=timezone.now(),
+            )
+        Bookmark.objects.create(owner=self.user, title="c", url="https://example.com/c")
+
+        self.client.post("/tools/bookmarks/", {"form_name": "bookmark_delete_broken"})
+
+        self.assertEqual(Bookmark.objects.get().title, "c")
+        self.assertContains(self.client.get("/trash/"), "und 1 weitere")
+        self._restore(TrashedItem.objects.get())
+        self.assertEqual(Bookmark.objects.count(), 3)
+
+    def test_deleted_wish_list_comes_back_with_items_prices_and_remaining_members(self):
+        third = self._user("ida@example.com", "Ida")
+        wish_list = WishList.objects.create(owner=self.user, title="Geburtstag")
+        item = WishListItem.objects.create(
+            wish_list=wish_list, url="https://example.com/x", title="Buch", price="12.99"
+        )
+        WishListItemPricePoint.objects.create(item=item, price="12.99")
+        WishListShare.objects.create(wish_list=wish_list, user=self.other)
+        WishListShare.objects.create(wish_list=wish_list, user=third)
+        WishListReservation.objects.create(item=item, user=self.other)
+
+        self.client.post(f"/tools/wishlist/{wish_list.pk}/", {"form_name": "wish_list_delete"})
+        self.other.delete()
+        trash_page = self.client.get("/trash/")
+        self.assertContains(trash_page, "mit 1 Artikel")
+        self._restore(TrashedItem.objects.get())
+
+        self.assertEqual(WishListItem.objects.get().price_points.count(), 1)
+        self.assertEqual(WishListShare.objects.get().user, third)
+        self.assertFalse(WishListReservation.objects.exists())
+
+    def test_deleted_retro_comes_back_with_guests_cards_and_votes(self):
+        board = RetroBoard.objects.create(owner=self.user, title="Sprint 3", join_token="token")
+        column = RetroColumn.objects.create(board=board, title="Gut")
+        guest = RetroParticipant.objects.create(board=board, guest_name="Gast")
+        member = RetroParticipant.objects.create(board=board, user=self.other)
+        top = RetroCard.objects.create(board=board, column=column, author=guest, text="oben")
+        RetroCard.objects.create(board=board, column=column, author=member, text="unten", group=top)
+        RetroVote.objects.create(card=top, participant=guest)
+        RetroVote.objects.create(card=top, participant=member)
+        RetroAction.objects.create(board=board, title="Aufräumen", assignee=member)
+        board.presented_card = top
+        board.save()
+
+        self.client.post(f"/tools/retro/{board.pk}/", {"form_name": "retro_delete"})
+        self.assertFalse(RetroBoard.objects.exists())
+        self.other.delete()
+        self.assertContains(self.client.get("/trash/"), "mit 2 Karten")
+        self._restore(TrashedItem.objects.get())
+
+        board.refresh_from_db()
+        self.assertEqual((board.presented_card, board.join_token), (top, "token"))
+        # The deleted account's votes are gone, its card stays without an author.
+        self.assertEqual(RetroVote.objects.get().participant, guest)
+        below = RetroCard.objects.get(text="unten")
+        self.assertEqual((below.group, below.author), (top, None))
+        self.assertIsNone(RetroAction.objects.get().assignee)
+
+    def test_whiteboard_pictures_stay_until_the_trash_item_is_gone(self):
+        with TemporaryDirectory() as folder, self.settings(PRIVATE_MEDIA_ROOT=folder):
+            board = Whiteboard.objects.create(owner=self.user, title="Skizze", revision=7)
+            WhiteboardShare.objects.create(board=board, user=self.other)
+            comment = WhiteboardComment.objects.create(board=board, author=self.other, body="Hm")
+            WhiteboardComment.objects.create(board=board, author=self.user, body="Ja", parent=comment)
+            image = WhiteboardImage(board=board, uploaded_by=self.user, content_type="image/png", size=3)
+            image.file.save("bild.png", ContentFile(b"png"))
+            storage, name = image.file.storage, image.file.name
+            delete = {"form_name": "whiteboard_delete", "board_id": board.pk}
+
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post("/tools/whiteboard/", delete)
+            self.assertFalse(Whiteboard.objects.exists())
+            self.assertTrue(storage.exists(name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                self._restore(TrashedItem.objects.get())
+            self.assertTrue(storage.exists(name))
+            self.assertEqual(Whiteboard.objects.get().revision, 7)
+            self.assertEqual(WhiteboardComment.objects.count(), 2)
+            self.assertEqual(WhiteboardImage.objects.get().file_id, image.file_id)
+
+            self.client.post("/tools/whiteboard/", delete)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post("/trash/", {"form_name": "trash_empty"})
+            self.assertFalse(storage.exists(name))
