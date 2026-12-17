@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 
 // shopping.js is a plain <script>; without a document it only registers its pure helpers.
 const source = readFileSync(new URL("../app/static/js/shopping.js", import.meta.url), "utf8");
-const sandbox = {};
+const sandbox = { URL };
 sandbox.globalThis = sandbox;
 runInNewContext(source, sandbox);
-const { rankSuggestions, singular } = sandbox.LunoraShopping;
+const { rankSuggestions, singular, toggleOutcome } = sandbox.LunoraShopping;
 
 const items = [
   "Äpfel",
@@ -60,5 +60,26 @@ describe("rankSuggestions", () => {
     expect(names("  ")).toEqual([]);
     expect(names("a")).toHaveLength(7);
     expect(names("a", 2)).toHaveLength(2);
+  });
+});
+
+describe("toggleOutcome", () => {
+  const own = "https://lunora.test/tools/shopping/";
+  const shared = `${own}?list=5`;
+
+  it("accepts a tick that came back to its list", () => {
+    expect(toggleOutcome(200, own, `${own}#item-3`)).toBe("sent");
+    expect(toggleOutcome(200, shared, `${shared}#item-3`)).toBe("sent");
+  });
+
+  it("drops what can never succeed", () => {
+    for (const status of [400, 404, 410]) expect(toggleOutcome(status, own, own)).toBe("drop");
+    expect(toggleOutcome(200, shared, own)).toBe("drop");
+  });
+
+  it("keeps the change when the session, token or server is the problem", () => {
+    expect(toggleOutcome(200, own, "https://lunora.test/login/?next=/tools/shopping/")).toBe("login");
+    expect(toggleOutcome(403, own, own)).toBe("csrf");
+    for (const status of [429, 500, 503]) expect(toggleOutcome(status, own, own)).toBe("retry");
   });
 });

@@ -42,7 +42,22 @@
     return ranked.slice(0, limit).map((entry) => entry.suggestion);
   }
 
-  globalThis.LunoraShopping = { normalize, singular, rankSuggestions };
+  // What became of a queued tick: "sent", "drop" (can never succeed), "csrf" (token expired),
+  // "login" (the session ended) or "retry" (anything that may pass later).
+  function toggleOutcome(status, requestedUrl, finalUrl) {
+    if ([400, 404, 410].includes(status)) return "drop";
+    if (status === 403) return "csrf";
+    if (status < 200 || status >= 300) return "retry";
+    const requested = new URL(requestedUrl);
+    const final = new URL(finalUrl);
+    // fetch follows redirects, so an expired session ends as a 200 from the login page.
+    if (final.pathname !== requested.pathname) return "login";
+    // A list that is no longer shared redirects to the user's own one without saving anything.
+    if (requested.searchParams.get("list") !== final.searchParams.get("list")) return "drop";
+    return "sent";
+  }
+
+  globalThis.LunoraShopping = { normalize, singular, rankSuggestions, toggleOutcome };
 
   if (typeof document === "undefined") return;
   // Ticking items off works without a connection (a supermarket basement): the change shows on the
@@ -232,20 +247,36 @@
     }
   }
 
-  function showPending(count) {
-    let note = document.querySelector("[data-shopping-offline]");
-    if (!count) {
+  // One status line per name above the list; an empty text removes it.
+  function showNote(name, text) {
+    let note = document.querySelector(`[data-shopping-note="${name}"]`);
+    if (!text) {
       note?.remove();
       return;
     }
     if (!note) {
       note = document.createElement("p");
       note.className = "shopping-offline";
-      note.dataset.shoppingOffline = "";
+      note.dataset.shoppingNote = name;
       note.setAttribute("role", "status");
       document.querySelector("[data-shopping-live]")?.before(note);
     }
-    note.textContent = `Kein Netz: ${count} ${count === 1 ? "Änderung wird" : "Änderungen werden"} gesendet, sobald du wieder online bist.`;
+    // Unchanged text isn't written again, or screen readers would repeat it every round.
+    if (note.textContent !== text) note.textContent = text;
+  }
+
+  function showPending(count, signedOut = false) {
+    const changes = `${count} ${count === 1 ? "Änderung wird" : "Änderungen werden"} gesendet, sobald du`;
+    if (!count) showNote("pending", "");
+    else if (signedOut) showNote("pending", `Du bist abgemeldet: ${changes} dich wieder anmeldest.`);
+    else showNote("pending", `Kein Netz: ${changes} wieder online bist.`);
+  }
+
+  function showDropped(count) {
+    showNote(
+      "dropped",
+      `${count} ${count === 1 ? "Änderung konnte" : "Änderungen konnten"} nicht gespeichert werden, zum Beispiel weil der Einkaufszettel nicht mehr mit dir geteilt ist.`,
+    );
   }
 
   function applyQueued() {
@@ -254,33 +285,66 @@
     showPending(readQueue().length);
   }
 
+  async function postToggle(entry) {
+    const body = new FormData();
+    body.append("csrfmiddlewaretoken", document.querySelector("[name=csrfmiddlewaretoken]")?.value || "");
+    body.append("form_name", "shopping_toggle");
+    body.append("item_id", entry.itemId);
+    body.append("done", entry.done ? "1" : "0");
+    const response = await fetch(entry.url, { method: "POST", body, credentials: "same-origin" });
+    return toggleOutcome(response.status, entry.url, response.url);
+  }
+
+  // Signing in again replaces the CSRF token, so a page that stayed open needs the new one.
+  async function refreshCsrfToken() {
+    const url = listUrl(window.location.href);
+    const page = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+    if (!page.ok) return "retry";
+    if (new URL(page.url).pathname !== new URL(url).pathname) return "login";
+    const fresh = new DOMParser().parseFromString(await page.text(), "text/html");
+    const token = fresh.querySelector("[name=csrfmiddlewaretoken]")?.value;
+    if (!token) return "retry";
+    document.querySelectorAll("[name=csrfmiddlewaretoken]").forEach((input) => (input.value = token));
+    return "refreshed";
+  }
+
   async function flush() {
-    const queue = readQueue();
-    if (flushing || !queue.length) return;
+    if (flushing || !readQueue().length) return;
     flushing = true;
     let sent = 0;
+    let dropped = 0;
+    let signedOut = false;
+    let queue;
     try {
-      while (queue.length) {
+      while ((queue = readQueue()).length) {
         const entry = queue[0];
-        const body = new FormData();
-        body.append("csrfmiddlewaretoken", document.querySelector("[name=csrfmiddlewaretoken]")?.value || "");
-        body.append("form_name", "shopping_toggle");
-        body.append("item_id", entry.itemId);
-        body.append("done", entry.done ? "1" : "0");
-        const response = await fetch(entry.url, { method: "POST", body, credentials: "same-origin" });
-        // A removed item (404) can't be ticked anymore; anything else is tried again later.
-        if (!response.ok && response.status !== 404) break;
-        queue.shift();
-        writeQueue(queue);
-        sent += 1;
+        let outcome = await postToggle(entry);
+        if (outcome === "csrf") {
+          outcome = await refreshCsrfToken();
+          if (outcome === "refreshed") outcome = await postToggle(entry);
+          // Still refused with a fresh token: the token wasn't the reason.
+          if (outcome === "csrf") outcome = "drop";
+        }
+        signedOut = outcome === "login";
+        if (outcome === "login" || outcome === "retry") break;
+        // Read again: another tick may have joined (or replaced this one) while it was sent.
+        writeQueue(
+          readQueue().filter(
+            (queued) => queued.url !== entry.url || queued.itemId !== entry.itemId || queued.done !== entry.done,
+          ),
+        );
+        if (outcome === "drop") dropped += 1;
+        else sent += 1;
       }
     } catch {
       // Still offline; the next attempt follows on "online" or the next round.
     } finally {
       flushing = false;
     }
-    showPending(queue.length);
-    if (sent && !queue.length) {
+    const waiting = readQueue().length;
+    showPending(waiting, signedOut);
+    if (dropped) showDropped(dropped);
+    if ((sent || dropped) && !waiting) {
       const focusedId = document.activeElement?.closest?.(".shopping-item")?.id;
       await reloadList().catch(() => {});
       if (focusedId) document.querySelector(`#${CSS.escape(focusedId)} .shopping-toggle`)?.focus();

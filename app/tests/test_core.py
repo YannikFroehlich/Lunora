@@ -325,7 +325,7 @@ class PwaTests(TestCase):
         self.assertIn("const PAGES_CACHE = ", content)
         self.assertIn("async function servePage(request)", content)
         self.assertIn("caches.match(request, { cacheName: PAGES_CACHE })", content)
-        self.assertIn("networkResponse.ok", content)
+        self.assertIn("isCacheablePage(request, networkResponse)", content)
 
     def test_service_worker_clears_page_cache_on_logout(self):
         response = self.client.get("/service-worker.js")

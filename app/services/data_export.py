@@ -66,10 +66,12 @@ README = """Lunora – Datenexport
 
 Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 
-- konto.json: Konto- und Profileinstellungen
+- konto.json, konto/: Konto- und Profileinstellungen, dein Profilbild
 - notizen.json, notizen/*.md: Notizen (Original-Dokument und Markdown), Ordner, Vorlagen
+- notiz-erinnerungen.json: Erinnerungen an Notizen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
 - aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
+- tickets/anhaenge/, tickets/projekt-*: Anhänge deiner Tickets und Projektbilder
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
 - papierkorb.json: Gelöschtes (Tickets, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
 - nachrichten.json, nachrichten/anhaenge/: Nachrichten (auch geplante und Umfragen) und Dateien, die du gesendet hast
@@ -86,9 +88,15 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - gespeicherte-suchen.json: gespeicherte Suchen der globalen Suche
 - countdowns.json: Countdowns vom Dashboard
 - einkaufszettel.json: Artikel auf deinem Einkaufszettel
+- einkaufszettel-freigaben.json: mit wem du deinen Einkaufszettel teilst
+- einkaufsprodukte.json: Produkte, die du per Strichcode gespeichert hast
 - rezepte.json, wochenplan.json: Rezepte und geplante Gerichte
 - ausgaben.json: Gruppen mit geteilten Ausgaben, Personen mit Anzeigenamen
+- vertraege.json: Verträge und Abos mit Laufzeit und Kündigungsfrist
+- kontakte.json: Kontakte mit Adresse, Geburtstag und Notizen
+- verliehen-geliehen.json: Verliehenes und Geliehenes
 - wunschlisten.json: Wunschlisten mit Artikeln und Preisen
+- wunschlisten-geschenke.json: Geschenke, die du auf Wunschlisten anderer reserviert hast
 
 Erstellt am {created}.
 """

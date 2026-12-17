@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Offline-Seiten: Läuft die Anmeldung ab, speichert die installierte App die Login-Seite nicht mehr anstelle der eigentlichen Seite (LUNORA-143).
+- Einkaufszettel: Offline abgehakte Artikel bleiben nicht mehr hängen, wenn der Server eine Änderung dauerhaft ablehnt; ein Hinweis nennt, wie viele nicht gespeichert wurden. Nach einer neuen Anmeldung werden wartende Änderungen mit frischem Token gesendet, und bei abgelaufener Sitzung gehen sie nicht mehr verloren (LUNORA-144).
+- Planning Poker: Ein Doppelklick auf „Link kopieren“ lässt den Knopf nicht mehr dauerhaft auf „Link kopiert“ stehen (LUNORA-145).
+- Datenexport: Die `LIESMICH.txt` nennt jetzt alle enthaltenen Dateien und Ordner, auch Verträge, Kontakte, Ausleihen und Ticket-Anhänge (LUNORA-146).
 - Ticket-Kommentare: Auf Kommentare lässt sich mit 👍, ❤️, 🎉, 👀, 🚀 und 😄 reagieren. Die Reaktionen stehen mit Zähler unter dem Kommentar, ein Tooltip nennt die Personen, ein weiterer Klick nimmt die eigene Reaktion zurück (LUNORA-118).
 - Retrospektive: Das Board lässt sich in beiden Modi (Spalten und Freie Fläche) als PNG oder SVG herunterladen. Auf Karten kann man mit 👍, ❤️, 🔥, 🎉 und 👀 reagieren, auch als Gast; auf verdeckte Karten anderer und nach Abschluss der Retro geht das nicht (LUNORA-119).
 - Schnellere Ladezeiten: CSS- und JavaScript-Dateien werden in Produktion minifiziert ausgeliefert und sind zusammen gut ein Drittel kleiner (LUNORA-124).
