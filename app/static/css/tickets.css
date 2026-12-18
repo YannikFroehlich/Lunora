@@ -2971,8 +2971,12 @@
 }
 
 .ticket-form-grid textarea {
-  min-height: 160px;
+  min-height: 260px;
   resize: vertical;
+}
+
+.ticket-form-grid .md-preview {
+  min-height: 260px;
 }
 
 .ticket-form-checks {

@@ -810,7 +810,7 @@ def _positive_int(value):
 
 def _created_message(task, quick_add_result, user):
     """Confirm a new task; when its title was read as quick-add text, say what was recognized."""
-    prefix = f"Ticket {task.key}" if task.key else "Ticket"
+    prefix = f"Ticket {task.key}" if task.key else f"Ticket „{task.title}“"
     if quick_add_result is None:
         return f"{prefix} erstellt."
     details = []
@@ -819,7 +819,8 @@ def _created_message(task, quick_add_result, user):
     if quick_add_result.priority:
         details.append(f"Priorität {task.get_priority_display()}")
     details.extend(f"#{label.name}" for label in quick_add_result.labels)
-    return f"{prefix} „{task.title}“ erstellt – {' · '.join(details)}."
+    title_part = f" „{task.title}“" if task.key else ""
+    return f"{prefix}{title_part} erstellt – {' · '.join(details)}."
 
 
 def _project_github_action(request, form_name):

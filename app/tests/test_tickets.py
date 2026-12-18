@@ -3813,7 +3813,7 @@ class TicketCreationUxTests(TestCase):
         self.assertContains(res, "Sprint 3 (Aktiv)")
         self.assertContains(res, "Sprint 4 (Geplant)")
         self.assertNotContains(res, "Sprint 1 (Abgeschlossen)")
-        self.assertContains(res, 'rows="6"')
+        self.assertContains(res, 'rows="10"')
 
     def test_creating_ticket_with_sprint_assigns_it_and_shows_open_link_toast(self):
         res = self.client.post(

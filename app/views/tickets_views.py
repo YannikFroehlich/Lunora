@@ -82,7 +82,7 @@ def ticket_shell_context(request, project, active, base_url="", current_params=N
     create_form.fields["title"].widget.attrs["placeholder"] = (
         "Was ist zu tun? z. B. „Login reparieren Freitag !hoch“"
     )
-    create_form.fields["description"].widget.attrs["rows"] = 6
+    create_form.fields["description"].widget.attrs["rows"] = 10
     return {
         "active_page": "tasks",
         "project": project,
