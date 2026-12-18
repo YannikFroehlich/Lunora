@@ -928,12 +928,48 @@
       else fitCanvas();
     }
   });
+  // ---- Server-Sent Events (SSE) with automatic polling fallback (LUNORA-125).
+  let sseConnected = false;
+  let sseSource = null;
+
+  function connectRetroSse() {
+    const board = region();
+    const sseUrl = board?.dataset.sseUrl;
+    if (!sseUrl || typeof window.EventSource !== "function") return;
+    sseSource?.close();
+    sseSource = new EventSource(sseUrl);
+    sseSource.addEventListener("open", () => {
+      sseConnected = true;
+    });
+    sseSource.addEventListener("error", () => {
+      sseConnected = false;
+    });
+    sseSource.addEventListener("retro_update", () => {
+      poll();
+    });
+    sseSource.addEventListener("retro_canvas", () => {
+      syncCanvasLive();
+    });
+  }
+
+  window.addEventListener("pagehide", () => {
+    sseSource?.close();
+    sseSource = null;
+    sseConnected = false;
+  });
+
   syncCreateMode();
   syncPresent();
   tickTimer();
   if (getCanvasEls()) fitCanvas();
+  connectRetroSse();
   setInterval(tickTimer, 1000);
-  setInterval(poll, POLL_INTERVAL_MS);
-  setInterval(syncCanvasLive, CANVAS_SYNC_MS);
+  setInterval(() => {
+    if (!sseConnected) poll();
+  }, POLL_INTERVAL_MS);
+  setInterval(() => {
+    if (!sseConnected) syncCanvasLive();
+  }, CANVAS_SYNC_MS);
+  setInterval(poll, 30000);
   document.addEventListener("visibilitychange", poll);
 })();

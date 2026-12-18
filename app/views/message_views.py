@@ -535,6 +535,15 @@ def chat_typing_ping(request, conversation_id):
     ConversationMember.objects.filter(conversation=conversation, user=request.user).update(
         typing_until=timezone.now() + timedelta(seconds=6)
     )
+    from app.services.realtime import is_realtime_enabled, publish_chat_update
+
+    if is_realtime_enabled():
+        other_ids = list(
+            ConversationMember.objects.filter(conversation=conversation)
+            .exclude(user=request.user)
+            .values_list("user_id", flat=True)
+        )
+        publish_chat_update(other_ids, conversation_id=conversation.pk, event="chat_typing")
     return JsonResponse({"ok": True})
 
 

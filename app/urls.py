@@ -84,6 +84,7 @@ urlpatterns = [
         view.ticket_comment_reaction,
         name="ticket_comment_reaction",
     ),
+    path("browse/<str:key>/drawer/", view.ticket_drawer, name="ticket_drawer"),
     path("browse/<str:key>/", view.ticket_detail, name="ticket_detail"),
     path("tickets/", view.tickets_home, name="tickets_home"),
     path("tickets/backlog/", view.tickets_home, {"view": "backlog"}, name="tickets_backlog"),
@@ -138,6 +139,8 @@ urlpatterns = [
     # The kanban tool merged into the tasks board; keep old links landing somewhere useful.
     path("tools/kanban/", RedirectView.as_view(url="/tasks/", permanent=True)),
     path("tools/kanban/<int:board_id>/", RedirectView.as_view(url="/tasks/", permanent=True)),
+    path("events/stream/", view.sse_user_stream, name="sse_user_stream"),
+    path("events/retro/<int:board_id>/", view.sse_retro_stream, name="sse_retro_stream"),
     path("tools/retro/", view.retro_boards, name="retro_boards"),
     path("tools/retro/<int:board_id>/", view.retro_board, name="retro_board"),
     path("retro/join/<str:token>/", view.retro_join, name="retro_join"),

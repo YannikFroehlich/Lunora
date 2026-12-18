@@ -21,6 +21,11 @@ page load; base.js fetches it and swaps this whole wrapper (shell, sidebar, dial
 {% if ticket_label_form %}{% include "app/tickets/partials/labels_dialog.html" %}{% endif %}
 {% if show_saved_filters %}{% include "app/tickets/partials/saved_filters_dialog.html" %}{% endif %}
 {% include "app/tickets/partials/shortcuts_dialog.html" %}
+<div class="ticket-drawer-backdrop" id="ticket-drawer" hidden data-ticket-drawer>
+    <section class="ticket-drawer" role="dialog" aria-modal="true" aria-label="Ticket-Details" tabindex="-1">
+        <div class="ticket-drawer-body" data-ticket-drawer-body></div>
+    </section>
+</div>
 </div>
 {% endblock %}
 

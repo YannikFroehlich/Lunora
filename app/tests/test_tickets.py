@@ -3697,3 +3697,90 @@ class TicketCommentReactionTests(TestCase):
             self.assertEqual(sw.status_code, 200)
             self.assertContains(sw, "dist/css/base.min.css?v=")
             self.assertContains(sw, "dist/js/base.min.js?v=")
+
+
+class TicketDrawerTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="drawer_owner", password="secret")
+        self.viewer = User.objects.create_user(username="drawer_viewer", password="secret")
+        self.stranger = User.objects.create_user(username="drawer_stranger", password="secret")
+        self.project = TaskList.objects.create(owner=self.owner, name="Drawer", key="DRW", next_number=2)
+        self.label = TaskLabel.objects.create(owner=self.owner, name="UI", color="blue")
+        self.ticket = Task.objects.create(
+            user=self.owner,
+            task_list=self.project,
+            number=1,
+            title="Slide-Over prüfen",
+            description="Erste Beschreibung",
+            priority=Task.PRIORITY_MEDIUM,
+            stage=Task.STATUS_OPEN,
+        )
+        TaskShare.objects.create(task=self.ticket, user=self.viewer)
+
+    def test_owner_loads_drawer_with_edit_forms_and_safe_return_to(self):
+        self.client.force_login(self.owner)
+        res = self.client.get(
+            reverse("ticket_drawer", args=[self.ticket.key]), {"return_to": "/tickets/backlog/"}
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, self.ticket.key)
+        self.assertContains(res, "Slide-Over prüfen")
+        self.assertContains(res, "Vollbild öffnen")
+        self.assertContains(res, 'value="/tickets/backlog/"')
+        self.assertContains(res, 'name="field" value="priority"')
+        self.assertContains(res, 'name="field" value="assignee"')
+        self.assertContains(res, 'name="field" value="labels"')
+        self.assertContains(res, 'name="form_name" value="task_comment"')
+
+        # External return_to falls back to tickets_home
+        evil = self.client.get(
+            reverse("ticket_drawer", args=[self.ticket.key]),
+            {"return_to": "https://evil.example/phish"},
+        )
+        self.assertEqual(evil.status_code, 200)
+        self.assertNotContains(evil, "evil.example")
+        self.assertContains(evil, f'value="{reverse("tickets_home")}"')
+
+    def test_permissions_viewer_readonly_and_stranger_404(self):
+        self.client.force_login(self.viewer)
+        res = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Slide-Over prüfen")
+        self.assertNotContains(res, 'name="field" value="priority"')
+        self.assertContains(res, 'name="form_name" value="task_comment"')
+
+        self.client.force_login(self.stranger)
+        denied = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
+        self.assertEqual(denied.status_code, 404)
+
+    def test_drawer_post_updates_ticket_and_returns_to_board(self):
+        self.client.force_login(self.owner)
+        res = self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_status",
+                "task_id": self.ticket.pk,
+                "status": Task.STATUS_IN_PROGRESS,
+                "return_to": reverse("tickets_home"),
+            },
+        )
+        self.assertRedirects(res, reverse("tickets_home"))
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, Task.STATUS_IN_PROGRESS)
+
+    def test_board_and_backlog_render_drawer_shell(self):
+        self.client.force_login(self.owner)
+        for name in ("tickets_home", "tickets_backlog"):
+            page = self.client.get(reverse(name))
+            self.assertEqual(page.status_code, 200)
+            self.assertContains(page, "data-ticket-drawer")
+
+    def test_drawer_respects_tasks_feature_flag(self):
+        from app.services.system_settings import get_system_settings
+
+        self.client.force_login(self.owner)
+        settings_row = get_system_settings()
+        settings_row.tasks_enabled = False
+        settings_row.save()
+        res = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
+        self.assertEqual(res.status_code, 503)

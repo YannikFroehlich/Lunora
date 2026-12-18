@@ -462,6 +462,9 @@ def retro_board(request, board_id):
                 retro.update_canvas_cursor(
                     board, participant, request.POST.get("pos_x"), request.POST.get("pos_y")
                 )
+                from app.services.realtime import publish_retro_update
+
+                publish_retro_update(board.pk, event="retro_canvas")
             return JsonResponse({"ok": True})
         if count_hit(f"retro-post:{participant.pk}", 60) > ACTIONS_PER_MINUTE:
             django_messages.error(request, "Zu viele Aktionen. Bitte warte kurz.")

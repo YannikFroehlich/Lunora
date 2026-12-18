@@ -148,6 +148,12 @@ def _create_missing_user_notifications(rows):
         if notifications:
             UserNotification.objects.bulk_create(notifications, ignore_conflicts=True)
             created += len(notifications)
+            from app.services.realtime import is_realtime_enabled, publish_notification_update
+
+            if is_realtime_enabled():
+                for uid in {item.recipient_id for item in notifications}:
+                    unread = UserNotification.objects.filter(recipient_id=uid, read_at__isnull=True).count()
+                    publish_notification_update(uid, unread_count=unread)
     return created
 
 

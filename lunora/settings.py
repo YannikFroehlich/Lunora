@@ -198,6 +198,7 @@ WSGI_APPLICATION = "lunora.wsgi.application"
 DATABASES = database_config(DEBUG)
 
 CACHE_URL = os.getenv("DJANGO_CACHE_URL", "").strip()
+LUNORA_SSE_ENABLED = env_bool("LUNORA_SSE_ENABLED", True)
 if CACHE_URL:
     CACHES = {
         "default": {

@@ -261,7 +261,35 @@
 
   if (chatPanel) {
     const refreshInterval = 2500;
-    window.setInterval(refreshMessages, refreshInterval);
+    let sseConnected = false;
+    let sseSource = null;
+    const sseUrl = chatPanel.dataset.messagesSseUrl;
+    if (sseUrl && typeof window.EventSource === "function") {
+      sseSource = new EventSource(sseUrl);
+      sseSource.addEventListener("open", () => {
+        sseConnected = true;
+      });
+      sseSource.addEventListener("error", () => {
+        sseConnected = false;
+      });
+      sseSource.addEventListener("chat_update", () => {
+        refreshMessages();
+      });
+      sseSource.addEventListener("chat_typing", () => {
+        refreshMessages();
+      });
+      window.addEventListener("pagehide", () => {
+        sseSource?.close();
+        sseSource = null;
+        sseConnected = false;
+      });
+    }
+    window.setInterval(() => {
+      if (!sseConnected) {
+        refreshMessages();
+      }
+    }, refreshInterval);
+    window.setInterval(refreshMessages, 30000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         refreshMessages();

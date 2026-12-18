@@ -59,7 +59,7 @@
             {% include "app/partials/messages_contact_list.html" %}
         </section>
 
-        <section class="glass-panel chat-panel" data-messages-live-url="{% if selected_conversation %}{% url 'messages_live_detail_updates' selected_conversation.id %}{% else %}{% url 'messages_live_updates' %}{% endif %}" {% if selected_conversation %}data-messages-typing-url="{% url 'messages_typing_ping' selected_conversation.id %}"{% endif %}>
+        <section class="glass-panel chat-panel" data-messages-live-url="{% if selected_conversation %}{% url 'messages_live_detail_updates' selected_conversation.id %}{% else %}{% url 'messages_live_updates' %}{% endif %}" {% if selected_conversation %}data-messages-typing-url="{% url 'messages_typing_ping' selected_conversation.id %}"{% endif %}{% if sse_enabled %} data-messages-sse-url="{% url 'sse_user_stream' %}?topics=chat"{% endif %}>
             {% if selected_conversation %}
             <header class="chat-header">
                 <a class="icon-button chat-back-link" href="{% url 'messages' %}" aria-label="Zurück zu den Unterhaltungen" title="Zurück zu den Unterhaltungen"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>

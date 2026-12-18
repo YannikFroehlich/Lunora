@@ -9,7 +9,7 @@
 
 {% block content %}
 <section class="retro-shell" aria-label="Retro">
-<div class="soft-contents" id="retro-board" data-soft-region data-retro-board data-version="{{ version }}" data-poll-url="{% url 'retro_board' board.id %}?version=1">
+<div class="soft-contents" id="retro-board" data-soft-region data-retro-board data-version="{{ version }}" data-poll-url="{% url 'retro_board' board.id %}?version=1"{% if sse_enabled %} data-sse-url="{% url 'sse_retro_stream' board.id %}"{% endif %}>
     <header class="retro-bar glass-panel">
         <div class="retro-bar-title">
             {% if not is_guest %}<a class="icon-button" href="{% url 'retro_boards' %}" title="Alle Retros" aria-label="Alle Retros"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>{% endif %}

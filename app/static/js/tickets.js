@@ -2774,6 +2774,225 @@ document.addEventListener("change", (event) => {
     },
     { capture: true },
   );
+
+  // Slide-over ticket detail drawer for Board & Backlog (LUNORA-134).
+  const drawerQuery = window.matchMedia("(max-width: 900px)");
+  let drawerKey = "";
+  let drawerOpener = null;
+  let drawerAbort = null;
+
+  function drawerElements() {
+    const backdrop = document.querySelector("[data-ticket-drawer]");
+    if (!backdrop) return null;
+    const panel = backdrop.querySelector(".ticket-drawer");
+    const body = backdrop.querySelector("[data-ticket-drawer-body]");
+    return { backdrop, panel, body };
+  }
+
+  function isBoardOrBacklogPage() {
+    return Boolean(document.querySelector("[data-ticket-board], [data-sprint-board]"));
+  }
+
+  function cleanReturnUrl() {
+    const u = new URL(window.location.href);
+    u.searchParams.delete("ticket");
+    return u.pathname + u.search;
+  }
+
+  function markActiveTicket(key) {
+    document.querySelectorAll(".is-drawer-active").forEach((el) => el.classList.remove("is-drawer-active"));
+    if (!key) return;
+    document
+      .querySelectorAll(`[data-ticket-key="${CSS.escape(key)}"]`)
+      .forEach((el) => el.classList.add("is-drawer-active"));
+  }
+
+  function setTicketQueryParam(key, mode = "push") {
+    const u = new URL(window.location.href);
+    const current = u.searchParams.get("ticket") || "";
+    if ((key || "") === current) return;
+    if (key) u.searchParams.set("ticket", key);
+    else u.searchParams.delete("ticket");
+    const target = u.pathname + u.search + u.hash;
+    if (mode === "replace") history.replaceState(history.state, "", target);
+    else history.pushState(history.state, "", target);
+  }
+
+  async function loadDrawer(key, { preserveScroll = false } = {}) {
+    const els = drawerElements();
+    if (!els) return;
+    drawerAbort?.abort();
+    drawerAbort = new AbortController();
+    const prevScroll = preserveScroll ? els.body.scrollTop : 0;
+    if (!preserveScroll) {
+      els.body.innerHTML = '<p class="ticket-drawer-loading">Ticket wird geladen …</p>';
+    }
+    const returnTo = encodeURIComponent(cleanReturnUrl());
+    try {
+      const res = await fetch(`/browse/${encodeURIComponent(key)}/drawer/?return_to=${returnTo}`, {
+        headers: { "X-Requested-With": "fetch" },
+        credentials: "same-origin",
+        signal: drawerAbort.signal,
+      });
+      if (!res.ok) {
+        els.body.innerHTML = '<p class="ticket-drawer-error">Ticket konnte nicht geladen werden.</p>';
+        return;
+      }
+      const html = await res.text();
+      if (drawerKey !== key) return;
+      els.body.innerHTML = html;
+      window.YFComponents?.init?.(els.body);
+      if (preserveScroll) els.body.scrollTop = prevScroll;
+      else els.body.scrollTop = 0;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      els.body.innerHTML = '<p class="ticket-drawer-error">Verbindungsfehler beim Laden.</p>';
+    }
+  }
+
+  function openTicketDrawer(key, { updateUrl = true, opener = null } = {}) {
+    const els = drawerElements();
+    if (!els || !key) return;
+    drawerKey = key;
+    if (opener) drawerOpener = opener;
+    els.backdrop.hidden = false;
+    els.backdrop.setAttribute("data-refresh-paused", "1");
+    requestAnimationFrame(() => els.backdrop.classList.add("is-open"));
+    markActiveTicket(key);
+    if (updateUrl) setTicketQueryParam(key, "push");
+    loadDrawer(key);
+    els.panel?.focus({ preventScroll: true });
+  }
+
+  function closeTicketDrawer({ updateUrl = true, restoreFocus = true } = {}) {
+    const els = drawerElements();
+    if (!els || els.backdrop.hidden) return;
+    drawerAbort?.abort();
+    drawerKey = "";
+    els.backdrop.classList.remove("is-open");
+    els.backdrop.removeAttribute("data-refresh-paused");
+    els.backdrop.hidden = true;
+    els.body.innerHTML = "";
+    markActiveTicket("");
+    if (updateUrl) setTicketQueryParam("", "push");
+    if (restoreFocus && drawerOpener?.isConnected) {
+      drawerOpener.focus({ preventScroll: true });
+    }
+    drawerOpener = null;
+  }
+
+  // Intercept ticket link clicks on Board & Backlog (desktop split-view).
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+      const closeBtn = event.target.closest?.("[data-drawer-close]");
+      if (closeBtn) {
+        event.preventDefault();
+        closeTicketDrawer();
+        return;
+      }
+
+      const backdrop = event.target.closest?.("[data-ticket-drawer]");
+      if (backdrop && event.target === backdrop) {
+        closeTicketDrawer();
+        return;
+      }
+
+      if (drawerQuery.matches || !isBoardOrBacklogPage()) return;
+      const link = event.target.closest?.(
+        "[data-ticket-card] a.ticket-card-title, [data-ticket-card] a.ticket-card-cover, " +
+          "[data-backlog-card] a.board-backlog-title, [data-backlog-card] a.backlog-key-link, " +
+          "[data-backlog-row] a.backlog-title, [data-backlog-row] .backlog-key a",
+      );
+      if (!link) return;
+      const holder = link.closest("[data-ticket-key]");
+      const key = holder?.dataset.ticketKey;
+      if (!key) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openTicketDrawer(key, { updateUrl: true, opener: link });
+    },
+    { capture: true },
+  );
+
+  // Close on Escape (unless typing inside an active inline editor).
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !drawerKey) return;
+    if (event.target?.closest?.("[data-inline-form]:not([hidden])")) return;
+    event.preventDefault();
+    closeTicketDrawer();
+  });
+
+  // Auto-submit selects inside the drawer.
+  document.addEventListener("change", (event) => {
+    const field = event.target;
+    if (!field?.matches?.("[data-submit-on-change]")) return;
+    const form = field.closest?.("form[data-drawer-form]");
+    if (form) form.requestSubmit();
+  });
+
+  // Submit drawer forms via fetch: update Board/Backlog soft regions + refresh drawer in place.
+  document.addEventListener(
+    "submit",
+    async (event) => {
+      const form = event.target.closest?.("form[data-drawer-form]");
+      if (!form) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const body = new FormData(form);
+      if (event.submitter?.name) {
+        body.set(event.submitter.name, event.submitter.value);
+      }
+      const openDetails = form.closest("details");
+      if (openDetails) openDetails.open = false;
+      try {
+        const res = await fetch(form.action, {
+          method: "POST",
+          body,
+          headers: { "X-Requested-With": "fetch" },
+          credentials: "same-origin",
+        });
+        if (res.ok) {
+          const html = await res.text();
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          window.lunoraSwapSoftRegions?.(doc);
+          if (drawerKey) {
+            markActiveTicket(drawerKey);
+            await loadDrawer(drawerKey, { preserveScroll: true });
+          }
+        }
+      } catch {
+        form.submit();
+      }
+    },
+    { capture: true },
+  );
+
+  // Sync drawer state with ?ticket= URL parameter (initial load, Back/Forward, soft page).
+  function syncDrawerFromUrl() {
+    if (!isBoardOrBacklogPage() || drawerQuery.matches) {
+      closeTicketDrawer({ updateUrl: false, restoreFocus: false });
+      return;
+    }
+    const key = (new URLSearchParams(window.location.search).get("ticket") || "").trim();
+    if (key && key !== drawerKey) {
+      openTicketDrawer(key, { updateUrl: false });
+    } else if (!key && drawerKey) {
+      closeTicketDrawer({ updateUrl: false, restoreFocus: false });
+    } else if (key) {
+      markActiveTicket(key);
+    }
+  }
+
+  window.addEventListener("popstate", syncDrawerFromUrl);
+  document.addEventListener("lunora:soft-page", syncDrawerFromUrl);
+  document.addEventListener("lunora:soft-update", () => {
+    if (drawerKey) markActiveTicket(drawerKey);
+  });
+  syncDrawerFromUrl();
 })();
 
 // Phones fold the filters, the sprint bar and a ticket's details (LUNORA-151). What is open sits on
