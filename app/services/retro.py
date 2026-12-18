@@ -132,7 +132,11 @@ def accessible_retros(user):
 
 
 def touch_board(board):
-    RetroBoard.objects.filter(pk=board.pk).update(updated_at=timezone.now())
+    now = timezone.now()
+    RetroBoard.objects.filter(pk=board.pk).update(updated_at=now)
+    from app.services.realtime import publish_retro_update
+
+    publish_retro_update(board.pk, event="retro_update", payload={"version": now.isoformat()})
 
 
 def board_version(board):

@@ -58,6 +58,15 @@ def can_send(conversation, user, members=None):
 
 def touch_conversation(message):
     Conversation.objects.filter(pk=message.conversation_id).update(updated_at=message.created_at)
+    from app.services.realtime import is_realtime_enabled, publish_chat_update
+
+    if is_realtime_enabled():
+        member_ids = list(
+            ConversationMember.objects.filter(conversation_id=message.conversation_id).values_list(
+                "user_id", flat=True
+            )
+        )
+        publish_chat_update(member_ids, conversation_id=message.conversation_id, event="chat_update")
 
 
 # --- Members and message actions --------------------------------------------------------------

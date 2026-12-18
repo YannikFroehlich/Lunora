@@ -3,6 +3,7 @@ from django.db import OperationalError, ProgrammingError
 
 from app.models import Profile, UserNotification
 from app.services.notification_preferences import CHANNEL_INBOX, enabled_notification_kinds
+from app.services.realtime import is_realtime_enabled
 from app.services.system_settings import feature_flags, get_system_settings
 
 
@@ -73,6 +74,7 @@ def system_settings(request):
         "unread_notification_count": unread_notification_count,
         "title_suffix": django_settings.LUNORA_TITLE_SUFFIX,
         "app_name": django_settings.LUNORA_APP_NAME,
+        "sse_enabled": is_realtime_enabled(),
         "web_push_enabled": django_settings.WEB_PUSH_ENABLED,
         "web_push_public_key": (
             django_settings.WEB_PUSH_VAPID_PUBLIC_KEY

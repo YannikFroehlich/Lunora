@@ -378,3 +378,20 @@ sudo rm -rf -- /srv/lunora/backups/.restore-test
 Der Server kann mit den Zugangsdaten aus `offsite.env` auch Stände im Repository löschen. Wer das nach
 einer Kompromittierung ausschließen will, braucht ein Ziel mit Append-only-Modus oder Object Lock;
 das ist bewusst noch nicht eingerichtet.
+
+## Echtzeit-Updates per Server-Sent Events (SSE)
+
+Bei gesetztem `DJANGO_CACHE_URL=redis://…` und `LUNORA_SSE_ENABLED=true` (Standard) nutzen
+Retro-Boards (`/events/retro/<id>/`), Chat-Nachrichten und der Benachrichtigungs-Badge
+(`/events/stream/`) Server-Sent Events über Redis Pub/Sub. Ohne Redis (z. B. lokal mit
+`LocMemCache`) oder bei `LUNORA_SSE_ENABLED=false` fallen alle Clients automatisch auf das
+bisherige HTTP-Polling zurück.
+
+- **Nginx (`deploy/nginx-lunora.conf`):** Eigener `location /events/`-Block mit
+  `proxy_buffering off`, `proxy_cache off`, `proxy_set_header Connection ""` und erhöhtem
+  `proxy_read_timeout 360s`. Zusätzlich setzt Django `X-Accel-Buffering: no`.
+- **Gunicorn (`deploy/lunora-web.service`):** `--workers 3 --threads 4` stellt sicher, dass
+  offene SSE-Streams reguläre HTTP-Anfragen nicht blockieren; Streams beenden sich nach 300 s
+  kontrolliert und der Browser verbindet sich mit `Last-Event-ID` nahtlos neu. Für deutlich mehr
+  parallele Verbindungen lässt sich `/events/` in Nginx auf einen separaten ASGI-/uvicorn-Worker
+  routen.

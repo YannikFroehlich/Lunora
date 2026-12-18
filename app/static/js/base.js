@@ -1857,6 +1857,25 @@ function updateNavNotificationCount(unreadCount) {
   syncAppBadge();
 }
 
+// Live notification badge updates via SSE when Redis Pub/Sub is active (LUNORA-125).
+(function initNotificationSse() {
+  const region = document.getElementById("nav-notification-count");
+  const sseUrl = region?.dataset.notificationsSseUrl;
+  if (!isAuthenticated || !sseUrl || typeof window.EventSource !== "function") return;
+  const source = new EventSource(sseUrl);
+  source.addEventListener("notification_update", (event) => {
+    try {
+      const payload = JSON.parse(event.data || "{}");
+      if (typeof payload.unread_count === "number") {
+        updateNavNotificationCount(payload.unread_count);
+      }
+    } catch {
+      // Ignore malformed frames.
+    }
+  });
+  window.addEventListener("pagehide", () => source.close());
+})();
+
 function initNotificationMenu() {
   const menu = document.querySelector("[data-notification-menu]");
   const panel = menu?.querySelector("[data-notification-panel]");
