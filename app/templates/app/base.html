@@ -197,7 +197,14 @@
         {% for message in messages %}
         <div class="flash-message is-{{ message.level_tag|default:'info' }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}" data-flash-message>
             <i class="fa-solid {% if message.level_tag == 'error' %}fa-circle-exclamation{% elif message.level_tag == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %}" aria-hidden="true"></i>
+            {% if message.extra_tags|slice:":12" == "ticket-open-" %}
+            <div class="flash-body">
+                <span>{{ message }}</span>
+                <a class="flash-action-link" href="{% url 'ticket_detail' message.extra_tags|slice:'12:' %}">Ticket öffnen</a>
+            </div>
+            {% else %}
             <span>{{ message }}</span>
+            {% endif %}
             {% if message.extra_tags|slice:":11" == "trash-undo-" %}
             {# trashed_message in trash_views.py: the tag carries the TrashedItem id. A normal submit, not a soft one: the restored entry often shows up outside the page's soft regions. #}
             <form class="flash-undo" method="post" action="{% url 'trash' %}">

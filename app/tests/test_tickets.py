@@ -3785,3 +3785,59 @@ class TicketDrawerTests(TestCase):
         settings_row.save()
         res = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
         self.assertEqual(res.status_code, 503)
+
+
+class TicketCreationUxTests(TestCase):
+    """Sprint option, taller description, created toast with link, and drawer details card (LUNORA-156..159)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="creator", email="creator@example.com", password="secret-12345"
+        )
+        self.project = TaskList.objects.create(owner=self.owner, name="Lunora", key="LUN")
+        self.active_sprint = Sprint.objects.create(
+            owner=self.owner, name="Sprint 3", state=Sprint.STATE_ACTIVE, started_at=timezone.now()
+        )
+        self.planned_sprint = Sprint.objects.create(
+            owner=self.owner, name="Sprint 4", state=Sprint.STATE_PLANNED
+        )
+        self.done_sprint = Sprint.objects.create(
+            owner=self.owner, name="Sprint 1", state=Sprint.STATE_COMPLETED
+        )
+        self.client.force_login(self.owner)
+
+    def test_create_dialog_offers_assignable_sprints_and_taller_description(self):
+        res = self.client.get(reverse("tickets_home"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'name="sprint_id"')
+        self.assertContains(res, "Sprint 3 (Aktiv)")
+        self.assertContains(res, "Sprint 4 (Geplant)")
+        self.assertNotContains(res, "Sprint 1 (Abgeschlossen)")
+        self.assertContains(res, 'rows="10"')
+
+    def test_creating_ticket_with_sprint_assigns_it_and_shows_open_link_toast(self):
+        res = self.client.post(
+            reverse("tasks"),
+            {
+                "form_name": "task_add",
+                "task_list": self.project.pk,
+                "kind": Task.KIND_TASK,
+                "title": "Direkt im Sprint landen",
+                "sprint_id": self.planned_sprint.pk,
+                "return_to": reverse("tickets_home"),
+            },
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        ticket = Task.objects.get(title="Direkt im Sprint landen")
+        self.assertEqual(ticket.sprint_id, self.planned_sprint.pk)
+        self.assertContains(res, f"Ticket {ticket.key} erstellt.")
+        self.assertContains(res, f'href="{reverse("ticket_detail", args=[ticket.key])}"')
+        self.assertContains(res, "Ticket öffnen")
+
+    def test_drawer_renders_styled_details_card(self):
+        ticket = Task.objects.create(user=self.owner, task_list=self.project, title="Drawer Details")
+        res = self.client.get(reverse("ticket_drawer", args=[ticket.key]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "ticket-drawer-details-card")
+        self.assertContains(res, 'class="ticket-drawer-details"')

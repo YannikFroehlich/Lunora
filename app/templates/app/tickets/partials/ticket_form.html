@@ -24,6 +24,14 @@
         </select>
     </label>
     {% endif %}
+    {% if create_sprints %}
+    <label>Sprint
+        <select class="yf-select" name="sprint_id">
+            <option value="">Backlog (kein Sprint)</option>
+            {% for sprint in create_sprints %}<option value="{{ sprint.pk }}">{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
+        </select>
+    </label>
+    {% endif %}
     <label>Priorität {{ form.priority }}</label>
     <label>Story Points {{ form.story_points }}{% for error in form.story_points.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>
     <label>Bearbeiter {{ form.assignee }}{% for error in form.assignee.errors %}<small class="is-alert">{{ error }}</small>{% endfor %}</label>

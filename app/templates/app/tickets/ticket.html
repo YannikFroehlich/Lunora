@@ -728,7 +728,7 @@
             <button class="icon-button" type="button" commandfor="ticket-edit" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
         <div class="soft-contents" id="ticket-edit-fields" data-soft-region>
-        {% include "app/tickets/partials/ticket_form.html" with form=edit_form stage_choices=None %}
+        {% include "app/tickets/partials/ticket_form.html" with form=edit_form stage_choices=None create_sprints=None %}
         </div>
         <footer class="ticket-dialog-foot">
             <button class="ghost-button" type="button" commandfor="ticket-edit" command="close">Abbrechen</button>
