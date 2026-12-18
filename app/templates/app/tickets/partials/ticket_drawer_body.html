@@ -89,7 +89,7 @@
                     <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
                     {{ inline_form.story_points }}
                 </form>
-                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">Keine Schätzung</span>{% endif %}
+                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">–</span>{% endif %}
             </dd>
             {% endif %}
 

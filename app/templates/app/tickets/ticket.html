@@ -544,7 +544,7 @@
                     {{ inline_form.story_points }}
                     <noscript><button class="ghost-button" type="submit">Setzen</button></noscript>
                 </form>
-                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">Keine Schätzung</span>{% endif %}
+                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">–</span>{% endif %}
             </dd>
             {% endif %}
             {% if inline_form and ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}

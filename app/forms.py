@@ -1156,7 +1156,7 @@ class TaskForm(forms.ModelForm):
         min_value=0,
         max_value=Task.STORY_POINT_MAX,
         # Any whole number up to STORY_POINT_MAX (LUNORA-117); empty means not estimated.
-        widget=forms.NumberInput(attrs={"placeholder": "Keine Schätzung", "inputmode": "numeric"}),
+        widget=forms.NumberInput(attrs={"placeholder": "–", "inputmode": "numeric"}),
     )
 
     class Meta:
