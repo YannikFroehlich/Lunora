@@ -95,6 +95,7 @@ from .notification_views import (
 )
 from .poker_views import poker_join, poker_session, poker_sessions
 from .pwa_views import offline, service_worker, share_note, share_target, web_manifest
+from .realtime_views import sse_retro_stream, sse_user_stream
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
 from .tasks_views import task_time_report, tasks
@@ -105,6 +106,7 @@ from .tickets_views import (
     ticket_checklist_toggle,
     ticket_comment_reaction,
     ticket_detail,
+    ticket_drawer,
     ticket_markdown_preview,
     ticket_project,
     ticket_projects,
@@ -248,6 +250,7 @@ __all__ = [
     "ticket_checklist_toggle",
     "ticket_comment_reaction",
     "ticket_detail",
+    "ticket_drawer",
     "ticket_markdown_preview",
     "ticket_export_csv",
     "ticket_import",
@@ -319,4 +322,6 @@ __all__ = [
     "weather_point",
     "weather_suggestions",
     "week_view",
+    "sse_retro_stream",
+    "sse_user_stream",
 ]

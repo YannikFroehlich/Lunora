@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
@@ -400,6 +401,29 @@ def ticket_detail(request, key):
                 auto_id="id_subtask_%s",
             )
     return render(request, "app/tickets/ticket.html", context)
+
+
+@login_required
+@require_GET
+def ticket_drawer(request, key):
+    """Lightweight HTML fragment for the board/backlog slide-over ticket drawer (LUNORA-134)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    task = find_ticket(request.user, key)
+    if task is None:
+        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    raw_return = (request.GET.get("return_to") or "").strip()
+    if raw_return and url_has_allowed_host_and_scheme(
+        raw_return, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return_to = raw_return
+    else:
+        return_to = reverse("tickets_home")
+    context = ticket_page_context(request.user, task, activity="comments")
+    context["drawer_return_to"] = return_to
+    if context["can_edit"]:
+        context["inline_form"] = inline_ticket_form(task, request.user)
+    return render(request, "app/tickets/partials/ticket_drawer_body.html", context)
 
 
 @login_required

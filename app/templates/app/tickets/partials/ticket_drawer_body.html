@@ -1,0 +1,205 @@
+{% comment %}Slide-over ticket detail drawer body for board & backlog split-view (LUNORA-134).{% endcomment %}
+<div class="ticket-drawer-content" data-drawer-key="{{ ticket.key }}" data-drawer-url="{% url 'ticket_drawer' ticket.key %}">
+    <header class="ticket-drawer-head">
+        <div class="ticket-drawer-kicker">
+            {% include "app/tickets/partials/kind_icon.html" with kind=card.kind label=card.kind_label %}
+            <span>{{ card.kind_label }} · <strong>{{ ticket.key }}</strong></span>
+        </div>
+        <div class="ticket-drawer-actions">
+            <a class="ghost-button is-compact" href="{% url 'ticket_detail' ticket.key %}" data-drawer-full>
+                <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i> Vollbild öffnen
+            </a>
+            <button class="icon-button" type="button" data-drawer-close aria-label="Drawer schließen" title="Schließen (Esc)">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    <div class="ticket-drawer-title-wrap">
+        {% if can_edit %}
+        <div class="ticket-inline-editable" data-inline-edit="title">
+            <h2 class="ticket-inline-display ticket-drawer-title" tabindex="0" role="button" aria-label="Titel bearbeiten: {{ ticket.title }}" data-inline-trigger>{{ ticket.title }}<i class="fa-solid fa-pen ticket-inline-pen" aria-hidden="true"></i></h2>
+            <form class="ticket-inline-form" method="post" action="{% url 'tasks' %}" hidden data-inline-form data-drawer-form data-no-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_field">
+                <input type="hidden" name="field" value="title">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                <textarea class="ticket-inline-title-input" name="title" rows="1" maxlength="180" required aria-label="Titel bearbeiten" data-inline-input>{{ ticket.title }}</textarea>
+            </form>
+        </div>
+        {% else %}
+        <h2 class="ticket-drawer-title">{{ ticket.title }}</h2>
+        {% endif %}
+    </div>
+
+    <div class="ticket-stepper ticket-drawer-stepper" role="group" aria-label="Status setzen">
+        {% for value, name in status_choices %}
+        <form method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_status">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+            <button type="submit" name="status" value="{{ value }}" aria-pressed="{% if value == ticket.status %}true{% else %}false{% endif %}">
+                <span class="ticket-status-dot is-{{ value }}" aria-hidden="true"></span>{{ name }}
+            </button>
+        </form>
+        {% endfor %}
+    </div>
+
+    <section class="ticket-drawer-section" aria-label="Details">
+        <dl class="ticket-details ticket-drawer-details">
+            <dt>Bearbeiter</dt>
+            <dd>
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="assignee">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                    {{ inline_form.assignee }}
+                </form>
+                {% elif worker %}{% include "app/tickets/partials/avatar.html" with person=worker %} {{ worker.name }}{% else %}<span class="ticket-muted">Nicht zugewiesen</span>{% endif %}
+            </dd>
+
+            <dt>Priorität</dt>
+            <dd>
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="priority">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                    {{ inline_form.priority }}
+                </form>
+                {% elif card.priority %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %} {{ card.priority_label }}{% else %}<span class="ticket-muted">Keine</span>{% endif %}
+            </dd>
+
+            {% if ticket.kind != "epic" and not ticket.parent_id %}
+            <dt>Story Points</dt>
+            <dd>
+                {% if inline_form %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_field">
+                    <input type="hidden" name="field" value="story_points">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                    {{ inline_form.story_points }}
+                </form>
+                {% elif ticket.story_points is not None %}{{ ticket.story_points }}{% else %}<span class="ticket-muted">Keine Schätzung</span>{% endif %}
+            </dd>
+            {% endif %}
+
+            {% if ticket.task_list_id and not ticket.parent_id and ticket.kind != "epic" %}
+            <dt>Sprint</dt>
+            <dd>
+                {% if can_edit and assignable_sprints or can_edit and ticket.sprint %}
+                <form class="ticket-inline-select" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="ticket_sprint">
+                    <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                    <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                    <select class="yf-select is-sm" name="sprint_id" aria-label="Sprint" data-submit-on-change>
+                        <option value="">Backlog (kein Sprint)</option>
+                        {% for sprint in assignable_sprints %}<option value="{{ sprint.pk }}" {% if sprint.pk == ticket.sprint_id %}selected{% endif %}>{{ sprint.name }} ({{ sprint.get_state_display }})</option>{% endfor %}
+                        {% if ticket.sprint and ticket.sprint.state == "completed" %}<option value="{{ ticket.sprint.pk }}" selected disabled>{{ ticket.sprint.name }} (Abgeschlossen)</option>{% endif %}
+                    </select>
+                </form>
+                {% elif ticket.sprint %}<span class="sprint-pill">{{ ticket.sprint.name }}</span>
+                {% else %}<span class="ticket-muted">Backlog</span>{% endif %}
+            </dd>
+            {% endif %}
+
+            <dt>Labels</dt>
+            <dd class="ticket-labels">
+                {% for label in labels %}<span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span>{% endfor %}
+                {% if inline_form and inline_form.fields.labels.queryset %}
+                <details class="ticket-inline-labels details-menu">
+                    <summary class="ghost-button is-compact" aria-label="Labels ändern"><i class="fa-solid fa-tag" aria-hidden="true"></i>{% if not labels %} Label{% endif %}</summary>
+                    <form class="ticket-inline-labels-form" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_field">
+                        <input type="hidden" name="field" value="labels">
+                        <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                        <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                        <fieldset>
+                            <legend class="visually-hidden">Labels</legend>
+                            {% for label in inline_form.fields.labels.queryset %}<label class="ticket-inline-label"><input type="checkbox" name="labels" value="{{ label.pk }}" {% if label in labels %}checked{% endif %}> <span class="ticket-label tone-{{ label.color }}">{{ label.name }}</span></label>{% endfor %}
+                        </fieldset>
+                        <div class="ticket-inline-labels-actions">
+                            <button class="primary-button is-compact" type="submit">Übernehmen</button>
+                        </div>
+                    </form>
+                </details>
+                {% elif not labels %}
+                <span class="ticket-muted">Keine</span>
+                {% endif %}
+            </dd>
+        </dl>
+    </section>
+
+    <section class="ticket-drawer-section" aria-label="Beschreibung"{% if can_edit and ticket.key %} data-checklist-url="{% url 'ticket_checklist_toggle' ticket.key %}"{% endif %}>
+        <div class="ticket-panel-head">
+            <h3>Beschreibung</h3>
+            {% if checklist_total %}
+            <span class="ticket-muted" data-checklist-count>{{ checklist_done }} von {{ checklist_total }}</span>
+            {% endif %}
+        </div>
+        {% if can_edit %}
+        <div class="ticket-inline-editable" data-inline-edit="description">
+            <div class="ticket-inline-display{% if not ticket.description %} is-empty{% endif %}" tabindex="0" role="button" aria-label="Beschreibung bearbeiten" data-inline-trigger>
+                {% if ticket.description %}<div class="ticket-description ticket-markdown">{{ description_html }}</div>{% else %}<p class="ticket-muted">Beschreibung hinzufügen …</p>{% endif %}
+                <i class="fa-solid fa-pen ticket-inline-pen" aria-hidden="true"></i>
+            </div>
+            <form class="ticket-inline-form" method="post" action="{% url 'tasks' %}" hidden data-inline-form data-drawer-form data-no-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_field">
+                <input type="hidden" name="field" value="description">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+                <textarea class="ticket-inline-desc-input yf-textarea" name="description" rows="4" maxlength="5000" aria-label="Beschreibung bearbeiten" placeholder="Beschreibung hinzufügen …" data-inline-input>{{ ticket.description }}</textarea>
+                <div class="ticket-inline-actions">
+                    <button class="primary-button is-compact" type="submit">Speichern</button>
+                    <button class="ghost-button is-compact" type="button" data-inline-cancel>Abbrechen</button>
+                </div>
+            </form>
+        </div>
+        {% else %}
+        {% if ticket.description %}<div class="ticket-description ticket-markdown">{{ description_html }}</div>{% else %}<p class="ticket-muted">Keine Beschreibung.</p>{% endif %}
+        {% endif %}
+    </section>
+
+    <section class="ticket-drawer-section" aria-label="Kommentare">
+        <div class="ticket-panel-head">
+            <h3>Kommentare <small class="ticket-muted">{{ comment_count }}</small></h3>
+        </div>
+        {% if can_comment %}
+        <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}" data-drawer-form data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="task_comment">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+            <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben"></textarea>
+            <button class="primary-button is-compact" type="submit">Kommentieren</button>
+        </form>
+        {% endif %}
+        {% if comment_items %}
+        <ol class="ticket-feed ticket-drawer-feed">
+            {% for item in comment_items %}
+            <li>
+                {% include "app/tickets/partials/avatar.html" with person=item.author %}
+                <div>
+                    <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
+                    <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
+                </div>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p class="ticket-muted">Noch keine Kommentare.</p>
+        {% endif %}
+    </section>
+</div>
