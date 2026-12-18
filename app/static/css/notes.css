@@ -634,13 +634,12 @@ body[data-page="notes"] {
 }
 
 .notes-bulk-bar {
+  flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
   margin-top: 10px;
-  padding: 9px 10px;
+  padding: 10px;
   background: var(--surface-control);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
@@ -650,12 +649,21 @@ body[data-page="notes"] {
 .notes-bulk-bar-info,
 .notes-bulk-bar-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+.notes-bulk-bar-actions {
+  flex-wrap: wrap;
 }
 
 .notes-bulk-bar-info span {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-muted);
   font-size: var(--text-xs);
   font-weight: 800;
@@ -699,13 +707,63 @@ body[data-page="notes"] {
 }
 
 .notes-bulk-move {
+  flex: 1 1 120px;
+  min-width: 0;
+  justify-content: flex-start;
   gap: 6px;
-  padding: 0 8px 0 10px;
+  padding: 0 6px 0 9px;
+  overflow: hidden;
+}
+
+.notes-bulk-move:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
+.notes-bulk-move i {
+  flex: 0 0 auto;
+}
+
+.notes-bulk-move .yf-select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+}
+
+.notes-bulk-move .yf-select-wrap::after {
+  right: 4px;
+}
+
+.notes-bulk-move .yf-select-trigger {
+  height: 100%;
+  min-height: 0;
+  padding: 0 20px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.notes-bulk-move .yf-select-trigger:hover,
+.notes-bulk-move .yf-select-trigger:focus,
+.notes-bulk-move .yf-select-trigger:focus-visible,
+.notes-bulk-move .yf-select-trigger[aria-expanded="true"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.notes-bulk-move .yf-select-text.is-placeholder {
+  color: inherit;
 }
 
 .notes-bulk-move select {
   min-width: 0;
-  max-width: 118px;
+  width: 100%;
   padding: 0;
   cursor: pointer;
 }

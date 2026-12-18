@@ -475,7 +475,7 @@ function initFlashMessages() {
     // An undo button needs time to be found and reached.
     let timeout = 4200;
     if (message.classList.contains("is-error")) timeout = 7000;
-    if (message.querySelector(".flash-undo")) timeout = 10000;
+    if (message.querySelector(".flash-undo, .flash-action-link")) timeout = 10000;
     // Stays while it is pointed at or focused (being read, or "Rückgängig" about to be pressed).
     const dismissLater = (delay) => {
       window.setTimeout(() => {

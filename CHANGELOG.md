@@ -6,6 +6,9 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Notizen: Die Mehrfachauswahl-Leiste am unteren Rand der Seitenleiste (Shift-/Strg-Auswahl) bricht nicht mehr mit dem Ordner-Auswahlfeld aus dem Rahmen und ordnet Aktionen sauber an (LUNORA-155).
+- Tickets: Beim Erstellen eines Tickets lässt sich jetzt direkt ein aktiver oder geplanter Sprint wählen, das Beschreibungsfeld startet spürbar höher, und die Erfolgsmeldung nennt den neuen Ticket-Schlüssel samt direktem „Ticket öffnen“-Link (LUNORA-156, LUNORA-157, LUNORA-158).
+- Ticket-Seitenansicht: Der Detailbereich (Bearbeiter, Priorität, Story Points, Sprint, Labels) im Slide-Over-Drawer ist jetzt als aufgeräumte 2-Spalten-Karte mit einheitlichen Feldern gestaltet (LUNORA-159).
 - Tickets: Das Story-Points-Feld zeigt ohne Schätzung jetzt einen kurzen Strich (`–`) statt des abgeschnittenen Platzhalters „Keine Schätzung“ (LUNORA-154).
 - Ticket-Board & Backlog: Klick auf eine Ticket-Karte oder Backlog-Zeile öffnet auf Desktop-Bildschirmen rechts einen schnellen Slide-Over-Drawer (Split-View) mit direkter Bearbeitung von Titel, Status, Priorität, Bearbeiter, Story Points, Sprint, Labels, Beschreibung und Kommentaren (sofortige Synchronisierung der Karte links, `Esc`/Klick daneben zum Schließen, „Vollbild öffnen“, teilbarer `?ticket=KEY`-URL-State); auf schmalen Bildschirmen öffnet weiterhin die reguläre Detailseite (LUNORA-134).
 - Echtzeit-Updates per Server-Sent Events (SSE): Retro-Boards (inkl. Canvas-Positionen & Live-Cursor), Chat-Nachrichten/Tipp-Anzeige und der Benachrichtigungs-Badge im Kopf nutzen bei aktivem Redis nun SSE über Redis Pub/Sub (`/events/stream/`, `/events/retro/<id>/`) mit `Last-Event-ID`-Replay, Keep-Alive-Heartbeats, `X-Accel-Buffering: no`, aktualisierter Nginx-/Gunicorn-Konfiguration und automatischem Polling-Fallback ohne Redis (LUNORA-125).

@@ -152,7 +152,11 @@ def tasks(request):
             materialize_task_share_notifications(task_form.save_shares(task))
             if task.description:
                 sync_task_mention_notifications(task, request.user, task.description)
-            django_messages.success(request, _created_message(task, task_form.quick_add_result, request.user))
+            django_messages.success(
+                request,
+                _created_message(task, task_form.quick_add_result, request.user),
+                extra_tags=f"ticket-open-{task.key}" if task.key else "",
+            )
             # The command palette adds tasks from any page and wants to stay there.
             return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "task_timer":
@@ -806,15 +810,16 @@ def _positive_int(value):
 
 def _created_message(task, quick_add_result, user):
     """Confirm a new task; when its title was read as quick-add text, say what was recognized."""
+    prefix = f"Ticket {task.key}" if task.key else "Ticket"
     if quick_add_result is None:
-        return "Ticket erstellt."
+        return f"{prefix} erstellt."
     details = []
     if task.due_at:
         details.append(f"fällig {format_user_datetime(task.due_at, user)}")
     if quick_add_result.priority:
         details.append(f"Priorität {task.get_priority_display()}")
     details.extend(f"#{label.name}" for label in quick_add_result.labels)
-    return f"Ticket „{task.title}“ erstellt – {' · '.join(details)}."
+    return f"{prefix} „{task.title}“ erstellt – {' · '.join(details)}."
 
 
 def _project_github_action(request, form_name):

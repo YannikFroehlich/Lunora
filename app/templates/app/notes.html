@@ -119,8 +119,8 @@
                     <i class="fa-solid fa-box-open"></i>
                 </button>
                 <label class="notes-bulk-chip notes-bulk-move" title="In Ordner verschieben">
-                    <i class="fa-solid fa-folder-tree"></i>
-                    <select class="yf-select" data-notes-bulk-folder aria-label="Ausgewählte in Ordner verschieben">
+                    <i class="fa-solid fa-folder-tree" aria-hidden="true"></i>
+                    <select class="yf-select is-sm" data-notes-bulk-folder aria-label="Ausgewählte in Ordner verschieben">
                         <option value="" selected disabled>Verschieben…</option>
                         <option value="none">Nicht abgelegt</option>
                         {% for folder in folder_options %}<option value="{{ folder.id }}">{{ folder.label }}</option>{% endfor %}

@@ -1153,6 +1153,27 @@ button:disabled,
   line-height: 1.4;
 }
 
+.flash-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.flash-action-link {
+  color: var(--color-accent-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.flash-action-link:hover,
+.flash-action-link:focus-visible {
+  color: var(--yf-text);
+}
+
 .flash-message.is-success > i {
   color: var(--yf-ok);
 }

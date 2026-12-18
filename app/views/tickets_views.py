@@ -13,6 +13,7 @@ from app.models import (
     TASK_COLOR_CHOICES,
     ProjectRepository,
     SavedTicketFilter,
+    Sprint,
     Task,
     TaskLabel,
     TaskTemplate,
@@ -81,6 +82,7 @@ def ticket_shell_context(request, project, active, base_url="", current_params=N
     create_form.fields["title"].widget.attrs["placeholder"] = (
         "Was ist zu tun? z. B. „Login reparieren Freitag !hoch“"
     )
+    create_form.fields["description"].widget.attrs["rows"] = 6
     return {
         "active_page": "tasks",
         "project": project,
@@ -88,6 +90,12 @@ def ticket_shell_context(request, project, active, base_url="", current_params=N
             request.user, project, active, base_url or reverse("tickets_home"), current_params
         ),
         "create_form": create_form,
+        "create_sprints": list(
+            Sprint.objects.filter(
+                owner=request.user,
+                state__in=(Sprint.STATE_PLANNED, Sprint.STATE_ACTIVE),
+            ).order_by("state", "created_at", "id")
+        ),
         "ticket_form_data": ticket_form_data(request.user),
         "stage_choices": TaskForm.STAGE_CHOICES,
         "resolution_choices": Task.RESOLUTION_CHOICES,
