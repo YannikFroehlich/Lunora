@@ -2866,6 +2866,7 @@ class StoryPointTests(TestCase):
         page = self.client.get(f"/browse/{ticket.key}/")
         self.assertContains(page, 'id="ticket-story-points-form"')
         self.assertContains(page, 'name="story_points"')
+        self.assertContains(page, 'placeholder="–"')
         self.assertContains(page, 'max="100"')
 
         self.client.post(

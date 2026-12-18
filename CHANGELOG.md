@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Das Story-Points-Feld zeigt ohne Schätzung jetzt einen kurzen Strich (`–`) statt des abgeschnittenen Platzhalters „Keine Schätzung“ (LUNORA-154).
 - Ticket-Board & Backlog: Klick auf eine Ticket-Karte oder Backlog-Zeile öffnet auf Desktop-Bildschirmen rechts einen schnellen Slide-Over-Drawer (Split-View) mit direkter Bearbeitung von Titel, Status, Priorität, Bearbeiter, Story Points, Sprint, Labels, Beschreibung und Kommentaren (sofortige Synchronisierung der Karte links, `Esc`/Klick daneben zum Schließen, „Vollbild öffnen“, teilbarer `?ticket=KEY`-URL-State); auf schmalen Bildschirmen öffnet weiterhin die reguläre Detailseite (LUNORA-134).
 - Echtzeit-Updates per Server-Sent Events (SSE): Retro-Boards (inkl. Canvas-Positionen & Live-Cursor), Chat-Nachrichten/Tipp-Anzeige und der Benachrichtigungs-Badge im Kopf nutzen bei aktivem Redis nun SSE über Redis Pub/Sub (`/events/stream/`, `/events/retro/<id>/`) mit `Last-Event-ID`-Replay, Keep-Alive-Heartbeats, `X-Accel-Buffering: no`, aktualisierter Nginx-/Gunicorn-Konfiguration und automatischem Polling-Fallback ohne Redis (LUNORA-125).
 - Tickets: Der verknüpfte Pull Request steht jetzt mit Status und Button „PR öffnen“ oben auf der Ticketseite und mit Nummer auf der Board-Karte. PRs lassen sich von Hand verknüpfen und lösen. Neue Projekte brauchen ein GitHub-Repository; bei bestehenden weist die Projektübersicht darauf hin, wenn Repository oder Webhook fehlen (LUNORA-152).
