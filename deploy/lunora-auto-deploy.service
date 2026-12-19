@@ -15,6 +15,7 @@ StateDirectory=lunora-auto-deploy
 StateDirectoryMode=0750
 RuntimeDirectory=lunora-auto-deploy
 RuntimeDirectoryMode=0750
+CacheDirectory=lunora-deploy
 
 PrivateDevices=true
 PrivateTmp=true
