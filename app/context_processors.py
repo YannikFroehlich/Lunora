@@ -82,3 +82,16 @@ def system_settings(request):
             else ""
         ),
     }
+
+
+# Google's script can read the whole page, so it stays off pages with passwords, codes or secrets.
+_NO_ANALYTICS = ("login", "accounts_login", "register", "password_reset", "settings", "administration")
+
+
+def analytics(request):
+    """Google Analytics for base.html. `analytics_page` is all Google learns about the page: the URL
+    name, never the address or title (they can hold names, note titles and ticket keys)."""
+    match = request.resolver_match
+    if not match or not match.url_name or match.url_name.startswith(_NO_ANALYTICS) or "token" in match.kwargs:
+        return {}
+    return {"analytics_id": django_settings.GOOGLE_ANALYTICS_ID, "analytics_page": f"/{match.url_name}"}

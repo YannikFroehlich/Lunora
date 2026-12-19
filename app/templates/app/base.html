@@ -228,9 +228,16 @@
 <footer class="site-footer yf-foot">
     <a class="yf-link" href="https://my.yfserver.de">← Alle Apps</a>
     <span>Lunora · Teil von <a href="https://my.yfserver.de">yfserver.de</a></span>
+    <span class="site-footer__legal">
+        <a href="https://yfserver.de/impressum/">Impressum</a>
+        <a href="{% url 'privacy' %}">Datenschutz</a>
+        {% if analytics_id %}<button type="button" data-yf-consent>Cookie-Einstellungen</button>{% endif %}
+    </span>
 </footer>
 
 <script src="{% versioned_static 'js/base.js' %}"></script>
+{# Google Analytics: only after consent and only on lunora.yfserver.de (context_processors.analytics) #}
+{% if analytics_id %}<script src="{% versioned_static 'yfserver/yf-analytics.js' %}" data-id="{{ analytics_id }}" data-privacy="{% url 'privacy' %}" data-path="{{ analytics_page }}" defer></script>{% endif %}
 {% block page_js %}{% endblock %}
 </body>
 </html>
