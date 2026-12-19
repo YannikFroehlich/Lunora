@@ -6445,6 +6445,12 @@ a.tickets-project-card-head {
   transition: opacity 0.2s ease;
 }
 
+/* .site-main is a stacking context below .site-header (z-index 20), so the drawer's own z-index
+   cannot cover the header: lift the whole main area while the drawer is open (LUNORA-160). */
+.site-main:has(.ticket-drawer-backdrop:not([hidden])) {
+  z-index: 21;
+}
+
 .ticket-drawer-backdrop[hidden] {
   display: none;
 }

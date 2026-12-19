@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Seitenansicht: Bei ganz nach oben gescrollter Seite scheinen die Symbole der Kopfzeile nicht mehr durch den geöffneten Slide-Over-Drawer (LUNORA-160).
 - KI-Assistenten: `ticket_get` nennt jetzt die Anhänge eines Tickets, und das neue Werkzeug `ticket_attachment_get` zeigt angehängte Bilder wie Screenshots direkt im Assistenten. Es gelten dieselben Rechte wie beim Ticket; große Bilder werden vorher verkleinert, andere Dateien nur aufgelistet.
 - Globale Suche: `/search/`, die Schnellsuche (Command Palette) und gespeicherte Suchen durchsuchen jetzt auch Retrospektiven (Titel, Karten und Action Items), Planning Poker (Sessions und Runden), Einkaufszettel (offene und abgehakte Artikel über eigene und geteilte Listen) sowie Gewohnheiten, jeweils hinter ihrem Feature-Flag (LUNORA-147).
 - Notizen: Die Mehrfachauswahl-Leiste am unteren Rand der Seitenleiste (Shift-/Strg-Auswahl) bricht nicht mehr mit dem Ordner-Auswahlfeld aus dem Rahmen und ordnet Aktionen sauber an (LUNORA-155).
