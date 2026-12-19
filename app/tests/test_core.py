@@ -11,6 +11,8 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import default_storage
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -782,6 +784,43 @@ class HealthEndpointTests(TestCase):
             with self.assertRaisesMessage(CommandError, "reminder_emails"):
                 call_command("run_automations", stdout=io.StringIO())
         self.assertFalse(AutomationHeartbeat.objects.filter(pk=1).exists())
+
+
+class ContactFormTests(TestCase):
+    DATA = {"name": "Mia Muster", "email": "mia@example.com", "message": "Eine Frage zu Lunora."}
+
+    def setUp(self):
+        cache.clear()
+
+    def test_message_goes_to_the_operator_without_login_or_analytics(self):
+        self.assertNotContains(self.client.get("/kontakt/"), "yf-analytics.js")
+        with override_settings(CLOUDFLARE_TURNSTILE_REQUIRED=False):
+            self.assertContains(self.client.post("/kontakt/", self.DATA), "Nachricht gesendet")
+        self.assertEqual(mail.outbox[0].to, ["kontakt@yfserver.de"])
+        self.assertEqual(mail.outbox[0].reply_to, ["mia@example.com"])
+        self.assertIn("Eine Frage zu Lunora.", mail.outbox[0].body)
+
+    def test_bots_and_bad_addresses_send_nothing(self):
+        bad = self.DATA | {"email": "mia@example.com\nBcc: x@example.com"}
+        with override_settings(CLOUDFLARE_TURNSTILE_REQUIRED=False):
+            self.client.post("/kontakt/", bad)
+        with patch("app.views.contact_form_views.verify_turnstile_token", return_value=False):
+            self.assertContains(self.client.post("/kontakt/", self.DATA), "Sicherheitsprüfung")
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(CLOUDFLARE_TURNSTILE_REQUIRED=False)
+    def test_limit_and_mail_failure_point_to_the_address(self):
+        with (
+            patch("app.views.contact_form_views.EmailMessage.send", side_effect=OSError),
+            self.assertLogs("app.views.contact_form_views", "ERROR"),
+        ):
+            self.assertContains(
+                self.client.post("/kontakt/", self.DATA), "kontakt@yfserver.de", status_code=502
+            )
+        for _ in range(4):
+            self.assertEqual(self.client.post("/kontakt/", self.DATA).status_code, 200)
+        self.assertContains(self.client.post("/kontakt/", self.DATA), "Zu viele", status_code=429)
+        self.assertEqual(len(mail.outbox), 4)
 
 
 class AnalyticsTests(TestCase):

@@ -85,7 +85,15 @@ def system_settings(request):
 
 
 # Google's script can read the whole page, so it stays off pages with passwords, codes or secrets.
-_NO_ANALYTICS = ("login", "accounts_login", "register", "password_reset", "settings", "administration")
+_NO_ANALYTICS = (
+    "login",
+    "accounts_login",
+    "register",
+    "contact_form",
+    "password_reset",
+    "settings",
+    "administration",
+)
 
 
 def analytics(request):

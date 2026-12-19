@@ -43,7 +43,7 @@ from app.services.notifications import (
 from app.services.oidc_backchannel import LogoutTokenError, verify_logout_token
 from app.services.system_settings import normal_user_login_enabled, user_can_login
 from app.services.throttle import count_hit
-from app.services.turnstile import verify_registration_token
+from app.services.turnstile import verify_turnstile_token
 from app.services.user_sessions import SSO_SID_SESSION_KEY, device_label, revoke_other_sessions
 
 logger = logging.getLogger(__name__)
@@ -410,7 +410,7 @@ def register(request):
     if request.method == "POST":
         form = RegistrationForm(request.POST)
         form_is_valid = form.is_valid()
-        turnstile_is_valid = verify_registration_token(request.POST.get("cf-turnstile-response"))
+        turnstile_is_valid = verify_turnstile_token(request.POST.get("cf-turnstile-response"), "register")
         if not turnstile_is_valid:
             form.add_error(
                 None,
