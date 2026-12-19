@@ -2067,7 +2067,8 @@ dialog .glass-panel {
 
 .auth-form input[type="text"],
 .auth-form input[type="email"],
-.auth-form input[type="password"] {
+.auth-form input[type="password"],
+.auth-form textarea {
   width: 100%;
   min-height: 46px;
   padding: 0 14px;
@@ -2081,7 +2082,13 @@ dialog .glass-panel {
     box-shadow 0.25s;
 }
 
-.auth-form input:focus {
+.auth-form textarea {
+  padding: 12px 14px;
+  resize: vertical;
+}
+
+.auth-form input:focus,
+.auth-form textarea:focus {
   border-color: var(--focus-border);
   box-shadow: var(--focus-ring);
 }
