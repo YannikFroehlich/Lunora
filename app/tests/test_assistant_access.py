@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -10,8 +11,10 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 
 from app.models import (
     AssistantClient,
@@ -24,6 +27,7 @@ from app.models import (
     TaskLabel,
     TaskList,
     TaskShare,
+    TicketAttachment,
     TrashedItem,
     WishList,
     WishListItem,
@@ -1383,6 +1387,99 @@ class AssistantTicketTests(TestCase):
         self.assertFalse(is_error, text)
         self.assertIn("30 min", text)
         self.assertEqual(TaskTimeEntry.objects.filter(user=self.user, task=ticket).count(), 1)
+
+    def _attach(self, task, name, data, kind="image"):
+        attachment = TicketAttachment(task=task, kind=kind, original_name=name, size=len(data))
+        attachment.file.save(name, ContentFile(data))
+        return attachment
+
+    def _picture(self, size, image_format="PNG", **options):
+        output = io.BytesIO()
+        Image.new("RGB", size, (200, 30, 30)).save(output, image_format, **options)
+        return output.getvalue()
+
+    def _ticket(self, user, key):
+        project = TaskList.objects.create(owner=user, name=key, key=key)
+        return Task.objects.create(user=user, title="Absturz", task_list=project)
+
+    def _show(self, attachment):
+        return self.rpc(
+            "tools/call",
+            {"name": "ticket_attachment_get", "arguments": {"attachment_id": str(attachment.file_id)}},
+        )
+
+    def test_ticket_get_lists_attachments_and_pictures_can_be_seen(self):
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        ticket = self._ticket(self.user, "MIRROR")
+        data = self._picture((40, 30))
+        screenshot = self._attach(ticket, "screen.png", data)
+        log = self._attach(ticket, "fehler.log", b"Traceback", kind="file")
+
+        text, _is_error = self.call("ticket_get", key=ticket.key)
+        self.assertIn(f"[attachment_id {screenshot.file_id}] screen.png (image/png, ", text)
+        self.assertIn(f"[attachment_id {log.file_id}] fehler.log (text/plain", text)
+
+        result = self._show(screenshot)
+        self.assertFalse(result["isError"])
+        label, image = result["content"]
+        self.assertEqual(label, {"type": "text", "text": f"{ticket.key}: screen.png"})
+        self.assertEqual((image["type"], image["mimeType"]), ("image", "image/png"))
+        self.assertEqual(base64.b64decode(image["data"]), data)
+
+        refused = self._show(log)
+        self.assertTrue(refused["isError"])
+        self.assertIn("kein Bild", refused["content"][0]["text"])
+
+    def test_attachments_follow_the_tickets_access_and_the_users_choice(self):
+        foreign = self._ticket(self.friend, "BOB")
+        attachment = self._attach(foreign, "geheim.png", self._picture((40, 30)))
+        refused = self._show(attachment)
+        self.assertTrue(refused["isError"])
+        self.assertEqual([block["type"] for block in refused["content"]], ["text"])
+        self.assertNotIn("geheim", refused["content"][0]["text"])
+        for bad in ("quatsch", 7, None):
+            self.assertTrue(self.call("ticket_attachment_get", attachment_id=bad)[1])
+
+        TaskShare.objects.create(task=foreign, user=self.user)
+        self.assertFalse(self._show(attachment)["isError"])
+        self.profile.assistant_permissions = {"tasks": "none"}
+        self.profile.save()
+        self.assertTrue(self._show(attachment)["isError"])
+
+    def test_large_rotated_and_broken_pictures(self):
+        ticket = self._ticket(self.user, "MIRROR")
+
+        def shown_size(attachment):
+            block = self._show(attachment)["content"][1]
+            self.assertEqual(block["mimeType"], "image/jpeg")
+            with Image.open(io.BytesIO(base64.b64decode(block["data"]))) as image:
+                return image.size
+
+        self.assertEqual(
+            shown_size(self._attach(ticket, "4k.png", self._picture((4000, 2000)))), (2000, 1000)
+        )
+        exif = Image.Exif()
+        exif[0x0112] = 6  # taken with the phone upright
+        rotated = self._attach(ticket, "foto.jpg", self._picture((40, 30), "JPEG", exif=exif))
+        self.assertEqual(shown_size(rotated), (30, 40))
+
+        too_big = self._attach(ticket, "riesig.png", self._picture((40, 30)))
+        TicketAttachment.objects.filter(pk=too_big.pk).update(size=9 * 1024 * 1024)
+        too_many_pixels = self._attach(ticket, "breit.png", self._picture((5000, 10)))
+        broken = self._attach(ticket, "kaputt.png", self._picture((40, 30))[:60])
+        missing = self._attach(ticket, "weg.png", self._picture((40, 30)))
+        missing.file.storage.delete(missing.file.name)
+        for attachment, reason in (
+            (too_big, "größer als"),
+            (too_many_pixels, "zu viele Pixel"),
+            (broken, "nicht gelesen"),
+            (missing, "nicht gelesen"),
+        ):
+            with self.subTest(attachment.original_name):
+                result = self._show(attachment)
+                self.assertTrue(result["isError"])
+                self.assertIn(reason, result["content"][0]["text"])
 
     def test_read_only_permission_exposes_board_sprints_projects_and_blocks_writes(self):
         self.profile.assistant_permissions = {"tasks": "read"}

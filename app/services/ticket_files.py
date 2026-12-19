@@ -7,6 +7,7 @@ is gone for good (emptied, expired or the account deleted); restoring brings the
 """
 
 import contextvars
+import io
 import uuid
 from contextlib import contextmanager
 from functools import partial
@@ -16,13 +17,18 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.template.defaultfilters import filesizeformat
+from PIL import ExifTags, Image, ImageOps
 
 from app.models import TicketAttachment, TicketEvent, WhiteboardImage
+from app.services.image_uploads import shrink_to_jpeg
 from app.services.note_files import (
     DOCUMENT_CONTENT_TYPES,
     IMAGE_EXTENSIONS,
     NOTE_ATTACHMENT_MAX_BYTES,
     NOTE_IMAGE_ACCEPT,
+    NOTE_IMAGE_MAX_BYTES,
+    NOTE_IMAGE_MAX_HEIGHT,
+    NOTE_IMAGE_MAX_WIDTH,
     _read_upload,
     validate_note_upload,
 )
@@ -40,6 +46,10 @@ DOWNLOAD_TYPES = {
     **{ext: sorted(types)[0] for ext, types in DOCUMENT_CONTENT_TYPES.items()},
     ".md": "text/markdown",
 }
+
+# What an AI assistant gets unchanged; anything larger is shrunk first (Claude scales down above 2576 px).
+ASSISTANT_IMAGE_MAX_EDGE = 2000
+ASSISTANT_IMAGE_MAX_BYTES = 1024 * 1024
 
 # While set, deleted attachment rows keep their files (the trash still needs them).
 _keep_files = contextvars.ContextVar("keep_ticket_attachment_files", default=False)
@@ -198,6 +208,33 @@ def attachment_content_type(attachment):
     if extension in TEXT_EXTENSIONS:
         return "text/plain; charset=utf-8"
     return DOWNLOAD_TYPES.get(extension, "application/octet-stream")
+
+
+def assistant_image(attachment):
+    """(bytes, MIME type) of an attached picture for an AI assistant; ValidationError if unusable.
+
+    The picture is always decoded once: a broken one would make the assistant's whole request fail."""
+    if attachment.size > NOTE_IMAGE_MAX_BYTES:
+        raise ValidationError(f"Das Bild ist größer als {filesizeformat(NOTE_IMAGE_MAX_BYTES)}.")
+    try:
+        with attachment.file.open("rb") as handle:
+            data = handle.read()
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as image:
+            if image.width > NOTE_IMAGE_MAX_WIDTH or image.height > NOTE_IMAGE_MAX_HEIGHT:
+                raise ValidationError("Das Bild hat zu viele Pixel.")
+            image.load()
+            if (
+                image.format in ("JPEG", "PNG", "WEBP")  # not MPO, some phones' two-picture JPEG
+                and len(data) <= ASSISTANT_IMAGE_MAX_BYTES
+                and max(image.size) <= ASSISTANT_IMAGE_MAX_EDGE
+                and image.getexif().get(ExifTags.Base.Orientation, 1) == 1
+            ):
+                return data, Image.MIME[image.format]
+            # RGBA first: Pillow shrinks palette pictures without smoothing, which ruins small text.
+            upright = ImageOps.exif_transpose(image).convert("RGBA")
+            return shrink_to_jpeg(upright, ASSISTANT_IMAGE_MAX_EDGE), "image/jpeg"
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+        raise ValidationError("Das Bild konnte nicht gelesen werden.") from error
 
 
 def ticket_attachments(user, task):

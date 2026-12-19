@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.services import ebay_api, safe_fetch
 from app.services.expenses import euro
+from app.services.image_uploads import shrink_to_jpeg
 from app.services.notifications import materialize_wish_list_share_notification, materialize_wish_price_alert
 from app.services.recipe_import import JsonLdScripts, json_ld_objects
 from app.services.throttle import count_hit
@@ -556,14 +557,8 @@ def _jpeg_thumbnail(data):
     with Image.open(io.BytesIO(data)) as image:
         if image.format not in IMAGE_FORMATS or image.width * image.height > MAX_IMAGE_PIXELS:
             raise ValueError("not a supported picture")
-        image.thumbnail((THUMBNAIL_SIZE, THUMBNAIL_SIZE))
-        image = image.convert("RGBA")
         # Transparent product shots go on white, like the shops show them.
-        flat = Image.new("RGB", image.size, "white")
-        flat.paste(image, mask=image.getchannel("A"))
-        output = io.BytesIO()
-        flat.save(output, "JPEG", quality=85, optimize=True)
-        return output.getvalue()
+        return shrink_to_jpeg(image, THUMBNAIL_SIZE)
 
 
 def thumbnail(user, image_url):
