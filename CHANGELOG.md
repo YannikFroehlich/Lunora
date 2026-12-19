@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Globale Suche: `/search/`, die Schnellsuche (Command Palette) und gespeicherte Suchen durchsuchen jetzt auch Retrospektiven (Titel, Karten und Action Items), Planning Poker (Sessions und Runden), Einkaufszettel (offene und abgehakte Artikel über eigene und geteilte Listen) sowie Gewohnheiten, jeweils hinter ihrem Feature-Flag (LUNORA-147).
 - Notizen: Die Mehrfachauswahl-Leiste am unteren Rand der Seitenleiste (Shift-/Strg-Auswahl) bricht nicht mehr mit dem Ordner-Auswahlfeld aus dem Rahmen und ordnet Aktionen sauber an (LUNORA-155).
 - Tickets: Beim Erstellen eines Tickets lässt sich jetzt direkt ein aktiver oder geplanter Sprint wählen, das Beschreibungsfeld startet spürbar höher, und die Erfolgsmeldung nennt den neuen Ticket-Schlüssel samt direktem „Ticket öffnen“-Link (LUNORA-156, LUNORA-157, LUNORA-158).
 - Ticket-Seitenansicht: Der Detailbereich (Bearbeiter, Priorität, Story Points, Sprint, Labels) im Slide-Over-Drawer ist jetzt als aufgeräumte 2-Spalten-Karte mit einheitlichen Feldern gestaltet (LUNORA-159).

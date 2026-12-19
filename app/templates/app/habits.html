@@ -47,7 +47,7 @@
     {% if habits %}
     <ul class="uml-diagram-list">
         {% for habit in habits %}
-        <li class="glass-panel habit-card tone-{{ habit.color }}">
+        <li class="glass-panel habit-card tone-{{ habit.color }}" id="habit-{{ habit.id }}">
             <div class="habit-summary">
                 <span class="tool-card-icon habit-icon" aria-hidden="true"><i class="fa-solid fa-seedling"></i></span>
                 <span>

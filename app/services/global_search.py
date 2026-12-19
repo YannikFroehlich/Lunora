@@ -13,9 +13,12 @@ from app.models import (
     Contact,
     Contract,
     Conversation,
+    Habit,
     Loan,
     Recipe,
+    RetroBoard,
     SavedSearch,
+    ShoppingItem,
     UmlDiagram,
     VacationPeriod,
     VocabularyList,
@@ -30,9 +33,12 @@ from app.services.note_search import (
     search_notes,
     split_date_filters,
 )
-from app.services.notes import accessible_notes, filter_by_tags, split_tag_filters
+from app.services.notes import accessible_notes, display_name, filter_by_tags, split_tag_filters
 from app.services.notifications import materialize_saved_search_alert
+from app.services.poker import accessible_poker_sessions
+from app.services.retro import accessible_retros
 from app.services.saved_searches import enabled_search_areas, search_url
+from app.services.shopping_lists import shopping_list_owners
 from app.services.system_settings import feature_flags
 from app.services.tasks import find_ticket, visible_tasks
 from app.services.user_preferences import (
@@ -301,6 +307,113 @@ class GlobalSearch:
                     icon="fa-solid fa-scale-balanced",
                     subtitle="Ausgabengruppe",
                     text=" · ".join(expenses),
+                )
+            )
+        return rows
+
+    def shopping(self, limit):
+        owners = shopping_list_owners(self.user)
+        items = self.text_matches(
+            ShoppingItem.objects.filter(owner__in=owners).select_related("owner__profile"),
+            ["name", "quantity"],
+        ).order_by("is_done", "name", "id")[:limit]
+        base_url = reverse("shopping_list")
+        rows = []
+        for item in items:
+            query = "" if item.owner_id == self.user.pk else f"?list={item.owner_id}"
+            parts = [
+                item.quantity,
+                "Im Wagen" if item.is_done else "Offen",
+                "" if item.owner_id == self.user.pk else f"Zettel von {display_name(item.owner)}",
+            ]
+            rows.append(
+                {
+                    **self.row(
+                        item.name,
+                        f"{base_url}{query}#item-{item.pk}",
+                        icon="fa-solid fa-basket-shopping",
+                        subtitle=" · ".join(part for part in parts if part),
+                    ),
+                    "is_done": item.is_done,
+                }
+            )
+        return rows
+
+    def habits(self, limit):
+        habits = self.text_matches(Habit.objects.filter(owner=self.user), ["title"]).order_by("title", "id")[
+            :limit
+        ]
+        base_url = reverse("habits")
+        return [
+            self.row(
+                habit.title,
+                f"{base_url}#habit-{habit.pk}",
+                icon="fa-solid fa-seedling",
+                subtitle=habit.get_cadence_display(),
+            )
+            for habit in habits
+        ]
+
+    def retros(self, limit):
+        boards = self.text_matches(
+            accessible_retros(self.user),
+            ["title", "cards__text", "actions__title", "actions__description"],
+        ).order_by("-updated_at", "-id")[:limit]
+        rows = []
+        for board in boards:
+            is_hidden_collect = board.phase == RetroBoard.PHASE_COLLECT and board.hide_cards
+            cards_qs = board.cards.filter(author__user=self.user) if is_hidden_collect else board.cards.all()
+            matched_cards = list(self.text_matches(cards_qs, ["text"]).values_list("text", flat=True)[:3])
+            matched_actions = [
+                f"{title} — {description}" if description else title
+                for title, description in self.text_matches(
+                    board.actions.all(), ["title", "description"]
+                ).values_list("title", "description")[:3]
+            ]
+            # Never surface a board whose only hit is another participant's hidden card during collect.
+            if (
+                is_hidden_collect
+                and not matched_cards
+                and not matched_actions
+                and not self.text_matches(RetroBoard.objects.filter(pk=board.pk), ["title"]).exists()
+            ):
+                continue
+            label = "Retrospektive" if board.owner_id == self.user.pk else "Geteilte Retrospektive"
+            rows.append(
+                self.row(
+                    board.title,
+                    reverse("retro_board", args=[board.pk]),
+                    icon="fa-solid fa-clock-rotate-left",
+                    subtitle=f"{label} · {board.get_phase_display()}",
+                    text=" · ".join([*matched_cards, *matched_actions]),
+                )
+            )
+        return rows
+
+    def poker(self, limit):
+        sessions = self.text_matches(
+            accessible_poker_sessions(self.user),
+            ["title", "rounds__title", "rounds__description"],
+        ).order_by("-updated_at", "-id")[:limit]
+        rows = []
+        for session in sessions:
+            rounds = [
+                f"{title} — {description}" if description else title
+                for title, description in self.text_matches(
+                    session.rounds.all(), ["title", "description"]
+                ).values_list("title", "description")[:3]
+            ]
+            parts = [
+                "Planning Poker" if session.owner_id == self.user.pk else "Geteiltes Planning Poker",
+                session.project.name if session.project_id else "",
+            ]
+            rows.append(
+                self.row(
+                    session.title,
+                    reverse("poker_session", args=[session.pk]),
+                    icon="fa-solid fa-layer-group",
+                    subtitle=" · ".join(part for part in parts if part),
+                    text=" · ".join(rounds),
                 )
             )
         return rows
