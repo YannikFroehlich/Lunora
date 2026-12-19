@@ -140,6 +140,10 @@ Die Auto-Deploy-Unit muss `UMask=0027` verwenden. Ein restriktiverer Wert wie `0
 würde von Git neu geschriebene Dateien vor der Gruppe `lunora` verbergen und Gunicorn
 am Start hindern. Der Lesbarkeitstest muss vor den Dienstneustarts bleiben.
 
+Heruntergeladene Python-Pakete liegen im pip-Cache `/var/cache/lunora-deploy/pip`
+(`CacheDirectory=lunora-deploy` in der Unit, Besitzer `yunnik`). Produktion und Dev teilen ihn sich,
+sodass ein Deployment nur neue oder geänderte Pakete lädt. Der Ordner darf jederzeit gelöscht werden.
+
 Ein fehlgeschlagenes Deployment wird nicht als erfolgreich markiert und beim nächsten
 Timerlauf erneut versucht. Diagnose und manuelle Auslösung:
 
