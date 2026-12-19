@@ -133,6 +133,10 @@ def global_search(request):
             "loan_results": results_by_key.get("loans", []),
             "contract_results": results_by_key.get("contracts", []),
             "expense_results": results_by_key.get("expenses", []),
+            "shopping_results": results_by_key.get("shopping", []),
+            "habit_results": results_by_key.get("habits", []),
+            "retro_results": results_by_key.get("retros", []),
+            "poker_results": results_by_key.get("poker", []),
         },
     )
 

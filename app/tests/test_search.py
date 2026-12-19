@@ -10,8 +10,20 @@ from app.models import (
     ChatMessage,
     Conversation,
     ConversationMember,
+    Habit,
     Note,
+    PokerParticipant,
+    PokerRound,
+    PokerSession,
     Profile,
+    RetroAction,
+    RetroBoard,
+    RetroCard,
+    RetroColumn,
+    RetroParticipant,
+    SavedSearch,
+    ShoppingItem,
+    ShoppingListShare,
     SystemSettings,
     Task,
     TaskComment,
@@ -225,6 +237,118 @@ class GlobalSearchToolTests(TestCase):
 
         self.assertEqual(response.context["tool_results"], [])
         self.assertNotContains(response, "Werkzeuge öffnen")
+
+    def test_search_finds_retros_by_title_cards_and_actions_and_respects_hidden_cards(self):
+        own_retro = RetroBoard.objects.create(
+            owner=self.mira,
+            title="Sprint 12",
+            phase=RetroBoard.PHASE_DISCUSS,
+            join_token="tok-own",
+        )
+        col = RetroColumn.objects.create(board=own_retro, title="Gut")
+        RetroCard.objects.create(board=own_retro, column=col, text="Raketenstart lief super")
+
+        shared_retro = RetroBoard.objects.create(
+            owner=self.lukas,
+            title="Team Retro",
+            phase=RetroBoard.PHASE_DONE,
+            join_token="tok-shared",
+        )
+        RetroParticipant.objects.create(board=shared_retro, user=self.mira)
+        RetroAction.objects.create(
+            board=shared_retro, title="Checkliste", description="Rakete vor Release prüfen"
+        )
+
+        # Hidden card from another participant during collect must not leak.
+        hidden_retro = RetroBoard.objects.create(
+            owner=self.lukas,
+            title="Geheimes Sammeln",
+            phase=RetroBoard.PHASE_COLLECT,
+            hide_cards=True,
+            join_token="tok-hidden",
+        )
+        lukas_part = RetroParticipant.objects.create(board=hidden_retro, user=self.lukas)
+        RetroParticipant.objects.create(board=hidden_retro, user=self.mira)
+        hidden_col = RetroColumn.objects.create(board=hidden_retro, title="Start")
+        RetroCard.objects.create(
+            board=hidden_retro, column=hidden_col, author=lukas_part, text="Rakete geheim"
+        )
+
+        # Foreign retro Mira never joined.
+        RetroBoard.objects.create(owner=self.lukas, title="Rakete privat", join_token="tok-priv")
+
+        response = self.client.get("/search/?q=rakete")
+        by_title = {item["title"]: item for item in response.context["retro_results"]}
+        self.assertEqual(set(by_title), {"Sprint 12", "Team Retro"})
+        self.assertEqual(by_title["Sprint 12"]["url"], f"/tools/retro/{own_retro.pk}/")
+        self.assertEqual(by_title["Team Retro"]["url"], f"/tools/retro/{shared_retro.pk}/")
+
+    def test_search_finds_poker_sessions_and_rounds(self):
+        own_session = PokerSession.objects.create(owner=self.mira, title="Sprint 5 Schätzung")
+        PokerRound.objects.create(
+            session=own_session, title="API", description="Rakete als Endpunkt anbinden"
+        )
+        shared_session = PokerSession.objects.create(owner=self.lukas, title="Raketen-Backlog")
+        PokerParticipant.objects.create(session=shared_session, user=self.mira)
+        PokerSession.objects.create(owner=self.lukas, title="Rakete privat")
+
+        response = self.client.get("/search/?q=rakete")
+        by_title = {item["title"]: item for item in response.context["poker_results"]}
+        self.assertEqual(set(by_title), {"Sprint 5 Schätzung", "Raketen-Backlog"})
+        self.assertEqual(by_title["Sprint 5 Schätzung"]["url"], f"/tools/poker/{own_session.pk}/")
+        self.assertEqual(by_title["Raketen-Backlog"]["url"], f"/tools/poker/{shared_session.pk}/")
+
+    def test_search_finds_open_and_done_shopping_items_across_own_and_shared_lists(self):
+        own_open = ShoppingItem.objects.create(owner=self.mira, name="Raketeneis", quantity="1 Packung")
+        own_done = ShoppingItem.objects.create(owner=self.mira, name="Raketenbrause", is_done=True)
+        ShoppingListShare.objects.create(owner=self.lukas, user=self.mira)
+        shared_item = ShoppingItem.objects.create(owner=self.lukas, name="Raketensalat")
+        stranger = User.objects.create_user(username="ida", email="ida@example.com", password="pw-12345!")
+        ShoppingItem.objects.create(owner=stranger, name="Raketenkuchen")
+
+        response = self.client.get("/search/?q=rakete")
+        by_title = {item["title"]: item for item in response.context["shopping_results"]}
+        self.assertEqual(set(by_title), {"Raketeneis", "Raketenbrause", "Raketensalat"})
+        self.assertEqual(by_title["Raketeneis"]["url"], f"/tools/shopping/#item-{own_open.pk}")
+        self.assertEqual(by_title["Raketenbrause"]["url"], f"/tools/shopping/#item-{own_done.pk}")
+        self.assertIn("Im Wagen", by_title["Raketenbrause"]["subtitle"])
+        self.assertEqual(
+            by_title["Raketensalat"]["url"], f"/tools/shopping/?list={self.lukas.pk}#item-{shared_item.pk}"
+        )
+
+    def test_search_finds_own_habits_only(self):
+        own_habit = Habit.objects.create(owner=self.mira, title="Raketenbuch lesen")
+        Habit.objects.create(owner=self.lukas, title="Raketenmodell bauen")
+
+        response = self.client.get("/search/?q=rakete")
+        self.assertEqual(
+            [(item["title"], item["url"]) for item in response.context["habit_results"]],
+            [("Raketenbuch lesen", f"/tools/habits/#habit-{own_habit.pk}")],
+        )
+
+    def test_new_search_areas_work_in_quick_search_saved_searches_and_respect_feature_flags(self):
+        RetroBoard.objects.create(owner=self.mira, title="Rakete Retro", join_token="tok-q")
+        PokerSession.objects.create(owner=self.mira, title="Rakete Poker")
+        ShoppingItem.objects.create(owner=self.mira, name="Rakete Eis")
+        Habit.objects.create(owner=self.mira, title="Rakete Joggen")
+
+        quick = self.client.get("/search/quick/?q=rakete").json()["results"]
+        areas = {row["area"] for row in quick}
+        self.assertTrue({"Retrospektiven", "Planning Poker", "Einkaufszettel", "Gewohnheiten"} <= areas)
+
+        for area in ("retros", "poker", "shopping", "habits"):
+            self.client.post("/search/saved/", {"q": "rakete", "in": area})
+            self.assertTrue(SavedSearch.objects.filter(owner=self.mira, query="rakete", area=area).exists())
+
+        SystemSettings.objects.update_or_create(
+            pk=1, defaults={"disabled_tools": ["retro", "poker", "shopping", "habits"]}
+        )
+        response = self.client.get("/search/?q=rakete")
+        self.assertEqual(response.context["retro_results"], [])
+        self.assertEqual(response.context["poker_results"], [])
+        self.assertEqual(response.context["shopping_results"], [])
+        self.assertEqual(response.context["habit_results"], [])
+        self.assertEqual(self.client.get("/search/quick/?q=rakete").json()["results"], [])
 
 
 class NoteSearchQueryParserTests(SimpleTestCase):

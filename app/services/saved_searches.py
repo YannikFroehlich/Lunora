@@ -21,6 +21,10 @@ SEARCH_AREAS = (
     ("loans", "Verliehen & geliehen", "fa-solid fa-handshake", "tool_loans"),
     ("contracts", "Verträge", "fa-solid fa-file-signature", "tool_contracts"),
     ("expenses", "Ausgaben", "fa-solid fa-scale-balanced", "tool_expenses"),
+    ("shopping", "Einkaufszettel", "fa-solid fa-basket-shopping", "tool_shopping"),
+    ("habits", "Gewohnheiten", "fa-solid fa-seedling", "tool_habits"),
+    ("retros", "Retrospektiven", "fa-solid fa-clock-rotate-left", "tool_retro"),
+    ("poker", "Planning Poker", "fa-solid fa-layer-group", "tool_poker"),
     ("tools", "Weitere Werkzeuge", "fa-solid fa-toolbox", "tools"),
     ("vacation", "Urlaub", "fa-solid fa-umbrella-beach", "vacation_planner"),
 )
