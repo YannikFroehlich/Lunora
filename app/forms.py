@@ -600,6 +600,20 @@ class RegistrationForm(UserCreationForm):
         return user
 
 
+class PublicContactForm(forms.Form):
+    """Public contact form, linked from the legal notice on yfserver.de."""
+
+    name = forms.CharField(
+        label="Name", max_length=100, widget=forms.TextInput(attrs={"autocomplete": "name"})
+    )
+    email = forms.EmailField(
+        label="E-Mail", max_length=200, widget=forms.EmailInput(attrs={"autocomplete": "email"})
+    )
+    message = forms.CharField(
+        label="Nachricht", min_length=10, max_length=5000, widget=forms.Textarea(attrs={"rows": 7})
+    )
+
+
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = Profile

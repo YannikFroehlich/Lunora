@@ -27,7 +27,7 @@ from app.tests.helpers import FakeJsonResponse
 class TurnstileValidationTests(SimpleTestCase):
     @patch("app.services.turnstile.urlopen")
     def test_accepts_expected_hostname_and_action(self, mocked_urlopen):
-        from app.services.turnstile import verify_registration_token
+        from app.services.turnstile import verify_turnstile_token
 
         mocked_urlopen.return_value = FakeJsonResponse(
             {
@@ -37,11 +37,11 @@ class TurnstileValidationTests(SimpleTestCase):
             }
         )
 
-        self.assertTrue(verify_registration_token("valid-token"))
+        self.assertTrue(verify_turnstile_token("valid-token", "register"))
 
     @patch("app.services.turnstile.urlopen")
     def test_rejects_wrong_hostname(self, mocked_urlopen):
-        from app.services.turnstile import verify_registration_token
+        from app.services.turnstile import verify_turnstile_token
 
         mocked_urlopen.return_value = FakeJsonResponse(
             {
@@ -52,33 +52,33 @@ class TurnstileValidationTests(SimpleTestCase):
         )
 
         with self.assertLogs("app.services.turnstile", "WARNING") as logs:
-            self.assertFalse(verify_registration_token("valid-token"))
+            self.assertFalse(verify_turnstile_token("valid-token", "register"))
         self.assertIn("attacker.example", logs.output[0])
 
     @patch("app.services.turnstile.urlopen")
     def test_logs_cloudflare_error_codes_on_rejection(self, mocked_urlopen):
-        from app.services.turnstile import verify_registration_token
+        from app.services.turnstile import verify_turnstile_token
 
         mocked_urlopen.return_value = FakeJsonResponse(
             {"success": False, "error-codes": ["timeout-or-duplicate"]}
         )
 
         with self.assertLogs("app.services.turnstile", "WARNING") as logs:
-            self.assertFalse(verify_registration_token("valid-token"))
+            self.assertFalse(verify_turnstile_token("valid-token", "register"))
         self.assertIn("timeout-or-duplicate", logs.output[0])
 
     def test_logs_missing_token(self):
-        from app.services.turnstile import verify_registration_token
+        from app.services.turnstile import verify_turnstile_token
 
         with self.assertLogs("app.services.turnstile", "WARNING"):
-            self.assertFalse(verify_registration_token(""))
+            self.assertFalse(verify_turnstile_token("", "register"))
 
     @patch("app.services.turnstile.urlopen", side_effect=URLError("offline"))
     def test_fails_closed_when_siteverify_is_unavailable(self, _mocked_urlopen):
-        from app.services.turnstile import verify_registration_token
+        from app.services.turnstile import verify_turnstile_token
 
         with self.assertLogs("app.services.turnstile", "WARNING"):
-            self.assertFalse(verify_registration_token("valid-token"))
+            self.assertFalse(verify_turnstile_token("valid-token", "register"))
 
 
 class PasswordResetLimitTests(TestCase):

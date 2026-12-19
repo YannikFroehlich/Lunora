@@ -170,7 +170,7 @@ class SettingsProfileTests(TestCase):
         CLOUDFLARE_TURNSTILE_SECRET_KEY="test-secret-key",
         CLOUDFLARE_TURNSTILE_EXPECTED_HOSTNAME="lunora.yfserver.de",
     )
-    @patch("app.views.auth_views.verify_registration_token", return_value=False)
+    @patch("app.views.auth_views.verify_turnstile_token", return_value=False)
     def test_registration_rejects_invalid_turnstile_token(self, mocked_verify):
         response = self.client.post(
             "/register/",
@@ -186,7 +186,7 @@ class SettingsProfileTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Sicherheitsprüfung ist fehlgeschlagen")
         self.assertFalse(User.objects.filter(email="bot@example.com").exists())
-        mocked_verify.assert_called_once_with("invalid-token")
+        mocked_verify.assert_called_once_with("invalid-token", "register")
 
     @override_settings(
         CLOUDFLARE_TURNSTILE_REQUIRED=True,
@@ -194,7 +194,7 @@ class SettingsProfileTests(TestCase):
         CLOUDFLARE_TURNSTILE_SECRET_KEY="test-secret-key",
         CLOUDFLARE_TURNSTILE_EXPECTED_HOSTNAME="lunora.yfserver.de",
     )
-    @patch("app.views.auth_views.verify_registration_token", return_value=True)
+    @patch("app.views.auth_views.verify_turnstile_token", return_value=True)
     def test_registration_accepts_valid_turnstile_token(self, mocked_verify):
         response = self.client.post(
             "/register/",
@@ -209,7 +209,7 @@ class SettingsProfileTests(TestCase):
 
         self.assertContains(response, "Fast geschafft")
         self.assertTrue(User.objects.filter(email="mira-turnstile@example.com").exists())
-        mocked_verify.assert_called_once_with("valid-token")
+        mocked_verify.assert_called_once_with("valid-token", "register")
 
     def test_password_reset_flow_updates_password_and_allows_login(self):
         user = User.objects.create_user(

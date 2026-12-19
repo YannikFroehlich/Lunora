@@ -1,0 +1,37 @@
+{% extends 'app/base.html' %}
+
+{% block title %}Kontakt • yfserver.de{% endblock %}
+
+{% block content %}
+<section class="auth-shell">
+    <div class="glass-panel auth-panel">
+        {% if sent %}
+        <h1>Nachricht gesendet</h1>
+        <p role="status">Danke, deine Nachricht ist angekommen. Ich antworte dir per E-Mail.</p>
+        {% else %}
+        <h1>Kontakt</h1>
+        <p>Schreib mir zu yfserver.de oder einer der Apps.</p>
+
+        <form class="auth-form" method="post">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+            <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in form %}
+            <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {{ field.errors }}
+            {% endfor %}
+            {% if turnstile_site_key %}
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="contact" data-theme="auto" data-size="flexible" data-refresh-expired="auto"></div>
+            {% endif %}
+            <p>Ich nutze deine Angaben nur für die Antwort, siehe <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
+            <button class="primary-button auth-submit" type="submit">Nachricht senden</button>
+        </form>
+        {% endif %}
+    </div>
+</section>
+{% if turnstile_site_key %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
+{% endblock %}

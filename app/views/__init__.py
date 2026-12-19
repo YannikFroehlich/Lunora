@@ -27,6 +27,7 @@ from .calendar_views import (
     google_calendar_callback,
     google_calendar_connect,
 )
+from .contact_form_views import contact_form
 from .contact_views import contacts, contacts_export
 from .core_views import (
     dashboard_bookmarks,
@@ -194,6 +195,7 @@ __all__ = [
     "web_push_test",
     "web_push_subscription",
     "offline",
+    "contact_form",
     "privacy",
     "service_worker",
     "web_manifest",

@@ -9,13 +9,12 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 TURNSTILE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
-TURNSTILE_ACTION = "register"
 TURNSTILE_TOKEN_MAX_LENGTH = 2048
 TURNSTILE_RESPONSE_MAX_BYTES = 64 * 1024
 
 
-def verify_registration_token(token):
-    """Validate a single-use Turnstile registration token, failing closed."""
+def verify_turnstile_token(token, action):
+    """Validate a single-use Turnstile token issued for ``action``, failing closed."""
     if not settings.CLOUDFLARE_TURNSTILE_REQUIRED:
         return True
 
@@ -61,10 +60,10 @@ def verify_registration_token(token):
 
     if not result.get("success"):
         # Error codes are Cloudflare's fixed identifiers (e.g. "timeout-or-duplicate"), never secrets.
-        logger.warning("Turnstile rejected a registration token: %s", result.get("error-codes"))
+        logger.warning("Turnstile rejected a token: %s", result.get("error-codes"))
         return False
 
-    if result.get("action") != TURNSTILE_ACTION:
+    if result.get("action") != action:
         logger.warning("Turnstile returned an unexpected action.")
         return False
 

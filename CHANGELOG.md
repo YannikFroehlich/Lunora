@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Kontaktformular unter `/kontakt/`, auch ohne Konto nutzbar und in der Fußzeile verlinkt. Die Nachricht geht als E-Mail an den Betreiber und wird nicht gespeichert. Die Datenschutzerklärung nennt jetzt Ort und Dauer der Sicherungen, abonnierte Kalender und das Formular (YFSRV-32).
 - Datenschutz: Neue Seite `/datenschutz/`, verlinkt in der Fußzeile. Nach Einwilligung zählt Google Analytics, welche Bereiche benutzt werden; übertragen wird nur ein allgemeiner Seitenname, nie Titel, Adressen oder Ticket-Schlüssel. Widerruf über „Cookie-Einstellungen“ in der Fußzeile (YFSRV-27).
 - Ticket-Seitenansicht: Bei ganz nach oben gescrollter Seite scheinen die Symbole der Kopfzeile nicht mehr durch den geöffneten Slide-Over-Drawer (LUNORA-160).
 - KI-Assistenten: `ticket_get` nennt jetzt die Anhänge eines Tickets, und das neue Werkzeug `ticket_attachment_get` zeigt angehängte Bilder wie Screenshots direkt im Assistenten. Es gelten dieselben Rechte wie beim Ticket; große Bilder werden vorher verkleinert, andere Dateien nur aufgelistet.
