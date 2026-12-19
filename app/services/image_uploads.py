@@ -1,7 +1,9 @@
+import io
 from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from PIL import Image
 
 PROFILE_IMAGE_ALLOWED_TYPES = {
     "jpeg": {
@@ -29,6 +31,17 @@ def validate_profile_image_file(image):
 
 def validate_project_image_file(image):
     _validate_image_file(image, "Projektbilder", "Das Projektbild")
+
+
+def shrink_to_jpeg(image, max_edge):
+    """JPEG bytes of a Pillow image, shrunk to at most `max_edge` px; transparent parts turn white."""
+    image.thumbnail((max_edge, max_edge))
+    image = image.convert("RGBA")
+    flat = Image.new("RGB", image.size, "white")
+    flat.paste(image, mask=image.getchannel("A"))
+    output = io.BytesIO()
+    flat.save(output, "JPEG", quality=85, optimize=True)
+    return output.getvalue()
 
 
 def _validate_image_file(image, plural, singular):

@@ -13,6 +13,7 @@ needs (TOOL_ACCESS); a user only sees and may call the tools their own choices o
 page allow (assistant_permissions.py), and only while the area's feature flag is on.
 """
 
+import base64
 import time
 from datetime import date, datetime, timedelta
 
@@ -22,6 +23,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.http import QueryDict
+from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 
 from app.forms import ShoppingItemForm, TaskForm, WishListForm
@@ -34,6 +36,7 @@ from app.models import (
     Task,
     TaskLabel,
     TaskList,
+    TicketAttachment,
     TicketLink,
     TicketStar,
     WishList,
@@ -81,6 +84,7 @@ from app.services.tasks import (
     ticket_snapshot,
     visible_tasks,
 )
+from app.services.ticket_files import assistant_image, attachment_content_type, find_visible_attachment
 from app.services.tickets import (
     LINK_CHOICES,
     _sprint_meta,
@@ -154,8 +158,8 @@ INSTRUCTIONS = (
     "werden als „2026-12-24“ oder „2026-12-24T14:00“ angegeben. Aufgaben in Projekten sind Tickets "
     "mit Schlüssel wie „LUNORA-12“: ticket_board_get zeigt das Board mit dem aktiven Sprint nach "
     "Spalten, sprints_get nennt alle Sprints, tickets_list filtert u. a. nach sprint (active, backlog "
-    "oder Sprint-Name/-ID) und Archiv, ticket_get liest ein Ticket ganz, und überall, wo task_id steht, "
-    "geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
+    "oder Sprint-Name/-ID) und Archiv, ticket_get liest ein Ticket ganz, ticket_attachment_get zeigt "
+    "einen angehängten Screenshot, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
@@ -694,8 +698,9 @@ TOOLS.append(
         "description": (
             "Liest ein Ticket ganz: Typ, Status, Projekt, Sprint/Backlog, Archiv-Stand, Release, Epic, "
             "Priorität, Start, Fälligkeit, Labels, Bearbeiter, geteilte Personen, erfasste Zeit, "
-            "Beschreibung, Unteraufgaben, bei Epics alle Tickets darin, Verknüpfungen, Kommentare (mit "
-            "comment_id) und auf Wunsch den Verlauf."
+            "Beschreibung, Unteraufgaben, bei Epics alle Tickets darin, Verknüpfungen, Anhänge (mit "
+            "attachment_id), Kommentare (mit comment_id) und auf Wunsch den Verlauf. Angehängte Bilder zeigt "
+            "ticket_attachment_get."
         ),
         "inputSchema": {
             "type": "object",
@@ -707,6 +712,24 @@ TOOLS.append(
                 },
             },
             "required": ["key"],
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    }
+)
+TOOLS.append(
+    {
+        "name": "ticket_attachment_get",
+        "title": "Ticket-Bild ansehen",
+        "description": (
+            "Zeigt ein an ein Ticket angehängtes Bild (z. B. einen Screenshot). Die attachment_id nennt "
+            "ticket_get. Andere Dateien (PDF, Logs …) lassen sich damit nicht öffnen."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "attachment_id": {"type": "string", "description": "attachment_id aus ticket_get"},
+            },
+            "required": ["attachment_id"],
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     }
@@ -2286,6 +2309,14 @@ def _ticket_get(user, arguments):
             )
             extra = f" {item.title}" if item.kind == "commit" else ""
             lines.append(f"- {item.get_kind_display()} {name}{extra}{state}: {item.url}")
+    attachments = list(task.attachments.all())
+    if attachments:
+        lines += ["", "Anhänge (Bilder zeigt ticket_attachment_get):"]
+        lines += [
+            f"- [attachment_id {item.file_id}] {item.original_name} "
+            f"({attachment_content_type(item)}, {filesizeformat(item.size)})"
+            for item in attachments
+        ]
     if context["comments"]:
         lines += ["", "Kommentare:"]
         for c in context["comments"]:
@@ -2306,6 +2337,25 @@ def _ticket_get(user, arguments):
                 change = f": {old} → {new}" if old or new else ""
                 lines.append(f"- {when} · {who} {action}{change}")
     return "\n".join(lines)
+
+
+def _ticket_attachment_get(user, arguments):
+    attachment = find_visible_attachment(user, arguments.get("attachment_id"))
+    if attachment is None:
+        raise ToolError(
+            "Diesen Anhang gibt es nicht oder du siehst ihn nicht. Die attachment_id nennt ticket_get."
+        )
+    name = attachment.original_name
+    if attachment.kind != TicketAttachment.KIND_IMAGE:
+        raise ToolError(f"„{name}“ ist kein Bild. Hier lassen sich nur Bilder ansehen.")
+    try:
+        data, mime_type = assistant_image(attachment)
+    except ValidationError as error:
+        raise ToolError(f"„{name}“: {' '.join(error.messages)}") from error
+    return [
+        {"type": "text", "text": f"{attachment.task.key}: {name}"},
+        {"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": mime_type},
+    ]
 
 
 def _tickets_list(user, arguments):
@@ -3397,6 +3447,7 @@ TOOL_HANDLERS = {
     "task_delete": _task_delete,
     "task_reschedule": _task_reschedule,
     "ticket_get": _ticket_get,
+    "ticket_attachment_get": _ticket_attachment_get,
     "tickets_list": _tickets_list,
     "ticket_board_get": _ticket_board_get,
     "ticket_comment": _ticket_comment,
@@ -3442,6 +3493,7 @@ TOOL_ACCESS = {
     "task_delete": ("tasks", WRITE),
     "task_reschedule": ("tasks", WRITE),
     "ticket_get": ("tasks", READ),
+    "ticket_attachment_get": ("tasks", READ),
     "tickets_list": ("tasks", READ),
     "ticket_board_get": ("tasks", READ),
     "ticket_comment": ("tasks", WRITE),
@@ -3494,8 +3546,11 @@ def visible_tools(user):
     return [tool for tool in TOOLS if _refusal_reason(user, tool["name"]) is None]
 
 
-def _tool_result(text, *, is_error=False):
-    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+def _tool_result(content, *, is_error=False):
+    """`content` is the answer's text, or a list of ready MCP content blocks (text, images)."""
+    if isinstance(content, str):
+        content = [{"type": "text", "text": content}]
+    return {"content": content, "isError": is_error}
 
 
 TOOL_TITLES = {tool["name"]: tool.get("title") or tool["name"] for tool in TOOLS}
