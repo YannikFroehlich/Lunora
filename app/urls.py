@@ -13,6 +13,7 @@ urlpatterns = [
     path("share/", view.share_target, name="share_target"),
     path("share/note/", view.share_note, name="share_note"),
     path("healthz/", view.healthz, name="healthz"),
+    path("datenschutz/", view.privacy, name="privacy"),
     # Assistants drop a trailing slash from the address they were given, so /mcp is the real one.
     path("mcp", view.assistant_mcp, name="assistant_mcp"),
     path("mcp/", view.assistant_mcp),

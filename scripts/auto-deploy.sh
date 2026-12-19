@@ -48,6 +48,14 @@ if ! flock --nonblock 9; then
     exit 0
 fi
 
+# The units keep /home read-only, so pip caches in systemd's CacheDirectory= (shared by production
+# and dev: what dev downloaded, production reuses). Without one, pip downloads everything again.
+pip_cache="PIP_NO_CACHE_DIR=1"
+if [[ -n "${CACHE_DIRECTORY:-}" ]]; then
+    install -d -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" -m 0700 "${CACHE_DIRECTORY}/pip"
+    pip_cache="PIP_CACHE_DIR=${CACHE_DIRECTORY}/pip"
+fi
+
 as_deployer() {
     runuser --user "${DEPLOY_USER}" -- \
         env \
@@ -55,7 +63,7 @@ as_deployer() {
         USER="${DEPLOY_USER}" \
         LOGNAME="${DEPLOY_USER}" \
         GIT_TERMINAL_PROMPT=0 \
-        PIP_NO_CACHE_DIR=1 \
+        "${pip_cache}" \
         "$@"
 }
 

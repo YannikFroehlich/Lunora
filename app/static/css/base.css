@@ -1064,6 +1064,12 @@ button:disabled,
   margin-bottom: 32px;
 }
 
+.site-footer__legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
 /* Shared circular icon button used across workspace toolbars and cards. */
 .icon-button {
   display: inline-grid;

@@ -1,0 +1,43 @@
+{% extends 'app/base.html' %}
+
+{# Public privacy policy. Keep it in step with what the app really does. The postal address stays only on yfserver.de/impressum/ (this repo is public). #}
+{% block title %}Datenschutz • Lunora{% endblock %}
+
+{% block content %}
+<article class="page-shell yf-prose" style="max-width: 760px; overflow-wrap: break-word">
+    <h1>Datenschutz</h1>
+    <p>Diese Erklärung gilt für Lunora unter lunora.yfserver.de.</p>
+    <h2>Verantwortlich</h2>
+    <p>Yannik Fröhlich, E-Mail: <a href="mailto:kontakt@yfserver.de">kontakt@yfserver.de</a>. Die Anschrift steht im <a href="https://yfserver.de/impressum/">Impressum</a>.</p>
+    <h2>Aufruf und Betrieb</h2>
+    <p>Lunora läuft auf meinem eigenen Server in Deutschland. Der Aufruf geht über Cloudflare (Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA). Dabei werden technisch notwendige Daten verarbeitet: IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browser und Betriebssystem. Mein Server schreibt diese Daten in Protokolle, die nach 14 Tagen gelöscht werden.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, mein berechtigtes Interesse an einem sicheren und stabilen Betrieb. Cloudflare verarbeitet die Daten in meinem Auftrag (Art. 28 DSGVO). Dabei können Daten in die USA übertragen werden. Cloudflare ist nach dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO) und nutzt ersatzweise die Standardvertragsklauseln der EU (Art. 46 DSGVO). Mehr dazu in der <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.</p>
+    <h2>Konto und Sicherheit</h2>
+    <p>Die Anmeldung läuft über meinen Anmeldedienst auth.yfserver.de. Lunora erhält von dort Benutzername, Name und E-Mail-Adresse. Wer sich dort mit einem Google-Konto anmeldet, übermittelt diese Daten über Google.</p>
+    <p>Zum Schutz des Kontos speichert Lunora die angemeldeten Geräte (Browser und Zeitpunkt) und protokolliert sicherheitsrelevante Vorgänge wie Anmeldungen mit IP-Adresse. Das Protokoll wird nach 180 Tagen gelöscht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, mein berechtigtes Interesse an der Sicherheit der Konten. Die Registrierungsseite prüft mit Cloudflare Turnstile, ob ein Mensch das Formular ausfüllt.</p>
+    <h2>Inhalte in Lunora</h2>
+    <p>Lunora speichert, was Nutzer dort eingeben oder hochladen, zum Beispiel Profil, Termine, Aufgaben und Tickets, Notizen, Nachrichten, Kontakte, Verträge, Ausgaben, Einkaufs- und Wunschlisten, Rezepte, Whiteboards und Retrospektiven. Geteilte Inhalte sehen auch die Personen, mit denen sie geteilt sind. Öffentlich geteilte Notizen sieht, wer den Link kennt. Gäste von Retrospektiven und Planning Poker geben nur einen Namen an. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, die Bereitstellung des Dienstes.</p>
+    <p>Die Daten bleiben gespeichert, bis sie gelöscht werden oder das Konto in den Einstellungen gelöscht wird. Der Papierkorb bewahrt Einträge 30 Tage auf. In Sicherungen können gelöschte Daten noch enthalten sein, bis neuere Sicherungen sie ersetzen.</p>
+    <h2>Externe Dienste einzelner Funktionen</h2>
+    <p>Diese Dienste werden nur angesprochen, wenn die jeweilige Funktion benutzt wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+    <p>Mein Server fragt an, der Dienst sieht die IP-Adresse des Nutzers nicht:</p>
+    <ul><li>Wetter: OpenWeather erhält den gewählten Ort.</li><li>Einkaufszettel: Open Food Facts erhält den gescannten Barcode.</li><li>Wunschliste: Der Shop oder eBay wird mit der eingetragenen Produktadresse abgerufen.</li><li>Ferien im Urlaubsplaner: OpenHolidays erhält das Bundesland.</li><li>Google Kalender: Nur nach eigener Verbindung werden Termine mit Google abgeglichen.</li><li>GitHub: Nur in verknüpften Projekten werden Branches, Commits und Pull Requests abgerufen.</li><li>Push-Nachrichten: Der Push-Dienst des Browsers stellt sie verschlüsselt zu, wenn der Nutzer sie einschaltet.</li></ul>
+    <p>Der Browser fragt direkt an, der Dienst erhält dabei auch die IP-Adresse:</p>
+    <ul><li>Karte auf der Wetterseite: OpenStreetMap liefert die Karte, unpkg.com das Kartenprogramm.</li></ul>
+    <p>Wer einen KI-Assistenten mit Lunora verbindet, gibt ihm Zugriff auf die freigegebenen Bereiche. Die abgerufenen Inhalte gehen dann an den Anbieter dieses Assistenten.</p>
+    <h2>Cookies und Speicher im Browser</h2>
+    <p>Notwendig sind die Cookies „sessionid“ (Anmeldung) und „csrftoken“ (Schutz von Formularen). Cloudflare führt zum Schutz vor automatisierten Zugriffen ein kurzes Prüfskript aus und kann dessen Ergebnis im Cookie „cf_clearance“ speichern. Design, Ansichten und zuletzt benutzte Bereiche liegen im Speicher des Browsers. Die installierte App speichert dort außerdem Seiten für den Offline-Betrieb.</p>
+    <p>Die Antwort auf die Frage nach der Statistik steht 180 Tage lang im Cookie „yf-consent“. Rechtsgrundlage für alle diese Einträge ist § 25 Abs. 2 Nr. 2 TDDDG.</p>
+    <h2>Google Analytics</h2>
+    <p>Nur mit Einwilligung nutzt Lunora Google Analytics der Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Vorher wird nichts von Google Analytics geladen. Ich sehe damit, welche Bereiche wie oft benutzt werden, und kann Lunora verbessern. Titel, Adressen, Namen und Ticket-Schlüssel werden nicht übertragen. Auf den Seiten für Anmeldung, Registrierung und Passwort, in den Einstellungen, in der Verwaltung und auf Seiten mit geheimem Link wird Google Analytics nie geladen.</p>
+    <p>Verarbeitet werden der allgemeine Name des aufgerufenen Bereichs (zum Beispiel „ticket_board“), nicht die genaue Adresse, Zeitpunkt und Dauer, Browser, Gerät und Sprache sowie der ungefähre Standort. Den Standort leitet Google aus der IP-Adresse ab, speichert sie nach eigenen Angaben aber nicht. Google setzt die Cookies „_ga“ und „_ga_…“ mit einer zufälligen Kennung, sie laufen nach 180 Tagen ab. Werbefunktionen sind abgeschaltet. Nutzungsdaten löscht Google nach 2 Monaten.</p>
+    <p>Google verarbeitet die Daten in meinem Auftrag. Dabei können Daten an die Google LLC in die USA gelangen, die nach dem EU-US Data Privacy Framework zertifiziert ist (Art. 45 DSGVO). Mehr dazu in der <a href="https://policies.google.com/privacy?hl=de">Datenschutzerklärung von Google</a>.</p>
+    <p>Rechtsgrundlage ist die Einwilligung nach § 25 Abs. 1 TDDDG und Art. 6 Abs. 1 lit. a DSGVO. Sie ist freiwillig und gilt für alle yfserver.de-Seiten, die diesen Hinweis zeigen. Sie lässt sich jederzeit für die Zukunft widerrufen: in der Fußzeile „Cookie-Einstellungen“ öffnen und „Ablehnen“ wählen. Dabei werden die Cookies von Google Analytics gelöscht.</p>
+    <h2>E-Mails</h2>
+    <p>E-Mails an mich und von Lunora laufen über die STRATO GmbH in Deutschland. Anfragen lösche ich, sobald sie nicht mehr gebraucht werden und keine gesetzliche Pflicht zur Aufbewahrung besteht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, bei Nachrichten zum Konto Art. 6 Abs. 1 lit. b DSGVO.</p>
+    <h2>Rechte</h2>
+    <p>Betroffene haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit (Art. 15 bis 20 DSGVO).</p>
+    <p><strong>Widerspruch:</strong> Gegen eine Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO kann jederzeit aus Gründen der besonderen Situation Widerspruch eingelegt werden (Art. 21 DSGVO). Eine E-Mail genügt.</p>
+    <p>Außerdem besteht ein Beschwerderecht bei einer Datenschutz-Aufsichtsbehörde, zum Beispiel am eigenen Wohnort (Art. 77 DSGVO).</p>
+</article>
+{% endblock %}
