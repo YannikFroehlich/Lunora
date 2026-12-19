@@ -13,8 +13,10 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import default_storage
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import resolve
 
+from app.context_processors import analytics
 from app.models import Note, Profile, SystemSettings, WishList
 from app.services.note_files import private_note_storage
 from app.templatetags.static_versioning import DIGEST_SALT, versioned_static
@@ -780,3 +782,34 @@ class HealthEndpointTests(TestCase):
             with self.assertRaisesMessage(CommandError, "reminder_emails"):
                 call_command("run_automations", stdout=io.StringIO())
         self.assertFalse(AutomationHeartbeat.objects.filter(pk=1).exists())
+
+
+class AnalyticsTests(TestCase):
+    """Google Analytics must never learn an address or title, nor share a page with a secret."""
+
+    def test_privacy_page_is_public_and_sends_only_the_url_name(self):
+        response = self.client.get("/datenschutz/")
+        self.assertContains(response, 'data-path="/privacy"')
+        self.assertContains(response, "data-yf-consent")
+
+    def test_ticket_page_hides_the_ticket_key(self):
+        request = RequestFactory().get("/browse/LUNORA-1/")
+        request.resolver_match = resolve(request.path)
+        page = analytics(request)["analytics_page"]
+        self.assertNotIn("LUNORA", page)
+
+    def test_pages_with_secrets_load_nothing(self):
+        for path in (
+            "/login/",
+            "/login/zwei-faktor/",
+            "/register/",
+            "/reset/uid/token/",
+            "/settings/",
+            "/administration/",
+            "/s/notes/token/",
+            "/retro/join/token/",
+        ):
+            with self.subTest(path=path):
+                request = RequestFactory().get(path)
+                request.resolver_match = resolve(path)
+                self.assertEqual(analytics(request), {})

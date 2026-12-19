@@ -94,7 +94,7 @@ from .notification_views import (
     web_push_test,
 )
 from .poker_views import poker_join, poker_session, poker_sessions
-from .pwa_views import offline, service_worker, share_note, share_target, web_manifest
+from .pwa_views import offline, privacy, service_worker, share_note, share_target, web_manifest
 from .realtime_views import sse_retro_stream, sse_user_stream
 from .retro_views import retro_board, retro_boards, retro_join
 from .search_views import global_search, quick_search, saved_searches
@@ -194,6 +194,7 @@ __all__ = [
     "web_push_test",
     "web_push_subscription",
     "offline",
+    "privacy",
     "service_worker",
     "web_manifest",
     "share_note",

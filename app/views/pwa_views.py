@@ -58,6 +58,11 @@ def web_manifest(request):
 
 
 @require_GET
+def privacy(request):
+    return render(request, "app/privacy.html")
+
+
+@require_GET
 def offline(request):
     response = HttpResponse(
         render_to_string("app/offline.html"),

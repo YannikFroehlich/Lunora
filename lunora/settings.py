@@ -188,6 +188,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "app.context_processors.appearance_settings",
                 "app.context_processors.system_settings",
+                "app.context_processors.analytics",
             ],
         },
     },
@@ -267,12 +268,21 @@ SECURE_REFERRER_POLICY = os.getenv("DJANGO_SECURE_REFERRER_POLICY", "same-origin
 # appearance settings, the editor and Leaflet all set style attributes. The two outside sources
 # are Turnstile on the registration page and Leaflet and its base map on the weather page.
 _TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
+# Google Analytics, loaded by yfserver/yf-analytics.js only after consent.
+_GTAG_ORIGIN = "https://www.googletagmanager.com"
+GOOGLE_ANALYTICS_ID = "G-JMYPMJ56SB"  # shared by the yfserver.de sites, public; inactive on other hosts
 SECURE_CSP = {
     "default-src": [CSP.SELF],
-    "script-src": [CSP.SELF, CSP.NONCE, _TURNSTILE_ORIGIN, "https://unpkg.com/leaflet@1.9.4/"],
+    "script-src": [CSP.SELF, CSP.NONCE, _TURNSTILE_ORIGIN, "https://unpkg.com/leaflet@1.9.4/", _GTAG_ORIGIN],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
     # data: and blob: for the UML image export and Leaflet's empty placeholder tile.
     "img-src": [CSP.SELF, "data:", "blob:", "https://tile.openstreetmap.org"],
+    "connect-src": [
+        CSP.SELF,
+        _GTAG_ORIGIN,
+        "https://www.google-analytics.com",
+        "https://region1.google-analytics.com",
+    ],
     "frame-src": [_TURNSTILE_ORIGIN],
     "frame-ancestors": [CSP.NONE],
     "object-src": [CSP.NONE],
