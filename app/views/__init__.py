@@ -1,5 +1,5 @@
 from .administration_views import administration
-from .assistant_views import assistant_mcp, assistant_oauth_resource
+from .assistant_views import assistant_mcp, assistant_oauth_resource, assistant_upload
 from .auth_views import (
     LunoraLoginView,
     LunoraLogoutView,
@@ -162,6 +162,7 @@ from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 __all__ = [
     "github_webhook",
     "assistant_mcp",
+    "assistant_upload",
     "assistant_oauth_resource",
     "wrapped",
     "bookmarks",
