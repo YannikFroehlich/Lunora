@@ -41,6 +41,7 @@ from app.services.tickets import (
     board_active_sprint,
     board_backlog_page,
     board_filters,
+    description_templates,
     find_sprint,
     link_candidates,
     project_components,
@@ -380,6 +381,12 @@ def ticket_project(request, key, tab="overview"):
             if repository and repository.last_delivery_at
             else "",
         }
+        context["description_templates"] = [
+            (kind, label, text)
+            for (kind, label), text in zip(
+                Task.KIND_CHOICES, description_templates(project).values(), strict=True
+            )
+        ]
         context["component_people"] = [
             (person.pk, display_name(person))
             for person in TaskForm(user=request.user).fields["assignee"].queryset

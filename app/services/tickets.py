@@ -34,7 +34,13 @@ from app.models import (
     TicketStar,
 )
 from app.services.github_integration import card_pull, dev_items_context, with_pulls
-from app.services.notes import display_name, note_title, readable_note_ids
+from app.services.notes import (
+    display_name,
+    fill_placeholders,
+    note_title,
+    readable_note_ids,
+    template_placeholders,
+)
 from app.services.tasks import (
     TICKET_KEY_PATTERN,
     TRACKED_FIELDS,
@@ -1557,12 +1563,55 @@ def ticket_page_context(user, task, *, activity="comments"):
     return context
 
 
+DEFAULT_DESCRIPTION_TEMPLATES = {
+    Task.KIND_BUG: (
+        "**Schritte zum Reproduzieren**\n1. \n\n**Erwartet**\n\n\n**Tatsächlich**\n\n\n**Umgebung**\n"
+    ),
+    Task.KIND_STORY: "Als … möchte ich … damit …\n\n**Akzeptanzkriterien**\n- [ ] …\n",
+}
+MAX_DESCRIPTION_TEMPLATE_LENGTH = 5000
+
+
+def description_templates(project):
+    """The description template per ticket kind of a project (LUNORA-163); "" means none.
+    ``project=None`` (the inbox) gets the defaults."""
+    own = project.description_templates if project is not None else {}
+    return {
+        kind: own.get(kind, DEFAULT_DESCRIPTION_TEMPLATES.get(kind, "")) for kind, _label in Task.KIND_CHOICES
+    }
+
+
+def save_description_templates(user, project_id, values):
+    """Store the owner's templates for one project; ``values`` maps kind to text."""
+    project = TaskList.objects.get(owner=user, pk=project_id if str(project_id).isdigit() else 0)
+    templates = {}
+    for kind, label in Task.KIND_CHOICES:
+        text = (values.get(kind) or "").replace("\r\n", "\n").strip()
+        if len(text) > MAX_DESCRIPTION_TEMPLATE_LENGTH:
+            raise ValidationError(
+                f"Die Vorlage für {label} ist zu lang (höchstens {MAX_DESCRIPTION_TEMPLATE_LENGTH} Zeichen)."
+            )
+        templates[kind] = f"{text}\n" if text else ""
+    project.description_templates = templates
+    project.save(update_fields=["description_templates"])
+    return project
+
+
 def ticket_form_data(user):
     """For the create and edit dialogs: the next key per project and each epic's project, so the
-    dialog can say "Wird LUNORA-157" and offer only the chosen project's epics."""
+    dialog can say "Wird LUNORA-157" and offer only the chosen project's epics. Also the description
+    template per project and kind with {{datum}} & co. filled in (LUNORA-163), "" for the inbox."""
     projects = TaskList.objects.filter(owner=user)
     epics = Task.objects.filter(user=user, kind=Task.KIND_EPIC, task_list__isnull=False, is_done=False)
+    values = template_placeholders(user)
+
+    def filled(project):
+        return {
+            kind: fill_placeholders(text, values) for kind, text in description_templates(project).items()
+        }
+
     return {
+        "description_templates": {"": filled(None)} | {project.pk: filled(project) for project in projects},
         "next_keys": {project.pk: f"{project.key}-{project.next_number}" for project in projects},
         "epic_projects": dict(epics.values_list("pk", "task_list_id")),
         "component_projects": dict(

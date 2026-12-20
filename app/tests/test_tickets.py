@@ -3857,3 +3857,66 @@ class TicketCreationUxTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "ticket-drawer-details-card")
         self.assertContains(res, 'class="ticket-drawer-details"')
+
+
+class DescriptionTemplateTests(TestCase):
+    """LUNORA-163: description templates per project and ticket kind."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.client.force_login(self.user)
+
+    def form_templates(self):
+        response = self.client.get("/tickets/?project=LUNORA")
+        return response.context["ticket_form_data"]["description_templates"]
+
+    def test_defaults_for_bug_and_story_and_none_for_tasks(self):
+        templates = self.form_templates()
+        self.assertIn("**Schritte zum Reproduzieren**", templates[self.project.pk]["bug"])
+        self.assertIn("**Akzeptanzkriterien**", templates[self.project.pk]["story"])
+        self.assertEqual(templates[self.project.pk]["task"], "")
+        self.assertIn("**Erwartet**", templates[""]["bug"])
+
+    def test_owner_saves_templates_with_placeholders_and_can_switch_one_off(self):
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "project_templates_save",
+                "task_list_id": self.project.pk,
+                "template_task": "Woche {{kw}}/{{jahr}}\r\n",
+                "template_bug": "",
+                "template_story": "Story",
+                "template_epic": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates["task"], "Woche {{kw}}/{{jahr}}\n")
+        templates = self.form_templates()[self.project.pk]
+        now = timezone.localtime()
+        self.assertEqual(templates["task"], f"Woche {now.isocalendar().week}/{now.year}\n")
+        self.assertEqual(templates["bug"], "")
+        self.assertEqual(templates["story"], "Story\n")
+        self.assertContains(self.client.get("/tickets/LUNORA/"), "Beschreibungsvorlagen")
+
+    def test_others_cannot_change_a_project_and_long_templates_are_refused(self):
+        self.client.force_login(self.bob)
+        self.client.post(
+            "/tasks/",
+            {"form_name": "project_templates_save", "task_list_id": self.project.pk, "template_bug": "x"},
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates, {})
+        self.client.force_login(self.user)
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "project_templates_save",
+                "task_list_id": self.project.pk,
+                "template_bug": "x" * 5001,
+            },
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates, {})

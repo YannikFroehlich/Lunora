@@ -468,7 +468,13 @@ def _add_file(archive, name, field_file):
 def _project_rows(user, archive):
     rows = []
     for project in TaskList.objects.filter(owner=user).select_related("repository"):
-        row = {"id": project.pk, "name": project.name, "key": project.key, "color": project.color}
+        row = {
+            "id": project.pk,
+            "name": project.name,
+            "key": project.key,
+            "color": project.color,
+            "description_templates": project.description_templates,
+        }
         row["components"] = [
             {
                 "name": component.name,

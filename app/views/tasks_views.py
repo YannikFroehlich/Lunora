@@ -77,6 +77,7 @@ from app.services.tickets import (
     own_sprint,
     record_label_change,
     save_component,
+    save_description_templates,
     save_release,
     save_sprint,
     save_ticket_filter,
@@ -648,6 +649,19 @@ def tasks(request):
             django_messages.success(request, f"Komponente „{component.name}“ gespeichert.")
         except (TaskList.DoesNotExist, ProjectComponent.DoesNotExist):
             django_messages.error(request, "Die Komponente ließ sich nicht speichern.")
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "project_templates_save":
+        try:
+            project = save_description_templates(
+                request.user,
+                request.POST.get("task_list_id"),
+                {kind: request.POST.get(f"template_{kind}") for kind, _label in Task.KIND_CHOICES},
+            )
+            django_messages.success(request, f"Beschreibungsvorlagen für {project.key} gespeichert.")
+        except TaskList.DoesNotExist:
+            pass
         except ValidationError as error:
             django_messages.error(request, " ".join(error.messages))
         return redirect(local_return_to(request) or request.get_full_path())

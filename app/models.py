@@ -881,6 +881,9 @@ class TaskList(models.Model):
         upload_to=project_image_upload_to, blank=True, validators=[validate_project_image_file]
     )
     position = models.PositiveIntegerField(default=0)
+    # Description templates per ticket kind (LUNORA-163), e.g. {"bug": "..."}. A kind missing here uses
+    # DEFAULT_DESCRIPTION_TEMPLATES in app/services/tickets.py; an empty string switches it off.
+    description_templates = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
