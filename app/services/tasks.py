@@ -201,7 +201,10 @@ def record_ticket_changes(task, before, actor, *, via_assistant=False, fields=TR
 
     A changed description is only noted, not copied: it can be 5000 characters long.
     """
+    from app.services.ticket_watchers import notify_field_changes
+
     after = ticket_snapshot(task)
+    changed = [field for field in fields if field in before and before[field] != after[field]]
     TicketEvent.objects.bulk_create(
         [
             TicketEvent(
@@ -212,10 +215,10 @@ def record_ticket_changes(task, before, actor, *, via_assistant=False, fields=TR
                 old_value="" if field == "description" else before[field][:200],
                 new_value="" if field == "description" else after[field][:200],
             )
-            for field in fields
-            if field in before and before[field] != after[field]
+            for field in changed
         ]
     )
+    notify_field_changes(task, actor, [(field, before[field], after[field]) for field in changed])
 
 
 def _apply_task_status(task, status, *, now=None):
@@ -350,6 +353,9 @@ def add_task_comment(user, task_id, body, *, via_assistant=False):
     )
     if task is None:
         return None
+    from app.services.ticket_watchers import auto_watch
+
+    auto_watch(task, [user.pk])
     return TaskComment.objects.create(task=task, author=user, body=clean_body, via_assistant=via_assistant)
 
 
