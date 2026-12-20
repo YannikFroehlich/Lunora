@@ -60,6 +60,7 @@ from app.services.tasks import (
     visible_tasks,
 )
 from app.services.ticket_files import add_ticket_attachments, delete_ticket_attachment
+from app.services.ticket_summary import summarize_ticket
 from app.services.ticket_watchers import set_watching
 from app.services.tickets import (
     WIP_STAGES,
@@ -475,6 +476,22 @@ def tasks(request):
                     local_return_to(request) or f"{request.get_full_path()}#task-comments-{comment.task_id}"
                 )
         return redirect(request.get_full_path())
+    elif form_name == "ticket_summarize":
+        # LUNORA-172: an AI summary of the ticket, posted as a comment marked as the assistant's.
+        task = (
+            visible_tasks(request.user)
+            .filter(pk=_positive_int(request.POST.get("task_id")), number__isnull=False)
+            .first()
+        )
+        if task is not None:
+            try:
+                summary = summarize_ticket(request.user, task)
+            except ValidationError as error:
+                django_messages.error(request, " ".join(error.messages))
+            else:
+                add_task_comment(request.user, task.pk, summary, via_assistant=True)
+                django_messages.success(request, "Zusammenfassung als Kommentar gespeichert.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name in ("task_comment_edit", "task_comment_delete"):
         comment_id = request.POST.get("comment_id") or 0
         try:
