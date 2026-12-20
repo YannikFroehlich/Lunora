@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Assistenten: Das neue Werkzeug `ticket_attachment_delete` löscht einen Ticket-Anhang, etwa ein Bild am falschen Ticket. Es gelten dieselben Regeln wie auf der Ticketseite (eigener Anhang oder eigenes Ticket); der Verlauf zeigt „über KI-Assistent“ (LUNORA-177).
+- Zeiterfassung: Wer kurz nach Mitternacht Zeit für „heute“ nachträgt, findet sie jetzt auch unter heute; vorher begann der Eintrag am Vortag und zählte unter Umständen zur Vorwoche (LUNORA-177).
 - KI-Assistenten: `ticket_attachment_add` braucht kein Base64 mehr. Ohne `data_base64` gibt es eine einmalige Upload-Adresse (10 Minuten gültig) zurück, an die die KI die Bilddatei direkt schickt, z. B. mit `curl -T screenshot.png <Adresse>`. So lassen sich auch echte Screenshots anhängen, die als Base64 im Aufruf zu lang und fehleranfällig waren; Rechte, Formatprüfung und KI-Kennzeichnung bleiben gleich (LUNORA-175).
 - KI-Assistenten: Das neue Werkzeug `ticket_attachment_add` hängt ein Bild (PNG, JPEG oder WebP, bis 8 MB) an ein Ticket, z. B. einen eigenen Screenshot zum Vergleich. Wie beim Hochladen auf der Ticketseite nur bei Tickets, die man sieht, mit Prüfung des echten Bildformats und im Verlauf als „über KI-Assistent“ markiert. Mit `comment` erscheint das Bild direkt unter einem neuen Kommentar; die Ticketseite zeigt Bilder unter Kommentaren jetzt allgemein an (LUNORA-174).
 - YFComponents auf v0.6.0 aktualisiert: Formularfelder, die Seiten nachträglich einfügen (Dialoge, nachgeladene Bereiche), bekommen Dropdown und Picker jetzt von selbst. Eingebaute Texte der Felder gibt es auf Englisch, wenn die Seite englisch ist, und Farbwähler und Schieberegler zeigen auch per Skript gesetzte Werte richtig an (LUNORA-173).

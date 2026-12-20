@@ -99,11 +99,14 @@ def add_manual_entry(user, task, day, minutes, *, now=None):
     if day > local_now.date():
         raise ValueError("Zeit lässt sich nicht für die Zukunft nachtragen.")
     if day == local_now.date():
-        ended_at = current_time
+        # Never before midnight: just after it, "today" would otherwise land on yesterday (and last week).
+        day_start = timezone.make_aware(datetime.combine(day, time(0, 0)), get_user_zoneinfo(user))
+        started_at = max(current_time - timedelta(minutes=minutes), day_start)
     else:
         ended_at = timezone.make_aware(datetime.combine(day, time(18, 0)), get_user_zoneinfo(user))
+        started_at = ended_at - timedelta(minutes=minutes)
     return TaskTimeEntry.objects.create(
-        task=task, user=user, started_at=ended_at - timedelta(minutes=minutes), ended_at=ended_at
+        task=task, user=user, started_at=started_at, ended_at=started_at + timedelta(minutes=minutes)
     )
 
 

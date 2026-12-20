@@ -1412,6 +1412,18 @@ class TaskTimeTrackingTests(TestCase):
         item = next(item for item in self.client.get("/tasks/").context["tasks"] if item["task"] == self.task)
         self.assertEqual(item["time_label"], "1 h 30 min")
 
+    def test_manual_entry_for_today_just_after_midnight_stays_on_today(self):
+        from datetime import datetime as dt
+
+        from app.services.time_tracking import add_manual_entry
+
+        now = dt(2026, 12, 21, 0, 10, tzinfo=ZoneInfo("Europe/Berlin"))
+        entry = add_manual_entry(self.user, self.task, now.date(), 45, now=now)
+        self.assertEqual(
+            timezone.localtime(entry.started_at, ZoneInfo("Europe/Berlin")), now.replace(minute=0)
+        )
+        self.assertEqual(entry.duration_seconds(entry.ended_at), 45 * 60)
+
     def test_weekly_report_with_manual_entries_and_csv(self):
         from app.services.time_tracking import week_start_for
 

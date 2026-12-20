@@ -1586,6 +1586,34 @@ class AssistantTicketTests(TestCase):
         self.assertEqual(self.client.put(path, data=data, content_type="image/png").status_code, 403)
         self.assertEqual(TicketAttachment.objects.count(), 1)
 
+    def test_assistant_deletes_a_wrongly_attached_picture(self):
+        from app.models import TicketEvent
+
+        ticket = self._ticket(self.user, "LUNORA")
+        self._add(ticket.key, "falsch.png", self._picture((40, 30)))
+        attachment = TicketAttachment.objects.get()
+        text, is_error = self.call("ticket_attachment_delete", attachment_id=str(attachment.file_id))
+        self.assertFalse(is_error, text)
+        self.assertIn("falsch.png", text)
+        self.assertFalse(TicketAttachment.objects.exists())
+        event = TicketEvent.objects.get(task=ticket, field="attachment", old_value="falsch.png")
+        self.assertTrue(event.via_assistant)
+        self.assertTrue(AuditLogEntry.objects.filter(summary__contains="Ticket-Anhang löschen").exists())
+        self.assertTrue(self.call("ticket_attachment_delete", attachment_id=str(attachment.file_id))[1])
+
+        # Someone else's attachment on someone else's ticket, even when shared: not ours to delete.
+        foreign = self._ticket(self.friend, "BOB")
+        theirs = self._attach(foreign, "bob.png", self._picture((40, 30)))
+        TaskShare.objects.create(task=foreign, user=self.user)
+        text, is_error = self.call("ticket_attachment_delete", attachment_id=str(theirs.file_id))
+        self.assertTrue(is_error)
+        self.assertIn("nicht löschen", text)
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        mine = self._attach(ticket, "mein.png", self._picture((40, 30)))
+        self.assertTrue(self.call("ticket_attachment_delete", attachment_id=str(mine.file_id))[1])
+        self.assertEqual(TicketAttachment.objects.count(), 2)
+
     def test_endpoint_refuses_requests_above_its_limit(self):
         with patch("app.views.assistant_views.MAX_BODY_BYTES", 100):
             response = self.client.post(
