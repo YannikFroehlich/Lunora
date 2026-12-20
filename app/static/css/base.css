@@ -2240,6 +2240,14 @@ dialog .glass-panel {
   }
 }
 
+/* The DEV badge on the dev instance (yfserver.css) widens the brand: on the narrowest phones the
+   app name gives way so the menu button stays on the first header row. */
+@media (max-width: 359px) {
+  :root[data-yf-env="dev"] .header-logo__text {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   .page-hero {
     min-height: auto;

@@ -404,7 +404,11 @@ class PwaTests(TestCase):
 
         manifest = self.client.get("/site.webmanifest").json()
         self.assertTrue(all(src.startswith("/static/img/icon-") for src in icon_paths(manifest)))
-        self.assertContains(self.client.get("/login/"), 'href="/static/img/apple-touch-icon.png?v=brand-4"')
+        login = self.client.get("/login/")
+        self.assertContains(login, 'href="/static/img/apple-touch-icon.png?v=brand-4"')
+        self.assertNotContains(login, "data-yf-env")
+        self.assertNotContains(self.client.get("/offline/"), "data-yf-env")
+        self.assertNotContains(self.client.get("/datenschutz/"), "data-yf-env")
 
         with self.settings(LUNORA_ICON_DIR="img/dev"):
             manifest = self.client.get("/site.webmanifest").json()
@@ -419,6 +423,12 @@ class PwaTests(TestCase):
             self.assertContains(
                 self.client.get("/service-worker.js"), '"/static/img/dev/icon-192.png?v=brand-4"'
             )
+
+        # The DEV badge next to the yfserver mark (yfserver.css) follows the title suffix.
+        with self.settings(LUNORA_TITLE_SUFFIX="-dev"):
+            self.assertContains(self.client.get("/login/"), '<html lang="de" data-yf-env="dev">')
+            self.assertContains(self.client.get("/offline/"), '<html lang="de" data-yf-env="dev">')
+            self.assertContains(self.client.get("/datenschutz/"), '<html lang="de" data-yf-env="dev" ')
 
         # Every production icon has its dev counterpart (scripts/make-dev-icons.py).
         for name in (
