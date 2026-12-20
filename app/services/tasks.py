@@ -143,8 +143,19 @@ def set_task_status(user, task_id, status, *, now=None, via_assistant=False):
     before = (
         {"status": dict(Task.STATUS_CHOICES)[task.stage]} if task.stage in dict(Task.STATUS_CHOICES) else {}
     )
+    was_done = task.is_done
     _apply_task_status(task, status, now=now)
-    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("status",))
+    # A duplicate closed without a resolution is closed as "Duplikat" (LUNORA-166).
+    if (
+        task.is_done
+        and not was_done
+        and not task.resolution
+        and task.links_out.filter(kind=TicketLink.KIND_DUPLICATES).exists()
+    ):
+        before["resolution"] = ""
+        task.resolution = Task.RESOLUTION_DUPLICATE
+        task.save(update_fields=["resolution"])
+    record_ticket_changes(task, before, user, via_assistant=via_assistant, fields=("status", "resolution"))
     return task
 
 
@@ -493,6 +504,8 @@ def duplicate_ticket(user, task_id, *, include_subtasks=True):
     )
     clone.labels.set(original.labels.all())
     record_ticket_created(clone, user)
+    if clone.number and original.number:
+        TicketLink.objects.create(from_task=clone, to_task=original, kind=TicketLink.KIND_CLONES)
     if include_subtasks and original.parent_id is None:
         for sub in original.subtasks.order_by("created_at", "id"):
             sub_clone = Task.objects.create(

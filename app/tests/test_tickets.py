@@ -1485,6 +1485,40 @@ class TicketLinkTests(TestCase):
             },
         )
 
+    def test_duplicate_and_cause_links_read_from_both_sides(self):
+        """LUNORA-166: more link kinds, each with its own label on either ticket."""
+        self._link(self.second, "duplicates", "LUNORA-1")
+        third = Task.objects.create(user=self.user, title="Bug", task_list=self.project)
+        self._link(third, "caused_by", "LUNORA-1")
+        labels = [
+            (item["label"], item["other"].key)
+            for item in self.client.get("/browse/LUNORA-1/").context["links"]
+        ]
+        self.assertEqual(labels, [("hat Duplikat", "LUNORA-2"), ("verursacht", "LUNORA-3")])
+        self.assertEqual(
+            [item["label"] for item in self.client.get("/browse/LUNORA-2/").context["links"]],
+            ["ist Duplikat von"],
+        )
+
+    def test_closing_a_duplicate_sets_the_resolution(self):
+        self._link(self.second, "duplicates", "LUNORA-1")
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": self.second.pk, "status": "done"})
+        self.second.refresh_from_db()
+        self.assertEqual(self.second.resolution, Task.RESOLUTION_DUPLICATE)
+        self.assertTrue(self.second.events.filter(field="resolution").exists())
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": self.first.pk, "status": "done"})
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.resolution, "")
+
+    def test_copy_links_the_clone_to_its_original(self):
+        from app.services.tasks import duplicate_ticket
+
+        clone = duplicate_ticket(self.user, self.first.pk)
+        link = TicketLink.objects.get()
+        self.assertEqual((link.from_task, link.to_task, link.kind), (clone, self.first, "clones"))
+        labels = [item["label"] for item in self.client.get("/browse/LUNORA-1/").context["links"]]
+        self.assertEqual(labels, ["wurde geklont als"])
+
     def test_blocked_by_link_shows_on_both_tickets_and_board(self):
         self.assertRedirects(self._link(self.second, "blocked_by", "lunora-1"), "/browse/LUNORA-1/")
         link = TicketLink.objects.get()
