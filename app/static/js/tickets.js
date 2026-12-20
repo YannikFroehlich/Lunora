@@ -1925,7 +1925,7 @@ document.addEventListener("change", (event) => {
       if (match) shown += 1;
     });
     const empty = box.querySelector("[data-link-empty]");
-    if (empty) empty.hidden = shown > 0;
+    if (empty) empty.hidden = shown > 0 || box.dataset.linkLoaded === "loading";
     const current = box.querySelector('[data-link-option][aria-selected="true"]');
     if (current && current.hidden) setActive(box, null);
   };
@@ -1938,11 +1938,36 @@ document.addEventListener("change", (event) => {
     input.focus();
   };
 
+  // The options come from the server on first use, not with every page load (LUNORA-162).
+  const loadOptions = (box) => {
+    const source = box.dataset.linkSource;
+    if (!source || box.dataset.linkLoaded) return;
+    box.dataset.linkLoaded = "loading";
+    const list = box.querySelector("[data-link-listbox]");
+    list?.setAttribute("aria-busy", "true");
+    fetch(source, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then((response) => (response.ok ? response.text() : Promise.reject(response)))
+      .then((html) => {
+        if (!box.isConnected || !list) return;
+        const empty = list.querySelector("[data-link-empty]");
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        list.insertBefore(template.content, empty);
+        box.dataset.linkLoaded = "1";
+        filterBox(box);
+      })
+      .catch(() => {
+        delete box.dataset.linkLoaded;
+      })
+      .finally(() => list?.removeAttribute("aria-busy"));
+  };
+
   document.addEventListener("focusin", (event) => {
     const input = event.target.closest?.("[data-link-combobox-input]");
     if (!input) return;
     const box = input.closest("[data-link-combobox]");
     if (!box) return;
+    loadOptions(box);
     filterBox(box);
     openBox(box);
   });

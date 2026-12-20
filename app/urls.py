@@ -87,6 +87,7 @@ urlpatterns = [
         name="ticket_comment_reaction",
     ),
     path("browse/<str:key>/drawer/", view.ticket_drawer, name="ticket_drawer"),
+    path("browse/<str:key>/link-candidates/", view.ticket_link_candidates, name="ticket_link_candidates"),
     path("browse/<str:key>/", view.ticket_detail, name="ticket_detail"),
     path("tickets/", view.tickets_home, name="tickets_home"),
     path("tickets/backlog/", view.tickets_home, {"view": "backlog"}, name="tickets_backlog"),

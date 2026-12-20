@@ -1487,7 +1487,6 @@ def ticket_page_context(user, task, *, activity="comments"):
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
         blocked=", ".join(item["other"].key for item in links if item["blocks_this"]),
-        link_candidates=link_candidates(user, task, [item["other"].pk for item in links]),
         project_releases=list(task.task_list.releases.order_by(*NEWEST_RELEASES_FIRST))
         if task.task_list_id
         else [],
