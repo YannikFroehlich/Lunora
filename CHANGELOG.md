@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Neue Tickets starten je nach Typ mit einer Beschreibungsvorlage, etwa Bugs mit „Schritte zum Reproduzieren / Erwartet / Tatsächlich / Umgebung“ und Storys mit „Als … möchte ich … damit …“ samt Akzeptanzkriterien als Checkliste. Die Vorlagen lassen sich pro Projekt in der Projektübersicht unter „Beschreibungsvorlagen“ ändern oder abschalten, kennen die Platzhalter der Notiz-Vorlagen (`{{datum}}`, `{{kw}}` …) und werden nur eingesetzt, solange die Beschreibung leer ist (LUNORA-163).
 - Ticketseite: Die Vorschläge im Feld „Verknüpfen“ werden erst beim Hineinklicken geladen. Die Seite wird dadurch gut halb so groß und baut schneller auf; der Server braucht weniger Speicher (LUNORA-162).
 - Ticketseiten, Board und Backlog laden für die Auswahl „Verknüpfte Notiz“ nur noch die Titel statt aller Notizinhalte: Jede Ticketseite braucht auf dem Server ein Zehntel des Speichers und lädt rund ein Drittel schneller (LUNORA-162).
 - Ticketseite: Neuer Aktivitäts-Tab „Alle“ zeigt Kommentare und Verlauf in einer Zeitleiste; der zuletzt gewählte Tab wird im Browser gemerkt und bleibt nach dem Kommentieren aktiv. „Zitieren“ an jedem Kommentar übernimmt ihn als Markdown-Zitat ins Kommentarfeld (LUNORA-135).

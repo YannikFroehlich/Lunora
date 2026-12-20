@@ -475,11 +475,23 @@ document.addEventListener("click", async (event) => {
       });
       if (select.selectedOptions[0]?.hidden) select.value = "";
     });
+    applyTemplate(form, data);
+  };
+  // Description template per project and kind (LUNORA-163), only while creating and only as long as
+  // the field is empty or still holds the template put in last time.
+  const applyTemplate = (form, data) => {
+    const description = form.elements.description;
+    if (form.elements.form_name?.value !== "task_add" || !description || !data.description_templates) return;
+    if (description.value.trim() && description.value !== form.dataset.templateText) return;
+    const kind = form.querySelector('[name="kind"]:checked')?.value || "task";
+    const text = (data.description_templates[form.elements.task_list.value] || {})[kind] || "";
+    description.value = text;
+    form.dataset.templateText = text;
   };
   const syncAll = () => document.querySelectorAll("[data-ticket-form]").forEach(sync);
   document.addEventListener("change", (event) => {
     const form = event.target.closest?.("[data-ticket-form]");
-    if (form && event.target.name === "task_list") sync(form);
+    if (form && (event.target.name === "task_list" || event.target.name === "kind")) sync(form);
   });
   document.addEventListener("lunora:soft-update", syncAll);
   syncAll();
