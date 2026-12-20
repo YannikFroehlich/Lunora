@@ -132,9 +132,12 @@ def _display_name(upload):
 
 
 def _record(task, actor, *, added="", removed=""):
+    from app.services.ticket_watchers import notify_field_changes
+
     TicketEvent.objects.create(
         task=task, actor=actor, field="attachment", old_value=removed[:200], new_value=added[:200]
     )
+    notify_field_changes(task, actor, [("attachment", removed, added)])
 
 
 @transaction.atomic

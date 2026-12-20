@@ -31,6 +31,7 @@ from django.utils import timezone
 from app.models import ProjectRepository, Task, TaskList, TicketDevItem, TicketEvent
 from app.services.safe_fetch import FetchError, fetch, read_capped
 from app.services.tasks import _apply_task_status, visible_tasks
+from app.services.ticket_watchers import notify_field_changes
 
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9_.-]{1,100}$")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
@@ -182,6 +183,7 @@ def advance_tickets(tasks, stage, *, now=None):
             old_value=labels.get(current, current),
             new_value=labels[stage],
         )
+        notify_field_changes(task, None, [("status", labels.get(current, current), labels[stage])])
         moved.append(task)
     return moved
 

@@ -22,7 +22,7 @@ CATEGORY_DEFINITIONS = (
     {
         "key": NotificationPreference.CATEGORY_TASKS,
         "label": "Tickets",
-        "hint": "Fälligkeiten, Zuweisungen und Kommentare",
+        "hint": "Fälligkeiten, Zuweisungen, Kommentare und beobachtete Tickets",
         "icon": "fa-list-check",
     },
     {
@@ -61,6 +61,7 @@ KIND_TO_CATEGORY = {
     UserNotification.KIND_TASK_MENTION: NotificationPreference.CATEGORY_TASKS,
     UserNotification.KIND_TASK_RETURNED: NotificationPreference.CATEGORY_TASKS,
     UserNotification.KIND_TASK_SHARE: NotificationPreference.CATEGORY_TASKS,
+    UserNotification.KIND_TICKET_WATCH: NotificationPreference.CATEGORY_TASKS,
     UserNotification.KIND_NOTE_MENTION: NotificationPreference.CATEGORY_NOTES,
     UserNotification.KIND_NOTE_COMMENT: NotificationPreference.CATEGORY_NOTES,
     UserNotification.KIND_NOTE_SHARE: NotificationPreference.CATEGORY_NOTES,
