@@ -1,0 +1,64 @@
+<li>
+    {% include "app/tickets/partials/avatar.html" with person=item.author %}
+    <div>
+        <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
+        <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
+        <div
+            class="ticket-comment-reactions"
+            data-comment-reactions
+            data-react-url="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}"
+        >
+            <div class="ticket-reaction-list" data-reaction-list>
+                {% for r in item.reactions %}
+                <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="emoji" value="{{ r.emoji }}">
+                    <button
+                        class="ticket-reaction-chip{% if r.reacted %} is-active{% endif %}"
+                        type="submit"
+                        title="{{ r.names }}"
+                        aria-label="{{ r.emoji }} ({{ r.count }}): {{ r.names }}"
+                        aria-pressed="{% if r.reacted %}true{% else %}false{% endif %}"
+                    >
+                        <span>{{ r.emoji }}</span>
+                        <small>{{ r.count }}</small>
+                    </button>
+                </form>
+                {% endfor %}
+            </div>
+            <details class="ticket-reaction-picker">
+                <summary class="ticket-reaction-add" title="Reaktion hinzufügen" aria-label="Reaktion hinzufügen">
+                    <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
+                </summary>
+                <div class="ticket-reaction-popover" role="group" aria-label="Reaktion auswählen">
+                    {% for emoji in reaction_emojis %}
+                    <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
+                        {% csrf_token %}
+                        <input type="hidden" name="emoji" value="{{ emoji }}">
+                        <button class="ticket-reaction-option" type="submit" aria-label="Mit {{ emoji }} reagieren">{{ emoji }}</button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </details>
+        </div>
+        <button class="ghost-button is-compact ticket-comment-quote" type="button" data-comment-quote="{{ item.comment.body }}" data-quote-author="{{ item.author.name }}"><i class="fa-solid fa-quote-left" aria-hidden="true"></i> Zitieren</button>
+    {% if item.is_own %}
+        <details class="ticket-comment-manage disclosure disclosure--compact">
+            <summary>Bearbeiten</summary>
+            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="task_comment_edit">
+                <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}?activity={{ activity }}#ticket-activity">
+                <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
+                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}" data-ticket-mentions>{{ item.comment.body }}</textarea>
+                </div>
+                <div class="ticket-comment-actions">
+                    <button class="primary-button is-compact" type="submit">Speichern</button>
+                    <button class="ghost-button is-compact" type="submit" name="form_name" value="task_comment_delete" formnovalidate data-confirm="Kommentar löschen?"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
+                </div>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+</li>

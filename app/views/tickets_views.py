@@ -42,6 +42,7 @@ from app.services.tickets import (
     board_backlog_page,
     board_filters,
     find_sprint,
+    link_candidates,
     project_components,
     project_overview_extras,
     project_releases,
@@ -53,6 +54,7 @@ from app.services.tickets import (
     ticket_backlog,
     ticket_board,
     ticket_form_data,
+    ticket_links,
     ticket_page_context,
     ticket_projects_context,
     ticket_scope,
@@ -409,6 +411,23 @@ def ticket_detail(request, key):
                 auto_id="id_subtask_%s",
             )
     return render(request, "app/tickets/ticket.html", context)
+
+
+@login_required
+@require_GET
+def ticket_link_candidates(request, key):
+    """The link combobox's options, fetched on first focus instead of with every page (LUNORA-162)."""
+    if not feature_enabled("tasks"):
+        return disabled_feature_response(request, "tasks")
+    task = find_ticket(request.user, key)
+    if task is None:
+        raise Http404("Dieses Ticket gibt es nicht oder du siehst es nicht.")
+    linked = [item["other"].pk for item in ticket_links(task)]
+    return render(
+        request,
+        "app/tickets/partials/ticket_link_options.html",
+        {"link_candidates": link_candidates(request.user, task, linked)},
+    )
 
 
 @login_required

@@ -1498,6 +1498,25 @@ class TicketStar(models.Model):
         return self.project.name if self.project_id else (self.task.key or self.task.title)
 
 
+class TicketWatcher(models.Model):
+    """Someone following a ticket (LUNORA-97). The owner and the assignee follow without a row;
+    a row with ``is_watching=False`` is an unsubscribe that automatic watching never undoes."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="watchers")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ticket_watches"
+    )
+    is_watching = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["task", "user"], name="unique_ticket_watcher")]
+
+    def __str__(self):
+        return f"{self.user} → {self.task}"
+
+
 class SavedTicketFilter(models.Model):
     """A user's named filter combination for the ticket board, backlog and timeline (LUNORA-98)."""
 
@@ -2623,6 +2642,7 @@ class UserNotification(models.Model):
     KIND_SAVED_SEARCH = "saved_search"
     KIND_BIRTHDAY = "birthday"
     KIND_LOAN_DUE = "loan_due"
+    KIND_TICKET_WATCH = "ticket_watch"
     KIND_CHOICES = [
         (KIND_CALENDAR_REMINDER, "Kalendererinnerung"),
         (KIND_TASK_DUE, "Fällige Aufgabe"),
@@ -2653,6 +2673,7 @@ class UserNotification(models.Model):
         (KIND_SAVED_SEARCH, "Neue Suchtreffer"),
         (KIND_BIRTHDAY, "Geburtstag"),
         (KIND_LOAN_DUE, "Rückgabe fällig"),
+        (KIND_TICKET_WATCH, "Beobachtetes Ticket"),
     ]
 
     recipient = models.ForeignKey(

@@ -49,6 +49,7 @@ from app.models import (
     TaskTemplate,
     TaskTimeEntry,
     TicketStar,
+    TicketWatcher,
     TrashedItem,
     UmlDiagram,
     VacationPeriod,
@@ -731,6 +732,10 @@ def _tasks(user, archive=None):
                 "created_at": star.created_at,
             }
             for star in TicketStar.objects.filter(user=user).select_related("project", "task__task_list")
+        ],
+        "watching": [
+            {"key": watch.task.key, "title": watch.task.title, "watching": watch.is_watching}
+            for watch in TicketWatcher.objects.filter(user=user).select_related("task__task_list")
         ],
         "saved_filters": [
             {

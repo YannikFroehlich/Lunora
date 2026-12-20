@@ -60,6 +60,7 @@ from app.services.tasks import (
     visible_tasks,
 )
 from app.services.ticket_files import add_ticket_attachments, delete_ticket_attachment
+from app.services.ticket_watchers import set_watching
 from app.services.tickets import (
     WIP_STAGES,
     add_ticket_link,
@@ -237,6 +238,9 @@ def tasks(request):
             project_id=request.POST.get("project_id"),
             task_id=request.POST.get("task_id"),
         )
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "ticket_watch":
+        set_watching(request.user, request.POST.get("task_id"), request.POST.get("watching") == "1")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name == "ticket_filter_save":
         target = local_return_to(request) or ""

@@ -49,6 +49,7 @@ from app.services.ticket_markdown import (
     visible_mention_map,
     visible_ticket_map,
 )
+from app.services.ticket_watchers import is_watching, watcher_people
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
@@ -1438,6 +1439,9 @@ def toggle_comment_reaction(user, task, comment_id, emoji):
     return reacted, comment_reactions_summary(reactions, user)
 
 
+ACTIVITY_TABS = ("all", "comments", "history", "time")
+
+
 def ticket_page_context(user, task, *, activity="comments"):
     """Everything the ticket page shows on top of ticket_context: people, labels, subtask progress,
     and the activity tab (comments, history or the user's own tracked time)."""
@@ -1477,11 +1481,12 @@ def ticket_page_context(user, task, *, activity="comments"):
         checklist_total=checklist_total,
         mention_candidates=mention_candidates,
         is_starred=TicketStar.objects.filter(user=user, task=task).exists(),
+        is_watching=is_watching(user, task),
+        watchers=[_person(person) for person in watcher_people(task)],
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
         blocked=", ".join(item["other"].key for item in links if item["blocks_this"]),
-        link_candidates=link_candidates(user, task, [item["other"].pk for item in links]),
         project_releases=list(task.task_list.releases.order_by(*NEWEST_RELEASES_FIRST))
         if task.task_list_id
         else [],
@@ -1492,7 +1497,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         ),
         archived_label=format_user_datetime(task.archived_at, user) if task.archived_at else "",
         link_choices=LINK_CHOICES,
-        activity=activity if activity in ("comments", "history", "time") else "comments",
+        activity=activity if activity in ACTIVITY_TABS else "comments",
         card=ticket_card(task, user, now),
         reporter=_person(task.user),
         worker=_person(task.assignee) if task.assignee_id else None,
@@ -1509,6 +1514,7 @@ def ticket_page_context(user, task, *, activity="comments"):
                 "author": _person(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "is_own": comment.author_id == user.pk,
+                "at": comment.created_at,
                 "reactions": comment_reactions_summary(comment.reactions.all(), user),
             }
             for comment in comments
@@ -1518,6 +1524,7 @@ def ticket_page_context(user, task, *, activity="comments"):
                 "actor": _person(event.actor) if event.actor else None,
                 "via_assistant": event.via_assistant,
                 "via_github": event.via_github,
+                "at": event.created_at,
                 "time_label": format_user_datetime(event.created_at, user),
                 "text": line[0],
                 "old": line[1],
@@ -1540,6 +1547,12 @@ def ticket_page_context(user, task, *, activity="comments"):
         event_count=len(events),
         dev=dev_items_context(task),
         dev_repository=getattr(task.task_list, "repository", None) if task.task_list_id else None,
+    )
+    # "Alle" (LUNORA-135): comments and history in one timeline, oldest first like the comments.
+    context["activity_items"] = sorted(
+        [{"comment": item, "at": item["at"]} for item in context["comment_items"]]
+        + [{"event": item, "at": item["at"]} for item in context["history"]],
+        key=lambda entry: entry["at"],
     )
     return context
 
@@ -1851,6 +1864,10 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
     from app.services.trash import trash_task
 
     ids = [int(pk) for pk in ticket_ids if str(pk).isdigit()][:200]
+    if action in ("watch", "unwatch"):
+        from app.services.ticket_watchers import set_watching
+
+        return sum(1 for pk in ids if set_watching(user, pk, action == "watch") is not None)
     if action == "status":
         return sum(1 for pk in ids if set_task_status(user, pk, value) is not None)
     if action == "resolution":

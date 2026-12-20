@@ -19,8 +19,11 @@ MAX_LINKED_ITEMS = 20
 
 
 def linkable_notes(user):
-    """The notes `user` may link to, for a choice field."""
-    return accessible_notes(user).order_by(Lower("title"), "id")
+    """The notes `user` may link to, for a choice field. Only titles are shown: loading every
+    document made each ticket page hold megabytes of note JSON (LUNORA-162)."""
+    return (
+        accessible_notes(user).defer("document", "plain_text", "search_vector").order_by(Lower("title"), "id")
+    )
 
 
 def note_linked_items(note, user):

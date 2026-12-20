@@ -1925,7 +1925,7 @@ document.addEventListener("change", (event) => {
       if (match) shown += 1;
     });
     const empty = box.querySelector("[data-link-empty]");
-    if (empty) empty.hidden = shown > 0;
+    if (empty) empty.hidden = shown > 0 || box.dataset.linkLoaded === "loading";
     const current = box.querySelector('[data-link-option][aria-selected="true"]');
     if (current && current.hidden) setActive(box, null);
   };
@@ -1938,11 +1938,36 @@ document.addEventListener("change", (event) => {
     input.focus();
   };
 
+  // The options come from the server on first use, not with every page load (LUNORA-162).
+  const loadOptions = (box) => {
+    const source = box.dataset.linkSource;
+    if (!source || box.dataset.linkLoaded) return;
+    box.dataset.linkLoaded = "loading";
+    const list = box.querySelector("[data-link-listbox]");
+    list?.setAttribute("aria-busy", "true");
+    fetch(source, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then((response) => (response.ok ? response.text() : Promise.reject(response)))
+      .then((html) => {
+        if (!box.isConnected || !list) return;
+        const empty = list.querySelector("[data-link-empty]");
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        list.insertBefore(template.content, empty);
+        box.dataset.linkLoaded = "1";
+        filterBox(box);
+      })
+      .catch(() => {
+        delete box.dataset.linkLoaded;
+      })
+      .finally(() => list?.removeAttribute("aria-busy"));
+  };
+
   document.addEventListener("focusin", (event) => {
     const input = event.target.closest?.("[data-link-combobox-input]");
     if (!input) return;
     const box = input.closest("[data-link-combobox]");
     if (!box) return;
+    loadOptions(box);
     filterBox(box);
     openBox(box);
   });
@@ -3019,4 +3044,46 @@ document.addEventListener("change", (event) => {
     page = window.location.pathname;
     sync();
   });
+})();
+
+// Ticket activity (LUNORA-135): the chosen tab (Alle/Kommentare/Verlauf/Zeit) is remembered, and
+// "Zitieren" puts a comment as a Markdown quote into the comment field.
+(() => {
+  const storageKey = "lunora-ticket-activity";
+  const restore = () => {
+    if (new URLSearchParams(window.location.search).has("activity")) return;
+    let saved;
+    try {
+      saved = localStorage.getItem(storageKey);
+    } catch {
+      return;
+    }
+    const tab = saved && document.querySelector(`#ticket-activity [data-activity-tab="${CSS.escape(saved)}"]`);
+    if (tab && tab.getAttribute("aria-current") !== "page") tab.click();
+  };
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest?.("#ticket-activity [data-activity-tab]");
+    if (tab) {
+      try {
+        localStorage.setItem(storageKey, tab.dataset.activityTab);
+      } catch {
+        // Private mode: the choice just isn't kept.
+      }
+      return;
+    }
+    const quote = event.target.closest?.("[data-comment-quote]");
+    if (!quote) return;
+    const field = document.querySelector("#ticket-activity [data-comment-new] textarea[name=body]");
+    if (!field) return;
+    const lines = quote.dataset.commentQuote.split("\n").map((line) => `> ${line}`.trimEnd());
+    const text = `> **${quote.dataset.quoteAuthor}:**\n${lines.join("\n")}\n\n`;
+    const before = field.value.trimEnd();
+    field.value = (before ? `${before}\n\n` : "") + text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  restore();
+  document.addEventListener("lunora:soft-page", restore);
 })();
