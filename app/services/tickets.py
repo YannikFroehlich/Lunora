@@ -49,6 +49,7 @@ from app.services.ticket_markdown import (
     visible_mention_map,
     visible_ticket_map,
 )
+from app.services.ticket_watchers import is_watching, watcher_people
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
 
@@ -1480,6 +1481,8 @@ def ticket_page_context(user, task, *, activity="comments"):
         checklist_total=checklist_total,
         mention_candidates=mention_candidates,
         is_starred=TicketStar.objects.filter(user=user, task=task).exists(),
+        is_watching=is_watching(user, task),
+        watchers=[_person(person) for person in watcher_people(task)],
         linked_note={"id": linked_note.pk, "title": note_title(linked_note)} if linked_note else None,
         start_label=format_user_date(task.start_date, user) if task.start_date else "",
         links=(links := ticket_links(task)),
@@ -1862,6 +1865,10 @@ def bulk_update_tickets(user, ticket_ids, action, value=""):
     from app.services.trash import trash_task
 
     ids = [int(pk) for pk in ticket_ids if str(pk).isdigit()][:200]
+    if action in ("watch", "unwatch"):
+        from app.services.ticket_watchers import set_watching
+
+        return sum(1 for pk in ids if set_watching(user, pk, action == "watch") is not None)
     if action == "status":
         return sum(1 for pk in ids if set_task_status(user, pk, value) is not None)
     if action == "resolution":

@@ -42,6 +42,16 @@
             <button class="ghost-button ticket-star-button{% if is_starred %} is-starred{% endif %}" type="submit" aria-pressed="{% if is_starred %}true{% else %}false{% endif %}" aria-label="{% if is_starred %}{{ ticket.key }} aus Favoriten entfernen{% else %}{{ ticket.key }} mit Stern markieren{% endif %}" title="{% if is_starred %}Stern entfernen{% else %}Mit Stern markieren{% endif %}"><i class="{% if is_starred %}fa-solid{% else %}fa-regular{% endif %} fa-star" aria-hidden="true"></i></button>
         </form>
         {% endif %}
+        {% if ticket.number %}
+        <form method="post" action="{% url 'tasks' %}">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_watch">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="watching" value="{% if is_watching %}0{% else %}1{% endif %}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <button class="ghost-button" type="submit" aria-pressed="{% if is_watching %}true{% else %}false{% endif %}" title="{% if is_watching %}Keine Benachrichtigungen mehr zu diesem Ticket{% else %}Bei Änderungen benachrichtigt werden{% endif %}"><i class="fa-regular {% if is_watching %}fa-eye-slash{% else %}fa-eye{% endif %}" aria-hidden="true"></i> {% if is_watching %}Nicht mehr beobachten{% else %}Beobachten{% endif %}</button>
+        </form>
+        {% endif %}
         {% if edit_form %}<button class="ghost-button" type="button" id="ticket-edit-open" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
         <div class="tickets-sheet" id="tickets-head-more" popover>
         {% if can_edit and ticket.is_done and not ticket.is_archived and not ticket.parent_id and ticket.kind != "epic" %}
@@ -459,6 +469,10 @@
             </dd>
             <dt>Melder</dt>
             <dd>{% include "app/tickets/partials/avatar.html" with person=reporter %} {{ reporter.name }}</dd>
+            {% if ticket.number %}
+            <dt>Beobachter</dt>
+            <dd class="ticket-watchers">{% for person in watchers %}<span title="{{ person.name }}">{% include "app/tickets/partials/avatar.html" with person=person %}</span>{% empty %}<span class="ticket-muted">Niemand</span>{% endfor %}</dd>
+            {% endif %}
             <dt>Priorität</dt>
             <dd>
                 {% if card.priority and not inline_form %}{% include "app/tickets/partials/priority_icon.html" with priority=card.priority label=card.priority_label %}{% endif %}

@@ -68,6 +68,7 @@ NOTIFICATION_PRESENTATION = {
     UserNotification.KIND_TASK_MENTION: ("fa-at", "Erwähnung", "task"),
     UserNotification.KIND_TASK_RETURNED: ("fa-rotate-left", "Aufgabe", "task"),
     UserNotification.KIND_TASK_SHARE: ("fa-user-group", "Aufgabe", "task"),
+    UserNotification.KIND_TICKET_WATCH: ("fa-eye", "Ticket", "task"),
     UserNotification.KIND_CHAT_MENTION: ("fa-at", "Chat", "message"),
     UserNotification.KIND_EVENT_COMMENT: ("fa-comments", "Termin", "calendar"),
     UserNotification.KIND_SHOPPING_SHARE: ("fa-basket-shopping", "Einkauf", "tools"),
@@ -551,10 +552,15 @@ def materialize_task_comment_notification(comment, *, exclude_user_ids=None):
     comment updates every copy.
     """
     from app.services.tasks import task_participants
+    from app.services.ticket_watchers import notify_watchers
 
     task = comment.task
     excluded = {comment.author_id, *(exclude_user_ids or ())}
     recipients = sorted(task_participants(task) - excluded)
+    # Watchers who aren't involved anyway get it bundled with the ticket's other changes.
+    notify_watchers(
+        task, comment.author, f"Kommentar: {comment.body[:200]}", exclude_user_ids={*excluded, *recipients}
+    )
     return _create_missing_user_notifications(
         [
             {
@@ -597,6 +603,9 @@ def sync_task_mention_notifications(task, actor, text, *, comment=None):
             if username.lower() in usernames:
                 recipient_ids.add(user_id)
 
+    from app.services.ticket_watchers import auto_watch
+
+    auto_watch(task, recipient_ids)
     existing = UserNotification.objects.filter(kind=UserNotification.KIND_TASK_MENTION, source_key=source_key)
     if recipient_ids:
         existing.exclude(recipient_id__in=recipient_ids).delete()
