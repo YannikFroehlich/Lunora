@@ -10,11 +10,86 @@
   const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+  // Texte: Deutsch steht im Code, Englisch hier. Maßgeblich ist <html lang> (en… = Englisch, sonst Deutsch).
+  const EN = {
+    'Januar': 'January',
+    'Februar': 'February',
+    'März': 'March',
+    'Mai': 'May',
+    'Juni': 'June',
+    'Juli': 'July',
+    'Oktober': 'October',
+    'Dezember': 'December',
+    'Mär': 'Mar',
+    'Okt': 'Oct',
+    'Dez': 'Dec',
+    'Di': 'Tu',
+    'Mi': 'We',
+    'Do': 'Th',
+    'So': 'Su',
+    'Datum auswählen': 'Choose date',
+    'Vorheriger Monat': 'Previous month',
+    'Vorheriges Jahr': 'Previous year',
+    'Nächster Monat': 'Next month',
+    'Nächstes Jahr': 'Next year',
+    'Heute': 'Today',
+    'Löschen': 'Clear',
+    'Kalender öffnen': 'Open calendar',
+    'Zeitraum auswählen': 'Choose date range',
+    'Von': 'From',
+    'Bis': 'To',
+    'Bis wählen…': 'Choose end…',
+    '7 Tage': '7 days',
+    'Uhrzeit auswählen': 'Choose time',
+    'Std': 'Hr',
+    'Jetzt': 'Now',
+    'Fertig': 'Done',
+    'Tabelle sortieren': 'Sort table',
+    'Sortieren…': 'Sort…',
+    'Sortierrichtung wechseln': 'Change sort direction',
+    'Aufsteigend sortiert': 'Sorted ascending',
+    'Absteigend sortiert': 'Sorted descending',
+    'Datum und Uhrzeit auswählen': 'Choose date and time',
+    'Datum und Uhrzeit wählen': 'Choose date and time',
+    'Uhrzeit': 'Time',
+    'Stunde': 'Hour',
+    'Kein Treffer.': 'No match.',
+    'Keine Treffer': 'No matches',
+    'Auswählen…': 'Select…',
+    'ausgewählt': 'selected',
+    'Farbe auswählen': 'Choose color',
+    'Farbton': 'Hue',
+    'Hex-Farbwert': 'Hex color value',
+    'Farbe vom Bildschirm aufnehmen': 'Pick color from screen',
+    'Farbe': 'Color',
+    'Auswahl': 'Selection',
+    'Suchen …': 'Search …',
+    'durchsuchen': 'search',
+  };
+  const isEnglish = () => /^en(-|$)/i.test(document.documentElement.lang);
+  const t = (de) => (isEnglish() && EN[de]) || de;
+
+  // Ruft fn auch dann auf, wenn ein Skript input.value setzt (das löst kein Event aus).
+  const inputValueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const onValueSet = (input, fn) => {
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() {
+        return inputValueDesc.get.call(this);
+      },
+      set(next) {
+        inputValueDesc.set.call(this, next);
+        fn();
+      },
+    });
+  };
+
   const pad2 = (n) => String(n).padStart(2, '0');
   const formatIso = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
-  const formatDe = (iso) => {
+  const formatDate = (iso) => {
     const p = parseIso(iso);
-    return p ? `${pad2(p.d)}.${pad2(p.m + 1)}.${p.y}` : '—';
+    if (!p) return '—';
+    return isEnglish() ? `${p.d} ${t(MONTHS_SHORT[p.m])} ${p.y}` : `${pad2(p.d)}.${pad2(p.m + 1)}.${p.y}`;
   };
   const parseIso = (str) => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((str || '').trim());
@@ -67,7 +142,7 @@
     const el = document.createElement('div');
     el.className = 'yf-datepicker';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Datum auswählen');
+    el.setAttribute('aria-label', t('Datum auswählen'));
 
     const position = () => {
       const rect = input.getBoundingClientRect();
@@ -106,7 +181,7 @@
       const prevBtn = document.createElement('button');
       prevBtn.type = 'button';
       prevBtn.className = 'yf-dp-nav';
-      prevBtn.setAttribute('aria-label', mode === 'days' ? 'Vorheriger Monat' : 'Vorheriges Jahr');
+      prevBtn.setAttribute('aria-label', mode === 'days' ? t('Vorheriger Monat') : t('Vorheriges Jahr'));
       prevBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
       prevBtn.addEventListener('click', () => {
         if (mode === 'days') {
@@ -121,7 +196,7 @@
       const titleBtn = document.createElement('button');
       titleBtn.type = 'button';
       titleBtn.className = 'yf-dp-title';
-      titleBtn.textContent = mode === 'days' ? `${MONTHS[viewMonth]} ${viewYear}` : String(viewYear);
+      titleBtn.textContent = mode === 'days' ? `${t(MONTHS[viewMonth])} ${viewYear}` : String(viewYear);
       titleBtn.addEventListener('click', () => {
         mode = mode === 'days' ? 'months' : 'days';
         render();
@@ -130,7 +205,7 @@
       const nextBtn = document.createElement('button');
       nextBtn.type = 'button';
       nextBtn.className = 'yf-dp-nav';
-      nextBtn.setAttribute('aria-label', mode === 'days' ? 'Nächster Monat' : 'Nächstes Jahr');
+      nextBtn.setAttribute('aria-label', mode === 'days' ? t('Nächster Monat') : t('Nächstes Jahr'));
       nextBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
       nextBtn.addEventListener('click', () => {
         if (mode === 'days') {
@@ -157,7 +232,7 @@
           if (currentSelected && currentSelected.y === viewYear && currentSelected.m === mIdx) {
             btn.classList.add('is-selected');
           }
-          btn.textContent = label;
+          btn.textContent = t(label);
           btn.addEventListener('click', () => {
             viewMonth = mIdx;
             mode = 'days';
@@ -171,7 +246,7 @@
         weekdays.className = 'yf-dp-weekdays';
         WEEKDAYS.forEach((dayName) => {
           const span = document.createElement('span');
-          span.textContent = dayName;
+          span.textContent = t(dayName);
           weekdays.append(span);
         });
         el.append(weekdays);
@@ -226,7 +301,7 @@
       const todayBtn = document.createElement('button');
       todayBtn.type = 'button';
       todayBtn.className = 'yf-dp-action';
-      todayBtn.textContent = 'Heute';
+      todayBtn.textContent = t('Heute');
       const todayIso = formatIso(today.y, today.m, today.d);
       todayBtn.disabled = isOutOfRange(todayIso);
       todayBtn.addEventListener('click', () => pickValue(todayIso));
@@ -234,7 +309,7 @@
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'yf-dp-action';
-      clearBtn.textContent = 'Löschen';
+      clearBtn.textContent = t('Löschen');
       clearBtn.addEventListener('click', () => pickValue(''));
 
       foot.append(todayBtn, clearBtn);
@@ -266,7 +341,7 @@
   };
 
   const initDatePickers = (root = document) => {
-    root.querySelectorAll('input.yf-input[type="date"]:not([data-yf-native])').forEach((input) => {
+    selectSelfAndAll(root, 'input.yf-input[type="date"]:not([data-yf-native])').forEach((input) => {
       if (input.dataset.yfDateBound === 'true') return;
       input.dataset.yfDateBound = 'true';
 
@@ -278,7 +353,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'yf-date-trigger';
-      trigger.setAttribute('aria-label', 'Kalender öffnen');
+      trigger.setAttribute('aria-label', t('Kalender öffnen'));
       trigger.setAttribute('aria-haspopup', 'dialog');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.disabled = input.disabled;
@@ -329,7 +404,7 @@
     const el = document.createElement('div');
     el.className = 'yf-datepicker';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Zeitraum auswählen');
+    el.setAttribute('aria-label', t('Zeitraum auswählen'));
 
     const position = () => {
       const rect = container.getBoundingClientRect();
@@ -385,8 +460,8 @@
 
       const rangeBar = document.createElement('div');
       rangeBar.className = 'yf-dp-range-bar';
-      const fromText = draftStart ? formatDe(draftStart) : 'Von';
-      const toText = pickingEnd ? 'Bis wählen…' : (draftEnd ? formatDe(draftEnd) : 'Bis');
+      const fromText = draftStart ? formatDate(draftStart) : t('Von');
+      const toText = pickingEnd ? t('Bis wählen…') : (draftEnd ? formatDate(draftEnd) : t('Bis'));
       rangeBar.innerHTML = `<strong>${fromText}</strong><span>–</span><strong>${toText}</strong>`;
       el.append(rangeBar);
 
@@ -396,7 +471,7 @@
       const prevBtn = document.createElement('button');
       prevBtn.type = 'button';
       prevBtn.className = 'yf-dp-nav';
-      prevBtn.setAttribute('aria-label', mode === 'days' ? 'Vorheriger Monat' : 'Vorheriges Jahr');
+      prevBtn.setAttribute('aria-label', mode === 'days' ? t('Vorheriger Monat') : t('Vorheriges Jahr'));
       prevBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
       prevBtn.addEventListener('click', () => {
         if (mode === 'days') {
@@ -411,7 +486,7 @@
       const titleBtn = document.createElement('button');
       titleBtn.type = 'button';
       titleBtn.className = 'yf-dp-title';
-      titleBtn.textContent = mode === 'days' ? `${MONTHS[viewMonth]} ${viewYear}` : String(viewYear);
+      titleBtn.textContent = mode === 'days' ? `${t(MONTHS[viewMonth])} ${viewYear}` : String(viewYear);
       titleBtn.addEventListener('click', () => {
         mode = mode === 'days' ? 'months' : 'days';
         render();
@@ -420,7 +495,7 @@
       const nextBtn = document.createElement('button');
       nextBtn.type = 'button';
       nextBtn.className = 'yf-dp-nav';
-      nextBtn.setAttribute('aria-label', mode === 'days' ? 'Nächster Monat' : 'Nächstes Jahr');
+      nextBtn.setAttribute('aria-label', mode === 'days' ? t('Nächster Monat') : t('Nächstes Jahr'));
       nextBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
       nextBtn.addEventListener('click', () => {
         if (mode === 'days') {
@@ -443,7 +518,7 @@
           btn.type = 'button';
           btn.className = 'yf-dp-month';
           if (viewMonth === mIdx) btn.classList.add('is-selected');
-          btn.textContent = label;
+          btn.textContent = t(label);
           btn.addEventListener('click', () => {
             viewMonth = mIdx;
             mode = 'days';
@@ -457,7 +532,7 @@
         weekdays.className = 'yf-dp-weekdays';
         WEEKDAYS.forEach((dayName) => {
           const span = document.createElement('span');
-          span.textContent = dayName;
+          span.textContent = t(dayName);
           weekdays.append(span);
         });
         el.append(weekdays);
@@ -533,7 +608,7 @@
       const todayBtn = document.createElement('button');
       todayBtn.type = 'button';
       todayBtn.className = 'yf-dp-action';
-      todayBtn.textContent = 'Heute';
+      todayBtn.textContent = t('Heute');
       todayBtn.disabled = isOutOfRange(todayIso);
       todayBtn.addEventListener('click', () => commitRange(todayIso, todayIso));
 
@@ -542,14 +617,14 @@
       const weekBtn = document.createElement('button');
       weekBtn.type = 'button';
       weekBtn.className = 'yf-dp-action';
-      weekBtn.textContent = '7 Tage';
+      weekBtn.textContent = t('7 Tage');
       weekBtn.disabled = isOutOfRange(todayIso) || isOutOfRange(weekEndIso);
       weekBtn.addEventListener('click', () => commitRange(todayIso, weekEndIso));
 
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'yf-dp-action';
-      clearBtn.textContent = 'Löschen';
+      clearBtn.textContent = t('Löschen');
       clearBtn.addEventListener('click', () => commitRange('', ''));
 
       foot.append(todayBtn, weekBtn, clearBtn);
@@ -605,7 +680,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'yf-date-trigger';
-      trigger.setAttribute('aria-label', 'Zeitraum auswählen');
+      trigger.setAttribute('aria-label', t('Zeitraum auswählen'));
       trigger.setAttribute('aria-haspopup', 'dialog');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.disabled = startInput.disabled && endInput.disabled;
@@ -653,7 +728,7 @@
     const el = document.createElement('div');
     el.className = 'yf-timepicker';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Uhrzeit auswählen');
+    el.setAttribute('aria-label', t('Uhrzeit auswählen'));
 
     const position = () => {
       const rect = input.getBoundingClientRect();
@@ -681,7 +756,7 @@
     const hourCol = document.createElement('div');
     const hourHead = document.createElement('div');
     hourHead.className = 'yf-tp-col-head';
-    hourHead.textContent = 'Std';
+    hourHead.textContent = t('Std');
     const hourList = document.createElement('div');
     hourList.className = 'yf-tp-list';
 
@@ -745,7 +820,7 @@
     const nowBtn = document.createElement('button');
     nowBtn.type = 'button';
     nowBtn.className = 'yf-dp-action';
-    nowBtn.textContent = 'Jetzt';
+    nowBtn.textContent = t('Jetzt');
     nowBtn.addEventListener('click', () => {
       const t = new Date();
       selH = t.getHours();
@@ -758,7 +833,7 @@
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'yf-dp-action';
-    clearBtn.textContent = 'Löschen';
+    clearBtn.textContent = t('Löschen');
     clearBtn.addEventListener('click', () => {
       input.value = '';
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -770,7 +845,7 @@
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'yf-dp-action';
-    doneBtn.textContent = 'Fertig';
+    doneBtn.textContent = t('Fertig');
     doneBtn.addEventListener('click', () => {
       closeActivePicker();
       input.focus();
@@ -806,7 +881,7 @@
   };
 
   const initTimePickers = (root = document) => {
-    root.querySelectorAll('input.yf-input[type="time"]:not([data-yf-native])').forEach((input) => {
+    selectSelfAndAll(root, 'input.yf-input[type="time"]:not([data-yf-native])').forEach((input) => {
       if (input.dataset.yfTimeBound === 'true') return;
       input.dataset.yfTimeBound = 'true';
 
@@ -818,7 +893,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'yf-time-trigger';
-      trigger.setAttribute('aria-label', 'Uhrzeit auswählen');
+      trigger.setAttribute('aria-label', t('Uhrzeit auswählen'));
       trigger.setAttribute('aria-haspopup', 'dialog');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.disabled = input.disabled;
@@ -846,13 +921,13 @@
   };
 
   const initFloatingLabels = (root = document) => {
-    root.querySelectorAll('.yf-field :is(input, textarea):not([placeholder])').forEach((el) => {
+    selectSelfAndAll(root, '.yf-field :is(input, textarea):not([placeholder])').forEach((el) => {
       el.placeholder = ' ';
     });
   };
 
   const initAutoResize = (root = document) => {
-    root.querySelectorAll('textarea[data-yf-autoresize]').forEach((textarea) => {
+    selectSelfAndAll(root, 'textarea[data-yf-autoresize]').forEach((textarea) => {
       if (textarea.dataset.yfAutoresizeBound === 'true') return;
       textarea.dataset.yfAutoresizeBound = 'true';
       const resize = () => {
@@ -865,7 +940,7 @@
   };
 
   const initRanges = (root = document) => {
-    root.querySelectorAll('input.yf-range[type="range"]').forEach((range) => {
+    selectSelfAndAll(root, 'input.yf-range[type="range"]').forEach((range) => {
       const sync = () => {
         const min = range.min === '' ? 0 : Number(range.min);
         const max = range.max === '' ? 100 : Number(range.max);
@@ -876,6 +951,7 @@
       sync();
       if (range.dataset.yfRangeBound === 'true') return;
       range.dataset.yfRangeBound = 'true';
+      onValueSet(range, sync);
       range.addEventListener('input', sync);
       range.addEventListener('change', sync);
       if (range.form) {
@@ -1153,11 +1229,11 @@
         selWrap.className = 'yf-select-wrap';
         const sel = document.createElement('select');
         sel.className = 'yf-select';
-        sel.setAttribute('aria-label', 'Tabelle sortieren');
+        sel.setAttribute('aria-label', t('Tabelle sortieren'));
 
         const defaultOpt = document.createElement('option');
         defaultOpt.value = '';
-        defaultOpt.textContent = 'Sortieren…';
+        defaultOpt.textContent = t('Sortieren…');
         sel.append(defaultOpt);
 
         sortBtns.forEach((btn, idx) => {
@@ -1172,7 +1248,7 @@
         dirBtn.type = 'button';
         dirBtn.className = 'yf-table-mobile-dir';
         dirBtn.disabled = true;
-        dirBtn.setAttribute('aria-label', 'Sortierrichtung wechseln');
+        dirBtn.setAttribute('aria-label', t('Sortierrichtung wechseln'));
         const arrowDown = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4.5 9.5 8 13l3.5-3.5"/></svg>';
         const arrowUp = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4.5 6.5 8 3l3.5 3.5"/></svg>';
         dirBtn.innerHTML = arrowDown;
@@ -1190,7 +1266,7 @@
             dirBtn.disabled = false;
             dirBtn.classList.add('is-active');
             dirBtn.innerHTML = dir === 'asc' ? arrowUp : arrowDown;
-            dirBtn.setAttribute('aria-label', dir === 'asc' ? 'Aufsteigend sortiert' : 'Absteigend sortiert');
+            dirBtn.setAttribute('aria-label', dir === 'asc' ? t('Aufsteigend sortiert') : t('Absteigend sortiert'));
           }
         };
 
@@ -1364,7 +1440,7 @@
     const el = document.createElement('div');
     el.className = 'yf-datepicker yf-datetimepicker';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Datum und Uhrzeit auswählen');
+    el.setAttribute('aria-label', t('Datum und Uhrzeit auswählen'));
 
     const position = () => {
       const rect = input.getBoundingClientRect();
@@ -1397,7 +1473,7 @@
       const prevBtn = document.createElement('button');
       prevBtn.type = 'button';
       prevBtn.className = 'yf-dp-nav';
-      prevBtn.setAttribute('aria-label', 'Vorheriger Monat');
+      prevBtn.setAttribute('aria-label', t('Vorheriger Monat'));
       prevBtn.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
       prevBtn.addEventListener('click', () => {
@@ -1408,12 +1484,12 @@
 
       const title = document.createElement('span');
       title.className = 'yf-dp-title';
-      title.textContent = `${MONTHS[viewMonth]} ${viewYear}`;
+      title.textContent = `${t(MONTHS[viewMonth])} ${viewYear}`;
 
       const nextBtn = document.createElement('button');
       nextBtn.type = 'button';
       nextBtn.className = 'yf-dp-nav';
-      nextBtn.setAttribute('aria-label', 'Nächster Monat');
+      nextBtn.setAttribute('aria-label', t('Nächster Monat'));
       nextBtn.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
       nextBtn.addEventListener('click', () => {
@@ -1429,7 +1505,7 @@
       wk.className = 'yf-dp-weekdays';
       WEEKDAYS.forEach((day) => {
         const s = document.createElement('span');
-        s.textContent = day;
+        s.textContent = t(day);
         wk.append(s);
       });
       el.append(wk);
@@ -1480,13 +1556,13 @@
       const timeRow = document.createElement('div');
       timeRow.className = 'yf-dt-time';
       const timeLabel = document.createElement('span');
-      timeLabel.textContent = 'Uhrzeit';
+      timeLabel.textContent = t('Uhrzeit');
 
       const timeInputs = document.createElement('div');
       timeInputs.className = 'yf-dt-time-inputs';
 
       const hourSel = document.createElement('select');
-      hourSel.setAttribute('aria-label', 'Stunde');
+      hourSel.setAttribute('aria-label', t('Stunde'));
       for (let h = 0; h < 24; h += 1) {
         const opt = document.createElement('option');
         opt.value = String(h);
@@ -1531,7 +1607,7 @@
       const nowBtn = document.createElement('button');
       nowBtn.type = 'button';
       nowBtn.className = 'yf-dp-action';
-      nowBtn.textContent = 'Jetzt';
+      nowBtn.textContent = t('Jetzt');
       nowBtn.addEventListener('click', () => {
         const current = new Date();
         selDate = { y: current.getFullYear(), m: current.getMonth(), d: current.getDate() };
@@ -1547,7 +1623,7 @@
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'yf-dp-action';
-      clearBtn.textContent = 'Löschen';
+      clearBtn.textContent = t('Löschen');
       clearBtn.addEventListener('click', () => {
         input.value = '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1559,7 +1635,7 @@
       const doneBtn = document.createElement('button');
       doneBtn.type = 'button';
       doneBtn.className = 'yf-dp-action';
-      doneBtn.textContent = 'Fertig';
+      doneBtn.textContent = t('Fertig');
       doneBtn.addEventListener('click', () => {
         closeActivePicker();
         input.focus();
@@ -1605,7 +1681,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'yf-date-trigger';
-      trigger.setAttribute('aria-label', 'Datum und Uhrzeit wählen');
+      trigger.setAttribute('aria-label', t('Datum und Uhrzeit wählen'));
       trigger.setAttribute('aria-haspopup', 'dialog');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.disabled = input.disabled;
@@ -1649,7 +1725,7 @@
       if (!emptyEl) {
         emptyEl = document.createElement('li');
         emptyEl.className = 'yf-combobox-empty';
-        emptyEl.textContent = 'Kein Treffer.';
+        emptyEl.textContent = t('Kein Treffer.');
         emptyEl.hidden = true;
         list.append(emptyEl);
       }
@@ -1755,7 +1831,7 @@
 
       const trigger = ms.querySelector('.yf-multiselect-trigger');
       const labelTarget = trigger?.querySelector('[data-yf-multiselect-label]') || trigger;
-      const placeholder = ms.dataset.yfPlaceholder || labelTarget?.textContent?.trim() || 'Auswählen…';
+      const placeholder = ms.dataset.yfPlaceholder || labelTarget?.textContent?.trim() || t('Auswählen…');
 
       const sync = () => {
         if (!labelTarget) return;
@@ -1767,7 +1843,7 @@
             .map((cb) => cb.closest('label')?.textContent?.trim() || cb.value)
             .join(', ');
         } else {
-          labelTarget.textContent = `${checked.length} ausgewählt`;
+          labelTarget.textContent = `${checked.length} ${t('ausgewählt')}`;
         }
       };
 
@@ -1899,7 +1975,7 @@
     const el = document.createElement('div');
     el.className = 'yf-datepicker yf-colorpicker';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Farbe auswählen');
+    el.setAttribute('aria-label', t('Farbe auswählen'));
 
     const position = () => {
       const rect = wrap.getBoundingClientRect();
@@ -1926,7 +2002,7 @@
     hueInput.className = 'yf-cp-hue';
     hueInput.min = '0';
     hueInput.max = '359';
-    hueInput.setAttribute('aria-label', 'Farbton');
+    hueInput.setAttribute('aria-label', t('Farbton'));
 
     const row = document.createElement('div');
     row.className = 'yf-cp-row';
@@ -1938,7 +2014,7 @@
     hexInput.type = 'text';
     hexInput.className = 'yf-input is-sm yf-cp-hex';
     hexInput.maxLength = 7;
-    hexInput.setAttribute('aria-label', 'Hex-Farbwert');
+    hexInput.setAttribute('aria-label', t('Hex-Farbwert'));
 
     row.append(preview, hexInput);
 
@@ -1946,7 +2022,7 @@
       const eyeBtn = document.createElement('button');
       eyeBtn.type = 'button';
       eyeBtn.className = 'yf-icon-btn is-sm';
-      eyeBtn.setAttribute('aria-label', 'Farbe vom Bildschirm aufnehmen');
+      eyeBtn.setAttribute('aria-label', t('Farbe vom Bildschirm aufnehmen'));
       eyeBtn.innerHTML =
         '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>';
@@ -1972,7 +2048,7 @@
       btn.type = 'button';
       btn.className = 'yf-cp-preset';
       btn.style.background = hex;
-      btn.setAttribute('aria-label', `Farbe ${hex}`);
+      btn.setAttribute('aria-label', `${t('Farbe')} ${hex}`);
       btn.addEventListener('click', () => {
         const rgb = hexToRgb(hex);
         if (!rgb) return;
@@ -1987,7 +2063,7 @@
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'yf-dp-action';
-    doneBtn.textContent = 'Fertig';
+    doneBtn.textContent = t('Fertig');
     doneBtn.addEventListener('click', () => {
       closeActivePicker();
       input.focus();
@@ -2073,6 +2149,8 @@
       const out = wrap.querySelector('.yf-color-value');
       if (!input) return;
       const sync = () => { if (out) out.textContent = input.value; };
+      onValueSet(input, sync);
+      input.form?.addEventListener('reset', () => setTimeout(sync, 0));
       input.addEventListener('input', sync);
       input.addEventListener('change', sync);
       if (!input.hasAttribute('data-yf-native') && !wrap.hasAttribute('data-yf-native')) {
@@ -2172,7 +2250,7 @@
       const text = clone.textContent.trim();
       if (text) return text;
     }
-    return select.title || 'Auswahl';
+    return select.title || t('Auswahl');
   };
 
   const buildSelectMark = (option, withPlaceholder) => {
@@ -2346,7 +2424,7 @@
         const empty = document.createElement('li');
         empty.className = 'yf-select-empty';
         empty.setAttribute('role', 'presentation');
-        empty.textContent = 'Keine Treffer';
+        empty.textContent = t('Keine Treffer');
         children.push(empty);
       }
       list.replaceChildren(...children);
@@ -2395,14 +2473,14 @@
         search = document.createElement('input');
         search.type = 'search';
         search.className = 'yf-select-search-input';
-        search.placeholder = 'Suchen …';
+        search.placeholder = t('Suchen …');
         search.autocomplete = 'off';
         search.spellcheck = false;
         search.setAttribute('role', 'combobox');
         search.setAttribute('aria-expanded', 'true');
         search.setAttribute('aria-autocomplete', 'list');
         search.setAttribute('aria-controls', `${uid}-list`);
-        search.setAttribute('aria-label', `${selectLabelText(select)} durchsuchen`);
+        search.setAttribute('aria-label', `${selectLabelText(select)} ${t('durchsuchen')}`);
         field.append(search);
         menu.append(field);
         search.addEventListener('input', () => {
@@ -2635,10 +2713,30 @@
     initSelects(root);
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initComponents());
-  } else {
+  // Auto-Init (YFCOMP-4): Felder, die Skripte oder SPA-Frameworks später einfügen, werden ebenfalls
+  // ausgerüstet, ohne dass die App nach jedem Rendern init() aufrufen muss. Jede init*-Funktion
+  // überspringt bereits Ausgerüstetes, eigene DOM-Änderungen (Wrapper, Picker) laufen also leer durch.
+  const autoInit = new MutationObserver((records) => {
+    const added = new Set();
+    records.forEach((record) => {
+      record.addedNodes.forEach((node) => {
+        if (node.nodeType === Node.ELEMENT_NODE) added.add(node);
+      });
+    });
+    added.forEach((node) => {
+      if (node.isConnected) initComponents(node);
+    });
+  });
+
+  const start = () => {
     initComponents();
+    autoInit.observe(document.documentElement, { childList: true, subtree: true });
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
   }
 
   window.YFComponents = {
