@@ -18,6 +18,7 @@ urlpatterns = [
     # Assistants drop a trailing slash from the address they were given, so /mcp is the real one.
     path("mcp", view.assistant_mcp, name="assistant_mcp"),
     path("mcp/", view.assistant_mcp),
+    path("mcp/upload/<str:token>", view.assistant_upload, name="assistant_upload"),
     # RFC 9728 puts the resource's path after the well-known name; every spelling is asked for.
     path(".well-known/oauth-protected-resource", view.assistant_oauth_resource),
     path(

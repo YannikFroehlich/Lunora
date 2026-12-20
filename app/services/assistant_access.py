@@ -14,18 +14,22 @@ page allow (assistant_permissions.py), and only while the area's feature flag is
 """
 
 import base64
+import contextvars
+import secrets
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.http import QueryDict
 from django.template.defaultfilters import filesizeformat
+from django.urls import reverse
 from django.utils import timezone
 
 from app.forms import ShoppingItemForm, TaskForm, WishListForm
@@ -169,7 +173,9 @@ INSTRUCTIONS = (
     "Spalten, sprints_get nennt alle Sprints, tickets_list filtert u. a. nach sprint (active, backlog "
     "oder Sprint-Name/-ID) und Archiv, ticket_get liest ein Ticket ganz, ticket_attachment_get zeigt "
     "einen angehängten Screenshot, ticket_attachment_add hängt ein Bild (z. B. einen eigenen Screenshot "
-    "zum Vergleich) an, auf Wunsch mit Kommentar, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
+    "zum Vergleich) an, auf Wunsch mit Kommentar; liegt das Bild als Datei vor, ohne data_base64 aufrufen "
+    "und die Datei an die zurückgegebene Upload-Adresse schicken (curl -T datei.png <Adresse>), statt "
+    "Base64 selbst zu schreiben, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
@@ -752,7 +758,10 @@ TOOLS.append(
             "Hängt ein Bild (PNG, JPEG oder WebP, höchstens 8 MB und 4096×4096 Pixel) an ein Ticket, im "
             "Namen des Nutzers und als „über KI-Assistent“ markiert, z. B. einen Screenshot zum Vergleich. "
             "Mit comment erscheint es unter einem neuen Kommentar mit diesem Text, sonst nur bei den "
-            "Anhängen. Ein Bild pro Aufruf."
+            "Anhängen. Ein Bild pro Aufruf. Liegt das Bild als Datei vor (z. B. ein eigener Screenshot), "
+            "data_base64 weglassen: dann kommt eine einmalige Upload-Adresse zurück (10 Minuten gültig), an "
+            "die du die Datei selbst schickst, z. B. mit curl -T bild.png <Adresse>. Base64 nie von Hand "
+            "abtippen."
         ),
         "inputSchema": {
             "type": "object",
@@ -762,13 +771,17 @@ TOOLS.append(
                     "type": "string",
                     "description": "Dateiname mit Endung .png, .jpg, .jpeg oder .webp, z. B. „startseite.png“",
                 },
-                "data_base64": {"type": "string", "description": "Das Bild als Base64 (ohne data:-Präfix)"},
+                "data_base64": {
+                    "type": "string",
+                    "description": "Optional: das Bild als Base64 (ohne data:-Präfix), nur wenn ein Werkzeug es "
+                    "erzeugt hat. Ohne: Upload-Adresse für die Datei",
+                },
                 "comment": {
                     "type": "string",
                     "description": "Optional: Kommentar, unter dem das Bild erscheint (höchstens 2000 Zeichen)",
                 },
             },
-            "required": ["key", "filename", "data_base64"],
+            "required": ["key", "filename"],
         },
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
     }
@@ -2402,6 +2415,15 @@ def _ticket_attachment_get(user, arguments):
     ]
 
 
+# The MCP request being answered; set by call_tool for handlers that hand out addresses.
+_request = contextvars.ContextVar("assistant_request", default=None)
+UPLOAD_SECONDS = 10 * 60
+
+
+def _upload_cache_key(token):
+    return f"assistant-upload:{token}"
+
+
 def _ticket_attachment_add(user, arguments):
     task = _ticket_argument(user, arguments, "key")
     filename = arguments.get("filename")
@@ -2410,15 +2432,16 @@ def _ticket_attachment_add(user, arguments):
     if not isinstance(filename, str) or not filename.strip():
         raise ToolError("Gib filename mit Endung an, z. B. „startseite.png“.")
     filename = Path(filename.strip().replace("\\", "/")).name[:200]
-    extension = Path(filename).suffix.lower()
-    if extension not in IMAGE_EXTENSIONS:
+    if Path(filename).suffix.lower() not in IMAGE_EXTENSIONS:
         raise ToolError(
             "Hier lassen sich nur Bilder anhängen: filename muss auf .png, .jpg, .jpeg oder .webp enden."
         )
-    if not isinstance(data, str) or not data.strip():
-        raise ToolError("data_base64 fehlt.")
     if comment_text is not None and not isinstance(comment_text, str):
         raise ToolError("comment muss Text sein.")
+    if data is None or (isinstance(data, str) and not data.strip()):
+        return _upload_address(user, task, filename, comment_text)
+    if not isinstance(data, str):
+        raise ToolError("data_base64 muss Text sein.")
     data = data.strip()
     if data.startswith("data:"):
         data = data.partition(",")[2]
@@ -2428,8 +2451,47 @@ def _ticket_attachment_add(user, arguments):
     try:
         content = base64.b64decode(data, validate=True)
     except (ValueError, TypeError) as error:
-        raise ToolError("data_base64 ist kein gültiges Base64.") from error
-    upload = SimpleUploadedFile(filename, content, content_type=IMAGE_TYPES[extension])
+        raise ToolError(
+            "data_base64 ist kein gültiges Base64. Lass data_base64 weg und lade die Datei über die "
+            "Upload-Adresse hoch, die dann zurückkommt."
+        ) from error
+    return attach_picture(user, task, filename, content, comment_text)
+
+
+def _upload_address(user, task, filename, comment_text):
+    request = _request.get()
+    if request is None:
+        raise ToolError("Upload-Adressen gibt es nur über den MCP-Endpunkt.")
+    if comment_text is not None and len(comment_text) > 2000:
+        raise ToolError("Der Kommentar darf höchstens 2000 Zeichen lang sein.")
+    token = secrets.token_urlsafe(32)
+    cache.set(
+        _upload_cache_key(token),
+        {"user": user.pk, "key": task.key, "filename": filename, "comment": comment_text},
+        UPLOAD_SECONDS,
+    )
+    url = request.build_absolute_uri(reverse("assistant_upload", args=[token]))
+    return (
+        f"Upload-Adresse für „{filename}“ an {task.key} (einmal nutzbar, {UPLOAD_SECONDS // 60} Minuten "
+        f"gültig, höchstens {filesizeformat(NOTE_IMAGE_MAX_BYTES)}):\n{url}\n\n"
+        f"Datei als Rohdaten per PUT oder POST schicken, ohne Anmeldung, z. B.:\n"
+        f'curl -sS -T "{filename}" "{url}"\n'
+        "Die Antwort nennt die attachment_id oder den Fehler."
+    )
+
+
+def take_upload(token):
+    """The pending upload for `token`, or None; each address works once."""
+    key = _upload_cache_key(token)
+    pending = cache.get(key)
+    if pending is None or not cache.delete(key):
+        return None
+    return pending
+
+
+def attach_picture(user, task, filename, content, comment_text):
+    """Store one picture (and an optional comment above it) like the upload form; the answer text."""
+    upload = SimpleUploadedFile(filename, content, content_type=IMAGE_TYPES[Path(filename).suffix.lower()])
     with transaction.atomic():
         comment = None
         if comment_text is not None and comment_text.strip():
@@ -3671,6 +3733,7 @@ def call_tool(user, name, arguments, *, client_id="", request=None):
     if reason := _refusal_reason(user, name):
         log(assistant_clients.OUTCOME_REFUSED)
         return _tool_result(reason, is_error=True)
+    request_token = _request.set(request)
     try:
         result = _tool_result(TOOL_HANDLERS[name](user, arguments))
     except ToolError as error:
@@ -3679,6 +3742,8 @@ def call_tool(user, name, arguments, *, client_id="", request=None):
     except Exception:
         log(assistant_clients.OUTCOME_FAILED)
         raise
+    finally:
+        _request.reset(request_token)
     log(assistant_clients.OUTCOME_OK)
     return result
 
