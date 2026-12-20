@@ -62,6 +62,7 @@ from app.models import (
 from app.services.note_markdown import note_markdown_filename, render_note_markdown
 from app.services.notes import display_name
 from app.services.retro import action_done, participant_name, ranked_topics, rating_summary
+from app.services.tickets import link_label
 
 README = """Lunora – Datenexport
 
@@ -699,11 +700,11 @@ def _tasks(user, archive=None):
                     for item in task.dev_items.all()
                 ],
                 "links": [
-                    {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
+                    {"kind": link.kind, "label": link_label(link, task), "with": link.to_task.key}
                     for link in task.links_out.all()
                 ]
                 + [
-                    {"kind": link.kind, "blocked_by" if link.kind == "blocks" else "with": link.from_task.key}
+                    {"kind": link.kind, "label": link_label(link, task), "with": link.from_task.key}
                     for link in task.links_in.all()
                 ],
             }

@@ -970,8 +970,10 @@ TOOLS += [
         "title": "Tickets verknüpfen",
         "description": (
             "Verknüpft ein eigenes Ticket mit einem anderen sichtbaren Ticket (blocks = blockiert, "
-            "blocked_by = wird blockiert von, relates = hängt zusammen mit), oder löst die "
-            "Verknüpfung der beiden mit remove=true."
+            "blocked_by = wird blockiert von, duplicates = ist Duplikat von, duplicated_by = hat "
+            "Duplikat, causes = verursacht, caused_by = wird verursacht von, relates = hängt zusammen "
+            "mit), oder löst die Verknüpfung der beiden mit remove=true. Ein Duplikat, das ohne Lösung "
+            "geschlossen wird, bekommt die Lösung „Duplikat“."
         ),
         "inputSchema": {
             "type": "object",
@@ -981,7 +983,7 @@ TOOLS += [
                 "kind": {
                     "type": "string",
                     "enum": [value for value, _label in LINK_CHOICES],
-                    "description": "blocks, blocked_by oder relates (Standard)",
+                    "description": "Art der Verknüpfung, Standard relates",
                 },
                 "remove": {"type": "boolean", "description": "true löst die Verknüpfung"},
             },

@@ -2200,12 +2200,33 @@ def project_overview_extras(user, project, overview):
     return overview
 
 
-# What the "Verknüpfen" form offers on a ticket: (value, label). "blocked_by" is stored the other way round.
+# Each link kind as read from its two ends (LUNORA-166): (from_task's label, to_task's label).
+LINK_KINDS = {
+    TicketLink.KIND_BLOCKS: ("blockiert", "wird blockiert von"),
+    TicketLink.KIND_DUPLICATES: ("ist Duplikat von", "hat Duplikat"),
+    TicketLink.KIND_CAUSES: ("verursacht", "wird verursacht von"),
+    TicketLink.KIND_CLONES: ("ist Klon von", "wurde geklont als"),
+    TicketLink.KIND_RELATES: ("hängt zusammen mit", "hängt zusammen mit"),
+}
+# What the "Verknüpfen" form (and the assistant) offers: value -> (stored kind, reversed?, label).
+# The "_by" values are stored the other way round. Clones are linked by copying, not by hand.
+LINK_OPTIONS = {
+    "blocks": (TicketLink.KIND_BLOCKS, False),
+    "blocked_by": (TicketLink.KIND_BLOCKS, True),
+    "duplicates": (TicketLink.KIND_DUPLICATES, False),
+    "duplicated_by": (TicketLink.KIND_DUPLICATES, True),
+    "causes": (TicketLink.KIND_CAUSES, False),
+    "caused_by": (TicketLink.KIND_CAUSES, True),
+    TicketLink.KIND_RELATES: (TicketLink.KIND_RELATES, False),
+}
 LINK_CHOICES = [
-    ("blocks", "blockiert"),
-    ("blocked_by", "wird blockiert von"),
-    (TicketLink.KIND_RELATES, "hängt zusammen mit"),
+    (value, LINK_KINDS[kind][1 if reverse else 0]) for value, (kind, reverse) in LINK_OPTIONS.items()
 ]
+
+
+def link_label(link, task):
+    """How ``link`` reads from ``task``'s side."""
+    return LINK_KINDS[link.kind][0 if link.from_task_id == task.pk else 1]
 
 
 LINK_CANDIDATES_MAX = 200
@@ -2234,22 +2255,25 @@ def ticket_links(task):
     """The ticket's links as seen from it: label, the other ticket, and whether that one still blocks it."""
     links = []
     for link in task.links_out.select_related("to_task__task_list"):
-        label = "blockiert" if link.kind == TicketLink.KIND_BLOCKS else "hängt zusammen mit"
-        links.append({"link": link, "label": label, "other": link.to_task, "blocks_this": False})
+        links.append(
+            {"link": link, "label": link_label(link, task), "other": link.to_task, "blocks_this": False}
+        )
     for link in task.links_in.select_related("from_task__task_list"):
-        blocks = link.kind == TicketLink.KIND_BLOCKS
         links.append(
             {
                 "link": link,
-                "label": "wird blockiert von" if blocks else "hängt zusammen mit",
+                "label": link_label(link, task),
                 "other": link.from_task,
-                "blocks_this": blocks and not link.from_task.is_done,
+                "blocks_this": link.kind == TicketLink.KIND_BLOCKS and not link.from_task.is_done,
             }
         )
     names = dict(Task.STATUS_CHOICES)
     for item in links:
         item["status_name"] = names[item["other"].status]
-    order = {name: index for index, (_value, name) in enumerate(LINK_CHOICES)}
+    # Grouped by label in the order of LINK_KINDS, so "blockiert" comes before "hängt zusammen mit".
+    order = {
+        name: index for index, name in enumerate(label for pair in LINK_KINDS.values() for label in pair)
+    }
     return sorted(links, key=lambda item: (order[item["label"]], item["other"].key))
 
 
@@ -2339,8 +2363,8 @@ def add_ticket_link(user, task_id, kind, key, *, via_assistant=False):
     labels = dict(LINK_CHOICES)
     if kind not in labels:
         return "Unbekannte Art der Verknüpfung."
-    source, target = (other, task) if kind == "blocked_by" else (task, other)
-    stored = TicketLink.KIND_RELATES if kind == TicketLink.KIND_RELATES else TicketLink.KIND_BLOCKS
+    stored, reverse = LINK_OPTIONS[kind]
+    source, target = (other, task) if reverse else (task, other)
     if TicketLink.objects.filter(
         Q(from_task=task, to_task=other) | Q(from_task=other, to_task=task)
     ).exists():
@@ -2366,9 +2390,7 @@ def delete_ticket_link(user, link_id, *, via_assistant=False):
         if link.from_task.user_id == user.pk
         else (link.to_task, link.from_task)
     )
-    label = "hängt zusammen mit"
-    if link.kind == TicketLink.KIND_BLOCKS:
-        label = "blockiert" if task.pk == link.from_task_id else "wird blockiert von"
+    label = link_label(link, task)
     link.delete()
     _record_link(task, user, removed=f"{label} {other.key}", via_assistant=via_assistant)
     return True

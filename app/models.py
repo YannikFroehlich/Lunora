@@ -1338,11 +1338,22 @@ class TicketEvent(models.Model):
 
 
 class TicketLink(models.Model):
-    """A link between two tickets: ``from_task`` blocks ``to_task``, or the two are related."""
+    """A link between two tickets, read from ``from_task``: it blocks, duplicates, causes or is a clone
+    of ``to_task``, or the two are related (LUNORA-166). Labels for both sides: LINK_KINDS in
+    app/services/tickets.py."""
 
     KIND_BLOCKS = "blocks"
     KIND_RELATES = "relates"
-    KIND_CHOICES = [(KIND_BLOCKS, "blockiert"), (KIND_RELATES, "hängt zusammen mit")]
+    KIND_DUPLICATES = "duplicates"
+    KIND_CAUSES = "causes"
+    KIND_CLONES = "clones"
+    KIND_CHOICES = [
+        (KIND_BLOCKS, "blockiert"),
+        (KIND_RELATES, "hängt zusammen mit"),
+        (KIND_DUPLICATES, "ist Duplikat von"),
+        (KIND_CAUSES, "verursacht"),
+        (KIND_CLONES, "ist Klon von"),
+    ]
 
     from_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_out")
     to_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_in")
