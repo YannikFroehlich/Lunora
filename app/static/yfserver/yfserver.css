@@ -18,6 +18,7 @@
   --yf-font: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --yf-lunora: #c2a276; --yf-mytools: #3b82f6; --yf-roundrush: #ff916b; --yf-nexora: #14b8a6;
   --yf-brand: #22c55e; /* Punkt im Logo (logo.svg) */
+  --yf-dev: #e5484d; /* DEV-Plakette der Dev-Instanzen, wie in den Dev-App-Icons */
   --yf-bg: #fafaf9; --yf-surface: #ffffff; --yf-soft: rgba(17, 17, 17, .035);
   --yf-line: rgba(17, 17, 17, .07); --yf-line-2: rgba(17, 17, 17, .13);
   --yf-text: #111111; --yf-muted: #6f6f6c; --yf-faint: #727270;
@@ -100,6 +101,8 @@ html:has(.yf-page) { background: var(--yf-bg); color: var(--yf-text); transition
 .yf-mark::before { content: ''; flex: none; margin-right: 10px; width: 24px; height: 24px; border-radius: 6px; background: url('logo.svg?v=9c8bbc415f') center / contain no-repeat; box-shadow: inset 0 0 0 1px var(--yf-line-2); }
 .yf-mark span { color: var(--yf-faint); transition: color .4s; }
 .yf-mark:hover span { color: var(--yf-brand); }
+/* Dev-Instanz: <html data-yf-env="dev"> hängt eine rote DEV-Plakette an den Schriftzug */
+:root[data-yf-env="dev"] .yf-mark::after { content: 'DEV'; margin-left: 8px; padding: 2px 6px; border-radius: 999px; background: var(--yf-dev); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .06em; line-height: 1.3; }
 .yf-nav { color: var(--yf-muted); font-size: 14px; transition: color .3s; }
 .yf-nav:hover, .yf-nav.is-on { color: var(--yf-text); }
 .yf-icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--yf-muted); cursor: pointer; transition: background .3s, color .3s; }
