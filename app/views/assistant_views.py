@@ -12,7 +12,8 @@ from app.services import assistant_access, assistant_clients
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.throttle import count_hit
 
-MAX_BODY_BYTES = 64 * 1024
+# Room for one picture as base64 (ticket_attachment_add: 8 MB become about 10.7 MB).
+MAX_BODY_BYTES = 12 * 1024 * 1024
 
 
 def _metadata_url(request):
@@ -63,10 +64,12 @@ def assistant_mcp(request):
         response = JsonResponse({"error": "Zu viele Anfragen, bitte kurz warten."}, status=429)
         response["Retry-After"] = "60"
         return response
-    if len(request.body) > MAX_BODY_BYTES:
+    # Read from the stream: request.body stops at DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MB), below a picture.
+    body = request.read(MAX_BODY_BYTES + 1)
+    if len(body) > MAX_BODY_BYTES:
         return JsonResponse({"error": "Anfrage zu groß."}, status=413)
     try:
-        message = json.loads(request.body)
+        message = json.loads(body)
     except ValueError:
         return JsonResponse(assistant_access.parse_error(), status=400)
     answer = assistant_access.handle_message(user, message, client_id=client_id, request=request)

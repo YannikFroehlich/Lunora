@@ -1399,6 +1399,12 @@ class TicketAttachment(models.Model):
     original_name = models.CharField(max_length=255)
     content_type = models.CharField(max_length=160)
     size = models.PositiveBigIntegerField()
+    # Shown under this comment (LUNORA-174); without the comment it stays a plain attachment.
+    comment = models.ForeignKey(
+        TaskComment, on_delete=models.SET_NULL, blank=True, null=True, related_name="images"
+    )
+    # Attached by the uploader's AI assistant (ticket_attachment_add).
+    via_assistant = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
