@@ -325,7 +325,7 @@
                     {% endif %}
                     <div class="ticket-attachment-meta">
                         <a class="ticket-attachment-name" href="{% url 'ticket_attachment' item.attachment.file_id 'download' %}" download title="{{ item.attachment.original_name }} herunterladen">{{ item.attachment.original_name }}</a>
-                        <span class="ticket-muted">{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}</span>
+                        <span class="ticket-muted">{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}{% if item.via_assistant %} · über KI-Assistent{% endif %}</span>
                     </div>
                     {% if item.can_delete %}
                     <form method="post" action="{% url 'tasks' %}" data-confirm="Anhang „{{ item.attachment.original_name }}“ löschen?">

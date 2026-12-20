@@ -16,10 +16,12 @@ page allow (assistant_permissions.py), and only while the area's feature flag is
 import base64
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import Count, F, Q
 from django.http import QueryDict
@@ -44,6 +46,7 @@ from app.models import (
 )
 from app.services import assistant_clients
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
+from app.services.note_files import IMAGE_EXTENSIONS, NOTE_IMAGE_MAX_BYTES
 from app.services.notes import (
     display_name,
 )
@@ -84,7 +87,13 @@ from app.services.tasks import (
     ticket_snapshot,
     visible_tasks,
 )
-from app.services.ticket_files import assistant_image, attachment_content_type, find_visible_attachment
+from app.services.ticket_files import (
+    IMAGE_TYPES,
+    add_ticket_attachments,
+    assistant_image,
+    attachment_content_type,
+    find_visible_attachment,
+)
 from app.services.tickets import (
     LINK_CHOICES,
     _sprint_meta,
@@ -159,7 +168,8 @@ INSTRUCTIONS = (
     "mit Schlüssel wie „LUNORA-12“: ticket_board_get zeigt das Board mit dem aktiven Sprint nach "
     "Spalten, sprints_get nennt alle Sprints, tickets_list filtert u. a. nach sprint (active, backlog "
     "oder Sprint-Name/-ID) und Archiv, ticket_get liest ein Ticket ganz, ticket_attachment_get zeigt "
-    "einen angehängten Screenshot, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
+    "einen angehängten Screenshot, ticket_attachment_add hängt ein Bild (z. B. einen eigenen Screenshot "
+    "zum Vergleich) an, auf Wunsch mit Kommentar, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
@@ -732,6 +742,35 @@ TOOLS.append(
             "required": ["attachment_id"],
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    }
+)
+TOOLS.append(
+    {
+        "name": "ticket_attachment_add",
+        "title": "Bild an Ticket anhängen",
+        "description": (
+            "Hängt ein Bild (PNG, JPEG oder WebP, höchstens 8 MB und 4096×4096 Pixel) an ein Ticket, im "
+            "Namen des Nutzers und als „über KI-Assistent“ markiert, z. B. einen Screenshot zum Vergleich. "
+            "Mit comment erscheint es unter einem neuen Kommentar mit diesem Text, sonst nur bei den "
+            "Anhängen. Ein Bild pro Aufruf."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {**_TASK_KEY_PROPERTY, "description": "Ticket-Schlüssel wie „LUNORA-12“"},
+                "filename": {
+                    "type": "string",
+                    "description": "Dateiname mit Endung .png, .jpg, .jpeg oder .webp, z. B. „startseite.png“",
+                },
+                "data_base64": {"type": "string", "description": "Das Bild als Base64 (ohne data:-Präfix)"},
+                "comment": {
+                    "type": "string",
+                    "description": "Optional: Kommentar, unter dem das Bild erscheint (höchstens 2000 Zeichen)",
+                },
+            },
+            "required": ["key", "filename", "data_base64"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
     }
 )
 TICKET_STATUS_FILTERS = ["open", "all", "todo", *Task.WORKING_STAGES, Task.STATUS_DONE]
@@ -2316,7 +2355,10 @@ def _ticket_get(user, arguments):
         lines += ["", "Anhänge (Bilder zeigt ticket_attachment_get):"]
         lines += [
             f"- [attachment_id {item.file_id}] {item.original_name} "
-            f"({attachment_content_type(item)}, {filesizeformat(item.size)})"
+            f"({attachment_content_type(item)}, {filesizeformat(item.size)}"
+            + (f", unter comment_id {item.comment_id}" if item.comment_id else "")
+            + (", über KI-Assistent" if item.via_assistant else "")
+            + ")"
             for item in attachments
         ]
     if context["comments"]:
@@ -2358,6 +2400,56 @@ def _ticket_attachment_get(user, arguments):
         {"type": "text", "text": f"{attachment.task.key}: {name}"},
         {"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": mime_type},
     ]
+
+
+def _ticket_attachment_add(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    filename = arguments.get("filename")
+    data = arguments.get("data_base64")
+    comment_text = arguments.get("comment")
+    if not isinstance(filename, str) or not filename.strip():
+        raise ToolError("Gib filename mit Endung an, z. B. „startseite.png“.")
+    filename = Path(filename.strip().replace("\\", "/")).name[:200]
+    extension = Path(filename).suffix.lower()
+    if extension not in IMAGE_EXTENSIONS:
+        raise ToolError(
+            "Hier lassen sich nur Bilder anhängen: filename muss auf .png, .jpg, .jpeg oder .webp enden."
+        )
+    if not isinstance(data, str) or not data.strip():
+        raise ToolError("data_base64 fehlt.")
+    if comment_text is not None and not isinstance(comment_text, str):
+        raise ToolError("comment muss Text sein.")
+    data = data.strip()
+    if data.startswith("data:"):
+        data = data.partition(",")[2]
+    # Checked before decoding: base64 is a third larger than the picture.
+    if len(data) * 3 // 4 > NOTE_IMAGE_MAX_BYTES + 3:
+        raise ToolError(f"Das Bild darf höchstens {filesizeformat(NOTE_IMAGE_MAX_BYTES)} groß sein.")
+    try:
+        content = base64.b64decode(data, validate=True)
+    except (ValueError, TypeError) as error:
+        raise ToolError("data_base64 ist kein gültiges Base64.") from error
+    upload = SimpleUploadedFile(filename, content, content_type=IMAGE_TYPES[extension])
+    with transaction.atomic():
+        comment = None
+        if comment_text is not None and comment_text.strip():
+            try:
+                comment = add_task_comment(user, task.pk, comment_text, via_assistant=True)
+            except ValidationError as error:
+                raise ToolError(" ".join(error.messages)) from error
+            if comment is None:
+                raise ToolError("Dieses Ticket kann nicht kommentiert werden.")
+        error = add_ticket_attachments(user, task.pk, [upload], via_assistant=True, comment=comment)
+        if error:
+            # Raised inside the transaction, so a comment written just before goes too.
+            raise ToolError(error)
+    attachment = task.attachments.filter(uploaded_by=user).latest("pk")
+    answer = f"„{attachment.original_name}“ an {task.key} angehängt (attachment_id {attachment.file_id})"
+    if comment is not None:
+        mentioned_ids = sync_task_mention_notifications(comment.task, user, comment.body, comment=comment)
+        materialize_task_comment_notification(comment, exclude_user_ids=mentioned_ids)
+        answer += f", unter dem neuen Kommentar (comment_id {comment.pk})"
+    return answer + "."
 
 
 def _tickets_list(user, arguments):
@@ -3450,6 +3542,7 @@ TOOL_HANDLERS = {
     "task_reschedule": _task_reschedule,
     "ticket_get": _ticket_get,
     "ticket_attachment_get": _ticket_attachment_get,
+    "ticket_attachment_add": _ticket_attachment_add,
     "tickets_list": _tickets_list,
     "ticket_board_get": _ticket_board_get,
     "ticket_comment": _ticket_comment,
@@ -3496,6 +3589,7 @@ TOOL_ACCESS = {
     "task_reschedule": ("tasks", WRITE),
     "ticket_get": ("tasks", READ),
     "ticket_attachment_get": ("tasks", READ),
+    "ticket_attachment_add": ("tasks", WRITE),
     "tickets_list": ("tasks", READ),
     "ticket_board_get": ("tasks", READ),
     "ticket_comment": ("tasks", WRITE),

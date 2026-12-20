@@ -3,6 +3,24 @@
     <div>
         <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
         <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
+        {% with images=item.comment.images.all %}{% if images %}
+        <ul class="ticket-comment-images">
+            {% for image in images %}
+            <li>
+                <a class="ticket-attachment-preview"
+                   href="{% url 'ticket_attachment' image.file_id 'inline' %}"
+                   target="_blank"
+                   rel="noopener"
+                   data-lightbox-trigger
+                   data-lightbox-src="{% url 'ticket_attachment' image.file_id 'inline' %}"
+                   data-lightbox-download="{% url 'ticket_attachment' image.file_id 'download' %}"
+                   data-lightbox-name="{{ image.original_name }}">
+                    <img src="{% url 'ticket_attachment' image.file_id 'inline' %}" alt="{{ image.original_name }}" loading="lazy">
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}{% endwith %}
         <div
             class="ticket-comment-reactions"
             data-comment-reactions
