@@ -202,12 +202,12 @@ def find_visible_attachment(user, file_id):
 
 
 @transaction.atomic
-def delete_ticket_attachment(user, file_id):
+def delete_ticket_attachment(user, file_id, *, via_assistant=False):
     """Delete an attachment the user uploaded or that sits on their own ticket. Returns True if done."""
     attachment = find_visible_attachment(user, file_id)
     if attachment is None or user.pk not in (attachment.uploaded_by_id, attachment.task.user_id):
         return False
-    _record(attachment.task, user, removed=attachment.original_name)
+    _record(attachment.task, user, removed=attachment.original_name, via_assistant=via_assistant)
     attachment.delete()
     return True
 
