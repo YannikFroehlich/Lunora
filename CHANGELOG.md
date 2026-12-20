@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticketseite: Neuer Aktivitäts-Tab „Alle“ zeigt Kommentare und Verlauf in einer Zeitleiste; der zuletzt gewählte Tab wird im Browser gemerkt und bleibt nach dem Kommentieren aktiv. „Zitieren“ an jedem Kommentar übernimmt ihn als Markdown-Zitat ins Kommentarfeld (LUNORA-135).
 - Tickets beobachten: „Beobachten“ auf der Ticketseite und im Kontextmenü von Board und Backlog, die Beobachter stehen in den Details. Ersteller und Bearbeiter beobachten automatisch, wer kommentiert oder erwähnt wird ebenfalls; abbestellen bleibt bestehen. Statuswechsel, neue Kommentare, Bearbeiterwechsel und Anhänge landen gesammelt in einer Benachrichtigung pro Ticket, bis sie gelesen ist; eigene Änderungen lösen nichts aus. Abschaltbar unter Benachrichtigungen → Tickets, enthalten im Datenexport (LUNORA-97).
 - Kontaktformular unter `/kontakt/`, auch ohne Konto nutzbar und in der Fußzeile verlinkt. Die Nachricht geht als E-Mail an den Betreiber und wird nicht gespeichert. Die Datenschutzerklärung nennt jetzt Ort und Dauer der Sicherungen, abonnierte Kalender und das Formular (YFSRV-32).
 - Datenschutz: Neue Seite `/datenschutz/`, verlinkt in der Fußzeile. Nach Einwilligung zählt Google Analytics, welche Bereiche benutzt werden; übertragen wird nur ein allgemeiner Seitenname, nie Titel, Adressen oder Ticket-Schlüssel. Widerruf über „Cookie-Einstellungen“ in der Fußzeile (YFSRV-27).
