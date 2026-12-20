@@ -96,6 +96,7 @@ from app.services.ticket_files import (
     add_ticket_attachments,
     assistant_image,
     attachment_content_type,
+    delete_ticket_attachment,
     find_visible_attachment,
 )
 from app.services.tickets import (
@@ -175,7 +176,7 @@ INSTRUCTIONS = (
     "einen angehängten Screenshot, ticket_attachment_add hängt ein Bild (z. B. einen eigenen Screenshot "
     "zum Vergleich) an, auf Wunsch mit Kommentar; liegt das Bild als Datei vor, ohne data_base64 aufrufen "
     "und die Datei an die zurückgegebene Upload-Adresse schicken (curl -T datei.png <Adresse>), statt "
-    "Base64 selbst zu schreiben, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
+    "Base64 selbst zu schreiben; ticket_attachment_delete entfernt einen falsch angehängten Anhang wieder, und überall, wo task_id steht, geht auch key. Mit ticket_sprint wandern Tickets zwischen Sprint und Backlog, mit sprint_save/"
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
@@ -784,6 +785,25 @@ TOOLS.append(
             "required": ["key", "filename"],
         },
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+    }
+)
+TOOLS.append(
+    {
+        "name": "ticket_attachment_delete",
+        "title": "Ticket-Anhang löschen",
+        "description": (
+            "Löscht einen Anhang eines Tickets endgültig, z. B. ein versehentlich an das falsche Ticket "
+            "gehängtes Bild. Wie auf der Ticketseite nur eigene Anhänge oder Anhänge an eigenen Tickets. "
+            "Die attachment_id nennt ticket_get."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "attachment_id": {"type": "string", "description": "attachment_id aus ticket_get"}
+            },
+            "required": ["attachment_id"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
     }
 )
 TICKET_STATUS_FILTERS = ["open", "all", "todo", *Task.WORKING_STAGES, Task.STATUS_DONE]
@@ -2396,6 +2416,20 @@ def _ticket_get(user, arguments):
     return "\n".join(lines)
 
 
+def _ticket_attachment_delete(user, arguments):
+    attachment = find_visible_attachment(user, arguments.get("attachment_id"))
+    if attachment is None:
+        raise ToolError(
+            "Diesen Anhang gibt es nicht oder du siehst ihn nicht. Die attachment_id nennt ticket_get."
+        )
+    name, key = attachment.original_name, attachment.task.key
+    if not delete_ticket_attachment(user, attachment.file_id, via_assistant=True):
+        raise ToolError(
+            f"„{name}“ darfst du nicht löschen: nur eigene Anhänge oder Anhänge an eigenen Tickets."
+        )
+    return f"„{name}“ von {key} gelöscht."
+
+
 def _ticket_attachment_get(user, arguments):
     attachment = find_visible_attachment(user, arguments.get("attachment_id"))
     if attachment is None:
@@ -3605,6 +3639,7 @@ TOOL_HANDLERS = {
     "ticket_get": _ticket_get,
     "ticket_attachment_get": _ticket_attachment_get,
     "ticket_attachment_add": _ticket_attachment_add,
+    "ticket_attachment_delete": _ticket_attachment_delete,
     "tickets_list": _tickets_list,
     "ticket_board_get": _ticket_board_get,
     "ticket_comment": _ticket_comment,
@@ -3652,6 +3687,7 @@ TOOL_ACCESS = {
     "ticket_get": ("tasks", READ),
     "ticket_attachment_get": ("tasks", READ),
     "ticket_attachment_add": ("tasks", WRITE),
+    "ticket_attachment_delete": ("tasks", WRITE),
     "tickets_list": ("tasks", READ),
     "ticket_board_get": ("tasks", READ),
     "ticket_comment": ("tasks", WRITE),
