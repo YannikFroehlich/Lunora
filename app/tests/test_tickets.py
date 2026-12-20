@@ -25,6 +25,7 @@ from app.models import (
     TicketStar,
     suggest_project_key,
 )
+from app.services.linked_notes import linkable_notes
 from app.services.tasks import (
     create_task_list,
     dashboard_open_tasks,
@@ -391,6 +392,14 @@ class TicketPageTests(TestCase):
         self.assertNotContains(page, "Geheimes")
         secret = Task.objects.get(title="Geheimes")
         self.assertEqual(self.client.get(f"/browse/{secret.key}/link-candidates/").status_code, 404)
+
+    def test_note_choices_skip_note_contents(self):
+        # The "Verknüpfte Notiz" select shows titles only; loading each document cost megabytes per page (LUNORA-162).
+        Note.objects.create(owner=self.user, title="Spezifikation", document={"type": "doc", "content": []})
+        page = self.client.get("/browse/LUNORA-1/")
+        self.assertContains(page, "Spezifikation")
+        note = linkable_notes(self.user).get()
+        self.assertTrue({"document", "plain_text"} <= note.get_deferred_fields())
 
     def test_ticket_page_regions_update_in_place(self):
         page = self.client.get("/browse/LUNORA-1/")
