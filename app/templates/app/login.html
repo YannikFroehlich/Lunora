@@ -1,7 +1,7 @@
 {% load static static_versioning %}<!DOCTYPE html>
 {# Sign-in page in the shared yfserver design v2 (static/yfserver/, source: yfserver-infra/design). #}
 {# Standalone on purpose: same look as the other yfserver apps, independent of Lunora's own theme. #}
-<html lang="de">
+<html lang="de"{% if title_suffix %} data-yf-env="dev"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">

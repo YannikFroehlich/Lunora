@@ -65,7 +65,7 @@ def privacy(request):
 @require_GET
 def offline(request):
     response = HttpResponse(
-        render_to_string("app/offline.html"),
+        render_to_string("app/offline.html", {"title_suffix": settings.LUNORA_TITLE_SUFFIX}),
         content_type="text/html; charset=utf-8",
     )
     response["Cache-Control"] = "no-cache"
