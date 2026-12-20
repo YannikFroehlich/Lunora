@@ -1544,6 +1544,48 @@ class AssistantTicketTests(TestCase):
         self.assertTrue(self._add(ticket.key, "bild.png", png)[1])
         self.assertFalse(TicketAttachment.objects.exists())
 
+    def _upload_path(self, key, filename, **arguments):
+        text, is_error = self.call("ticket_attachment_add", key=key, filename=filename, **arguments)
+        self.assertFalse(is_error, text)
+        url = next(line for line in text.splitlines() if line.startswith("http"))
+        self.assertIn(f'curl -sS -T "{filename}" "{url}"', text)
+        return url.removeprefix("http://testserver")
+
+    def test_files_go_through_a_one_time_upload_address(self):
+        from app.models import TaskComment
+
+        ticket = self._ticket(self.user, "LUNORA")
+        noise = Image.frombytes("RGB", (300, 300), random.Random(2).randbytes(300 * 300 * 3))
+        output = io.BytesIO()
+        noise.save(output, "PNG")
+        data = output.getvalue()
+        self.assertGreater(len(data), 200_000)
+
+        path = self._upload_path(ticket.key, "screenshot.png", comment="So sieht es jetzt aus.")
+        self.assertFalse(TicketAttachment.objects.exists())
+        self.assertEqual(self.client.get(path).status_code, 405)
+        response = self.client.put(path, data=data, content_type="image/png")
+        self.assertEqual(response.status_code, 200, response.content)
+        attachment = TicketAttachment.objects.get()
+        self.assertIn(str(attachment.file_id), response.json()["message"])
+        self.assertEqual((attachment.via_assistant, attachment.comment), (True, TaskComment.objects.get()))
+        with attachment.file.open("rb") as handle:
+            self.assertEqual(handle.read(), data)
+        # Once only.
+        self.assertEqual(self.client.put(path, data=data, content_type="image/png").status_code, 404)
+        self.assertEqual(self.client.put("/mcp/upload/erfunden", data=data).status_code, 404)
+
+        # The same checks as the base64 way, and nothing is left behind.
+        path = self._upload_path(ticket.key, "falsch.png", comment="Bleibt nicht stehen.")
+        response = self.client.post(path, data=b"<html>kein Bild</html>", content_type="image/png")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual((TicketAttachment.objects.count(), TaskComment.objects.count()), (1, 1))
+        path = self._upload_path(ticket.key, "spaeter.png")
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        self.assertEqual(self.client.put(path, data=data, content_type="image/png").status_code, 403)
+        self.assertEqual(TicketAttachment.objects.count(), 1)
+
     def test_endpoint_refuses_requests_above_its_limit(self):
         with patch("app.views.assistant_views.MAX_BODY_BYTES", 100):
             response = self.client.post(
