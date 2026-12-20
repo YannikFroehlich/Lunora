@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import random
 import time
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -1446,6 +1447,114 @@ class AssistantTicketTests(TestCase):
         self.profile.assistant_permissions = {"tasks": "none"}
         self.profile.save()
         self.assertTrue(self._show(attachment)["isError"])
+
+    def _add(self, key, filename, data, **arguments):
+        return self.call(
+            "ticket_attachment_add",
+            key=key,
+            filename=filename,
+            data_base64=base64.b64encode(data).decode("ascii"),
+            **arguments,
+        )
+
+    def test_assistant_attaches_a_picture_under_a_new_comment(self):
+        from app.models import TaskComment, TicketEvent
+
+        ticket = self._ticket(self.user, "LUNORA")
+        # Noise does not compress: the request is far above the endpoint's old 64 KB limit.
+        noise = Image.frombytes("RGB", (300, 300), random.Random(1).randbytes(300 * 300 * 3))
+        output = io.BytesIO()
+        noise.save(output, "PNG")
+        data = output.getvalue()
+        self.assertGreater(len(data), 200_000)
+
+        text, is_error = self._add(ticket.key, "vergleich.png", data, comment="Links alt, rechts neu.")
+        self.assertFalse(is_error, text)
+        attachment = TicketAttachment.objects.get()
+        comment = TaskComment.objects.get()
+        self.assertIn(f"attachment_id {attachment.file_id}", text)
+        self.assertIn(f"comment_id {comment.pk}", text)
+        self.assertEqual(
+            (attachment.task, attachment.uploaded_by, attachment.kind, attachment.content_type),
+            (ticket, self.user, TicketAttachment.KIND_IMAGE, "image/png"),
+        )
+        self.assertEqual((attachment.comment, attachment.via_assistant), (comment, True))
+        self.assertTrue(comment.via_assistant)
+        with attachment.file.open("rb") as handle:
+            self.assertEqual(handle.read(), data)
+        event = TicketEvent.objects.get(task=ticket, field="attachment")
+        self.assertEqual((event.new_value, event.via_assistant), ("vergleich.png", True))
+        self.assertTrue(
+            AuditLogEntry.objects.filter(
+                action=AuditLogEntry.ACTION_ASSISTANT_CALL,
+                summary__contains=f"Bild an Ticket anhängen ({ticket.key})",
+            ).exists()
+        )
+
+        text, _is_error = self.call("ticket_get", key=ticket.key)
+        self.assertIn("vergleich.png (image/png, 2", text)
+        self.assertIn(f"unter comment_id {comment.pk}, über KI-Assistent)", text)
+
+        self.client.force_login(self.user)
+        page = self.client.get(f"/browse/{ticket.key}/").content.decode()
+        self.assertIn('class="ticket-comment-images"', page)
+        self.assertIn(f"/{attachment.file_id}/inline", page)
+        self.assertIn("über KI-Assistent", page)
+
+        # Without a comment it is a plain attachment.
+        text, is_error = self._add(ticket.key, "zweites.jpg", self._picture((40, 30), "JPEG"))
+        self.assertFalse(is_error, text)
+        self.assertNotIn("comment_id", text)
+        self.assertIsNone(TicketAttachment.objects.get(original_name="zweites.jpg").comment)
+        self.assertEqual(TaskComment.objects.count(), 1)
+
+    def test_attaching_refuses_what_is_not_a_fitting_picture(self):
+        from app.models import TaskComment
+
+        ticket = self._ticket(self.user, "LUNORA")
+        png = self._picture((40, 30))
+        refusals = [
+            ("bild.gif", png, {}),  # not an allowed type
+            ("bild.jpg", png, {}),  # name and real format differ
+            ("bild.png", b"<html>kein Bild</html>", {}),
+            ("bild.png", png, {"comment": "x" * 2001}),
+            ("", png, {}),
+        ]
+        for filename, data, extra in refusals:
+            text, is_error = self._add(ticket.key, filename, data, **extra)
+            self.assertTrue(is_error, filename)
+        text, is_error = self.call(
+            "ticket_attachment_add", key=ticket.key, filename="bild.png", data_base64="%%nicht base64%%"
+        )
+        self.assertTrue(is_error)
+        self.assertIn("Base64", text)
+        with patch("app.services.assistant_access.NOTE_IMAGE_MAX_BYTES", 1000):
+            text, is_error = self._add(
+                ticket.key, "bild.png", self._picture((400, 400), "PNG", compress_level=0)
+            )
+        self.assertTrue(is_error)
+        self.assertFalse(TicketAttachment.objects.exists())
+        # A comment is only written together with its picture.
+        self.assertFalse(TaskComment.objects.exists())
+
+        foreign = self._ticket(self.friend, "BOB")
+        self.assertTrue(self._add(foreign.key, "bild.png", png)[1])
+        self.profile.assistant_permissions = {"tasks": "read"}
+        self.profile.save()
+        self.assertTrue(self._add(ticket.key, "bild.png", png)[1])
+        self.assertFalse(TicketAttachment.objects.exists())
+
+    def test_endpoint_refuses_requests_above_its_limit(self):
+        with patch("app.views.assistant_views.MAX_BODY_BYTES", 100):
+            response = self.client.post(
+                "/mcp",
+                data=json.dumps(
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"x": "y" * 200}}
+                ),
+                content_type="application/json",
+                headers={"Authorization": f"Bearer {access_token()}"},
+            )
+        self.assertEqual(response.status_code, 413)
 
     def test_large_rotated_and_broken_pictures(self):
         ticket = self._ticket(self.user, "MIRROR")

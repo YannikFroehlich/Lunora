@@ -131,18 +131,25 @@ def _display_name(upload):
     return Path(str(getattr(upload, "name", "")).replace("\\", "/")).name or "datei"
 
 
-def _record(task, actor, *, added="", removed=""):
+def _record(task, actor, *, added="", removed="", via_assistant=False):
     from app.services.ticket_watchers import notify_field_changes
 
     TicketEvent.objects.create(
-        task=task, actor=actor, field="attachment", old_value=removed[:200], new_value=added[:200]
+        task=task,
+        actor=actor,
+        field="attachment",
+        old_value=removed[:200],
+        new_value=added[:200],
+        via_assistant=via_assistant,
     )
     notify_field_changes(task, actor, [("attachment", removed, added)])
 
 
 @transaction.atomic
-def add_ticket_attachments(user, task_id, uploads):
-    """Attach the uploads to a ticket the user sees. All or none: returns an error text or ""."""
+def add_ticket_attachments(user, task_id, uploads, *, via_assistant=False, comment=None):
+    """Attach the uploads to a ticket the user sees. All or none: returns an error text or "".
+
+    `comment` (one of the ticket's comments) shows them under it; `via_assistant` marks an AI upload."""
     task = visible_tasks(user).filter(pk=task_id if str(task_id).isdigit() else 0).first()
     if task is None:
         return "Ticket nicht gefunden."
@@ -173,10 +180,12 @@ def add_ticket_attachments(user, task_id, uploads):
             original_name=_display_name(upload)[:255],
             content_type=(getattr(upload, "content_type", "") or "application/octet-stream")[:160],
             size=upload.size,
+            comment=comment,
+            via_assistant=via_assistant,
         )
         attachment.file.save(attachment.original_name, upload, save=False)
         attachment.save()
-        _record(task, user, added=attachment.original_name)
+        _record(task, user, added=attachment.original_name, via_assistant=via_assistant)
     return ""
 
 
@@ -249,6 +258,7 @@ def ticket_attachments(user, task):
             "size_label": filesizeformat(attachment.size),
             "can_delete": user.pk in (attachment.uploaded_by_id, task.user_id),
             "uploader": display_name(attachment.uploaded_by) if attachment.uploaded_by_id else "",
+            "via_assistant": attachment.via_assistant,
         }
         for attachment in task.attachments.select_related("uploaded_by__profile")
     ]

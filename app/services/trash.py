@@ -341,6 +341,15 @@ def _restorable(user, item, deserialized):
     # A linked note may be gone or unshared since; such a link is dropped, not restored.
     notes = readable_note_ids(user, (getattr(entry.object, "note_id", None) for entry in deserialized))
 
+    # Pictures shown under a comment that does not come back stay as plain attachments.
+    comments = {
+        entry.object.pk
+        for entry in deserialized
+        if isinstance(entry.object, TaskComment)
+        and entry.object.task_id in root_ids
+        and entry.object.author_id in people
+    }
+
     kept = []
     for entry in deserialized:
         obj = entry.object
@@ -396,6 +405,7 @@ def _restorable(user, item, deserialized):
             obj.actor_id = obj.actor_id if obj.actor_id in people else None
         elif isinstance(obj, TicketAttachment):
             obj.uploaded_by_id = obj.uploaded_by_id if obj.uploaded_by_id in people else None
+            obj.comment_id = obj.comment_id if obj.comment_id in comments else None
         elif isinstance(obj, CalendarEventAttendee):
             obj.invited_by_id = obj.invited_by_id if obj.invited_by_id in people else None
         kept.append(entry)

@@ -5336,6 +5336,15 @@ a.tickets-project-card-head {
   object-position: top left;
 }
 
+.ticket-comment-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 240px));
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .ticket-attachment-icon {
   display: grid;
   width: 36px;
