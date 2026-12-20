@@ -1438,6 +1438,9 @@ def toggle_comment_reaction(user, task, comment_id, emoji):
     return reacted, comment_reactions_summary(reactions, user)
 
 
+ACTIVITY_TABS = ("all", "comments", "history", "time")
+
+
 def ticket_page_context(user, task, *, activity="comments"):
     """Everything the ticket page shows on top of ticket_context: people, labels, subtask progress,
     and the activity tab (comments, history or the user's own tracked time)."""
@@ -1492,7 +1495,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         ),
         archived_label=format_user_datetime(task.archived_at, user) if task.archived_at else "",
         link_choices=LINK_CHOICES,
-        activity=activity if activity in ("comments", "history", "time") else "comments",
+        activity=activity if activity in ACTIVITY_TABS else "comments",
         card=ticket_card(task, user, now),
         reporter=_person(task.user),
         worker=_person(task.assignee) if task.assignee_id else None,
@@ -1509,6 +1512,7 @@ def ticket_page_context(user, task, *, activity="comments"):
                 "author": _person(comment.author),
                 "time_label": format_user_datetime(comment.created_at, user),
                 "is_own": comment.author_id == user.pk,
+                "at": comment.created_at,
                 "reactions": comment_reactions_summary(comment.reactions.all(), user),
             }
             for comment in comments
@@ -1518,6 +1522,7 @@ def ticket_page_context(user, task, *, activity="comments"):
                 "actor": _person(event.actor) if event.actor else None,
                 "via_assistant": event.via_assistant,
                 "via_github": event.via_github,
+                "at": event.created_at,
                 "time_label": format_user_datetime(event.created_at, user),
                 "text": line[0],
                 "old": line[1],
@@ -1540,6 +1545,12 @@ def ticket_page_context(user, task, *, activity="comments"):
         event_count=len(events),
         dev=dev_items_context(task),
         dev_repository=getattr(task.task_list, "repository", None) if task.task_list_id else None,
+    )
+    # "Alle" (LUNORA-135): comments and history in one timeline, oldest first like the comments.
+    context["activity_items"] = sorted(
+        [{"comment": item, "at": item["at"]} for item in context["comment_items"]]
+        + [{"event": item, "at": item["at"]} for item in context["history"]],
+        key=lambda entry: entry["at"],
     )
     return context
 

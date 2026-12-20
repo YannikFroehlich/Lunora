@@ -1,0 +1,7 @@
+<li>
+    {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% elif item.via_github %}<span class="ticket-avatar is-ghost" aria-hidden="true"><i class="fa-brands fa-github"></i></span>{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
+    <div>
+        <p><strong>{% if item.via_github and not item.actor %}GitHub{% else %}{{ item.actor.name|default:"Jemand" }}{% endif %}</strong> {{ item.text }}{% if item.old or item.new %}: <span class="ticket-feed-old">{{ item.old }}</span> <i class="fa-solid fa-arrow-right" aria-label="zu"></i> <span>{{ item.new }}</span>{% endif %}</p>
+        <small class="ticket-muted">{{ item.time_label }}{% if item.via_assistant %} · über KI-Assistent{% endif %}</small>
+    </div>
+</li>

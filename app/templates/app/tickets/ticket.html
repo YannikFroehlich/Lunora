@@ -353,22 +353,17 @@
 
         <section class="tickets-panel ticket-activity" id="ticket-activity" aria-label="Aktivität" data-soft-region>
             <nav class="ticket-tabs" aria-label="Aktivität">
-                <a href="?activity=comments#ticket-activity" data-soft-link {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>
-                <a href="?activity=history#ticket-activity" data-soft-link {% if activity == "history" %}aria-current="page"{% endif %}>Verlauf <small>{{ event_count }}</small></a>
-                <a href="?activity=time#ticket-activity" data-soft-link {% if activity == "time" %}aria-current="page"{% endif %}>Zeit {% if time_total %}<small>{{ time_total }}</small>{% endif %}</a>
+                <a href="?activity=all#ticket-activity" data-soft-link data-activity-tab="all" {% if activity == "all" %}aria-current="page"{% endif %}>Alle</a>
+                <a href="?activity=comments#ticket-activity" data-soft-link data-activity-tab="comments" {% if activity == "comments" %}aria-current="page"{% endif %}>Kommentare <small>{{ comment_count }}</small></a>
+                <a href="?activity=history#ticket-activity" data-soft-link data-activity-tab="history" {% if activity == "history" %}aria-current="page"{% endif %}>Verlauf <small>{{ event_count }}</small></a>
+                <a href="?activity=time#ticket-activity" data-soft-link data-activity-tab="time" {% if activity == "time" %}aria-current="page"{% endif %}>Zeit {% if time_total %}<small>{{ time_total }}</small>{% endif %}</a>
             </nav>
 
             {% if activity == "history" %}
             {% if history %}
             <ol class="ticket-feed">
                 {% for item in history %}
-                <li>
-                    {% if item.actor %}{% include "app/tickets/partials/avatar.html" with person=item.actor %}{% elif item.via_github %}<span class="ticket-avatar is-ghost" aria-hidden="true"><i class="fa-brands fa-github"></i></span>{% else %}<span class="ticket-avatar is-ghost" aria-hidden="true">?</span>{% endif %}
-                    <div>
-                        <p><strong>{% if item.via_github and not item.actor %}GitHub{% else %}{{ item.actor.name|default:"Jemand" }}{% endif %}</strong> {{ item.text }}{% if item.old or item.new %}: <span class="ticket-feed-old">{{ item.old }}</span> <i class="fa-solid fa-arrow-right" aria-label="zu"></i> <span>{{ item.new }}</span>{% endif %}</p>
-                        <small class="ticket-muted">{{ item.time_label }}{% if item.via_assistant %} · über KI-Assistent{% endif %}</small>
-                    </div>
-                </li>
+                {% include "app/tickets/partials/ticket_history_item.html" %}
                 {% endfor %}
             </ol>
             {% else %}
@@ -397,83 +392,31 @@
 
             {% else %}
             {% if can_comment %}
-            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}">
+            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}" data-comment-new>
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="task_comment">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
-                <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
+                <input type="hidden" name="return_to" value="{{ request.path }}?activity={{ activity }}#ticket-activity">
                 <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
                     <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required placeholder="Kommentar schreiben … (@benutzername zum Erwähnen)" aria-label="Kommentar schreiben" data-ticket-mentions></textarea>
                 </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
             {% endif %}
-            {% if comment_items %}
+            {% if activity == "all" %}
+            {% if activity_items %}
+            <ol class="ticket-feed">
+                {% for entry in activity_items %}
+                {% if entry.comment %}{% include "app/tickets/partials/ticket_comment_item.html" with item=entry.comment %}{% else %}{% include "app/tickets/partials/ticket_history_item.html" with item=entry.event %}{% endif %}
+                {% endfor %}
+            </ol>
+            {% else %}
+            <p class="ticket-muted">Noch keine Aktivität.</p>
+            {% endif %}
+            {% elif comment_items %}
             <ol class="ticket-feed">
                 {% for item in comment_items %}
-                <li>
-                    {% include "app/tickets/partials/avatar.html" with person=item.author %}
-                    <div>
-                        <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
-                        <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
-                        <div
-                            class="ticket-comment-reactions"
-                            data-comment-reactions
-                            data-react-url="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}"
-                        >
-                            <div class="ticket-reaction-list" data-reaction-list>
-                                {% for r in item.reactions %}
-                                <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
-                                    {% csrf_token %}
-                                    <input type="hidden" name="emoji" value="{{ r.emoji }}">
-                                    <button
-                                        class="ticket-reaction-chip{% if r.reacted %} is-active{% endif %}"
-                                        type="submit"
-                                        title="{{ r.names }}"
-                                        aria-label="{{ r.emoji }} ({{ r.count }}): {{ r.names }}"
-                                        aria-pressed="{% if r.reacted %}true{% else %}false{% endif %}"
-                                    >
-                                        <span>{{ r.emoji }}</span>
-                                        <small>{{ r.count }}</small>
-                                    </button>
-                                </form>
-                                {% endfor %}
-                            </div>
-                            <details class="ticket-reaction-picker">
-                                <summary class="ticket-reaction-add" title="Reaktion hinzufügen" aria-label="Reaktion hinzufügen">
-                                    <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
-                                </summary>
-                                <div class="ticket-reaction-popover" role="group" aria-label="Reaktion auswählen">
-                                    {% for emoji in reaction_emojis %}
-                                    <form class="ticket-reaction-form" method="post" action="{% url 'ticket_comment_reaction' ticket.key item.comment.pk %}" data-no-soft>
-                                        {% csrf_token %}
-                                        <input type="hidden" name="emoji" value="{{ emoji }}">
-                                        <button class="ticket-reaction-option" type="submit" aria-label="Mit {{ emoji }} reagieren">{{ emoji }}</button>
-                                    </form>
-                                    {% endfor %}
-                                </div>
-                            </details>
-                        </div>
-                        {% if item.is_own %}
-                        <details class="ticket-comment-manage disclosure disclosure--compact">
-                            <summary>Bearbeiten</summary>
-                            <form class="ticket-comment-form" method="post" action="{% url 'tasks' %}">
-                                {% csrf_token %}
-                                <input type="hidden" name="form_name" value="task_comment_edit">
-                                <input type="hidden" name="comment_id" value="{{ item.comment.pk }}">
-                                <input type="hidden" name="return_to" value="{{ request.path }}#ticket-activity">
-                                <div class="md-field" data-markdown-field data-preview-url="{% url 'ticket_markdown_preview' %}">
-                                    <textarea class="yf-textarea" name="body" rows="2" maxlength="2000" required aria-label="Kommentar bearbeiten" id="ticket-comment-body-{{ item.comment.pk }}" data-ticket-mentions>{{ item.comment.body }}</textarea>
-                                </div>
-                                <div class="ticket-comment-actions">
-                                    <button class="primary-button is-compact" type="submit">Speichern</button>
-                                    <button class="ghost-button is-compact" type="submit" name="form_name" value="task_comment_delete" formnovalidate data-confirm="Kommentar löschen?"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
-                                </div>
-                            </form>
-                        </details>
-                        {% endif %}
-                    </div>
-                </li>
+                {% include "app/tickets/partials/ticket_comment_item.html" %}
                 {% endfor %}
             </ol>
             {% endif %}

@@ -3020,3 +3020,45 @@ document.addEventListener("change", (event) => {
     sync();
   });
 })();
+
+// Ticket activity (LUNORA-135): the chosen tab (Alle/Kommentare/Verlauf/Zeit) is remembered, and
+// "Zitieren" puts a comment as a Markdown quote into the comment field.
+(() => {
+  const storageKey = "lunora-ticket-activity";
+  const restore = () => {
+    if (new URLSearchParams(window.location.search).has("activity")) return;
+    let saved;
+    try {
+      saved = localStorage.getItem(storageKey);
+    } catch {
+      return;
+    }
+    const tab = saved && document.querySelector(`#ticket-activity [data-activity-tab="${CSS.escape(saved)}"]`);
+    if (tab && tab.getAttribute("aria-current") !== "page") tab.click();
+  };
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest?.("#ticket-activity [data-activity-tab]");
+    if (tab) {
+      try {
+        localStorage.setItem(storageKey, tab.dataset.activityTab);
+      } catch {
+        // Private mode: the choice just isn't kept.
+      }
+      return;
+    }
+    const quote = event.target.closest?.("[data-comment-quote]");
+    if (!quote) return;
+    const field = document.querySelector("#ticket-activity [data-comment-new] textarea[name=body]");
+    if (!field) return;
+    const lines = quote.dataset.commentQuote.split("\n").map((line) => `> ${line}`.trimEnd());
+    const text = `> **${quote.dataset.quoteAuthor}:**\n${lines.join("\n")}\n\n`;
+    const before = field.value.trimEnd();
+    field.value = (before ? `${before}\n\n` : "") + text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  restore();
+  document.addEventListener("lunora:soft-page", restore);
+})();
