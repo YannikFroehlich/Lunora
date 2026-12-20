@@ -287,17 +287,9 @@
                 <select class="yf-select is-auto" name="link_kind" aria-label="Art der Verknüpfung">
                     {% for value, name in link_choices %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
                 </select>
-                <div class="ticket-link-combobox" data-link-combobox>
+                <div class="ticket-link-combobox" data-link-combobox data-link-source="{% url 'ticket_link_candidates' ticket.key %}">
                     <input class="yf-input" type="text" name="link_key" maxlength="40" required placeholder="Schlüssel oder Titel, z. B. {{ ticket.task_list.key }}-1" aria-label="Verknüpftes Ticket" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ticket-link-listbox" aria-autocomplete="list" data-link-combobox-input>
                     <ul class="ticket-link-listbox" id="ticket-link-listbox" role="listbox" aria-label="Ticket-Vorschläge" hidden data-link-listbox>
-                        {% for other in link_candidates %}
-                        <li class="ticket-link-option" id="ticket-link-opt-{{ other.pk }}" role="option" aria-selected="false" data-link-option="{{ other.key }}" data-search-text="{{ other.key }} {{ other.title }}">
-                            {% include "app/tickets/partials/kind_icon.html" with kind=other.display_kind label=other.kind_label %}
-                            <strong class="ticket-link-opt-key">{{ other.key }}</strong>
-                            <span class="ticket-link-opt-title">{{ other.title }}</span>
-                            <span class="ticket-status-dot is-{{ other.status }}" title="{{ other.get_stage_display }}" aria-hidden="true"></span>
-                        </li>
-                        {% endfor %}
                         <li class="ticket-link-empty ticket-muted" data-link-empty hidden>Kein passendes Ticket gefunden.</li>
                     </ul>
                 </div>

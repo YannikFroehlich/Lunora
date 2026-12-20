@@ -380,11 +380,17 @@ class TicketPageTests(TestCase):
 
         page = self.client.get(f"/browse/{ticket.key}/")
         self.assertContains(page, 'aria-controls="ticket-link-listbox"')
+        # The options are fetched on first focus, not rendered with the page (LUNORA-162).
+        self.assertNotContains(page, "data-link-option=")
+        self.assertContains(page, f'data-link-source="/browse/{ticket.key}/link-candidates/"')
+        page = self.client.get(f"/browse/{ticket.key}/link-candidates/")
         self.assertContains(page, f'data-link-option="{other.key}"')
         self.assertContains(page, "Vorschlag")
         self.assertNotContains(page, f'data-link-option="{ticket.key}"')
         self.assertNotContains(page, f'data-link-option="{linked.key}"')
         self.assertNotContains(page, "Geheimes")
+        secret = Task.objects.get(title="Geheimes")
+        self.assertEqual(self.client.get(f"/browse/{secret.key}/link-candidates/").status_code, 404)
 
     def test_ticket_page_regions_update_in_place(self):
         page = self.client.get("/browse/LUNORA-1/")
@@ -2364,6 +2370,7 @@ class SprintAndArchiveTests(TestCase):
         self.assertNotIn("<datalist", html)
         self.assertIn('role="combobox"', html)
         self.assertIn('id="ticket-link-listbox"', html)
+        html = self.client.get(f"/browse/{ticket.key}/link-candidates/").content.decode()
         self.assertIn(f'data-link-option="{same_proj_ticket.key}"', html)
         self.assertIn(f'data-link-option="{other_proj_ticket.key}"', html)
         self.assertNotIn(f'data-link-option="{archived_ticket.key}"', html)
