@@ -404,6 +404,15 @@
                 </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
+            {% if can_summarize and comment_items %}
+            <form method="post" action="{% url 'tasks' %}" class="ticket-summary-form">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_summarize">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}?activity={{ activity }}#ticket-activity">
+                <button class="ghost-button is-compact" type="submit" title="Ziel, Entscheidungen und offene Punkte als Kommentar zusammenfassen (Cloudflare Workers AI)"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Mit KI zusammenfassen</button>
+            </form>
+            {% endif %}
             {% endif %}
             {% if activity == "all" %}
             {% if activity_items %}

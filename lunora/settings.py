@@ -474,6 +474,13 @@ LUNORA_MCP_CLIENT_IDS = env_list("LUNORA_MCP_CLIENT_IDS")
 LUNORA_EBAY_CLIENT_ID = os.getenv("LUNORA_EBAY_CLIENT_ID", "").strip()
 LUNORA_EBAY_CLIENT_SECRET = os.getenv("LUNORA_EBAY_CLIENT_SECRET", "").strip()
 
+# Cloudflare Workers AI (app/services/ticket_summary.py) for the on-demand ticket summary (LUNORA-172).
+# Free daily allocation; without account ID and API token ("Workers AI" token) the button stays hidden.
+CLOUDFLARE_AI_ACCOUNT_ID = os.getenv("CLOUDFLARE_AI_ACCOUNT_ID", "").strip()
+CLOUDFLARE_AI_API_TOKEN = os.getenv("CLOUDFLARE_AI_API_TOKEN", "").strip()
+CLOUDFLARE_AI_MODEL = os.getenv("CLOUDFLARE_AI_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast").strip()
+CLOUDFLARE_AI_TIMEOUT = env_int("CLOUDFLARE_AI_TIMEOUT", 30)
+
 # Google Calendar OAuth2 (app/services/google_calendar.py): lets users connect their Google
 # account to create events directly in writable Google calendars from Lunora.
 GOOGLE_CALENDAR_CLIENT_ID = os.getenv("GOOGLE_CALENDAR_CLIENT_ID", "").strip()

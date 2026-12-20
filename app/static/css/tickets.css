@@ -6674,3 +6674,8 @@ tr[data-backlog-row].is-drawer-active {
     margin-top: 6px;
   }
 }
+
+/* "Mit KI zusammenfassen" under the comment form (LUNORA-172) */
+.ticket-summary-form {
+  margin-top: 8px;
+}
