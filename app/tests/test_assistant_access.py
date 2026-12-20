@@ -769,9 +769,9 @@ class AssistantTaskTests(TestCase):
             recurrence_rule="DAILY",
             email_notified_at=timezone.now(),
         )
-        self.call("task_update", task_id=task.pk, due="2026-12-20", repeat="none")
+        self.call("task_update", task_id=task.pk, due="2099-12-20", repeat="none")
         task.refresh_from_db()
-        self.assertEqual(task.due_at, datetime(2026, 12, 20, 8, 0, tzinfo=UTC))
+        self.assertEqual(task.due_at, datetime(2099, 12, 20, 8, 0, tzinfo=UTC))
         self.assertIsNone(task.email_notified_at)
         self.assertEqual(task.recurrence_rule, "none")
 

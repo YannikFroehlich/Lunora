@@ -5433,6 +5433,18 @@ a.tickets-project-card-head {
   gap: 8px;
 }
 
+/* Description templates per kind (LUNORA-163) */
+.project-templates-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.project-templates-form > .primary-button {
+  justify-self: start;
+}
+
 .project-component-form > .yf-input {
   flex: 1 1 180px;
   min-width: 0;
@@ -6661,4 +6673,9 @@ tr[data-backlog-row].is-drawer-active {
   .ticket-drawer-details dt:not(:first-of-type) {
     margin-top: 6px;
   }
+}
+
+/* "Mit KI zusammenfassen" under the comment form (LUNORA-172) */
+.ticket-summary-form {
+  margin-top: 8px;
 }

@@ -881,6 +881,9 @@ class TaskList(models.Model):
         upload_to=project_image_upload_to, blank=True, validators=[validate_project_image_file]
     )
     position = models.PositiveIntegerField(default=0)
+    # Description templates per ticket kind (LUNORA-163), e.g. {"bug": "..."}. A kind missing here uses
+    # DEFAULT_DESCRIPTION_TEMPLATES in app/services/tickets.py; an empty string switches it off.
+    description_templates = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1335,11 +1338,22 @@ class TicketEvent(models.Model):
 
 
 class TicketLink(models.Model):
-    """A link between two tickets: ``from_task`` blocks ``to_task``, or the two are related."""
+    """A link between two tickets, read from ``from_task``: it blocks, duplicates, causes or is a clone
+    of ``to_task``, or the two are related (LUNORA-166). Labels for both sides: LINK_KINDS in
+    app/services/tickets.py."""
 
     KIND_BLOCKS = "blocks"
     KIND_RELATES = "relates"
-    KIND_CHOICES = [(KIND_BLOCKS, "blockiert"), (KIND_RELATES, "hängt zusammen mit")]
+    KIND_DUPLICATES = "duplicates"
+    KIND_CAUSES = "causes"
+    KIND_CLONES = "clones"
+    KIND_CHOICES = [
+        (KIND_BLOCKS, "blockiert"),
+        (KIND_RELATES, "hängt zusammen mit"),
+        (KIND_DUPLICATES, "ist Duplikat von"),
+        (KIND_CAUSES, "verursacht"),
+        (KIND_CLONES, "ist Klon von"),
+    ]
 
     from_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_out")
     to_task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="links_in")

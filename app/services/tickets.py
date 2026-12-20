@@ -34,7 +34,13 @@ from app.models import (
     TicketStar,
 )
 from app.services.github_integration import card_pull, dev_items_context, with_pulls
-from app.services.notes import display_name, note_title, readable_note_ids
+from app.services.notes import (
+    display_name,
+    fill_placeholders,
+    note_title,
+    readable_note_ids,
+    template_placeholders,
+)
 from app.services.tasks import (
     TICKET_KEY_PATTERN,
     TRACKED_FIELDS,
@@ -49,6 +55,7 @@ from app.services.ticket_markdown import (
     visible_mention_map,
     visible_ticket_map,
 )
+from app.services.ticket_summary import summary_enabled
 from app.services.ticket_watchers import is_watching, watcher_people
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
@@ -1504,6 +1511,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
         can_comment=True,
+        can_summarize=summary_enabled(),
         reaction_emojis=COMMENT_REACTION_EMOJIS,
         comment_items=[
             {
@@ -1557,12 +1565,55 @@ def ticket_page_context(user, task, *, activity="comments"):
     return context
 
 
+DEFAULT_DESCRIPTION_TEMPLATES = {
+    Task.KIND_BUG: (
+        "**Schritte zum Reproduzieren**\n1. \n\n**Erwartet**\n\n\n**Tatsächlich**\n\n\n**Umgebung**\n"
+    ),
+    Task.KIND_STORY: "Als … möchte ich … damit …\n\n**Akzeptanzkriterien**\n- [ ] …\n",
+}
+MAX_DESCRIPTION_TEMPLATE_LENGTH = 5000
+
+
+def description_templates(project):
+    """The description template per ticket kind of a project (LUNORA-163); "" means none.
+    ``project=None`` (the inbox) gets the defaults."""
+    own = project.description_templates if project is not None else {}
+    return {
+        kind: own.get(kind, DEFAULT_DESCRIPTION_TEMPLATES.get(kind, "")) for kind, _label in Task.KIND_CHOICES
+    }
+
+
+def save_description_templates(user, project_id, values):
+    """Store the owner's templates for one project; ``values`` maps kind to text."""
+    project = TaskList.objects.get(owner=user, pk=project_id if str(project_id).isdigit() else 0)
+    templates = {}
+    for kind, label in Task.KIND_CHOICES:
+        text = (values.get(kind) or "").replace("\r\n", "\n").strip()
+        if len(text) > MAX_DESCRIPTION_TEMPLATE_LENGTH:
+            raise ValidationError(
+                f"Die Vorlage für {label} ist zu lang (höchstens {MAX_DESCRIPTION_TEMPLATE_LENGTH} Zeichen)."
+            )
+        templates[kind] = f"{text}\n" if text else ""
+    project.description_templates = templates
+    project.save(update_fields=["description_templates"])
+    return project
+
+
 def ticket_form_data(user):
     """For the create and edit dialogs: the next key per project and each epic's project, so the
-    dialog can say "Wird LUNORA-157" and offer only the chosen project's epics."""
+    dialog can say "Wird LUNORA-157" and offer only the chosen project's epics. Also the description
+    template per project and kind with {{datum}} & co. filled in (LUNORA-163), "" for the inbox."""
     projects = TaskList.objects.filter(owner=user)
     epics = Task.objects.filter(user=user, kind=Task.KIND_EPIC, task_list__isnull=False, is_done=False)
+    values = template_placeholders(user)
+
+    def filled(project):
+        return {
+            kind: fill_placeholders(text, values) for kind, text in description_templates(project).items()
+        }
+
     return {
+        "description_templates": {"": filled(None)} | {project.pk: filled(project) for project in projects},
         "next_keys": {project.pk: f"{project.key}-{project.next_number}" for project in projects},
         "epic_projects": dict(epics.values_list("pk", "task_list_id")),
         "component_projects": dict(
@@ -2151,12 +2202,33 @@ def project_overview_extras(user, project, overview):
     return overview
 
 
-# What the "Verknüpfen" form offers on a ticket: (value, label). "blocked_by" is stored the other way round.
+# Each link kind as read from its two ends (LUNORA-166): (from_task's label, to_task's label).
+LINK_KINDS = {
+    TicketLink.KIND_BLOCKS: ("blockiert", "wird blockiert von"),
+    TicketLink.KIND_DUPLICATES: ("ist Duplikat von", "hat Duplikat"),
+    TicketLink.KIND_CAUSES: ("verursacht", "wird verursacht von"),
+    TicketLink.KIND_CLONES: ("ist Klon von", "wurde geklont als"),
+    TicketLink.KIND_RELATES: ("hängt zusammen mit", "hängt zusammen mit"),
+}
+# What the "Verknüpfen" form (and the assistant) offers: value -> (stored kind, reversed?, label).
+# The "_by" values are stored the other way round. Clones are linked by copying, not by hand.
+LINK_OPTIONS = {
+    "blocks": (TicketLink.KIND_BLOCKS, False),
+    "blocked_by": (TicketLink.KIND_BLOCKS, True),
+    "duplicates": (TicketLink.KIND_DUPLICATES, False),
+    "duplicated_by": (TicketLink.KIND_DUPLICATES, True),
+    "causes": (TicketLink.KIND_CAUSES, False),
+    "caused_by": (TicketLink.KIND_CAUSES, True),
+    TicketLink.KIND_RELATES: (TicketLink.KIND_RELATES, False),
+}
 LINK_CHOICES = [
-    ("blocks", "blockiert"),
-    ("blocked_by", "wird blockiert von"),
-    (TicketLink.KIND_RELATES, "hängt zusammen mit"),
+    (value, LINK_KINDS[kind][1 if reverse else 0]) for value, (kind, reverse) in LINK_OPTIONS.items()
 ]
+
+
+def link_label(link, task):
+    """How ``link`` reads from ``task``'s side."""
+    return LINK_KINDS[link.kind][0 if link.from_task_id == task.pk else 1]
 
 
 LINK_CANDIDATES_MAX = 200
@@ -2185,22 +2257,25 @@ def ticket_links(task):
     """The ticket's links as seen from it: label, the other ticket, and whether that one still blocks it."""
     links = []
     for link in task.links_out.select_related("to_task__task_list"):
-        label = "blockiert" if link.kind == TicketLink.KIND_BLOCKS else "hängt zusammen mit"
-        links.append({"link": link, "label": label, "other": link.to_task, "blocks_this": False})
+        links.append(
+            {"link": link, "label": link_label(link, task), "other": link.to_task, "blocks_this": False}
+        )
     for link in task.links_in.select_related("from_task__task_list"):
-        blocks = link.kind == TicketLink.KIND_BLOCKS
         links.append(
             {
                 "link": link,
-                "label": "wird blockiert von" if blocks else "hängt zusammen mit",
+                "label": link_label(link, task),
                 "other": link.from_task,
-                "blocks_this": blocks and not link.from_task.is_done,
+                "blocks_this": link.kind == TicketLink.KIND_BLOCKS and not link.from_task.is_done,
             }
         )
     names = dict(Task.STATUS_CHOICES)
     for item in links:
         item["status_name"] = names[item["other"].status]
-    order = {name: index for index, (_value, name) in enumerate(LINK_CHOICES)}
+    # Grouped by label in the order of LINK_KINDS, so "blockiert" comes before "hängt zusammen mit".
+    order = {
+        name: index for index, name in enumerate(label for pair in LINK_KINDS.values() for label in pair)
+    }
     return sorted(links, key=lambda item: (order[item["label"]], item["other"].key))
 
 
@@ -2290,8 +2365,8 @@ def add_ticket_link(user, task_id, kind, key, *, via_assistant=False):
     labels = dict(LINK_CHOICES)
     if kind not in labels:
         return "Unbekannte Art der Verknüpfung."
-    source, target = (other, task) if kind == "blocked_by" else (task, other)
-    stored = TicketLink.KIND_RELATES if kind == TicketLink.KIND_RELATES else TicketLink.KIND_BLOCKS
+    stored, reverse = LINK_OPTIONS[kind]
+    source, target = (other, task) if reverse else (task, other)
     if TicketLink.objects.filter(
         Q(from_task=task, to_task=other) | Q(from_task=other, to_task=task)
     ).exists():
@@ -2317,9 +2392,7 @@ def delete_ticket_link(user, link_id, *, via_assistant=False):
         if link.from_task.user_id == user.pk
         else (link.to_task, link.from_task)
     )
-    label = "hängt zusammen mit"
-    if link.kind == TicketLink.KIND_BLOCKS:
-        label = "blockiert" if task.pk == link.from_task_id else "wird blockiert von"
+    label = link_label(link, task)
     link.delete()
     _record_link(task, user, removed=f"{label} {other.key}", via_assistant=via_assistant)
     return True

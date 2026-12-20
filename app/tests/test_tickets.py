@@ -1485,6 +1485,40 @@ class TicketLinkTests(TestCase):
             },
         )
 
+    def test_duplicate_and_cause_links_read_from_both_sides(self):
+        """LUNORA-166: more link kinds, each with its own label on either ticket."""
+        self._link(self.second, "duplicates", "LUNORA-1")
+        third = Task.objects.create(user=self.user, title="Bug", task_list=self.project)
+        self._link(third, "caused_by", "LUNORA-1")
+        labels = [
+            (item["label"], item["other"].key)
+            for item in self.client.get("/browse/LUNORA-1/").context["links"]
+        ]
+        self.assertEqual(labels, [("hat Duplikat", "LUNORA-2"), ("verursacht", "LUNORA-3")])
+        self.assertEqual(
+            [item["label"] for item in self.client.get("/browse/LUNORA-2/").context["links"]],
+            ["ist Duplikat von"],
+        )
+
+    def test_closing_a_duplicate_sets_the_resolution(self):
+        self._link(self.second, "duplicates", "LUNORA-1")
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": self.second.pk, "status": "done"})
+        self.second.refresh_from_db()
+        self.assertEqual(self.second.resolution, Task.RESOLUTION_DUPLICATE)
+        self.assertTrue(self.second.events.filter(field="resolution").exists())
+        self.client.post("/tasks/", {"form_name": "task_status", "task_id": self.first.pk, "status": "done"})
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.resolution, "")
+
+    def test_copy_links_the_clone_to_its_original(self):
+        from app.services.tasks import duplicate_ticket
+
+        clone = duplicate_ticket(self.user, self.first.pk)
+        link = TicketLink.objects.get()
+        self.assertEqual((link.from_task, link.to_task, link.kind), (clone, self.first, "clones"))
+        labels = [item["label"] for item in self.client.get("/browse/LUNORA-1/").context["links"]]
+        self.assertEqual(labels, ["wurde geklont als"])
+
     def test_blocked_by_link_shows_on_both_tickets_and_board(self):
         self.assertRedirects(self._link(self.second, "blocked_by", "lunora-1"), "/browse/LUNORA-1/")
         link = TicketLink.objects.get()
@@ -3857,3 +3891,66 @@ class TicketCreationUxTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "ticket-drawer-details-card")
         self.assertContains(res, 'class="ticket-drawer-details"')
+
+
+class DescriptionTemplateTests(TestCase):
+    """LUNORA-163: description templates per project and ticket kind."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
+        self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        self.client.force_login(self.user)
+
+    def form_templates(self):
+        response = self.client.get("/tickets/?project=LUNORA")
+        return response.context["ticket_form_data"]["description_templates"]
+
+    def test_defaults_for_bug_and_story_and_none_for_tasks(self):
+        templates = self.form_templates()
+        self.assertIn("**Schritte zum Reproduzieren**", templates[self.project.pk]["bug"])
+        self.assertIn("**Akzeptanzkriterien**", templates[self.project.pk]["story"])
+        self.assertEqual(templates[self.project.pk]["task"], "")
+        self.assertIn("**Erwartet**", templates[""]["bug"])
+
+    def test_owner_saves_templates_with_placeholders_and_can_switch_one_off(self):
+        response = self.client.post(
+            "/tasks/",
+            {
+                "form_name": "project_templates_save",
+                "task_list_id": self.project.pk,
+                "template_task": "Woche {{kw}}/{{jahr}}\r\n",
+                "template_bug": "",
+                "template_story": "Story",
+                "template_epic": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates["task"], "Woche {{kw}}/{{jahr}}\n")
+        templates = self.form_templates()[self.project.pk]
+        now = timezone.localtime()
+        self.assertEqual(templates["task"], f"Woche {now.isocalendar().week}/{now.year}\n")
+        self.assertEqual(templates["bug"], "")
+        self.assertEqual(templates["story"], "Story\n")
+        self.assertContains(self.client.get("/tickets/LUNORA/"), "Beschreibungsvorlagen")
+
+    def test_others_cannot_change_a_project_and_long_templates_are_refused(self):
+        self.client.force_login(self.bob)
+        self.client.post(
+            "/tasks/",
+            {"form_name": "project_templates_save", "task_list_id": self.project.pk, "template_bug": "x"},
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates, {})
+        self.client.force_login(self.user)
+        self.client.post(
+            "/tasks/",
+            {
+                "form_name": "project_templates_save",
+                "task_list_id": self.project.pk,
+                "template_bug": "x" * 5001,
+            },
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.description_templates, {})

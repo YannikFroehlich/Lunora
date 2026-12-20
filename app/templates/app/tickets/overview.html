@@ -174,6 +174,28 @@
     {% endif %}
 </section>
 
+{% if description_templates %}
+<section class="tickets-panel" aria-labelledby="templates-title">
+    <details class="disclosure">
+        <summary><h2 id="templates-title">Beschreibungsvorlagen</h2></summary>
+        <p class="ticket-muted">Neue Tickets dieses Projekts starten je nach Typ mit diesem Text, solange die Beschreibung noch leer ist. Platzhalter: <code>{% templatetag openvariable %}datum{% templatetag closevariable %}</code> <code>{% templatetag openvariable %}wochentag{% templatetag closevariable %}</code> <code>{% templatetag openvariable %}uhrzeit{% templatetag closevariable %}</code> <code>{% templatetag openvariable %}kw{% templatetag closevariable %}</code> <code>{% templatetag openvariable %}jahr{% templatetag closevariable %}</code>. Ein leeres Feld heißt: keine Vorlage.</p>
+        <form method="post" action="{% url 'tasks' %}" class="project-templates-form">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="project_templates_save">
+            <input type="hidden" name="task_list_id" value="{{ project.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.path }}">
+            {% for kind, label, text in description_templates %}
+            <label class="yf-field">
+                <span class="yf-label">{{ label }}</span>
+                <textarea class="yf-textarea" name="template_{{ kind }}" rows="5" maxlength="5000">{{ text }}</textarea>
+            </label>
+            {% endfor %}
+            <button class="primary-button" type="submit">Vorlagen speichern</button>
+        </form>
+    </details>
+</section>
+{% endif %}
+
 <div class="overview-grid">
     <section class="tickets-panel" aria-labelledby="due-title">
         <h2 id="due-title">Bald fällig</h2>

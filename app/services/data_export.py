@@ -62,6 +62,7 @@ from app.models import (
 from app.services.note_markdown import note_markdown_filename, render_note_markdown
 from app.services.notes import display_name
 from app.services.retro import action_done, participant_name, ranked_topics, rating_summary
+from app.services.tickets import link_label
 
 README = """Lunora – Datenexport
 
@@ -468,7 +469,13 @@ def _add_file(archive, name, field_file):
 def _project_rows(user, archive):
     rows = []
     for project in TaskList.objects.filter(owner=user).select_related("repository"):
-        row = {"id": project.pk, "name": project.name, "key": project.key, "color": project.color}
+        row = {
+            "id": project.pk,
+            "name": project.name,
+            "key": project.key,
+            "color": project.color,
+            "description_templates": project.description_templates,
+        }
         row["components"] = [
             {
                 "name": component.name,
@@ -693,11 +700,11 @@ def _tasks(user, archive=None):
                     for item in task.dev_items.all()
                 ],
                 "links": [
-                    {"kind": link.kind, "blocks" if link.kind == "blocks" else "with": link.to_task.key}
+                    {"kind": link.kind, "label": link_label(link, task), "with": link.to_task.key}
                     for link in task.links_out.all()
                 ]
                 + [
-                    {"kind": link.kind, "blocked_by" if link.kind == "blocks" else "with": link.from_task.key}
+                    {"kind": link.kind, "label": link_label(link, task), "with": link.from_task.key}
                     for link in task.links_in.all()
                 ],
             }

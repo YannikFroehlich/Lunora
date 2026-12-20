@@ -60,6 +60,7 @@ from app.services.tasks import (
     visible_tasks,
 )
 from app.services.ticket_files import add_ticket_attachments, delete_ticket_attachment
+from app.services.ticket_summary import summarize_ticket
 from app.services.ticket_watchers import set_watching
 from app.services.tickets import (
     WIP_STAGES,
@@ -77,6 +78,7 @@ from app.services.tickets import (
     own_sprint,
     record_label_change,
     save_component,
+    save_description_templates,
     save_release,
     save_sprint,
     save_ticket_filter,
@@ -474,6 +476,22 @@ def tasks(request):
                     local_return_to(request) or f"{request.get_full_path()}#task-comments-{comment.task_id}"
                 )
         return redirect(request.get_full_path())
+    elif form_name == "ticket_summarize":
+        # LUNORA-172: an AI summary of the ticket, posted as a comment marked as the assistant's.
+        task = (
+            visible_tasks(request.user)
+            .filter(pk=_positive_int(request.POST.get("task_id")), number__isnull=False)
+            .first()
+        )
+        if task is not None:
+            try:
+                summary = summarize_ticket(request.user, task)
+            except ValidationError as error:
+                django_messages.error(request, " ".join(error.messages))
+            else:
+                add_task_comment(request.user, task.pk, summary, via_assistant=True)
+                django_messages.success(request, "Zusammenfassung als Kommentar gespeichert.")
+        return redirect(local_return_to(request) or request.get_full_path())
     elif form_name in ("task_comment_edit", "task_comment_delete"):
         comment_id = request.POST.get("comment_id") or 0
         try:
@@ -648,6 +666,19 @@ def tasks(request):
             django_messages.success(request, f"Komponente „{component.name}“ gespeichert.")
         except (TaskList.DoesNotExist, ProjectComponent.DoesNotExist):
             django_messages.error(request, "Die Komponente ließ sich nicht speichern.")
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
+        return redirect(local_return_to(request) or request.get_full_path())
+    elif form_name == "project_templates_save":
+        try:
+            project = save_description_templates(
+                request.user,
+                request.POST.get("task_list_id"),
+                {kind: request.POST.get(f"template_{kind}") for kind, _label in Task.KIND_CHOICES},
+            )
+            django_messages.success(request, f"Beschreibungsvorlagen für {project.key} gespeichert.")
+        except TaskList.DoesNotExist:
+            pass
         except ValidationError as error:
             django_messages.error(request, " ".join(error.messages))
         return redirect(local_return_to(request) or request.get_full_path())
