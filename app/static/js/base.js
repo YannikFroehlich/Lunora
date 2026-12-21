@@ -307,26 +307,8 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
   }
 });
 
-// Responsive header menu & account dropdown (matching Nexora's yfserver header).
+// Account & notification dropdown coordination (mobile menu toggle is handled by yf-components.js, YFCOMP-5).
 function initSiteHeader() {
-  const header = document.querySelector(".site-header");
-  const toggle = document.getElementById("mobile-menu-toggle");
-  if (header && toggle) {
-    header.classList.add("has-mobile-menu");
-    const setOpen = (open) => {
-      header.classList.toggle("is-menu-open", open);
-      toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", open ? toggle.dataset.closeLabel : toggle.dataset.openLabel);
-    };
-    toggle.addEventListener("click", () => setOpen(!header.classList.contains("is-menu-open")));
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && header.classList.contains("is-menu-open")) {
-        setOpen(false);
-        toggle.focus();
-      }
-    });
-  }
-
   const accountMenu = document.querySelector(".account-menu");
   const notificationMenu = document.querySelector("[data-notification-menu]");
   if (accountMenu) {

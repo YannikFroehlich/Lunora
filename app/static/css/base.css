@@ -213,82 +213,13 @@ button:disabled,
   background: color-mix(in srgb, var(--yf-text) 14%, transparent);
 }
 
-/* Header & footer in the yfserver v2 look (matching Nexora and my.yfserver.de):
-   yfserver. / Lunora on the left, main navigation in the middle, controls and account menu on the right. */
-.site-header,
+/* Footer width matches the shared .yf-header from yf-components.css (YFCOMP-5). */
 .site-footer {
   width: min(1560px, calc(100% - clamp(32px, 6vw, 96px)));
   margin-inline: auto;
 }
 
-.site-header {
-  position: relative;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  min-height: 72px;
-  padding: 6px 0;
-}
-
-.site-header__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.site-header__slash {
-  color: var(--yf-line-2);
-  font-size: var(--text-lg);
-}
-
-.header-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: var(--text-base);
-  letter-spacing: -0.03em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.header-logo__image {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-}
-
-.header-menu {
-  display: contents;
-}
-
-.site-header__nav {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.site-header__nav .yf-nav {
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.site-header__controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.site-header__controls .yf-icon-btn.is-on {
-  background: var(--yf-soft);
-  color: var(--yf-text);
-}
-
-.site-header__controls .yf-icon-btn i {
+.yf-header-controls .yf-icon-btn i {
   font-size: var(--text-md);
 }
 
@@ -379,53 +310,6 @@ button:disabled,
 
 .header-search__option strong {
   font-weight: 650;
-}
-
-.mobile-menu-toggle {
-  display: none;
-}
-
-.mobile-menu-toggle__icon,
-.mobile-menu-toggle__icon::before,
-.mobile-menu-toggle__icon::after {
-  width: 16px;
-  height: 1.5px;
-  border-radius: var(--radius-pill);
-  background: currentColor;
-  transition:
-    transform 0.4s var(--yf-ease),
-    opacity 0.2s ease;
-}
-
-.mobile-menu-toggle__icon {
-  position: relative;
-}
-
-.mobile-menu-toggle__icon::before,
-.mobile-menu-toggle__icon::after {
-  content: "";
-  position: absolute;
-  left: 0;
-}
-
-.mobile-menu-toggle__icon::before {
-  transform: translateY(-5px);
-}
-
-.mobile-menu-toggle__icon::after {
-  transform: translateY(5px);
-}
-
-.site-header.is-menu-open .mobile-menu-toggle__icon {
-  background: transparent;
-}
-
-.site-header.is-menu-open .mobile-menu-toggle__icon::before {
-  transform: rotate(45deg);
-}
-
-.site-header.is-menu-open .mobile-menu-toggle__icon::after {
-  transform: rotate(-45deg);
 }
 
 /* Disclosures. Every <details> except menus (.details-menu: popovers, animated further below)
@@ -2116,59 +2000,10 @@ dialog .glass-panel {
   text-decoration-color: var(--yf-text);
 }
 
-/* Responsive header (matching Nexora's clean collapsible mobile panel). */
+/* Responsive footer & header search (header layout lives in yf-components.css, YFCOMP-5). */
 @media (max-width: 960px) {
-  .site-header,
   .site-footer {
     width: calc(100% - 32px);
-  }
-
-  .site-header {
-    flex-wrap: wrap;
-    gap: 12px;
-    min-height: 64px;
-  }
-
-  .mobile-menu-toggle {
-    display: grid;
-    margin-left: auto;
-  }
-
-  .header-menu {
-    display: grid;
-    flex-basis: 100%;
-    gap: 12px;
-    padding: 12px 14px 14px;
-    border: 1px solid var(--yf-line);
-    border-radius: var(--radius-lg);
-    background: var(--yf-surface);
-    box-shadow: var(--yf-shadow);
-  }
-
-  .site-header.has-mobile-menu .header-menu {
-    display: none;
-  }
-
-  .site-header.has-mobile-menu.is-menu-open .header-menu {
-    display: grid;
-  }
-
-  .site-header__nav {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .site-header__nav .yf-nav {
-    padding: 10px 4px;
-    font-size: var(--text-base);
-  }
-
-  .site-header__controls {
-    flex-wrap: wrap;
-    margin-left: 0;
-    padding-top: 12px;
-    border-top: 1px solid var(--yf-line);
   }
 
   .header-search {

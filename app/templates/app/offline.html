@@ -12,6 +12,7 @@
     <title>Offline • Lunora</title>
     <link rel="preload" href="{% static 'yfserver/fonts/geist-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
+    <link rel="stylesheet" href="{% versioned_static 'yfserver/yf-components.css' %}">
     <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
     <script src="{% versioned_static 'js/offline.js' %}"></script>
     <link rel="icon" type="image/png" sizes="32x32" href="{% app_icon 'favicon-32.png' %}?v=brand-4">
@@ -20,16 +21,16 @@
     <link rel="stylesheet" href="{% versioned_static 'css/offline.css' %}">
 </head>
 <body class="yf-page">
-<header class="site-header">
-    <div class="site-header__brand">
+<header class="yf-header site-header">
+    <div class="yf-header-brand">
         <a class="yf-mark" href="https://my.yfserver.de" title="Alle Apps">yfserver<span>.</span></a>
-        <span class="site-header__slash" aria-hidden="true">/</span>
-        <a class="header-logo" href="{% url 'home' %}" aria-label="Lunora Startseite">
-            <img class="header-logo__image" src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
-            <span class="header-logo__text">Lunora</span>
+        <span class="yf-header-slash" aria-hidden="true">/</span>
+        <a class="yf-header-app" href="{% url 'home' %}" aria-label="Lunora Startseite">
+            <img class="yf-header-app-icon" src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
+            <span class="yf-header-app-name">Lunora</span>
         </a>
     </div>
-    <div class="site-header__controls">
+    <div class="yf-header-controls">
         <button type="button" class="yf-icon-btn" data-yf-theme></button>
     </div>
 </header>

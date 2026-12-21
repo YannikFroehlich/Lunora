@@ -2689,6 +2689,29 @@
     });
   };
 
+  const initHeaders = (root = document) => {
+    selectSelfAndAll(root, '.yf-header').forEach((header) => {
+      if (header.dataset.yfHeaderReady) return;
+      const toggle = header.querySelector('[data-yf-header-toggle]');
+      if (!toggle) return;
+      header.dataset.yfHeaderReady = '1';
+      header.classList.add('has-mobile-menu');
+      const setOpen = (open) => {
+        header.classList.toggle('is-menu-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        const label = open ? toggle.dataset.closeLabel : toggle.dataset.openLabel;
+        if (label) toggle.setAttribute('aria-label', label);
+      };
+      toggle.addEventListener('click', () => setOpen(!header.classList.contains('is-menu-open')));
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && header.classList.contains('is-menu-open')) {
+          setOpen(false);
+          toggle.focus();
+        }
+      });
+    });
+  };
+
   const initComponents = (root = document) => {
     if (activePicker && !activePicker.input?.isConnected) closeActivePicker();
     if (openSelect && !openSelect.trigger.isConnected) openSelect.close();
@@ -2711,6 +2734,7 @@
     initModals(root);
     initNativeDialogs(root);
     initSelects(root);
+    initHeaders(root);
   };
 
   // Auto-Init (YFCOMP-4): Felder, die Skripte oder SPA-Frameworks später einfügen, werden ebenfalls

@@ -72,13 +72,13 @@
 <body class="yf-page" data-page="{{ active_page }}">
 <a class="skip-link" href="#main-content">Zum Inhalt springen</a>
 
-<header class="site-header">
-    <div class="site-header__brand">
+<header class="yf-header site-header">
+    <div class="yf-header-brand">
         <a class="yf-mark" href="https://my.yfserver.de" title="Alle Apps">yfserver<span>.</span></a>
-        <span class="site-header__slash" aria-hidden="true">/</span>
-        <a class="header-logo" href="{% url 'home' %}" aria-label="Lunora Startseite" {% if active_page == 'home' %}aria-current="page"{% endif %}>
-            <img class="header-logo__image" src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
-            <span class="header-logo__text">Lunora</span>
+        <span class="yf-header-slash" aria-hidden="true">/</span>
+        <a class="yf-header-app" href="{% url 'home' %}" aria-label="Lunora Startseite" {% if active_page == 'home' %}aria-current="page"{% endif %}>
+            <img class="yf-header-app-icon" src="{% static 'img/lunora_logo.svg' %}?v=brand-4" alt="" width="22" height="22">
+            <span class="yf-header-app-name">Lunora</span>
         </a>
     </div>
 
@@ -86,18 +86,19 @@
     <button
         type="button"
         id="mobile-menu-toggle"
-        class="mobile-menu-toggle yf-icon-btn"
+        class="yf-header-toggle yf-icon-btn"
+        data-yf-header-toggle
         aria-label="Navigation öffnen"
         aria-controls="header-menu"
         aria-expanded="false"
         data-open-label="Navigation öffnen"
         data-close-label="Navigation schließen"
     >
-        <span class="mobile-menu-toggle__icon" aria-hidden="true"></span>
+        <span class="yf-header-toggle-icon" aria-hidden="true"></span>
     </button>
 
-    <div class="header-menu" id="header-menu">
-        <nav class="site-header__nav" aria-label="Hauptnavigation">
+    <div class="yf-header-menu" id="header-menu">
+        <nav class="yf-header-nav" aria-label="Hauptnavigation">
             <a class="yf-nav{% if active_page == 'home' %} is-on{% endif %}" href="{% url 'home' %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>Dashboard</a>
             {% if feature_flags.notes %}
             <a class="yf-nav{% if active_page == 'notes' %} is-on{% endif %}" href="{% url 'notes' %}" {% if active_page == 'notes' %}aria-current="page"{% endif %}>Notizen</a>
@@ -117,7 +118,7 @@
             {% endif %}
         </nav>
 
-        <div class="site-header__controls">
+        <div class="yf-header-controls">
             {% comment %}The search unfolds in the header; suggestions come from /search/quick/ (base.js).{% endcomment %}
             <div class="header-search" data-header-search data-quick-search-url="{% url 'quick_search' %}">
                 <form class="header-search__form" id="header-search-form" method="get" action="{% url 'global_search' %}" role="search" data-header-search-form>
@@ -180,7 +181,7 @@
         </div>
     </div>
     {% else %}
-    <div class="site-header__controls">
+    <div class="yf-header-controls">
         <button type="button" class="yf-icon-btn" data-yf-theme></button>
         <a class="yf-btn is-inline is-primary account-button" href="{% url 'login' %}">Anmelden</a>
     </div>
