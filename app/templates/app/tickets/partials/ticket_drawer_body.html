@@ -172,6 +172,26 @@
         {% endif %}
     </section>
 
+    <section class="ticket-drawer-section ticket-attachments" aria-label="Anhänge" data-ticket-attachments>
+        <div class="ticket-panel-head">
+            <h3>Anhänge{% if attachments %} <small class="ticket-muted">{{ attachments|length }}</small>{% endif %}</h3>
+        </div>
+        {% if attachments %}
+        {% include "app/tickets/partials/ticket_attachment_list.html" with return_to=drawer_return_to in_drawer=True %}
+        {% endif %}
+        <form class="ticket-attachment-add" method="post" action="{% url 'tasks' %}" enctype="multipart/form-data" data-ticket-attachment-form data-drawer-form data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_attachment_add">
+            <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+            <input type="hidden" name="return_to" value="{{ drawer_return_to }}">
+            <label class="ticket-attachment-drop">
+                <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                <span>Dateien wählen, hierher ziehen oder mit Strg+V einfügen</span>
+                <input class="visually-hidden" type="file" name="attachments" multiple accept="{{ attachment_accept }}" data-submit-on-change>
+            </label>
+        </form>
+    </section>
+
     <section class="ticket-drawer-section" aria-label="Kommentare">
         <div class="ticket-panel-head">
             <h3>Kommentare <small class="ticket-muted">{{ comment_count }}</small></h3>
@@ -194,6 +214,25 @@
                 <div>
                     <p><strong>{{ item.author.name }}</strong> <small class="ticket-muted">{{ item.time_label }}{% if item.comment.via_assistant %} · über KI-Assistent{% endif %}{% if item.comment.edited_at %} · bearbeitet{% endif %}</small></p>
                     <div class="ticket-comment-body ticket-markdown">{{ item.body_html }}</div>
+                    {% with images=item.comment.images.all %}{% if images %}
+                    <ul class="ticket-comment-images">
+                        {% for image in images %}
+                        <li>
+                            <a class="ticket-attachment-preview"
+                               href="{% url 'ticket_attachment' image.file_id 'inline' %}"
+                               target="_blank"
+                               rel="noopener"
+                               data-lightbox-trigger
+                               data-lightbox-src="{% url 'ticket_attachment' image.file_id 'inline' %}"
+                               data-lightbox-download="{% url 'ticket_attachment' image.file_id 'download' %}"
+                               data-lightbox-name="{{ image.original_name }}"
+                               {% if image.via_assistant %}data-lightbox-meta="über KI-Assistent"{% endif %}>
+                                <img src="{% url 'ticket_attachment' image.file_id 'inline' %}" alt="{{ image.original_name }}" loading="lazy">
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}{% endwith %}
                 </div>
             </li>
             {% endfor %}

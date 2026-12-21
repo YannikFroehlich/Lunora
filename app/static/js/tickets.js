@@ -399,8 +399,8 @@ document.addEventListener("click", async (event) => {
 // Ticket attachments (LUNORA-59): files dropped on the panel or pasted anywhere on the page
 // (a screenshot from the clipboard) go through the panel's upload form like picked ones.
 (() => {
-  const upload = (files) => {
-    const form = document.querySelector("[data-ticket-attachment-form]");
+  const upload = (files, panel = null) => {
+    const form = (panel || document).querySelector("[data-ticket-attachment-form]");
     const input = form?.querySelector('input[type="file"]');
     if (!input || !files.length) return false;
     const transfer = new DataTransfer();
@@ -440,7 +440,7 @@ document.addEventListener("click", async (event) => {
     if (!panel) return;
     event.preventDefault();
     panel.classList.remove("is-dragover");
-    upload([...(event.dataTransfer?.files || [])]);
+    upload([...(event.dataTransfer?.files || [])], panel);
   });
 })();
 
@@ -1696,7 +1696,8 @@ document.addEventListener("change", (event) => {
       const dlg = dialog();
       if (!dlg || typeof dlg.showModal !== "function") return;
       event.preventDefault();
-      const triggers = [...document.querySelectorAll("[data-lightbox-trigger]")];
+      const scope = trigger.closest("[data-ticket-drawer]") || document;
+      const triggers = [...scope.querySelectorAll("[data-lightbox-trigger]")];
       items = triggers.map((el) => ({
         src: el.dataset.lightboxSrc || el.href,
         download: el.dataset.lightboxDownload || el.href,
@@ -2955,9 +2956,10 @@ document.addEventListener("change", (event) => {
     { capture: true },
   );
 
-  // Close on Escape (unless typing inside an active inline editor).
+  // Close on Escape (unless typing inside an active inline editor or a modal dialog is open).
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !drawerKey) return;
+    if (document.querySelector("dialog[open]")) return;
     if (event.target?.closest?.("[data-inline-form]:not([hidden])")) return;
     event.preventDefault();
     closeTicketDrawer();
@@ -2977,6 +2979,12 @@ document.addEventListener("change", (event) => {
     async (event) => {
       const form = event.target.closest?.("form[data-drawer-form]");
       if (!form) return;
+      const confirmMessage = event.submitter?.dataset?.confirm || form.dataset?.confirm;
+      if (confirmMessage && !window.confirm(confirmMessage)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
       const body = new FormData(form);

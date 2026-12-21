@@ -6644,6 +6644,14 @@ a.tickets-project-card-head {
   margin-top: 6px;
 }
 
+.ticket-drawer-section .ticket-attachment-list {
+  margin: 0;
+}
+
+.ticket-drawer-section .ticket-attachment-drop {
+  padding: 10px 12px;
+}
+
 .ticket-drawer-loading,
 .ticket-drawer-error {
   padding: 28px 8px;
