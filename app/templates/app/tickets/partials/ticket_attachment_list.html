@@ -1,0 +1,34 @@
+<ul class="ticket-attachment-list">
+    {% for item in attachments %}
+    <li class="ticket-attachment{% if item.is_image %} is-image{% endif %}">
+        {% if item.is_image %}
+        <a class="ticket-attachment-preview"
+           href="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
+           target="_blank"
+           rel="noopener"
+           data-lightbox-trigger
+           data-lightbox-src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
+           data-lightbox-download="{% url 'ticket_attachment' item.attachment.file_id 'download' %}"
+           data-lightbox-name="{{ item.attachment.original_name }}"
+           data-lightbox-meta="{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}{% if item.via_assistant %} · über KI-Assistent{% endif %}">
+            <img src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}" alt="{{ item.attachment.original_name }}" loading="lazy">
+        </a>
+        {% else %}
+        <span class="ticket-attachment-icon" aria-hidden="true"><i class="fa-regular fa-file-lines"></i></span>
+        {% endif %}
+        <div class="ticket-attachment-meta">
+            <a class="ticket-attachment-name" href="{% url 'ticket_attachment' item.attachment.file_id 'download' %}" download title="{{ item.attachment.original_name }} herunterladen">{{ item.attachment.original_name }}</a>
+            <span class="ticket-muted">{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}{% if item.via_assistant %} · über KI-Assistent{% endif %}</span>
+        </div>
+        {% if item.can_delete %}
+        <form method="post" action="{% url 'tasks' %}" data-confirm="Anhang „{{ item.attachment.original_name }}“ löschen?"{% if in_drawer %} data-drawer-form data-no-soft{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_attachment_delete">
+            <input type="hidden" name="file_id" value="{{ item.attachment.file_id }}">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <button class="icon-button" type="submit" aria-label="Anhang {{ item.attachment.original_name }} löschen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        </form>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>

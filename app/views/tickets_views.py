@@ -455,6 +455,8 @@ def ticket_drawer(request, key):
         return_to = reverse("tickets_home")
     context = ticket_page_context(request.user, task, activity="comments")
     context["drawer_return_to"] = return_to
+    context["attachments"] = ticket_attachments(request.user, task)
+    context["attachment_accept"] = TICKET_FILE_ACCEPT
     if context["can_edit"]:
         context["inline_form"] = inline_ticket_form(task, request.user)
     return render(request, "app/tickets/partials/ticket_drawer_body.html", context)

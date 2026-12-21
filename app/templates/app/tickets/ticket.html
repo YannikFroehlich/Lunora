@@ -305,40 +305,7 @@
                 {% if attachments %}<span class="ticket-muted">{{ attachments|length }}</span>{% endif %}
             </div>
             {% if attachments %}
-            <ul class="ticket-attachment-list">
-                {% for item in attachments %}
-                <li class="ticket-attachment{% if item.is_image %} is-image{% endif %}">
-                    {% if item.is_image %}
-                    <a class="ticket-attachment-preview"
-                       href="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
-                       target="_blank"
-                       rel="noopener"
-                       data-lightbox-trigger
-                       data-lightbox-src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}"
-                       data-lightbox-download="{% url 'ticket_attachment' item.attachment.file_id 'download' %}"
-                       data-lightbox-name="{{ item.attachment.original_name }}"
-                       data-lightbox-meta="{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}">
-                        <img src="{% url 'ticket_attachment' item.attachment.file_id 'inline' %}" alt="{{ item.attachment.original_name }}" loading="lazy">
-                    </a>
-                    {% else %}
-                    <span class="ticket-attachment-icon" aria-hidden="true"><i class="fa-regular fa-file-lines"></i></span>
-                    {% endif %}
-                    <div class="ticket-attachment-meta">
-                        <a class="ticket-attachment-name" href="{% url 'ticket_attachment' item.attachment.file_id 'download' %}" download title="{{ item.attachment.original_name }} herunterladen">{{ item.attachment.original_name }}</a>
-                        <span class="ticket-muted">{{ item.size_label }}{% if item.uploader %} · {{ item.uploader }}{% endif %}{% if item.via_assistant %} · über KI-Assistent{% endif %}</span>
-                    </div>
-                    {% if item.can_delete %}
-                    <form method="post" action="{% url 'tasks' %}" data-confirm="Anhang „{{ item.attachment.original_name }}“ löschen?">
-                        {% csrf_token %}
-                        <input type="hidden" name="form_name" value="ticket_attachment_delete">
-                        <input type="hidden" name="file_id" value="{{ item.attachment.file_id }}">
-                        <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-                        <button class="icon-button" type="submit" aria-label="Anhang {{ item.attachment.original_name }} löschen"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
-                    </form>
-                    {% endif %}
-                </li>
-                {% endfor %}
-            </ul>
+            {% include "app/tickets/partials/ticket_attachment_list.html" with return_to=request.get_full_path %}
             {% endif %}
             <form class="ticket-attachment-add" method="post" action="{% url 'tasks' %}" enctype="multipart/form-data" data-ticket-attachment-form>
                 {% csrf_token %}
@@ -695,34 +662,4 @@
     </form>
 </dialog>
 {% endif %}
-
-<dialog class="ticket-lightbox" id="ticket-lightbox" aria-labelledby="ticket-lightbox-name">
-    <div class="ticket-lightbox-shell">
-        <header class="ticket-lightbox-bar">
-            <div class="ticket-lightbox-info">
-                <strong id="ticket-lightbox-name" data-lightbox-title></strong>
-                <span class="ticket-muted" data-lightbox-meta-label></span>
-                <span class="ticket-muted" data-lightbox-counter hidden></span>
-            </div>
-            <div class="ticket-lightbox-actions">
-                {# Zoom (LUNORA-81): also wheel, pinch, double-click, drag to pan; +/−/0 on the keyboard. #}
-                <div class="ticket-lightbox-zoom" role="group" aria-label="Zoom">
-                    <button class="icon-button" type="button" data-lightbox-zoom="out" aria-label="Verkleinern" title="Verkleinern (−)"><i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i></button>
-                    <output class="ticket-lightbox-zoom-level" data-lightbox-zoom-level aria-live="polite">100 %</output>
-                    <button class="icon-button" type="button" data-lightbox-zoom="in" aria-label="Vergrößern" title="Vergrößern (+)"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i></button>
-                    <button class="ghost-button is-compact" type="button" data-lightbox-zoom="fit" title="Ins Fenster einpassen (0)">Einpassen</button>
-                    <button class="ghost-button is-compact" type="button" data-lightbox-zoom="actual" title="Originalgröße (1)">100 %</button>
-                </div>
-                <a class="ghost-button is-compact" href="#" download data-lightbox-download-link><i class="fa-solid fa-download" aria-hidden="true"></i> Herunterladen</a>
-                <a class="ghost-button is-compact" href="#" target="_blank" rel="noopener" data-lightbox-tab-link><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Neuer Tab</a>
-                <button class="icon-button" type="button" data-lightbox-close aria-label="Großansicht schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-            </div>
-        </header>
-        <div class="ticket-lightbox-stage" data-lightbox-stage>
-            <button class="ticket-lightbox-nav is-prev" type="button" data-lightbox-prev aria-label="Vorheriges Bild" hidden><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-            <img class="ticket-lightbox-img" src="" alt="" draggable="false" data-lightbox-image>
-            <button class="ticket-lightbox-nav is-next" type="button" data-lightbox-next aria-label="Nächstes Bild" hidden><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-        </div>
-    </div>
-</dialog>
 {% endblock %}

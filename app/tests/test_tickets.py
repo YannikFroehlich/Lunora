@@ -3825,6 +3825,50 @@ class TicketDrawerTests(TestCase):
             page = self.client.get(reverse(name))
             self.assertEqual(page.status_code, 200)
             self.assertContains(page, "data-ticket-drawer")
+            self.assertContains(page, 'id="ticket-lightbox"')
+
+    def test_drawer_shows_attachments_lightbox_triggers_and_ai_badge(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from app.models import TaskComment
+        from app.services.ticket_files import add_ticket_attachments
+        from app.tests.helpers import PNG_1X1_BYTES
+
+        img = SimpleUploadedFile("screen.png", PNG_1X1_BYTES, content_type="image/png")
+        log = SimpleUploadedFile("trace.log", b"error\n", content_type="text/plain")
+        ai_img = SimpleUploadedFile("mcp-shot.png", PNG_1X1_BYTES, content_type="image/png")
+        comment = TaskComment.objects.create(task=self.ticket, author=self.owner, body="Screenshot anbei")
+        comment_img = SimpleUploadedFile("comment.png", PNG_1X1_BYTES, content_type="image/png")
+
+        add_ticket_attachments(self.owner, self.ticket.pk, [img, log])
+        add_ticket_attachments(self.owner, self.ticket.pk, [ai_img], via_assistant=True)
+        add_ticket_attachments(self.owner, self.ticket.pk, [comment_img], via_assistant=True, comment=comment)
+
+        self.client.force_login(self.owner)
+        res = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+        self.assertIn("data-ticket-attachments", html)
+        self.assertIn("data-lightbox-trigger", html)
+        self.assertIn('alt="screen.png"', html)
+        self.assertIn('alt="mcp-shot.png"', html)
+        self.assertIn('alt="comment.png"', html)
+        self.assertIn("trace.log", html)
+        self.assertIn("ticket-attachment-icon", html)
+        self.assertIn("über KI-Assistent", html)
+        self.assertIn('name="form_name" value="ticket_attachment_add"', html)
+        self.assertIn('name="form_name" value="ticket_attachment_delete"', html)
+        self.assertIn("data-submit-on-change", html)
+
+        # Shared viewer sees attachments and lightbox triggers, but cannot delete owner's uploads.
+        self.client.force_login(self.viewer)
+        viewer_res = self.client.get(reverse("ticket_drawer", args=[self.ticket.key]))
+        self.assertEqual(viewer_res.status_code, 200)
+        viewer_html = viewer_res.content.decode()
+        self.assertIn('alt="screen.png"', viewer_html)
+        self.assertIn("trace.log", viewer_html)
+        self.assertIn("über KI-Assistent", viewer_html)
+        self.assertNotIn('name="form_name" value="ticket_attachment_delete"', viewer_html)
 
     def test_drawer_respects_tasks_feature_flag(self):
         from app.services.system_settings import get_system_settings

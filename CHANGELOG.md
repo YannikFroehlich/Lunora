@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Ticket-Seitenpanel: Das Detail-Panel rechts auf Board und Backlog zeigt jetzt auch die Anhänge eines Tickets (Bilder als Vorschaubilder, andere Dateien mit Symbol, inkl. Kennzeichnung „über KI-Assistent“ und Bildern an Kommentaren) sowie Upload per Auswahl, Drag-and-Drop oder Strg+V. Ein Klick auf ein Bild öffnet die bekannte Lightbox-Großansicht mit Zoom, Vor/Zurück und Schließen per Esc oder Klick außerhalb (LUNORA-176).
 - KI-Assistenten: Das neue Werkzeug `ticket_attachment_delete` löscht einen Ticket-Anhang, etwa ein Bild am falschen Ticket. Es gelten dieselben Regeln wie auf der Ticketseite (eigener Anhang oder eigenes Ticket); der Verlauf zeigt „über KI-Assistent“ (LUNORA-177).
 - Zeiterfassung: Wer kurz nach Mitternacht Zeit für „heute“ nachträgt, findet sie jetzt auch unter heute; vorher begann der Eintrag am Vortag und zählte unter Umständen zur Vorwoche (LUNORA-177).
 - KI-Assistenten: `ticket_attachment_add` braucht kein Base64 mehr. Ohne `data_base64` gibt es eine einmalige Upload-Adresse (10 Minuten gültig) zurück, an die die KI die Bilddatei direkt schickt, z. B. mit `curl -T screenshot.png <Adresse>`. So lassen sich auch echte Screenshots anhängen, die als Base64 im Aufruf zu lang und fehleranfällig waren; Rechte, Formatprüfung und KI-Kennzeichnung bleiben gleich (LUNORA-175).
