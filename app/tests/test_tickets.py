@@ -809,6 +809,33 @@ class ProjectBoardTests(TestCase):
         plain_card = page.content.decode().split(f'data-ticket-card="{plain.pk}"')[1].split("</li>")[0]
         self.assertNotIn("ticket-card-count", plain_card)
 
+    def test_board_and_backlog_show_the_release_as_a_filter_link(self):
+        planned = Release.objects.create(task_list=self.project, name="2.0")
+        released = Release.objects.create(task_list=self.project, name="1.9", released_at=timezone.now())
+        self._ticket("Geplant", release=planned)
+        self._ticket("Fertig", release=released)
+        plain = self._ticket("Ohne Release")
+
+        for path in ("/tickets/", "/tickets/backlog/"):
+            page = self.client.get(f"{path}?project=LUNORA&ticket=LUNORA-1")
+            for css, release in (("ticket-release", planned), ("ticket-release is-released", released)):
+                self.assertContains(
+                    page, f'class="{css}" href="?project=LUNORA&amp;release={release.pk}"', count=1
+                )
+        page = self.client.get("/tickets/?project=LUNORA").content.decode()
+        self.assertNotIn("ticket-release", page.split(f'data-ticket-card="{plain.pk}"')[1].split("</li>")[0])
+        filtered = self.client.get(f"/tickets/?project=LUNORA&release={planned.pk}")
+        self.assertContains(filtered, 'class="ticket-card"', count=1)
+
+    def test_release_badges_cost_no_extra_queries(self):
+        for number in range(3):
+            release = Release.objects.create(task_list=self.project, name=f"1.{number}")
+            self._ticket(f"Ticket {number}", release=release)
+        board = ticket_board(self.user, [self.project], {})
+        cards = [card for column in board["columns"] for card in column["cards"]]
+        with self.assertNumQueries(0):
+            self.assertEqual({card["task"].release.name for card in cards}, {"1.0", "1.1", "1.2"})
+
     def test_a_column_creates_its_ticket_in_that_stage(self):
         response = self.client.post(
             "/tasks/",
