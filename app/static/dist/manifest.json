@@ -2,6 +2,7 @@
   "css/administration.css": "dist/css/administration.min.css",
   "css/base.css": "dist/css/base.min.css",
   "css/calendar.css": "dist/css/calendar.min.css",
+  "css/docs.css": "dist/css/docs.min.css",
   "css/home.css": "dist/css/home.min.css",
   "css/messages.css": "dist/css/messages.min.css",
   "css/note_public.css": "dist/css/note_public.min.css",

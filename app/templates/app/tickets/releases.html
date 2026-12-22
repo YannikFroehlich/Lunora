@@ -23,6 +23,17 @@
         </div>
         {% if project.owner_id == request.user.pk %}
         <div class="release-actions">
+            {% if doc_location %}
+            <form method="post" action="{% url 'docs_action' %}" data-no-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="page_create">
+                <input type="hidden" name="template" value="changelog">
+                <input type="hidden" name="release" value="{{ item.release.pk }}">
+                <input type="hidden" name="location" value="{{ doc_location }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}">
+                <button class="ghost-button" type="submit" title="Changelog-Seite zu diesem Release in der Doku öffnen oder anlegen"><i class="fa-solid fa-book" aria-hidden="true"></i> Changelog</button>
+            </form>
+            {% endif %}
             <form method="post" action="{% url 'tasks' %}">
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="release_toggle">

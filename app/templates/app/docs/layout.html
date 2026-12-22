@@ -1,0 +1,77 @@
+{% extends 'app/base.html' %}
+{% load static_versioning %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/note_public.css' %}">
+<link rel="stylesheet" href="{% versioned_static 'css/docs.css' %}">
+{% if rendered.has_math %}<link rel="stylesheet" href="{% versioned_static 'vendor/katex/katex.min.css' %}">{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="page-shell docs-shell">
+    {# On phones the navigation is a popover behind this button; on wider screens docs.css always shows it. #}
+    <button class="ghost-button docs-nav-toggle" type="button" popovertarget="docs-nav"><i class="fa-solid fa-book" aria-hidden="true"></i> {% if space %}Seiten in {{ space.name }}{% else %}Bereiche{% endif %}</button>
+    <nav class="docs-sidebar" id="docs-nav" aria-label="Doku" popover data-soft-region>
+        <form class="docs-search" method="get" action="{% url 'global_search' %}" role="search">
+            <input type="hidden" name="in" value="docs">
+            <input class="yf-input is-sm" type="search" name="q" placeholder="Doku durchsuchen" aria-label="Doku durchsuchen">
+        </form>
+        <div class="docs-side-group">
+            <a class="docs-side-link" href="{% url 'docs_home' %}" {% if request.resolver_match.url_name == 'docs_home' %}aria-current="page"{% endif %}><i class="fa-solid fa-house" aria-hidden="true"></i><span>Übersicht</span></a>
+        </div>
+        <div class="docs-side-group">
+            <p class="docs-side-title">Bereiche <button class="icon-button" type="button" commandfor="docs-space-new" command="show-modal" aria-label="Neuer Bereich"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></p>
+            {% for item in spaces %}
+            <a class="docs-side-link" href="{% url 'doc_space' item.pk %}" {% if item.pk == space.pk %}aria-current="{% if page %}true{% else %}page{% endif %}"{% endif %}>{% include "app/docs/partials/space_mark.html" with item=item %}<span>{{ item.name }}</span></a>
+            {% endfor %}
+        </div>
+        {% if space %}
+        <div class="docs-side-group">
+            <p class="docs-side-title">Seiten <button class="icon-button" type="button" commandfor="docs-page-new" command="show-modal" aria-label="Neue Seite"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></p>
+            {% if tree %}<ul class="docs-tree">{% include "app/docs/partials/tree.html" with nodes=tree %}</ul>{% else %}<p class="docs-muted docs-side-empty">Noch keine Seiten.</p>{% endif %}
+        </div>
+        {% endif %}
+    </nav>
+    <div class="docs-main">
+        {% block docs_content %}{% endblock %}
+    </div>
+</div>
+
+<dialog class="docs-dialog" id="docs-space-new" aria-labelledby="docs-space-new-title">
+    <div class="glass-panel docs-dialog-panel">
+        <header class="docs-dialog-head">
+            <h2 id="docs-space-new-title">Neuer Bereich</h2>
+            <button class="icon-button" type="button" commandfor="docs-space-new" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        {% include "app/docs/partials/space_form.html" with form=space_form %}
+    </div>
+</dialog>
+
+{% if page_form.fields.location.choices %}
+<dialog class="docs-dialog" id="docs-page-new" aria-labelledby="docs-page-new-title">
+    <div class="glass-panel docs-dialog-panel">
+        <header class="docs-dialog-head">
+            <h2 id="docs-page-new-title">Neue Seite</h2>
+            <button class="icon-button" type="button" commandfor="docs-page-new" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <form class="docs-form" method="post" action="{% url 'docs_action' %}" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="page_create">
+            <input type="hidden" name="return_to" value="{{ request.path }}">
+            <label>{{ page_form.title.label }} {{ page_form.title }}</label>
+            <div class="docs-form-row">
+                <label>{{ page_form.template.label }} {{ page_form.template }}</label>
+                <label>{{ page_form.location.label }} {{ page_form.location }}</label>
+            </div>
+            {% if page_form.release.field.queryset.exists %}<label data-docs-release>{{ page_form.release.label }} {{ page_form.release }}</label>{% endif %}
+            <div class="docs-form-actions"><button class="primary-button" type="submit">Seite erstellen</button></div>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+{% block docs_dialogs %}{% endblock %}
+{% endblock %}
+
+{% block page_js %}
+{% if rendered.has_math %}<script src="{% versioned_static 'js/bundles/note_public.js' %}" type="module"></script>{% endif %}
+{% endblock %}

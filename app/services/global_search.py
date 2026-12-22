@@ -39,7 +39,7 @@ from app.services.poker import accessible_poker_sessions
 from app.services.retro import accessible_retros
 from app.services.saved_searches import enabled_search_areas, search_url
 from app.services.shopping_lists import shopping_list_owners
-from app.services.system_settings import feature_flags
+from app.services.system_settings import feature_enabled, feature_flags
 from app.services.tasks import find_ticket, visible_tasks
 from app.services.user_preferences import (
     format_user_date,
@@ -53,6 +53,7 @@ from app.view_models import _calendar_visible_events_query
 # The date each area's nach:/vor: bounds apply to; areas without one show no hits under a date filter.
 DATE_FIELDS = {
     "notes": "updated_at__date",
+    "docs": "updated_at__date",
     "events": "start_at__date",
     "tasks": "due_at__date",
     "bookmarks": "created_at__date",
@@ -107,13 +108,29 @@ class GlobalSearch:
     # Areas. Each returns at most `limit` rows the user may see.
 
     def notes(self, limit):
-        candidates = self.dated(filter_by_tags(accessible_notes(self.user), self.user, self.tags), "notes")
+        return self._note_rows("notes", limit)
+
+    def docs(self, limit):
+        return self._note_rows("docs", limit)
+
+    def _note_rows(self, area, limit):
+        """Notes, or the ones that are documentation pages (they only show there, unless it is off)."""
+        candidates = self.dated(filter_by_tags(accessible_notes(self.user), self.user, self.tags), area)
+        if area == "docs":
+            candidates = candidates.filter(doc_page__isnull=False).select_related("doc_page")
+        elif feature_enabled("docs"):
+            candidates = candidates.filter(doc_page__isnull=True)
         matches = search_notes(candidates, self.text_query).order_by("-search_rank", "-updated_at", "-id")
         rows = []
         for note in matches[:limit]:
-            row = self.row(
-                note.title, reverse("note_detail", args=[note.pk]), icon="fa-regular fa-note-sticky"
-            )
+            if area == "docs":
+                row = self.row(
+                    note.title, reverse("doc_page", args=[note.doc_page.pk]), icon="fa-solid fa-book"
+                )
+            else:
+                row = self.row(
+                    note.title, reverse("note_detail", args=[note.pk]), icon="fa-regular fa-note-sticky"
+                )
             row["title_segments"] = highlight_text(note.title or "Unbenannte Notiz", self.parsed)
             # Notes always show their text, "Kein Inhalt" when there is none.
             row["snippet"] = build_snippet(note.plain_text, self.parsed) or [

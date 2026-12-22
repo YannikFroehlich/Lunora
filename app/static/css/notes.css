@@ -1020,6 +1020,31 @@ body[data-page="notes"] {
   }
 }
 
+/* A documentation page is written without the list of personal notes beside it. */
+.notes-shell.is-doc-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.notes-shell.is-doc-page .notes-sidebar {
+  display: none;
+}
+
+/* It leads back to its reading view on every screen. */
+.notes-mobile-back.is-doc {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  color: var(--color-text);
+  border-color: var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 /* The "⋯" toggle only exists on phones, see the 760 px query. */
 .note-header-actions .note-actions-more {
   display: none;

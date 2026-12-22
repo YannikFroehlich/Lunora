@@ -340,6 +340,7 @@ class AssistantPermissionTests(TestCase):
             "shopping": "write",
             "wishlist": "none",
             "tasks": "none",
+            "docs": "none",
         }
         self.profile.assistant_permissions = {"shopping": "admin", "nuclear": "write"}
         self.assertEqual(area_levels(self.profile), defaults)
@@ -358,6 +359,7 @@ class AssistantPermissionTests(TestCase):
                 "shopping": "read",
                 "wishlist": "write",
                 "tasks": "read",
+                "docs": "write",
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -366,6 +368,7 @@ class AssistantPermissionTests(TestCase):
             "shopping": "read",
             "wishlist": "write",
             "tasks": "read",
+            "docs": "write",
         }
         self.assertEqual(self.profile.assistant_permissions, saved)
         self.client.post(
@@ -375,6 +378,7 @@ class AssistantPermissionTests(TestCase):
                 "shopping": "everything",
                 "wishlist": "none",
                 "tasks": "none",
+                "docs": "none",
             },
         )
         self.profile.refresh_from_db()
@@ -388,10 +392,10 @@ class AssistantPermissionTests(TestCase):
         self.assertFalse(gone & set(AREAS))
         self.assertFalse(gone & {area for area, _level in TOOL_ACCESS.values()})
         self.profile.assistant_permissions = {"shopping": "write", "calendar": "write", "notes": "write"}
-        self.assertEqual(set(area_levels(self.profile)), {"shopping", "wishlist", "tasks"})
+        self.assertEqual(set(area_levels(self.profile)), {"shopping", "wishlist", "tasks", "docs"})
         self.client.force_login(self.user)
         form = self.client.get("/settings/").context["assistant_form"]
-        self.assertEqual(set(form.fields), {"shopping", "wishlist", "tasks"})
+        self.assertEqual(set(form.fields), {"shopping", "wishlist", "tasks", "docs"})
         self.assertNotIn("calendar_events_get", self.tool_names())
         response = self.client.post(
             "/mcp",

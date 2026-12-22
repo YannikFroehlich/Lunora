@@ -1,0 +1,53 @@
+{# The "Doku" panel of a ticket page: its documentation and changelog pages (LUNORA-179). #}
+<section class="tickets-panel" aria-labelledby="ticket-docs-title" id="ticket-docs" data-soft-region>
+    <div class="ticket-panel-head">
+        <h2 id="ticket-docs-title">Doku</h2>
+        {% if doc_pages %}<span class="ticket-muted">{{ doc_pages|length }}</span>{% endif %}
+    </div>
+    {% if doc_pages %}
+    <ul class="ticket-subtasks">
+        {% for item in doc_pages %}
+        <li>
+            <i class="fa-regular fa-file-lines ticket-muted" aria-hidden="true"></i>
+            <a class="ticket-row-title" href="{% url 'doc_page' item.page.pk %}">{{ item.title }}</a>
+            <span class="ticket-muted">{{ item.meta }}</span>
+            {% if item.is_own %}
+            <form class="ticket-link-delete" method="post" action="{% url 'docs_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_unlink">
+                <input type="hidden" name="page_id" value="{{ item.page.pk }}">
+                <input type="hidden" name="task_id" value="{{ ticket.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                <button class="icon-button" type="submit" aria-label="Verknüpfung mit {{ item.title }} entfernen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ticket-muted">Noch keine Doku zu diesem Ticket.</p>
+    {% endif %}
+    <div class="ticket-docs-add">
+        <form method="post" action="{% url 'docs_action' %}" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="page_create">
+            <input type="hidden" name="template" value="tech">
+            <input type="hidden" name="location" value="{{ doc_location }}">
+            <input type="hidden" name="ticket" value="{{ ticket.key }}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Doku schreiben</button>
+        </form>
+        {% if doc_page_choices %}
+        <form class="ticket-subtask-add" method="post" action="{% url 'docs_action' %}">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="ticket_link">
+            <input type="hidden" name="ticket" value="{{ ticket.key }}">
+            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+            <select class="yf-select" name="page_id" aria-label="Vorhandene Doku-Seite">
+                {% for value, label in doc_page_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <button class="ghost-button" type="submit">Verknüpfen</button>
+        </form>
+        {% endif %}
+    </div>
+</section>

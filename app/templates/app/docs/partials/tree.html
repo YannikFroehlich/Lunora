@@ -1,0 +1,11 @@
+{% for node in nodes %}
+<li>
+    <a href="{% url 'doc_page' node.page.pk %}" {% if node.is_current %}aria-current="page"{% endif %}><span>{{ node.title }}</span></a>
+    {% if node.children %}
+    <details id="docs-branch-{{ node.page.pk }}" {% if node.has_current %}open{% endif %}>
+        <summary aria-label="Unterseiten von {{ node.title }}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+        <ul>{% include "app/docs/partials/tree.html" with nodes=node.children %}</ul>
+    </details>
+    {% endif %}
+</li>
+{% endfor %}

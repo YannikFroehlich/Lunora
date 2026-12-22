@@ -520,13 +520,16 @@ def _dashboard_activity(user, flags):
         return "von dir" if person.pk == user.pk else f"von {_display_name(person)}"
 
     if flags["notes"]:
-        for note in accessible_notes(user).order_by("-updated_at")[:MAX_WIDGET_ITEMS]:
+        recent_notes = accessible_notes(user).select_related("doc_page").order_by("-updated_at")
+        for note in recent_notes[:MAX_WIDGET_ITEMS]:
             add(
                 "note",
                 note.title,
                 by(note.last_edited_by),
                 note.updated_at,
-                reverse("note_detail", args=[note.pk]),
+                reverse("doc_page", args=[note.doc_page.pk])
+                if flags["docs"] and hasattr(note, "doc_page")
+                else reverse("note_detail", args=[note.pk]),
             )
     if flags["tasks"]:
         tasks = visible_tasks(user).filter(parent__isnull=True).select_related("user__profile")

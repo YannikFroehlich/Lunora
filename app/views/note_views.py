@@ -15,6 +15,7 @@ from django.views.decorators.http import require_http_methods
 
 from app.forms import NoteReminderForm
 from app.models import (
+    DocPage,
     Note,
     NoteAttachment,
     NoteCommentThread,
@@ -436,6 +437,9 @@ def notes(request, note_id=None):
         queryset = queryset.filter(owner=request.user, deleted_at__isnull=False)
     else:
         queryset = queryset.filter(deleted_at__isnull=True)
+        # Documentation pages have their own tree under /docs/; only the trash is shared.
+        if feature_enabled("docs"):
+            queryset = queryset.filter(doc_page__isnull=True)
         if status == "pinned":
             queryset = queryset.filter(state_is_pinned=True, state_is_archived=False)
         elif status == "archived":
@@ -483,6 +487,11 @@ def notes(request, note_id=None):
                 "value": localtime_for_user(reminder.remind_at, request.user).strftime("%Y-%m-%dT%H:%M"),
             }
 
+    doc_page = (
+        DocPage.objects.filter(note=selected_note).first()
+        if selected_note and feature_enabled("docs")
+        else None
+    )
     tags = note_tags_by_note(request.user, [note.pk for note in note_list])
     for note in note_list:
         note.viewer_tags = tags.get(note.pk, [])
@@ -496,6 +505,7 @@ def notes(request, note_id=None):
     )
     context = {
         "active_page": "notes",
+        "doc_page": doc_page,
         "note_items": note_items,
         "tree_items": tree_items,
         "folder_options": folder_options,

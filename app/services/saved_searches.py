@@ -11,6 +11,7 @@ MAX_SAVED_SEARCHES = 20
 # (key, label, icon, feature flag or None). The order is the order on the page.
 SEARCH_AREAS = (
     ("notes", "Notizen", "fa-regular fa-note-sticky", "notes"),
+    ("docs", "Doku", "fa-solid fa-book", "docs"),
     ("messages", "Nachrichten", "fa-regular fa-comments", "messages"),
     ("events", "Termine", "fa-regular fa-calendar", None),
     ("tasks", "Tickets", "fa-regular fa-square-check", "tasks"),

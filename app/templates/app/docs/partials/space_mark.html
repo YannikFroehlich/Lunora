@@ -1,0 +1,2 @@
+{# A space's color tile with its first two letters, or the logo of its project. #}
+{% if item.task_list.image %}<img class="docs-space-dot" src="{{ item.task_list.image.url }}" alt="" width="38" height="38" loading="lazy">{% else %}<span class="docs-space-dot tone-{{ item.color }}" aria-hidden="true">{{ item.name|slice:":2"|upper }}</span>{% endif %}

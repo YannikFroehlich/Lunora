@@ -297,6 +297,7 @@
             </form>
             {% endif %}
         </section>
+        {% if feature_flags.docs %}{% include "app/docs/partials/ticket_panel.html" %}{% endif %}
         {% endif %}
 
         <section class="tickets-panel ticket-attachments" aria-labelledby="ticket-attachments-title" id="ticket-attachments" data-soft-region data-ticket-attachments>

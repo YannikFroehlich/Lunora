@@ -53,6 +53,7 @@ class SystemSettings(models.Model):
     tasks_enabled = models.BooleanField(default=True)
     tools_enabled = models.BooleanField(default=True)
     note_public_links_enabled = models.BooleanField(default=True)
+    docs_enabled = models.BooleanField(default=True)
     # The MCP endpoint for AI assistants (app/services/assistant_access.py); off until an admin opts in.
     assistant_access_enabled = models.BooleanField(default=False)
     # Ids from app.services.tool_catalog.TOOLS switched off one by one, under the "tools" switch.
@@ -3623,3 +3624,66 @@ class PokerVote(models.Model):
 
     def __str__(self):
         return f"{self.participant}: {self.value}"
+
+
+class DocSpace(models.Model):
+    """A documentation space (/docs/, LUNORA-179): a tree of pages about one project, or about
+    anything else when ``task_list`` is empty."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="doc_spaces")
+    # Every user keeps their own space for a project, also for one they only work in.
+    task_list = models.ForeignKey(
+        TaskList, on_delete=models.SET_NULL, blank=True, null=True, related_name="doc_spaces"
+    )
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=200, blank=True)
+    color = models.CharField(max_length=12, choices=TASK_COLOR_CHOICES, default="blue")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "task_list"], name="unique_doc_space_per_project"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class DocPage(models.Model):
+    """The place of a note in a documentation space. Title, text, versions, attachments, comments,
+    shares and the trash all belong to the note; this row only adds the tree and the tickets."""
+
+    space = models.ForeignKey(DocSpace, on_delete=models.CASCADE, related_name="pages")
+    note = models.OneToOneField(Note, on_delete=models.CASCADE, related_name="doc_page")
+    parent = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="children"
+    )
+    position = models.PositiveIntegerField(default=0)
+    # The release this page is the changelog of.
+    release = models.ForeignKey(
+        Release, on_delete=models.SET_NULL, blank=True, null=True, related_name="doc_pages"
+    )
+    tickets = models.ManyToManyField(Task, through="DocPageTicket", related_name="doc_pages")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return self.note.title
+
+
+class DocPageTicket(models.Model):
+    """A documentation page linked to a ticket (a model of its own so the ticket trash can keep it)."""
+
+    page = models.ForeignKey(DocPage, on_delete=models.CASCADE, related_name="ticket_links")
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="doc_links")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["page", "task"], name="unique_doc_page_ticket")]
+
+    def __str__(self):
+        return f"{self.page_id} – {self.task_id}"
