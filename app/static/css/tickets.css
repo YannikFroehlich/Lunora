@@ -2646,6 +2646,38 @@
   text-decoration: underline;
 }
 
+/* Release badge on board cards and backlog rows (LUNORA-178): planned normal, released muted */
+.ticket-release {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ticket-release.is-released {
+  border-style: dashed;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.ticket-release:is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+}
+
+.ticket-release-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ticket-dev-commits summary {
   font-size: var(--text-sm);
 }

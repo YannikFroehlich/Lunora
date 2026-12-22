@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Karten auf dem Board und Zeilen im Backlog zeigen das Release als kleines Badge, geplante normal und veröffentlichte gedämpft. Ein Klick darauf filtert die Ansicht nach diesem Release (LUNORA-178).
 - Kopfzeile: Lunora nutzt jetzt den gemeinsamen App-Header (`.yf-header`) aus YFComponents (YFCOMP-5).
 - Ticket-Seitenpanel: Das Detail-Panel rechts auf Board und Backlog zeigt jetzt auch die Anhänge eines Tickets (Bilder als Vorschaubilder, andere Dateien mit Symbol, inkl. Kennzeichnung „über KI-Assistent“ und Bildern an Kommentaren) sowie Upload per Auswahl, Drag-and-Drop oder Strg+V. Ein Klick auf ein Bild öffnet die bekannte Lightbox-Großansicht mit Zoom, Vor/Zurück und Schließen per Esc oder Klick außerhalb (LUNORA-176).
 - KI-Assistenten: Das neue Werkzeug `ticket_attachment_delete` löscht einen Ticket-Anhang, etwa ein Bild am falschen Ticket. Es gelten dieselben Regeln wie auf der Ticketseite (eigener Anhang oder eigenes Ticket); der Verlauf zeigt „über KI-Assistent“ (LUNORA-177).
