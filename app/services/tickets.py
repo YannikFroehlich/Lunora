@@ -1143,7 +1143,9 @@ def ticket_board(user, projects, params, *, grouped=False):
             filter_tickets(scope_tickets(user, projects), filters)
             .filter(parent__isnull=True, sprint=active_sprint, archived_at__isnull=True)
             .exclude(kind=Task.KIND_EPIC)
-            .select_related("task_list", "epic", "component", "sprint", "user__profile", "assignee__profile")
+            .select_related(
+                "task_list", "epic", "component", "sprint", "release", "user__profile", "assignee__profile"
+            )
             .prefetch_related("labels")
         )
         for ticket in board_annotations(tickets):
@@ -1695,7 +1697,13 @@ def ticket_backlog(user, projects, params):
         sprint_tickets = (
             filter_tickets(base.filter(sprint_id__in=sprint_ids), filters)
             .select_related(
-                "task_list", "epic__task_list", "component", "sprint", "user__profile", "assignee__profile"
+                "task_list",
+                "epic__task_list",
+                "component",
+                "sprint",
+                "release",
+                "user__profile",
+                "assignee__profile",
             )
             .prefetch_related("labels")
             if sprint_ids
@@ -1771,7 +1779,13 @@ def ticket_backlog(user, projects, params):
     tickets = (
         filter_tickets(backlog_qs, filters)
         .select_related(
-            "task_list", "epic__task_list", "component", "sprint", "user__profile", "assignee__profile"
+            "task_list",
+            "epic__task_list",
+            "component",
+            "sprint",
+            "release",
+            "user__profile",
+            "assignee__profile",
         )
         .prefetch_related("labels")
     )
