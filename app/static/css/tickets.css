@@ -6728,3 +6728,23 @@ tr[data-backlog-row].is-drawer-active {
 .ticket-summary-form {
   margin-top: 8px;
 }
+
+/* "Doku" panel: write a new page or link an existing one. */
+.ticket-docs-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.ticket-docs-add .ticket-subtask-add {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.ticket-docs-add select {
+  flex: 1;
+  min-width: 0;
+}

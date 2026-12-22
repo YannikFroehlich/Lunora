@@ -1,0 +1,62 @@
+{% extends 'app/docs/layout.html' %}
+
+{% block title %}Doku • Lunora{% endblock %}
+
+{% block docs_content %}
+<header class="docs-head">
+    <div>
+        <h1>Doku</h1>
+        <p>Halte fest, wie deine Projekte funktionieren und was sich geändert hat.</p>
+    </div>
+    <div class="docs-actions">
+        {% if page_form.fields.location.choices %}<button class="primary-button" type="button" commandfor="docs-page-new" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Seite</button>{% endif %}
+        <button class="ghost-button" type="button" commandfor="docs-space-new" command="show-modal">Neuer Bereich</button>
+    </div>
+</header>
+
+{% if spaces %}
+<section class="docs-space-grid" aria-label="Bereiche">
+    {% for item in spaces %}
+    <a class="docs-space-card" href="{% url 'doc_space' item.pk %}">
+        {% include "app/docs/partials/space_mark.html" %}
+        <strong>{{ item.name }}</strong>
+        <small>{{ item.page_count }} Seite{{ item.page_count|pluralize:"n" }}</small>
+        {% if item.description %}<p>{{ item.description }}</p>{% endif %}
+    </a>
+    {% endfor %}
+</section>
+{% else %}
+<section class="docs-panel">
+    <h2>Noch keine Doku</h2>
+    <p class="docs-muted">Ein Bereich sammelt die Seiten zu einem Projekt oder Thema. {% if open_projects %}Starte mit einem deiner Projekte oder lege einen eigenen Bereich an.{% else %}Lege deinen ersten Bereich an.{% endif %}</p>
+</section>
+{% endif %}
+
+{% if open_projects %}
+<section class="docs-suggestions" aria-label="Projekte ohne Doku">
+    <span class="docs-muted">Projekte ohne Doku:</span>
+    {% for project in open_projects %}
+    <form method="post" action="{% url 'docs_action' %}" data-no-soft>
+        {% csrf_token %}
+        <input type="hidden" name="form_name" value="space_for_project">
+        <input type="hidden" name="project_id" value="{{ project.pk }}">
+        <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> {{ project.name }}</button>
+    </form>
+    {% endfor %}
+</section>
+{% endif %}
+
+{% if recent_pages %}
+<section class="docs-panel" aria-labelledby="docs-recent-title">
+    <h2 id="docs-recent-title">Zuletzt bearbeitet</h2>
+    {% include "app/docs/partials/page_rows.html" with rows=recent_pages %}
+</section>
+{% endif %}
+
+{% if shared_pages %}
+<section class="docs-panel" aria-labelledby="docs-shared-title">
+    <h2 id="docs-shared-title">Mit dir geteilt</h2>
+    {% include "app/docs/partials/page_rows.html" with rows=shared_pages %}
+</section>
+{% endif %}
+{% endblock %}

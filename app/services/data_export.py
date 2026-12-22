@@ -23,6 +23,7 @@ from app.models import (
     ChatMessageAttachment,
     Countdown,
     DayPlanException,
+    DocSpace,
     ExpenseGroup,
     GoogleCalendarConnection,
     Habit,
@@ -70,6 +71,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 
 - konto.json, konto/: Konto- und Profileinstellungen, dein Profilbild
 - notizen.json, notizen/*.md: Notizen (Original-Dokument und Markdown), Ordner, Vorlagen
+- doku.json: Doku-Bereiche mit ihrem Seitenbaum und den verknüpften Tickets; der Text einer Seite steht bei den Notizen (note_id)
 - notiz-erinnerungen.json: Erinnerungen an Notizen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
 - aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
@@ -145,6 +147,7 @@ def write_user_export(user, fileobj):
         archive.writestr("LIESMICH.txt", README.format(created=timezone.now().isoformat(timespec="seconds")))
         _add_json(archive, "konto.json", _account(user, archive))
         _add_json(archive, "notizen.json", _notes(user, archive))
+        _add_json(archive, "doku.json", _docs(user))
         _add_json(archive, "aufgaben.json", _tasks(user, archive))
         _add_json(archive, "kalender.json", _calendar(user))
         _add_json(archive, "papierkorb.json", _trash(user))
@@ -576,6 +579,31 @@ def _notes(user, archive):
         ],
         "templates": list(NoteTemplate.objects.filter(owner=user).values("name", "document", "created_at")),
     }
+
+
+def _docs(user):
+    spaces = DocSpace.objects.filter(owner=user).select_related("task_list").order_by("id")
+    return [
+        {
+            "name": space.name,
+            "description": space.description,
+            "color": space.color,
+            "project": space.task_list.key if space.task_list else None,
+            "created_at": space.created_at,
+            "pages": [
+                {
+                    "id": page.pk,
+                    "note_id": page.note_id,
+                    "parent_id": page.parent_id,
+                    "position": page.position,
+                    "release": page.release.name if page.release else None,
+                    "tickets": [ticket.key for ticket in page.tickets.all()],
+                }
+                for page in space.pages.select_related("release").prefetch_related("tickets__task_list")
+            ],
+        }
+        for space in spaces
+    ]
 
 
 def _tasks(user, archive=None):

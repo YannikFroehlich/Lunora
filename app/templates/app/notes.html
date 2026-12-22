@@ -1,7 +1,7 @@
 {% extends 'app/base.html' %}
 {% load static static_versioning %}
 
-{% block title %}Notizen • Lunora{% endblock %}
+{% block title %}{% if doc_page %}Doku{% else %}Notizen{% endif %} • Lunora{% endblock %}
 
 {% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'vendor/katex/katex.min.css' %}">
@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="page-shell notes-shell" data-notes-app>
+<section class="page-shell notes-shell{% if doc_page %} is-doc-page{% endif %}" data-notes-app>
     <section class="glass-panel notes-sidebar {% if selected_note_data %}has-selection{% endif %}" data-notes-sidebar aria-label="Notizliste">
         <header class="notes-sidebar-header">
             <div>
@@ -137,9 +137,15 @@
     <section aria-label="Notiz" class="glass-panel note-workspace {% if not selected_note_data %}is-empty{% endif %}" data-note-workspace>
         {% if selected_note_data %}
         <header class="note-document-header">
+            {% if doc_page %}
+            <a class="notes-mobile-back is-doc" href="{% url 'doc_page' doc_page.pk %}">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Zur Doku-Seite
+            </a>
+            {% else %}
             <a class="notes-mobile-back" href="{% url 'notes' %}" aria-label="Zur Notizübersicht">
                 <i class="fa-solid fa-arrow-left"></i>
             </a>
+            {% endif %}
             <div class="note-title-wrap">
                 {% comment %}A one-row textarea instead of an input, so a long title wraps on narrow screens; notes.js keeps it on one logical line and sizes it to its text.{% endcomment %}
                 <textarea class="note-title-input" rows="1" maxlength="200" aria-label="Notiztitel" spellcheck="false" data-note-title {% if not selected_note_data.can_edit or selected_note_data.is_deleted %}readonly{% endif %}>{{ selected_note_data.title }}</textarea>

@@ -23,6 +23,7 @@ FEATURE_FIELDS = {
     "tasks": "tasks_enabled",
     "tools": "tools_enabled",
     "note_public_links": "note_public_links_enabled",
+    "docs": "docs_enabled",
     "assistant_access": "assistant_access_enabled",
 }
 
@@ -40,6 +41,7 @@ FEATURE_LABELS = {
     "tasks": "Tickets",
     "tools": "Werkzeuge",
     "note_public_links": "Öffentliche Notiz-Links",
+    "docs": "Doku",
     "assistant_access": "Zugriff für KI-Assistenten",
 }
 
@@ -59,6 +61,7 @@ class DefaultSystemSettings:
     tasks_enabled: bool = True
     tools_enabled: bool = True
     note_public_links_enabled: bool = True
+    docs_enabled: bool = True
     assistant_access_enabled: bool = False
     disabled_tools: tuple = ()
     user_storage_limit_mb: int = 1024
@@ -162,21 +165,25 @@ def _tool_flags(settings_obj):
     }
 
 
+def _feature_flag(settings_obj, feature_key):
+    # A documentation page is a note, opened in the notes editor, so it can't work without that area.
+    if feature_key == "docs" and not settings_obj.notes_enabled:
+        return False
+    return getattr(settings_obj, FEATURE_FIELDS[feature_key])
+
+
 def feature_enabled(feature_key):
     """A FEATURE_FIELDS key, or "tool_<id>" for one tool (off whenever "tools" is off)."""
     settings_obj = get_system_settings()
     if feature_key.startswith(TOOL_FLAG_PREFIX):
         return _tool_flags(settings_obj)[feature_key]
-    return getattr(settings_obj, FEATURE_FIELDS[feature_key])
+    return _feature_flag(settings_obj, feature_key)
 
 
 def feature_flags():
     settings_obj = get_system_settings()
     return {
-        **{
-            feature_key: getattr(settings_obj, field_name)
-            for feature_key, field_name in FEATURE_FIELDS.items()
-        },
+        **{feature_key: _feature_flag(settings_obj, feature_key) for feature_key in FEATURE_FIELDS},
         **_tool_flags(settings_obj),
     }
 

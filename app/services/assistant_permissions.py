@@ -21,6 +21,8 @@ AREAS = {
     "shopping": {"label": "Einkaufszettel", "feature": "tool_shopping", "default": WRITE},
     "wishlist": {"label": "Wunschlisten", "feature": "tool_wishlist", "default": NONE},
     "tasks": {"label": "Tickets", "feature": "tasks", "default": NONE},
+    # Only the documentation area; the personal notes stay closed.
+    "docs": {"label": "Doku", "feature": "docs", "default": NONE},
     # Calendar, notes and weather are deliberately not offered to assistants (LUNORA-27).
 }
 

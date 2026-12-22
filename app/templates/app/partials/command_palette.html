@@ -32,6 +32,11 @@
                 <i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span>Notizgraph</span><small>Notizen</small>
             </a>
             {% endif %}
+            {% if feature_flags.docs %}
+            <a class="command-palette-item" id="command-docs" role="option" href="{% url 'docs_home' %}" data-command-item data-keywords="dokumentation confluence wiki handbuch anleitung changelog seiten">
+                <i class="fa-solid fa-book" aria-hidden="true"></i><span>Doku</span><small>Seite</small>
+            </a>
+            {% endif %}
             {% if feature_flags.messages %}
             <a class="command-palette-item" id="command-messages" role="option" href="{% url 'messages' %}" data-command-item data-keywords="chat nachricht gruppen">
                 <i class="fa-regular fa-comments" aria-hidden="true"></i><span>Nachrichten</span><small>Seite</small>
