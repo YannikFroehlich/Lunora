@@ -176,6 +176,7 @@ class NotePdfRenderer:
             spaceBefore=(8 if node_type == "heading" else 0),
             spaceAfter=(6 if compact else 8),
             keepWithNext=(node_type == "heading"),
+            backColor=colors.HexColor(attrs["backgroundColor"]) if attrs.get("backgroundColor") else None,
         )
         markup = prefix + self.inline_markup(node.get("content") or [])
         if force_bold and markup:
