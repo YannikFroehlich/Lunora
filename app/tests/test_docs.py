@@ -1,18 +1,31 @@
 """The documentation area (/docs/): spaces, page tree, reading view and the link with tickets."""
 
+import base64
 import io
 import json
 import zipfile
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
-from app.models import DocPage, DocSpace, Note, Profile, Release, SystemSettings, Task, TaskList
+from app.models import (
+    DocPage,
+    DocSpace,
+    Note,
+    NoteAttachment,
+    Profile,
+    Release,
+    SystemSettings,
+    Task,
+    TaskList,
+)
 from app.services import docs
-from app.services.assistant_access import call_tool
+from app.services.assistant_access import ToolError, call_tool, store_upload, take_upload
 from app.services.data_export import write_user_export
 from app.services.global_search import GlobalSearch
 from app.services.notes import create_note, set_trash_state, share_note
@@ -413,6 +426,80 @@ class DocExportAndAssistantTests(DocsTestCase):
         page.note.save()
         self.assertTrue(self.call("docs_update", page_id=page.pk, markdown="Weg")[1])
         self.assertFalse(self.call("docs_update", page_id=page.pk, append="Dazu")[1])
+
+    def _png(self, size=(300, 200)):
+        output = io.BytesIO()
+        Image.new("RGB", size, "teal").save(output, "PNG")
+        return output.getvalue()
+
+    def _add_image(self, page, data, filename="bild.png", **arguments):
+        encoded = base64.b64encode(data).decode("ascii")
+        return self.call(
+            "docs_image_add", page_id=page.pk, filename=filename, data_base64=encoded, **arguments
+        )
+
+    def test_assistant_puts_a_picture_under_a_heading(self):
+        self.allow(docs="write")
+        page = self.page("Handbuch", markdown="# Start\n\nEins\n\n# Ende\n\nZwei")
+        text, failed = self._add_image(page, self._png(), alt="Die Startseite", section="start")
+        self.assertFalse(failed, text)
+        self.assertFalse(self._add_image(page, self._png((2000, 50)), "breit.png")[1])
+        page.note.refresh_from_db()
+        blocks = page.note.document["content"]
+        self.assertEqual(
+            [block["type"] for block in blocks],
+            ["heading", "paragraph", "noteImage", "heading", "paragraph", "noteImage"],
+        )
+        first, second = NoteAttachment.objects.order_by("pk")
+        self.assertEqual(
+            blocks[2]["attrs"], {"attachmentId": str(first.file_id), "alt": "Die Startseite", "width": 300}
+        )
+        self.assertEqual((blocks[5]["attrs"]["alt"], blocks[5]["attrs"]["width"]), ("breit.png", 720))
+        self.assertIn("Die Startseite", self.call("docs_get", page_id=page.pk)[0])
+        self.client.force_login(self.mira)
+        html = self.client.get(reverse("doc_page", args=[page.pk])).content.decode()
+        self.assertIn(str(first.file_id), html)
+        self.assertIn('alt="Die Startseite"', html)
+
+    def test_refused_pictures_leave_nothing_behind(self):
+        self.allow(docs="write")
+        page = self.page("Handbuch", markdown="# Start")
+        foreign = DocSpace.objects.create(owner=self.lukas, name="Fremd")
+        theirs = docs.create_page(self.lukas, title="Fremd", location=f"space-{foreign.pk}")
+        share_note(self.lukas, theirs.note_id, self.mira.pk, "editor")
+        self.assertTrue(self._add_image(theirs, self._png())[1])
+        self.assertTrue(self._add_image(page, self._png(), section="Gibt es nicht")[1])
+        self.assertTrue(self._add_image(page, b"kein Bild")[1])
+        self.assertTrue(self._add_image(page, self._png(), "bild.svg")[1])
+        self.assertTrue(self._add_image(page, self._png(), alt="x" * 301)[1])
+        with (
+            patch("app.services.assistant_access.save_note", side_effect=ValidationError("voll")),
+            patch("django.db.models.fields.files.FieldFile.delete") as delete_file,
+        ):
+            self.assertTrue(self._add_image(page, self._png())[1])
+        delete_file.assert_called_once_with(save=False)
+        self.allow(docs="read")
+        self.assertTrue(self._add_image(page, self._png())[1])
+        self.assertFalse(NoteAttachment.objects.exists())
+
+    def test_picture_file_goes_through_an_upload_address(self):
+        self.allow(docs="write")
+        page = self.page("Handbuch", markdown="# Start")
+        request = RequestFactory().post("/mcp")
+        result = call_tool(
+            self.mira, "docs_image_add", {"page_id": page.pk, "filename": "bild.png"}, request=request
+        )
+        text = result["content"][0]["text"]
+        self.assertFalse(result["isError"], text)
+        token = next(line for line in text.splitlines() if line.startswith("http")).rsplit("/", 1)[1]
+        pending = take_upload(token)
+        self.assertIsNone(take_upload(token))
+        self.assertIn("eingefügt", store_upload(self.mira, pending, self._png()))
+        self.assertEqual(page.note.attachments.count(), 1)
+        # The page went to the trash in the meantime.
+        self.assertFalse(self.call("docs_delete", page_id=page.pk)[1])
+        with self.assertRaises(ToolError):
+            store_upload(self.mira, pending, self._png())
 
     def test_assistant_stays_with_own_pages_and_one_place(self):
         self.allow(docs="write", tasks="read")
