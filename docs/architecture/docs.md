@@ -26,4 +26,4 @@ The ticket page has a "Doku" panel (`ticket_docs_context`, `docs/partials/ticket
 
 ## Assistants and export
 
-`docs_get`, `docs_create` and `docs_update` (area `docs`, default none) reach only the user's own documentation pages, never personal notes or pages shared with them; ticket titles and keys also need the `tasks` area. `docs_update` refuses to replace a text holding what Markdown can't express (`append` still works) and keeps the old text as a version. `doku.json` in the data export holds the tree; the texts are in the notes part.
+`docs_get`, `docs_create`, `docs_update`, `docs_move`, `docs_delete`/`docs_restore` and `docs_space_save`/`docs_space_delete` (area `docs`, default none) reach only the user's own documentation pages, never personal notes or pages shared with them; ticket titles and keys also need the `tasks` area. `docs_update` refuses to replace a text holding what Markdown can't express (`append` still works) and keeps the old text as a version. `doku.json` in the data export holds the tree; the texts are in the notes part.
