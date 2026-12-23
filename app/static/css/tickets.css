@@ -667,12 +667,15 @@
 
 .tickets-crumbs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   font-size: var(--text-sm);
   color: var(--color-muted);
 }
 
 .tickets-crumbs a {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-muted);
   text-decoration: none;
 }
@@ -1591,6 +1594,10 @@
   justify-content: center;
 }
 
+.ticket-card-archive .ghost-button.is-compact {
+  padding-inline: 4px;
+}
+
 .ticket-card-cover {
   display: block;
   margin: -12px -12px 0;
@@ -1695,6 +1702,7 @@
 
 .ticket-page-title {
   flex: 1 1 320px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1716,6 +1724,7 @@
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .ticket-stepper {
@@ -2753,6 +2762,7 @@
 }
 
 .ticket-dialog-foot {
+  flex-wrap: wrap;
   justify-content: flex-end;
   padding-top: 4px;
 }
@@ -2760,6 +2770,12 @@
 .ticket-dialog-foot [data-next-key] {
   margin-right: auto;
   font-size: var(--text-sm);
+}
+
+@media (max-width: 480px) {
+  .ticket-dialog-foot [data-next-key]:not(:empty) {
+    flex: 1 0 100%;
+  }
 }
 
 .ticket-type-picker {
@@ -3509,6 +3525,10 @@ a.tickets-project-card-head {
 
 /* Links */
 /* The link kind picker (YFComponents' dropdown) matches the key field and button beside it (LUNORA-115). */
+.ticket-subtask-add .ghost-button {
+  flex: none;
+}
+
 .ticket-subtask-add .yf-select-wrap {
   flex: none;
   max-width: 190px;
@@ -4480,7 +4500,9 @@ a.tickets-project-card-head {
 }
 
 .sprint-box .backlog-group-head h3 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
   font-weight: 700;
 }
@@ -4702,7 +4724,7 @@ a.tickets-project-card-head {
   container-type: inline-size;
 }
 
-@container (max-width: 760px) {
+@container (max-width: 980px) {
   .backlog-table:not(.is-epics) {
     display: block;
     min-width: 0;
@@ -4874,7 +4896,7 @@ a.tickets-project-card-head {
     scrollbar-width: none;
   }
 
-  .ticket-tabs.is-views a {
+  .ticket-tabs.is-views :is(a, button) {
     flex: none;
     white-space: nowrap;
   }
@@ -5010,8 +5032,26 @@ a.tickets-project-card-head {
   }
 }
 
-/* Timeline on phones (LUNORA-40): the ticket column stays put while the chart scrolls, and the status
-   column goes (the bar's color already shows it). */
+/* The ticket column stays put while the chart scrolls to today, or the bars have no names. */
+.project-timeline .timeline-table :is(thead, tbody) th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface-panel-solid);
+  box-shadow: 1px 0 0 var(--color-line);
+}
+
+/* Timeline on tablets and phones (LUNORA-40): the status column goes (the bar's color already shows it). */
+@media (max-width: 1240px) {
+  .project-timeline .timeline-table th:nth-child(1) {
+    width: 240px;
+  }
+
+  .project-timeline .timeline-table :is(th, td):nth-child(2) {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .project-timeline .timeline-table {
     min-width: 680px;
@@ -5021,17 +5061,8 @@ a.tickets-project-card-head {
     width: 148px;
   }
 
-  .project-timeline .timeline-table :is(th, td):nth-child(2) {
-    display: none;
-  }
-
   .project-timeline .timeline-table :is(thead, tbody) th:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 2;
     padding-inline: 8px;
-    background: var(--surface-panel-solid);
-    box-shadow: 1px 0 0 var(--color-line);
   }
 
   .project-timeline .timeline-ticket {
@@ -6570,6 +6601,12 @@ tr[data-backlog-row].is-drawer-active {
   margin-top: 8px;
 }
 
+/* Touch fields use 16px text: date and time still fit the narrow column. */
+.ticket-details .yf-datetime-wrap > input.yf-input {
+  padding-right: 30px;
+  letter-spacing: -0.02em;
+}
+
 /* "Doku" panel: write a new page or link an existing one. */
 .ticket-docs-add {
   display: flex;
@@ -6580,7 +6617,7 @@ tr[data-backlog-row].is-drawer-active {
 }
 
 .ticket-docs-add .ticket-subtask-add {
-  flex: 1 1 260px;
+  flex: 1 1 310px;
   min-width: 0;
   margin: 0;
 }

@@ -58,6 +58,7 @@ body[data-page="notes"] {
 
 .notes-filter-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 20px;
 }
@@ -582,6 +583,12 @@ body[data-page="notes"] {
   flex: 1;
   padding: 3px 0;
   font-size: var(--text-xs);
+  background: none;
+  border: 0;
+}
+
+.note-tags-line input:focus {
+  box-shadow: none;
 }
 
 .notes-tag-filter {
@@ -1584,6 +1591,13 @@ body[data-page="notes"] {
 
 .note-editor-page .tiptap:focus-visible {
   box-shadow: none;
+}
+
+/* iOS zooms into text below 16px when the cursor enters it. */
+@media screen and (pointer: coarse) {
+  .note-editor-page .tiptap {
+    font-size: 16px;
+  }
 }
 
 .note-editor-page .tiptap p {
@@ -2640,7 +2654,7 @@ body[data-page="notes"] {
   gap: 10px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1420px) {
   .notes-shell {
     grid-template-columns: 310px minmax(0, 1fr);
   }
@@ -2653,7 +2667,8 @@ body[data-page="notes"] {
     justify-content: flex-end;
     flex-wrap: wrap;
   }
-  /* Tablets and phones have no room for a sheet next to the list, so the text reflows here. */
+  /* No room for the 794px sheet next to the list (tablets, also held sideways, and phones), so the text
+     reflows here. */
   .note-editor-page {
     width: 100%;
     padding: 38px;
@@ -2724,6 +2739,14 @@ body[data-page="notes"] {
   }
   .note-editor-page .tiptap {
     min-height: calc(100dvh - 350px);
+  }
+  /* Wide tables scroll sideways instead of squeezing every column to a few letters. */
+  .note-editor-page .tiptap table {
+    display: block;
+    overflow-x: auto;
+  }
+  .note-editor-page .tiptap :is(th, td) {
+    min-width: 88px;
   }
   /* One scrolling row; a faded edge shows that more tools lie that way (classes from initScrollHints in base.js). */
   .note-toolbar {

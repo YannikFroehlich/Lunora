@@ -223,6 +223,41 @@ button:disabled,
   font-size: var(--text-md);
 }
 
+/* yfserver.css gives every .yf-icon-btn a display and loads after yf-components.css, which would show
+   the menu button next to the full navigation. */
+@media (min-width: 961px) {
+  .yf-header-toggle {
+    display: none;
+  }
+}
+
+/* Signed out there is no menu to fold away: brand, theme and sign-in share one row on phones. */
+@media (max-width: 440px) {
+  .yf-header:not(:has(.yf-header-toggle)) {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .yf-header > .yf-header-controls {
+    gap: 4px;
+  }
+
+  .yf-header > .yf-header-controls .account-button {
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .yf-header:has(> .yf-header-controls .account-button) .yf-header-app-name {
+    display: none;
+  }
+}
+
+/* Long words and addresses break instead of running out of their box. */
+.site-main {
+  overflow-wrap: break-word;
+}
+
 /* Header search: the field unfolds to the left of the magnifier, over the navigation, and the
    suggestions drop down underneath it. */
 .header-search {
@@ -1457,6 +1492,7 @@ dialog .glass-panel {
   font-weight: 500;
   letter-spacing: -0.04em;
   line-height: 1.08;
+  overflow-wrap: anywhere;
 }
 
 .page-hero p,
@@ -2080,6 +2116,50 @@ dialog .glass-panel {
 @media (max-width: 359px) {
   :root[data-yf-env="dev"] .header-logo__text {
     display: none;
+  }
+}
+
+/* Fingers: iOS zooms into a focused field with text below 16px, and small icon buttons and links get
+   a larger hit area without moving anything. */
+@media (pointer: coarse) {
+  :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+      textarea,
+      select
+    ):not(.note-title-input, .ticket-inline-title-input, .uml-title-field *) {
+    font-size: 16px !important;
+  }
+
+  .site-footer :is(a, button) {
+    padding-block: 8px;
+  }
+
+  :is(
+    .tools-back-link,
+    .settings-back-link,
+    .bookmark-delete button,
+    .event-row-actions .icon-button,
+    .tickets-project-star-form .ticket-star-button,
+    .ticket-markdown .md-checkbox-btn,
+    .ticket-check,
+    .retro-reaction-add
+  ) {
+    position: relative;
+  }
+
+  :is(
+      .tools-back-link,
+      .settings-back-link,
+      .bookmark-delete button,
+      .event-row-actions .icon-button,
+      .tickets-project-star-form .ticket-star-button,
+      .ticket-markdown .md-checkbox-btn,
+      .ticket-check,
+      .retro-reaction-add
+    )::after {
+    position: absolute;
+    inset: -8px -2px;
+    content: "";
   }
 }
 
