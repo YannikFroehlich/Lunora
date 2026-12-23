@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Doku: Bilder auf einer Seite öffnen sich per Klick groß, mit derselben Ansicht wie bei Tickets: vorheriges und nächstes Bild, Zoom, Einpassen, Originalgröße und Herunterladen (LUNORA-184).
+- Kalender: Die Knöpfe über dem Kalender sind bei mittlerer Fensterbreite nicht mehr abgeschnitten, sie rutschen dann in eine zweite Zeile (LUNORA-183).
 - Doku und Notizen: Tabellenzellen (auch mehrere markierte), Absätze und Überschriften bekommen im Editor eine eigene Hintergrundfarbe. Die Zellfarbe steht in der Leiste, sobald der Cursor in einer Tabelle ist, und im Rechtsklickmenü, wo sie sich auch wieder entfernen lässt; „Formatierung entfernen“ nimmt auch die Absatzfarbe weg. Farbiger Text und farbige Flächen bleiben in der Leseansicht auch im dunklen Design lesbar, und das PDF zeigt Absatzfarben (LUNORA-182).
 - KI-Assistenten: Das neue Werkzeug `docs_image_add` fügt Screenshots und andere Bilder (PNG, JPEG oder WebP, bis 8 MB) in eigene Doku-Seiten ein, am Ende oder unter einer bestimmten Überschrift. Dateien gehen wie bei Tickets über eine einmalige Upload-Adresse. Es gilt die Freigabe „Doku“ unter Einstellungen → Sicherheit (LUNORA-181).
 - KI-Assistenten: Die Doku lässt sich jetzt ganz pflegen. Neue Werkzeuge verschieben Seiten (`docs_move`), legen sie in den Papierkorb und holen sie zurück (`docs_delete`, `docs_restore`) und verwalten Bereiche (`docs_space_save`, `docs_space_delete`). Es gilt weiter die Freigabe „Doku“ unter Einstellungen → Sicherheit (LUNORA-180).

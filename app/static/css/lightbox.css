@@ -1,0 +1,168 @@
+/* Image lightbox of tickets and documentation pages (LUNORA-74, LUNORA-184), see lightbox.js. */
+.lightbox {
+  width: min(94vw, 1280px);
+  max-width: 94vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel-solid);
+  color: var(--color-text);
+  overflow: hidden;
+}
+
+.lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.lightbox-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+
+.lightbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--yf-line);
+}
+
+.lightbox-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.lightbox-info strong {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 45vw;
+}
+
+.lightbox-info span {
+  color: var(--color-muted);
+}
+
+.lightbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lightbox-actions .ghost-button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+}
+
+.lightbox-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.lightbox-zoom .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.lightbox-zoom .icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lightbox-zoom-level {
+  min-width: 4.5ch;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+/* LUNORA-81: the stage is a fixed viewport; zoom and pan are a transform on the fitted image,
+   so the layout never changes while zooming and lightbox.js does wheel, pinch and drag itself. */
+.lightbox-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  max-height: calc(92dvh - 64px);
+  padding: 16px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.25);
+  touch-action: none;
+}
+
+.lightbox-img {
+  display: block;
+  max-width: 90vw;
+  max-height: calc(85dvh - 64px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-xs);
+  cursor: zoom-in;
+  transform-origin: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lightbox-img.is-animated {
+  transition: transform 180ms ease;
+}
+
+.lightbox-img.is-zoomed {
+  cursor: grab;
+}
+
+.lightbox-img.is-panning {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbox-img.is-animated {
+    transition: none;
+  }
+}
+
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  color: var(--color-text);
+  cursor: pointer;
+  box-shadow: var(--yf-shadow);
+}
+
+.lightbox-nav:hover {
+  background: var(--surface-control-hover);
+}
+
+.lightbox-nav.is-prev {
+  left: 14px;
+}
+
+.lightbox-nav.is-next {
+  right: 14px;
+}

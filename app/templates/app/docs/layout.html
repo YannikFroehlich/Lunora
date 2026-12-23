@@ -4,6 +4,7 @@
 {% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/note_public.css' %}">
 <link rel="stylesheet" href="{% versioned_static 'css/docs.css' %}">
+{% if rendered.has_images %}<link rel="stylesheet" href="{% versioned_static 'css/lightbox.css' %}">{% endif %}
 {% if rendered.has_math %}<link rel="stylesheet" href="{% versioned_static 'vendor/katex/katex.min.css' %}">{% endif %}
 {% endblock %}
 
@@ -70,8 +71,10 @@
 </dialog>
 {% endif %}
 {% block docs_dialogs %}{% endblock %}
+{% if rendered.has_images %}{% include "app/partials/lightbox.html" %}{% endif %}
 {% endblock %}
 
 {% block page_js %}
+{% if rendered.has_images %}<script src="{% versioned_static 'js/lightbox.js' %}"></script>{% endif %}
 {% if rendered.has_math %}<script src="{% versioned_static 'js/bundles/note_public.js' %}" type="module"></script>{% endif %}
 {% endblock %}
