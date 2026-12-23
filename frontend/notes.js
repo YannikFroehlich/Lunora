@@ -1183,6 +1183,9 @@ const COMMAND_DEFAULTS = {
   fontSize: { label: "Schriftgröße wählen", shortcut: "Alt+Shift+S" },
   textColor: { label: "Textfarbe wählen", shortcut: "Alt+Shift+C" },
   highlight: { label: "Markierfarbe wählen", shortcut: "Alt+Shift+H" },
+  blockColor: { label: "Absatzfarbe wählen", shortcut: "Alt+Shift+B" },
+  cellColor: { label: "Zellfarbe wählen", shortcut: "Alt+Shift+Z" },
+  clearCellColor: { label: "Zellfarbe entfernen", shortcut: "Alt+Shift+X" },
   lineHeight: { label: "Zeilenabstand wählen", shortcut: "Alt+Shift+L" },
   image: { label: "Bild einfügen", shortcut: "Alt+Shift+I" },
   attachment: { label: "Datei einfügen", shortcut: "Alt+Shift+A" },
@@ -1663,12 +1666,17 @@ function initNotesApp() {
       splitCell: () => editor?.chain().focus().splitCell().run(),
       toggleHeaderRow: () => editor?.chain().focus().toggleHeaderRow().run(),
       toggleHeaderColumn: () => editor?.chain().focus().toggleHeaderColumn().run(),
-      clearFormat: () => editor?.chain().focus().unsetAllMarks().clearNodes().run(),
+      clearFormat: () => setBlockColor(editor?.chain().focus().unsetAllMarks().clearNodes(), null)?.run(),
+      clearCellColor: () => editor?.chain().focus().setCellAttribute("backgroundColor", null).run(),
       link: editLink,
       fontFamily: () => openFormatControl("fontFamily"),
       fontSize: () => openFormatControl("fontSize"),
       textColor: () => openFormatControl("textColor"),
       highlight: () => openFormatControl("highlight"),
+      blockColor: () => openFormatControl("blockColor"),
+      cellColor: () => {
+        if (editor?.isActive("table")) openFormatControl("cellColor");
+      },
       lineHeight: () => openFormatControl("lineHeight"),
       image: () => document.querySelector("[data-image-input]")?.click(),
       attachment: () => document.querySelector("[data-file-input]")?.click(),
@@ -1895,6 +1903,11 @@ function initNotesApp() {
     document.addEventListener("keydown", handleTableSizePickerKeydown, true);
   }
 
+  // Paragraphs and headings are separate node types; the selection may hold both.
+  function setBlockColor(chain, backgroundColor) {
+    return chain?.updateAttributes("paragraph", { backgroundColor }).updateAttributes("heading", { backgroundColor });
+  }
+
   function applyFormatControl(control) {
     if (!editor || !note?.can_edit || note?.is_deleted) return;
     const format = control.dataset.format;
@@ -1905,6 +1918,8 @@ function initNotesApp() {
     if (format === "lineHeight") editor.chain().focus().setLineHeight(value).run();
     if (format === "textColor") editor.chain().focus().setColor(value).run();
     if (format === "highlight") editor.chain().focus().toggleHighlight({ color: value }).run();
+    if (format === "blockColor") setBlockColor(editor.chain().focus(), value).run();
+    if (format === "cellColor") editor.chain().focus().setCellAttribute("backgroundColor", value).run();
     if (format === "codeLanguage")
       editor
         .chain()
@@ -2129,6 +2144,19 @@ function initNotesApp() {
     if (textColorInput) textColorInput.value = textStyle.color || "#40372f";
     const highlightInput = document.querySelector('[data-format="highlight"]');
     if (highlightInput) highlightInput.value = editor.getAttributes("highlight").color || "#f1d99e";
+    const blockColorInput = document.querySelector('[data-format="blockColor"]');
+    if (blockColorInput) {
+      const block = editor.getAttributes(editor.isActive("heading") ? "heading" : "paragraph");
+      blockColorInput.value = block.backgroundColor || "#f1d99e";
+    }
+    const inTable = editor.isActive("table");
+    const tableGroup = document.querySelector("[data-table-color-group]");
+    if (tableGroup) tableGroup.hidden = !inTable;
+    const cellColorInput = document.querySelector('[data-format="cellColor"]');
+    if (cellColorInput && inTable) {
+      const cell = editor.getAttributes(editor.isActive("tableHeader") ? "tableHeader" : "tableCell");
+      cellColorInput.value = cell.backgroundColor || "#f1d99e";
+    }
   }
 
   function updateCounts() {

@@ -249,6 +249,7 @@
                         <button type="button" data-command="subscript" aria-label="Tiefgestellt"><span>x<sub>2</sub></span></button>
                         <label class="toolbar-color yf-color"><i class="fa-solid fa-font" aria-hidden="true"></i><input type="color" value="#40372f" data-format="textColor" aria-label="Textfarbe"></label>
                         <label class="toolbar-color yf-color"><i class="fa-solid fa-highlighter" aria-hidden="true"></i><input type="color" value="#f1d99e" data-format="highlight" aria-label="Markierfarbe"></label>
+                        <label class="toolbar-color yf-color" title="Absatzfarbe"><i class="fa-solid fa-paint-roller" aria-hidden="true"></i><input type="color" value="#f1d99e" data-format="blockColor" aria-label="Absatzfarbe"></label>
                     </div>
                     <div class="toolbar-group">
                         <button type="button" data-command="alignLeft" aria-label="Linksbündig"><i class="fa-solid fa-align-left"></i></button>
@@ -277,6 +278,10 @@
                             <i class="fa-solid fa-table-cells"></i>
                         </button>
                     </div>
+                </div>
+                <div class="toolbar-group" data-table-color-group hidden>
+                    <label class="toolbar-color yf-color" title="Zellfarbe"><i class="fa-solid fa-fill-drip" aria-hidden="true"></i><input type="color" value="#f1d99e" data-format="cellColor" aria-label="Zellfarbe"></label>
+                    <button type="button" data-command="clearCellColor" aria-label="Zellfarbe entfernen"><i class="fa-solid fa-droplet-slash" aria-hidden="true"></i></button>
                 </div>
                 <div class="toolbar-group" data-code-language-group hidden>
                     <select class="yf-select is-sm is-auto" data-format="codeLanguage" aria-label="Programmiersprache">
@@ -622,6 +627,8 @@
     <button type="button" role="menuitem" data-editor-context-action="addRowAfter" data-table-only><i class="fa-solid fa-arrow-down"></i><span>Zeile darunter</span></button>
     <button type="button" role="menuitem" data-editor-context-action="addColumnBefore" data-table-only><i class="fa-solid fa-arrow-left"></i><span>Spalte links</span></button>
     <button type="button" role="menuitem" data-editor-context-action="addColumnAfter" data-table-only><i class="fa-solid fa-arrow-right"></i><span>Spalte rechts</span></button>
+    <button type="button" role="menuitem" data-editor-context-action="cellColor" data-table-only><i class="fa-solid fa-fill-drip"></i><span>Zellfarbe</span></button>
+    <button type="button" role="menuitem" data-editor-context-action="clearCellColor" data-table-only><i class="fa-solid fa-droplet-slash"></i><span>Zellfarbe entfernen</span></button>
     <button type="button" role="menuitem" data-editor-context-action="mergeCells" data-table-only><i class="fa-solid fa-object-group"></i><span>Zellen verbinden</span></button>
     <button type="button" role="menuitem" data-editor-context-action="splitCell" data-table-only><i class="fa-solid fa-border-all"></i><span>Zelle trennen</span></button>
     <button type="button" role="menuitem" data-editor-context-action="toggleHeaderRow" data-table-only><i class="fa-solid fa-table-list"></i><span>Kopfzeile umschalten</span></button>
