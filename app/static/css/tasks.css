@@ -460,6 +460,8 @@
   min-width: 0;
   height: 46px;
   padding: 0 14px;
+  background: none;
+  border: 0;
 }
 
 .task-title-field input[type="text"]::placeholder {
@@ -2288,6 +2290,7 @@
 .ticket-row-title {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Status colors shared by the lozenges, the timeline bars and the project donut. */

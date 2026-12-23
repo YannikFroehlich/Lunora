@@ -33,6 +33,12 @@
   font-size: var(--text-md);
 }
 
+.poker-head > div,
+.poker-session-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .poker-head-actions {
   display: flex;
   flex-wrap: wrap;
@@ -441,7 +447,7 @@
 @media (max-width: 900px) {
   .poker-overview-grid,
   .poker-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .poker-stats-row {

@@ -276,7 +276,11 @@
 
 @media (max-width: 720px) {
   .week-habit {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .week-habit-title {
+    grid-column: 1 / -1;
   }
 
   .week-habit-days {

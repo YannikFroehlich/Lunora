@@ -115,6 +115,13 @@ a.tool-card:hover {
 .uml-create-field input {
   flex: 1;
   min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.uml-create-field input:focus {
+  box-shadow: none;
 }
 
 .uml-diagram-list {
@@ -1690,7 +1697,20 @@ html:has([data-whiteboard-editor].is-fullscreen) {
 @media (max-width: 560px) {
   .vocab-card-text,
   .vocab-choices {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The practice button goes below the name instead of squeezing it to one word per line. */
+  .uml-diagram-card:has(.vocab-practice-link, .uml-diagram-actions .ghost-button) {
+    flex-wrap: wrap;
+  }
+
+  .uml-diagram-card:has(.vocab-practice-link, .uml-diagram-actions .ghost-button) .uml-diagram-link {
+    flex-basis: 100%;
+  }
+
+  .uml-diagram-card:has(.vocab-practice-link, .uml-diagram-actions .ghost-button) .uml-diagram-actions {
+    margin-left: auto;
   }
 
   .vocab-box {
@@ -3168,6 +3188,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   color: var(--color-heading);
   font-weight: 600;
   line-height: 1.35;
+  overflow-wrap: anywhere;
   text-decoration: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -3196,6 +3217,11 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   align-items: end;
   gap: 10px;
   margin-top: 10px;
+}
+
+.wish-edit-form button {
+  justify-self: start;
+  width: max-content;
 }
 
 .wish-item-side {
@@ -3635,6 +3661,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .contract-name {
   color: var(--color-heading);
   font-size: var(--text-lg);
+  overflow-wrap: anywhere;
 }
 
 .contract-status {
@@ -3660,7 +3687,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 
 @media (max-width: 720px) {
   .contract-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .contract-card .wish-item-side {
@@ -5426,6 +5453,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .retro-canvas-zoom,
 .retro-canvas-toolbar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
