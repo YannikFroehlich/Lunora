@@ -1,0 +1,65 @@
+{% extends 'app/docs/layout.html' %}
+
+{% block title %}{{ space.name }} · Doku • Lunora{% endblock %}
+
+{% block docs_content %}
+<nav class="docs-crumbs" aria-label="Pfad"><a href="{% url 'docs_home' %}">Doku</a></nav>
+<header class="docs-head">
+    <div>
+        <h1>{{ space.name }}</h1>
+        {% if space.description %}<p>{{ space.description }}</p>{% endif %}
+    </div>
+    <div class="docs-actions">
+        <button class="primary-button" type="button" commandfor="docs-page-new" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neue Seite</button>
+        {% if space.task_list and feature_flags.tasks %}<a class="ghost-button" href="{% url 'ticket_project' space.task_list.key %}">Zum Projekt</a>{% endif %}
+        <button class="ghost-button" type="button" commandfor="docs-space-edit" command="show-modal">Bearbeiten</button>
+    </div>
+</header>
+
+<section class="docs-panel" aria-labelledby="docs-pages-title">
+    <h2 id="docs-pages-title">Seiten</h2>
+    {% if page_rows %}
+    {% include "app/docs/partials/page_rows.html" with rows=page_rows %}
+    {% else %}
+    <p class="docs-muted">Hier ist noch nichts. Leg die erste Seite an, zum Beispiel mit der Vorlage „Technische Doku“.</p>
+    {% endif %}
+</section>
+
+{% if trashed_pages %}
+<details class="docs-panel disclosure" id="docs-trash">
+    <summary>Papierkorb ({{ trashed_pages|length }})</summary>
+    <p class="docs-muted">Gelöschte Seiten werden nach 30 Tagen endgültig entfernt.</p>
+    <ul class="docs-rows">
+        {% for item in trashed_pages %}
+        <li>
+            <span class="docs-row-main"><strong>{{ item.note.title }}</strong></span>
+            <form method="post" action="{% url 'docs_action' %}" data-no-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="page_restore">
+                <input type="hidden" name="page_id" value="{{ item.pk }}">
+                <button class="ghost-button" type="submit" aria-label="{{ item.note.title }} wiederherstellen">Wiederherstellen</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}
+{% endblock %}
+
+{% block docs_dialogs %}
+<dialog class="docs-dialog" id="docs-space-edit" aria-labelledby="docs-space-edit-title">
+    <div class="glass-panel docs-dialog-panel">
+        <header class="docs-dialog-head">
+            <h2 id="docs-space-edit-title">Bereich bearbeiten</h2>
+            <button class="icon-button" type="button" commandfor="docs-space-edit" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        {% include "app/docs/partials/space_form.html" with form=edit_form %}
+        <form class="docs-dialog-danger" method="post" action="{% url 'docs_action' %}" data-no-soft data-confirm="Bereich „{{ space.name }}“ löschen? Die Seiten bleiben als Notizen erhalten, verlieren aber ihre Ordnung und die Verknüpfungen mit Tickets.">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="space_delete">
+            <input type="hidden" name="space_id" value="{{ space.pk }}">
+            <button class="ghost-button is-danger" type="submit">Bereich löschen</button>
+        </form>
+    </div>
+</dialog>
+{% endblock %}

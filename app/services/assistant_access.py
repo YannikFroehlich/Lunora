@@ -48,11 +48,18 @@ from app.models import (
     WishList,
     WishListItem,
 )
-from app.services import assistant_clients
+from app.services import assistant_clients, docs
 from app.services.assistant_permissions import AREAS, READ, WRITE, allows, area_levels
+from app.services.data_import import markdown_blocks
+from app.services.note_content import validate_note_document
 from app.services.note_files import IMAGE_EXTENSIONS, NOTE_IMAGE_MAX_BYTES
+from app.services.note_markdown import NoteMarkdownRenderer
 from app.services.notes import (
+    NoteConflictError,
+    collab_head,
     display_name,
+    note_title,
+    save_note,
 )
 from app.services.notifications import (
     materialize_task_assignment_notifications,
@@ -180,6 +187,8 @@ INSTRUCTIONS = (
     "sprint_start/sprint_complete/sprint_delete werden Sprints verwaltet, und mit ticket_archive werden "
     "erledigte Tickets archiviert oder wiederhergestellt. Arbeitet der Assistent ein Ticket ab, setzt "
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
+    "In der Doku stehen Seiten zu Projekten und Tickets: docs_get nennt Bereiche und Seiten oder liest eine "
+    "Seite, docs_create schreibt eine neue und docs_update ändert eine; verknüpfte Tickets gehören in keys. "
     "Datum als „2026-12-24“, Uhrzeit als „14:30“, beides in der Ortszeit des Nutzers."
 )
 MAX_TASKS_SHOWN = 100
@@ -1499,6 +1508,86 @@ TOOLS += [
 ]
 
 
+TOOLS += [
+    {
+        "name": "docs_get",
+        "title": "Doku lesen",
+        "description": (
+            "Ohne page_id: alle Doku-Bereiche des Nutzers mit ihrem Seitenbaum (page_id je Seite). "
+            "Mit page_id: diese Seite ganz, als Markdown, mit ihren verknüpften Tickets."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"page_id": {"type": "integer", "description": "page_id einer Seite"}},
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "docs_create",
+        "title": "Doku-Seite anlegen",
+        "description": (
+            "Legt eine Doku-Seite an und verknüpft sie mit Tickets. Der Ort ist genau eines von project "
+            "(Bereich des Projekts, entsteht bei Bedarf), space_id oder parent_page_id (Unterseite). "
+            "Mit release (nur zusammen mit project) entsteht stattdessen die Changelog-Seite zu diesem "
+            "Release aus seinen erledigten Tickets."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Titel, höchstens 200 Zeichen"},
+                "markdown": {
+                    "type": "string",
+                    "description": "Text als Markdown, ohne den Titel; Abschnitte beginnen mit „# “",
+                },
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“"},
+                "space_id": {"type": "integer", "description": "space_id aus docs_get"},
+                "parent_page_id": {"type": "integer", "description": "page_id der übergeordneten Seite"},
+                "release": {"type": "string", "description": "Name eines Releases im Projekt"},
+                "keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": MAX_ITEMS_PER_CALL,
+                    "description": "Tickets wie „LUNORA-12“, die zu der Seite gehören",
+                },
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "docs_update",
+        "title": "Doku-Seite ändern",
+        "description": (
+            "Ändert Titel, Text oder Tickets einer Doku-Seite. markdown ersetzt den ganzen Text (der alte "
+            "bleibt im Versionsverlauf), append hängt an. Enthält die Seite etwas, das Markdown nicht "
+            "abbildet (Bilder, Dateien, Kommentare, Erwähnungen), geht nur append."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "page_id": {"type": "integer", "description": "page_id aus docs_get"},
+                "title": {"type": "string", "description": "Neuer Titel"},
+                "markdown": {"type": "string", "description": "Neuer Text als Markdown, ohne den Titel"},
+                "append": {"type": "string", "description": "Markdown, das ans Ende kommt"},
+                "keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": MAX_ITEMS_PER_CALL,
+                    "description": "Tickets, die zusätzlich verknüpft werden",
+                },
+                "remove_keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": MAX_ITEMS_PER_CALL,
+                    "description": "Tickets, deren Verknüpfung wegfällt",
+                },
+            },
+            "required": ["page_id"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+]
+
+
 class ToolError(Exception):
     """A tool call that can't be done; the assistant sees the message and can try otherwise."""
 
@@ -2369,6 +2458,11 @@ def _ticket_get(user, arguments):
             f"- {item['label']} {item['other'].key} [{item['status_name']}] {item['other'].title}"
             for item in links
         ]
+    if _refusal_reason(user, "docs_get") is None:
+        pages = [item for item in docs.ticket_pages(user, task) if item["is_own"]]
+        if pages:
+            lines += ["", "Doku (docs_get liest eine Seite):"]
+            lines += [f"- [page_id {item['page'].pk}] {item['title']} ({item['meta']})" for item in pages]
     dev_items = list(task.dev_items.filter(dismissed=False))
     if dev_items:
         lines += ["", "Entwicklung (GitHub):"]
@@ -3622,7 +3716,142 @@ def _ticket_time(user, arguments):
     )
 
 
+def _own_doc_page(user, arguments, key="page_id"):
+    page_id = _id_argument(arguments, key, "docs_get", required=True)
+    page = docs.own_pages(user).filter(pk=page_id).first()
+    if page is None:
+        raise ToolError(f"Eine eigene Doku-Seite mit {key} {page_id} gibt es nicht; docs_get nennt sie.")
+    return page
+
+
+def _docs_get(user, arguments):
+    if arguments.get("page_id") is None:
+        lines = []
+        for space in docs.own_spaces(user):
+            project = f", Projekt {space.task_list.key}" if space.task_list else ""
+            lines.append(f"Bereich „{space.name}“ (space_id {space.pk}{project}):")
+            rows = docs.flat_tree(docs.page_tree(space))
+            lines += [f"{'  ' * depth}- [page_id {page.pk}] {title}" for page, title, depth in rows]
+            if not rows:
+                lines.append("(noch keine Seiten)")
+        return (
+            "\n".join(lines) or "Es gibt noch keine Doku-Bereiche; docs_create legt den zu einem Projekt an."
+        )
+    page = docs.get_page(user, _own_doc_page(user, arguments).pk)
+    lines = [
+        f"{note_title(page.note)} (page_id {page.pk})",
+        f"Bereich: {page.space.name} (space_id {page.space_id})",
+        f"Geändert: {format_user_datetime(page.note.updated_at, user)}",
+    ]
+    tickets = docs.linked_tickets(user, page) if _refusal_reason(user, "ticket_get") is None else []
+    if tickets:
+        lines += ["Tickets:"] + [
+            f"- {item['key']} [{item['status_name']}] {item['title']}" for item in tickets
+        ]
+    body = NoteMarkdownRenderer(page.note).blocks(page.note.document.get("content") or [])
+    return "\n".join([*lines, "", "Text (Markdown):", body or "(leer)"])
+
+
+def _doc_text(arguments, key):
+    text = arguments.get(key)
+    if text is not None and not isinstance(text, str):
+        raise ToolError(f"{key} muss Text sein.")
+    return text
+
+
+def _doc_tickets(user, arguments, key="keys"):
+    """The tickets named in `arguments[key]`; the area „Tickets“ must be open for the assistant too."""
+    keys = arguments.get(key) or []
+    if not isinstance(keys, list) or len(keys) > MAX_ITEMS_PER_CALL:
+        raise ToolError(f"{key} muss eine Liste mit höchstens {MAX_ITEMS_PER_CALL} Ticket-Schlüsseln sein.")
+    if keys and (reason := _refusal_reason(user, "ticket_get")):
+        raise ToolError(reason)
+    return [_ticket_argument(user, {key: value}, key) for value in keys]
+
+
+def _doc_location(user, arguments):
+    given = [key for key in ("project", "space_id", "parent_page_id") if arguments.get(key) is not None]
+    if len(given) != 1:
+        raise ToolError("Gib genau eines an: project, space_id oder parent_page_id.")
+    if given == ["project"]:
+        return docs.project_location(user, _own_project(user, arguments))
+    if given == ["space_id"]:
+        return f"space-{_id_argument(arguments, 'space_id', 'docs_get')}"
+    return f"page-{_own_doc_page(user, arguments, 'parent_page_id').pk}"
+
+
+def _docs_create(user, arguments):
+    location = _doc_location(user, arguments)
+    tickets = _doc_tickets(user, arguments)
+    title, markdown = _doc_text(arguments, "title"), _doc_text(arguments, "markdown")
+    release = None
+    if arguments.get("release") is not None:
+        if reason := _refusal_reason(user, "releases_get"):
+            raise ToolError(reason)
+        if arguments.get("project") is None:
+            raise ToolError("release geht nur zusammen mit project.")
+        release = _release_named(_own_project(user, arguments), arguments, "release")
+        if existing := docs.changelog_page(user, release):
+            raise ToolError(f"Den Changelog zu {release.name} gibt es schon: page_id {existing.pk}.")
+    elif not (title or "").strip():
+        raise ToolError("title fehlt.")
+    try:
+        with transaction.atomic():
+            page = docs.create_page(user, title=title, location=location, release=release, markdown=markdown)
+            for ticket in tickets:
+                docs.link_ticket(page, ticket)
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    return f"Seite „{note_title(page.note)}“ angelegt (page_id {page.pk}) im Bereich „{page.space.name}“."
+
+
+def _docs_update(user, arguments):
+    page = docs.get_page(user, _own_doc_page(user, arguments).pk)
+    tickets, removed = _doc_tickets(user, arguments), _doc_tickets(user, arguments, "remove_keys")
+    title = _doc_text(arguments, "title")
+    markdown, append = _doc_text(arguments, "markdown"), _doc_text(arguments, "append")
+    if markdown is not None and append is not None:
+        raise ToolError("Gib markdown oder append an, nicht beides.")
+    note = page.note
+    changes_text = markdown is not None or append is not None
+    if changes_text or title is not None:
+        # Steps from an open editor that no snapshot holds yet would be lost.
+        if collab_head(note) > note.collab_version:
+            raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.")
+        document = note.document
+        if markdown is not None and any(validate_note_document(document).values()):
+            raise ToolError(
+                "Die Seite enthält Bilder, Dateien, Kommentare, Erwähnungen oder Verweise, die beim Ersetzen "
+                "verloren gingen. Ergänze sie mit append oder bitte den Nutzer, sie selbst zu ändern."
+            )
+        try:
+            if changes_text:
+                blocks = markdown_blocks(append if markdown is None else markdown)
+                kept = document.get("content") or [] if markdown is None else []
+                document = {"type": "doc", "content": [*kept, *blocks] or [{"type": "paragraph"}]}
+            save_note(
+                user,
+                note.pk,
+                title=note.title if title is None else title,
+                document=document,
+                base_revision=note.revision,
+                conflict_resolution=changes_text,
+            )
+        except ValidationError as error:
+            raise ToolError(" ".join(error.messages)) from error
+        except NoteConflictError as error:
+            raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.") from error
+    for ticket in tickets:
+        docs.link_ticket(page, ticket)
+    for ticket in removed:
+        docs.unlink_ticket(page, ticket.pk)
+    return f"Seite {page.pk} gespeichert."
+
+
 TOOL_HANDLERS = {
+    "docs_get": _docs_get,
+    "docs_create": _docs_create,
+    "docs_update": _docs_update,
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
@@ -3671,6 +3900,9 @@ TOOL_HANDLERS = {
 }
 # tool: (area in assistant_permissions.AREAS, level it needs). Every tool must be listed here.
 TOOL_ACCESS = {
+    "docs_get": ("docs", READ),
+    "docs_create": ("docs", WRITE),
+    "docs_update": ("docs", WRITE),
     "shopping_list_get": ("shopping", READ),
     "shopping_list_add": ("shopping", WRITE),
     "shopping_list_check": ("shopping", WRITE),

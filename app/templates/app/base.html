@@ -101,11 +101,14 @@
         <nav class="yf-header-nav" aria-label="Hauptnavigation">
             <a class="yf-nav{% if active_page == 'home' %} is-on{% endif %}" href="{% url 'home' %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>Dashboard</a>
             {% if feature_flags.notes %}
-            <a class="yf-nav{% if active_page == 'notes' %} is-on{% endif %}" href="{% url 'notes' %}" {% if active_page == 'notes' %}aria-current="page"{% endif %}>Notizen</a>
+            <a class="yf-nav{% if active_page == 'notes' and not doc_page %} is-on{% endif %}" href="{% url 'notes' %}" {% if active_page == 'notes' and not doc_page %}aria-current="page"{% endif %}>Notizen</a>
             {% endif %}
             <a class="yf-nav{% if active_page == 'calendar' %} is-on{% endif %}" href="{% url 'calendar' %}" {% if active_page == 'calendar' %}aria-current="page"{% endif %}>Kalender</a>
             {% if feature_flags.tasks %}
             <a class="yf-nav{% if active_page == 'tasks' %} is-on{% endif %}" href="{% url 'tickets_home' %}" {% if active_page == 'tasks' %}aria-current="page"{% endif %}>Tickets</a>
+            {% endif %}
+            {% if feature_flags.docs %}
+            <a class="yf-nav{% if active_page == 'docs' or doc_page %} is-on{% endif %}" href="{% url 'docs_home' %}" {% if active_page == 'docs' or doc_page %}aria-current="page"{% endif %}>Doku</a>
             {% endif %}
             {% if feature_flags.messages %}
             <a class="yf-nav{% if active_page == 'messages' %} is-on{% endif %}" href="{% url 'messages' %}" {% if active_page == 'messages' %}aria-current="page"{% endif %}>Nachrichten</a>

@@ -21,6 +21,8 @@ from app.models import (
     CalendarEventComment,
     Contact,
     Contract,
+    DocPage,
+    DocPageTicket,
     Habit,
     HabitCheck,
     Loan,
@@ -106,6 +108,7 @@ CHILDREN = {
     TicketEvent: ("task_id", ()),
     TicketAttachment: ("task_id", ()),
     TicketDevItem: ("task_id", ()),
+    DocPageTicket: ("task_id", ()),
     CalendarEventAttendee: ("event_id", ("user_id",)),
     CalendarEventComment: ("event_id", ("author_id",)),
     HabitCheck: ("habit_id", ()),
@@ -196,6 +199,7 @@ def trash_task(user, task_id):
         *TicketLink.objects.filter(Q(from_task__in=tasks) | Q(to_task__in=tasks)),
         *TicketAttachment.objects.filter(task__in=tasks),
         *TicketDevItem.objects.filter(task__in=tasks),
+        *DocPageTicket.objects.filter(task__in=tasks),
         *entries,
     ]
     item = _store(user, TrashedItem.KIND_TASK, task.title, objects, len(tasks), now=now)
@@ -369,6 +373,8 @@ def _restorable(user, item, deserialized):
             if getattr(obj, parent_field) not in root_ids:
                 continue
             if any(getattr(obj, name) not in people for name in person_fields):
+                continue
+            if model is DocPageTicket and not DocPage.objects.filter(pk=obj.page_id).exists():
                 continue
         else:
             continue

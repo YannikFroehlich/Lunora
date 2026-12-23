@@ -1,0 +1,10 @@
+<form class="docs-form" method="post" action="{% url 'docs_action' %}" data-no-soft>
+    {% csrf_token %}
+    <input type="hidden" name="form_name" value="space_save">
+    <input type="hidden" name="return_to" value="{{ request.path }}">
+    {% if form.instance.pk %}<input type="hidden" name="space_id" value="{{ form.instance.pk }}">{% endif %}
+    <label>{{ form.name.label }} {{ form.name }}</label>
+    <label>{{ form.description.label }} {{ form.description }}</label>
+    <label>{{ form.color.label }} {{ form.color }}</label>
+    <div class="docs-form-actions"><button class="primary-button" type="submit">{% if form.instance.pk %}Speichern{% else %}Bereich anlegen{% endif %}</button></div>
+</form>

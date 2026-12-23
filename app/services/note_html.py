@@ -226,7 +226,7 @@ class NoteHtmlRenderer:
             elif child_type == "mention":
                 parts.append(format_html('<span class="mention">@{}</span>', attrs.get("label", "")))
             elif child_type == "noteLink":
-                parts.append(format_html('<span class="note-link">{}</span>', attrs.get("label", "")))
+                parts.append(self.note_link(attrs))
             elif child_type == "formField":
                 parts.append(
                     format_html('<span class="form-field">{}</span>', attrs.get("value") or FORM_FIELD_BLANK)
@@ -241,9 +241,16 @@ class NoteHtmlRenderer:
                 )
         return "".join(parts)
 
+    def note_link(self, attrs):
+        return format_html('<span class="note-link">{}</span>', attrs.get("label", ""))
+
+    def leaf(self, text, marks):
+        """The escaped text of a text node, before its marks are wrapped around it."""
+        return escape(text)
+
     def text(self, node):
-        rendered = escape(node.get("text", ""))
         marks = [mark for mark in node.get("marks") or [] if isinstance(mark, dict)]
+        rendered = self.leaf(node.get("text", ""), marks)
         for mark in marks:
             mark_type = mark.get("type")
             attrs = mark.get("attrs") or {}

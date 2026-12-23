@@ -27,6 +27,7 @@ from app.models import (
     Countdown,
     CustomHoliday,
     DayPlanException,
+    DocSpace,
     Expense,
     Habit,
     HolidayOverride,
@@ -36,6 +37,7 @@ from app.models import (
     Profile,
     ProjectComponent,
     Recipe,
+    Release,
     RetroBoard,
     ShoppingItem,
     SystemSettings,
@@ -49,7 +51,7 @@ from app.models import (
     WishList,
     WishListItem,
 )
-from app.services import audit_log, oidc, ticket_icons
+from app.services import audit_log, docs, oidc, ticket_icons
 from app.services.assistant_permissions import AREAS, area_choices, area_levels, set_area_levels
 from app.services.bookmarks import normalize_tags
 from app.services.calendar_service import (
@@ -257,6 +259,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled",
             "tools_enabled",
             "note_public_links_enabled",
+            "docs_enabled",
             "assistant_access_enabled",
         ]
         labels = {
@@ -273,6 +276,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": "Tickets",
             "tools_enabled": "Werkzeuge (Gewohnheiten, Einkaufszettel, Rezepte, Ausgaben, Fokus-Timer, UML, Whiteboard, Vokabeln)",
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
+            "docs_enabled": "Doku (braucht die Notizen)",
             "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
         }
         widgets = {
@@ -289,6 +293,7 @@ class SystemSettingsForm(forms.ModelForm):
             "tasks_enabled": forms.CheckboxInput(),
             "tools_enabled": forms.CheckboxInput(),
             "note_public_links_enabled": forms.CheckboxInput(),
+            "docs_enabled": forms.CheckboxInput(),
             "assistant_access_enabled": forms.CheckboxInput(),
         }
 
@@ -327,6 +332,7 @@ class SystemSettingsForm(forms.ModelForm):
             (
                 "notes_enabled",
                 "note_public_links_enabled",
+                "docs_enabled",
                 "tasks_enabled",
                 "messages_enabled",
                 "weather_enabled",
@@ -345,6 +351,7 @@ class SystemSettingsForm(forms.ModelForm):
         "calendar_reminders_enabled": ("Erinnerungen", ""),
         "calendar_feed_enabled": ("Abo-Link", "Für Google Kalender, Outlook & Co."),
         "calendar_subscriptions_enabled": ("Externe Kalender", "Per iCal-Adresse abonnieren"),
+        "docs_enabled": ("Doku", "Seiten zu Projekten und Tickets, braucht die Notizen"),
         "note_public_links_enabled": ("Öffentliche Notiz-Links", "Lesen ohne Anmeldung"),
         "tools_enabled": ("Alle Werkzeuge", "Aus schaltet jedes Werkzeug ab, egal wie es unten steht"),
     }
@@ -1456,6 +1463,56 @@ class TaskListForm(forms.ModelForm):
         # The tasks page also renders the label form, which has a "name" field too.
         kwargs.setdefault("auto_id", "id_list_%s")
         super().__init__(*args, **kwargs)
+
+
+class DocSpaceForm(forms.ModelForm):
+    class Meta:
+        model = DocSpace
+        fields = ["name", "description", "color"]
+        labels = {"name": "Name", "description": "Beschreibung (optional)", "color": "Farbe"}
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "z. B. Heimserver", "autocomplete": "off"}),
+            "description": forms.TextInput(attrs={"autocomplete": "off"}),
+            "color": IconSelect("tone"),
+        }
+
+
+class DocPageForm(forms.Form):
+    """The "Neue Seite" dialog of the documentation area."""
+
+    title = forms.CharField(
+        label="Titel",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Leer lassen für den Namen der Vorlage"}),
+    )
+    location = forms.ChoiceField(label="Wo?")
+    template = forms.ChoiceField(
+        label="Vorlage",
+        required=False,
+        choices=[(key, label) for key, (label, _text) in docs.TEMPLATES.items()],
+    )
+    # Only shown for the changelog template (docs.css).
+    release = forms.ModelChoiceField(
+        label="Aus Release füllen",
+        required=False,
+        queryset=Release.objects.none(),
+        empty_label="Ohne Release",
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        kwargs.setdefault("auto_id", "id_doc_%s")
+        super().__init__(*args, **kwargs)
+        self.fields["location"].choices = docs.location_choices(user)
+        self.fields["release"].queryset = (
+            Release.objects.filter(task_list__owner=user)
+            .select_related("task_list")
+            .order_by("task_list__name", "-release_date", "-id")
+        )
+        self.fields["release"].label_from_instance = lambda release: f"{release.task_list.name} {release}"
+
+    def clean_template(self):
+        return self.cleaned_data["template"] or "blank"
 
 
 class CalendarSubscriptionForm(forms.ModelForm):

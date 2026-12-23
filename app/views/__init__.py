@@ -39,6 +39,7 @@ from .core_views import (
     settings,
     wrapped,
 )
+from .docs_views import doc_page, doc_space, docs_action, docs_home
 from .expense_views import expense_group_detail, expense_groups
 from .github_views import github_webhook
 from .loan_views import loans
@@ -160,6 +161,10 @@ from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "doc_page",
+    "doc_space",
+    "docs_action",
+    "docs_home",
     "github_webhook",
     "assistant_mcp",
     "assistant_upload",

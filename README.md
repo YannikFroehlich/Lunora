@@ -15,6 +15,7 @@ Lunora ist ein kleines Django-basiertes Workspace-Dashboard mit ruhiger Glas-UI.
 - Zentrale Benachrichtigungs-Inbox mit ungelesenem Badge, Filter und Lesestatus sowie detaillierten Kanalregeln pro Kategorie für Inbox, E-Mail und Web Push
 - Web-Push-Zustellung für Termineinladungen, Erinnerungen, Aufgaben, Notizaktivitäten, Freigaben und Wetterwarnungen mit Ruhezeit, Geräte-Test und automatischer Wiederholung
 - Notizbereich mit Rich-Text-Editor, Autosave, frei belegbaren Hotkeys, Hashtags, Freigaben, Versionen, privaten Anhängen, layoutgetreuem PDF-Export, Word-Import und -Export, Archiv und Papierkorb
+- Doku-Bereich mit Seitenbaum, Vorlagen und Leseansicht; Seiten lassen sich mit Tickets und Releases verknüpfen
 - Responsive UI mit gemeinsamen Design-Tokens, Darkmode-Kontrast, Fokuszuständen und gestylten Scrollbars
 
 ## Tech Stack
@@ -268,7 +269,7 @@ python -m pip freeze > constraints.txt
 
 Weicht ein Pin in `requirements*.txt` von `constraints.txt` ab, bricht `pip install` mit einem Konflikt ab – das ist die Erinnerung, die Datei neu zu erzeugen.
 
-Notizen im Papierkorb werden nach 30 Tagen durch folgenden Command endgültig gelöscht. In einer Deployment-Umgebung sollte er täglich eingeplant werden:
+Notizen und Doku-Seiten im Papierkorb werden nach 30 Tagen durch folgenden Command endgültig gelöscht. In einer Deployment-Umgebung sollte er täglich eingeplant werden:
 
 ```powershell
 python manage.py purge_expired_notes

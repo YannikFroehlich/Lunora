@@ -43,6 +43,7 @@ from app.models import (
     WishListItem,
 )
 from app.services.chat import create_poll
+from app.services.docs import create_page, link_ticket, trash_page
 from app.services.expenses import add_expense, create_group
 from app.services.note_folder_shares import share_folder
 from app.services.notes import create_note_folder
@@ -182,6 +183,12 @@ class PageAccessibilityMarkupTests(TestCase):
         SavedSearch.objects.create(owner=self.mira, query="Pack")
         SavedSearch.objects.create(owner=self.mira, query="Reise", area="bookmarks")
         self.project = TaskList.objects.create(owner=self.mira, name="Projekt", key="PROJ")
+        # A page with subpages, a trashed one, contents and a ticket, so every part of the area shows.
+        location = f"project-{self.project.pk}"
+        self.doc_page = create_page(self.mira, title="Handbuch", location=location, template="tech")
+        for title in ("Backup", "Alt"):
+            child = create_page(self.mira, title=title, location=f"page-{self.doc_page.pk}")
+        trash_page(self.mira, child)
         self.active_sprint = Sprint.objects.create(
             owner=self.mira,
             name="Sprint 1",
@@ -193,6 +200,7 @@ class PageAccessibilityMarkupTests(TestCase):
         self.sprint_ticket = Task.objects.create(
             user=self.mira, title="Im Sprint", task_list=self.project, sprint=self.active_sprint
         )
+        link_ticket(self.doc_page, self.sprint_ticket)
         Task.objects.create(user=self.mira, title="Im Backlog", task_list=self.project)
         Task.objects.create(
             user=self.mira,
@@ -288,6 +296,10 @@ class PageAccessibilityMarkupTests(TestCase):
             "/notes/",
             f"/notes/{self.note.pk}/",
             f"/notes/folders/{self.note_folder.pk}/share/",
+            "/docs/",
+            f"/docs/spaces/{self.doc_page.space_id}/",
+            f"/docs/pages/{self.doc_page.pk}/",
+            f"/notes/{self.doc_page.note_id}/",
             "/notes/graph/",
             f"/notes/{self.note.pk}/present/",
             "/messages/",

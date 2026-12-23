@@ -20,6 +20,7 @@ from app.models import (
     TicketAttachment,
     TicketStar,
 )
+from app.services import docs
 from app.services.file_responses import attachment_response
 from app.services.github_integration import WEBHOOK_EVENTS
 from app.services.notes import display_name
@@ -364,6 +365,8 @@ def ticket_project(request, key, tab="overview"):
         ticket_map = visible_ticket_map(request.user, [item["notes"] for item in context["releases"]])
         for item in context["releases"]:
             item["notes_html"] = render_ticket_markdown(item["notes"], ticket_map=ticket_map)
+        if feature_enabled("docs") and project.owner_id == request.user.pk:
+            context["doc_location"] = docs.project_location(request.user, project)
         return render(request, "app/tickets/releases.html", context)
     context["overview"] = project_overview_extras(
         request.user, project, project_overview(request.user, project)
@@ -406,6 +409,8 @@ def ticket_detail(request, key):
         return redirect("ticket_detail", task.key)
     context = ticket_shell_context(request, task.task_list, "ticket")
     context.update(ticket_page_context(request.user, task, activity=request.GET.get("activity")))
+    if feature_enabled("docs"):
+        context.update(docs.ticket_docs_context(request.user, task))
     context["attachments"] = ticket_attachments(request.user, task)
     context["attachment_accept"] = TICKET_FILE_ACCEPT
     if context["can_edit"]:

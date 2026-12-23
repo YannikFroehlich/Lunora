@@ -1,0 +1,7 @@
+<ul class="docs-rows">
+    {% for item in rows %}
+    <li style="--depth: {{ item.depth|default:0 }}">
+        <a class="docs-row-main" href="{% url 'doc_page' item.page.pk %}"><strong>{{ item.title }}</strong><small>{% if item.meta %}{{ item.meta }} · {% endif %}{{ item.updated_label }}</small></a>
+    </li>
+    {% endfor %}
+</ul>

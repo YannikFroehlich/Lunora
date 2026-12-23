@@ -2653,6 +2653,7 @@ class ComponentTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        Profile.objects.create(user=self.user)
         self.bob = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         self.other = TaskList.objects.create(owner=self.user, name="Andere", key="AND")
@@ -2931,6 +2932,7 @@ class StoryPointTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user("ada", "ada@example.com", "pw-123456789")
+        Profile.objects.create(user=self.user)
         self.client.force_login(self.user)
         self.project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
         self.sprint = Sprint.objects.create(owner=self.user, name="S1", state=Sprint.STATE_ACTIVE)

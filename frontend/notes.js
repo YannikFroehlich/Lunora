@@ -3433,7 +3433,9 @@ function initNotesApp() {
       return;
     }
     if (action === "duplicate") window.location.assign(`/notes/${data.note.id}/`);
-    else if (["trash", "purge"].includes(action)) window.location.assign("/notes/");
+    // A documentation page leads back to its space, which holds its trash.
+    else if (action === "trash") window.location.assign(notesBackLink?.href || "/notes/");
+    else if (action === "purge") window.location.assign("/notes/");
     else window.location.reload();
   }
 

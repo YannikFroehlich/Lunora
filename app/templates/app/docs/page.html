@@ -1,0 +1,130 @@
+{% extends 'app/docs/layout.html' %}
+
+{% block title %}{{ title }} · Doku • Lunora{% endblock %}
+
+{% block docs_content %}
+<nav class="docs-crumbs" aria-label="Pfad">
+    <a href="{% url 'docs_home' %}">Doku</a>
+    {% if is_own %}
+    <span aria-hidden="true">/</span> <a href="{% url 'doc_space' space.pk %}">{{ space.name }}</a>
+    {% for item in ancestors %}<span aria-hidden="true">/</span> <a href="{% url 'doc_page' item.page.pk %}">{{ item.title }}</a>{% endfor %}
+    {% else %}
+    <span aria-hidden="true">/</span> <span>Mit dir geteilt</span>
+    {% endif %}
+</nav>
+<header class="docs-head">
+    <div>
+        <h1>{{ title }}</h1>
+        <p>Zuletzt bearbeitet am {{ updated_label }} von {{ editor_name }}</p>
+    </div>
+    <div class="docs-actions">
+        {% if can_edit %}<a class="primary-button" href="{% url 'note_detail' page.note_id %}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</a>{% endif %}
+        {% if is_own %}<button class="ghost-button" type="button" commandfor="docs-page-new" command="show-modal"><i class="fa-solid fa-plus" aria-hidden="true"></i> Unterseite</button>{% endif %}
+        <details class="details-menu docs-menu">
+            <summary class="ghost-button" aria-label="Weitere Aktionen"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+            <div class="docs-menu-list">
+                <a href="{% url 'note_pdf_export' page.note_id %}" download><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Als PDF</a>
+                <a href="{% url 'note_docx_export' page.note_id %}" download><i class="fa-solid fa-file-word" aria-hidden="true"></i> Als Word-Datei</a>
+                <a href="{% url 'note_markdown_export' page.note_id %}" download><i class="fa-brands fa-markdown" aria-hidden="true"></i> Als Markdown</a>
+                {% if is_own %}
+                <hr>
+                <button type="button" commandfor="docs-page-move" command="show-modal"><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> Verschieben</button>
+                <form method="post" action="{% url 'docs_action' %}" data-soft>
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="page_shift">
+                    <input type="hidden" name="page_id" value="{{ page.pk }}">
+                    <button type="submit" name="direction" value="up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Nach oben</button>
+                    <button type="submit" name="direction" value="down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Nach unten</button>
+                </form>
+                <hr>
+                <form method="post" action="{% url 'docs_action' %}" data-no-soft data-confirm="„{{ title }}“ in den Papierkorb legen? Unterseiten bleiben erhalten und rücken eine Ebene hoch.">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="page_trash">
+                    <input type="hidden" name="page_id" value="{{ page.pk }}">
+                    <button class="is-danger" type="submit"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Löschen</button>
+                </form>
+                {% endif %}
+            </div>
+        </details>
+    </div>
+</header>
+
+<div class="docs-reader">
+    <article class="docs-panel docs-article">
+        {% if page.note.plain_text.strip or rendered.has_math or page.note.attachments.all %}
+        <div class="note-public-body">{{ rendered.body }}</div>
+        {% else %}
+        <p class="docs-muted">Diese Seite ist noch leer.{% if can_edit %} Mit „Bearbeiten“ fängst du an zu schreiben.{% endif %}</p>
+        {% endif %}
+    </article>
+    <div class="docs-rail">
+        {% if rendered.toc %}
+        <nav class="docs-toc" aria-labelledby="docs-toc-title">
+            <h2 id="docs-toc-title">Auf dieser Seite</h2>
+            <ol>
+                {% for item in rendered.toc %}<li class="is-level-{{ item.level }}"><a href="#{{ item.id }}">{{ item.text }}</a></li>{% endfor %}
+            </ol>
+        </nav>
+        {% endif %}
+        {% if feature_flags.tasks and is_own or linked_tickets %}
+        <section id="docs-tickets" aria-labelledby="docs-tickets-title" data-soft-region>
+            <h2 id="docs-tickets-title">Tickets</h2>
+            {% if linked_tickets %}
+            <ul class="docs-rows">
+                {% for item in linked_tickets %}
+                <li>
+                    <a class="docs-row-main" href="{% url 'ticket_detail' item.key %}"><strong>{{ item.title }}</strong><small>{{ item.key }} · {{ item.status_name }}</small></a>
+                    {% if is_own %}
+                    <form method="post" action="{% url 'docs_action' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="ticket_unlink">
+                        <input type="hidden" name="page_id" value="{{ page.pk }}">
+                        <input type="hidden" name="task_id" value="{{ item.ticket.pk }}">
+                        <button class="icon-button" type="submit" aria-label="Verknüpfung mit {{ item.key }} entfernen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% if is_own %}
+            <form class="docs-inline-form" method="post" action="{% url 'docs_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="ticket_link">
+                <input type="hidden" name="page_id" value="{{ page.pk }}">
+                <input type="hidden" name="return_to" value="{{ request.path }}">
+                <input class="yf-input" type="text" name="ticket" required maxlength="40" placeholder="{{ space.task_list.key|default:'LUNORA' }}-12" aria-label="Ticket-Schlüssel" autocomplete="off" autocapitalize="characters">
+                <button class="ghost-button" type="submit">Verknüpfen</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block docs_dialogs %}
+{% if is_own %}
+<dialog class="docs-dialog" id="docs-page-move" aria-labelledby="docs-page-move-title">
+    <div class="glass-panel docs-dialog-panel">
+        <header class="docs-dialog-head">
+            <h2 id="docs-page-move-title">Seite verschieben</h2>
+            <button class="icon-button" type="button" commandfor="docs-page-move" command="close" aria-label="Schließen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <form class="docs-form" method="post" action="{% url 'docs_action' %}" data-no-soft>
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="page_move">
+            <input type="hidden" name="page_id" value="{{ page.pk }}">
+            <input type="hidden" name="return_to" value="{{ request.path }}">
+            <label>Neuer Platz
+                <select class="yf-select" name="location">
+                    {% for value, label in move_choices %}<option value="{{ value }}" {% if value == current_location %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <p class="docs-muted">Unterseiten ziehen mit um.</p>
+            <div class="docs-form-actions"><button class="primary-button" type="submit">Verschieben</button></div>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}
