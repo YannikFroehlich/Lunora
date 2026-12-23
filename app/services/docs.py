@@ -435,6 +435,23 @@ class DocHtmlRenderer(NoteHtmlRenderer):
         self.headings.append({"id": anchor, "text": text, "level": int(html[2])})
         return f'{html[:3]} id="{anchor}"{html[3:]}'
 
+    def image(self, attrs):
+        html = super().image(attrs)
+        attachment = self.attachments.get(str(attrs.get("attachmentId", "")).lower())
+        if not html.startswith("<figure>"):
+            return html
+        # Opens lightbox.js; without JavaScript the link shows the picture itself.
+        name = attrs.get("alt") or attachment.original_name
+        link = format_html(
+            '<a class="docs-image-link" href="{}" data-lightbox-trigger data-lightbox-download="{}" '
+            'data-lightbox-name="{}" aria-label="Bild vergrößern: {}">',
+            self.attachment_url(attachment, "inline"),
+            self.attachment_url(attachment, "download"),
+            name,
+            name,
+        )
+        return html.replace("<figure>", f"<figure>{link}", 1).replace("</figure>", "</a></figure>")
+
     def note_link(self, attrs):
         url = self.note_urls.get(attrs.get("noteId"))
         if not url:
@@ -469,7 +486,7 @@ def _note_urls(user, note):
 
 
 def render_page(user, page):
-    """{"body", "toc", "has_math"} of a page for this reader."""
+    """{"body", "toc", "has_math", "has_images"} of a page for this reader."""
     note = page.note
     renderer = DocHtmlRenderer(
         note, note_urls=_note_urls(user, note), ticket_map=visible_ticket_map(user, [note.plain_text])
@@ -478,7 +495,12 @@ def render_page(user, page):
     top = min((heading["level"] for heading in renderer.headings), default=0)
     toc = [{**heading, "level": heading["level"] - top + 1} for heading in renderer.headings]
     # A table of contents with a single entry says nothing.
-    return {"body": body, "toc": toc if len(toc) > 1 else [], "has_math": "data-latex" in body}
+    return {
+        "body": body,
+        "toc": toc if len(toc) > 1 else [],
+        "has_math": "data-latex" in body,
+        "has_images": "data-lightbox-trigger" in body,
+    }
 
 
 def recent_pages(user):

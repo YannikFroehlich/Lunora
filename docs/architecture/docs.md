@@ -22,7 +22,7 @@ The ticket page has a "Doku" panel (`ticket_docs_context`, `docs/partials/ticket
 
 ## Reading view
 
-`DocHtmlRenderer` extends the public links' `NoteHtmlRenderer` (the second trust boundary) through its hooks `block`, `note_link` and `leaf`: heading ids for the table of contents, note links and ticket keys as links, each only where the reader has access.
+`DocHtmlRenderer` extends the public links' `NoteHtmlRenderer` (the second trust boundary) through its hooks `block`, `note_link` and `leaf`: heading ids for the table of contents, note links and ticket keys as links, each only where the reader has access. `image` wraps pictures in a `data-lightbox-trigger` link, which opens the lightbox shared with the tickets (`partials/lightbox.html`, `lightbox.js`, LUNORA-184); the page loads it only when it holds a picture.
 
 ## Assistants and export
 

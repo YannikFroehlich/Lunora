@@ -4,6 +4,7 @@
 {% block page_css %}
 <link rel="stylesheet" href="{% versioned_static 'css/tasks.css' %}">
 <link rel="stylesheet" href="{% versioned_static 'css/tickets.css' %}">
+<link rel="stylesheet" href="{% versioned_static 'css/lightbox.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -26,10 +27,11 @@ page load; base.js fetches it and swaps this whole wrapper (shell, sidebar, dial
         <div class="ticket-drawer-body" data-ticket-drawer-body></div>
     </section>
 </div>
-{% include "app/tickets/partials/ticket_lightbox.html" %}
+{% include "app/partials/lightbox.html" %}
 </div>
 {% endblock %}
 
 {% block page_js %}
 <script src="{% versioned_static 'js/tickets.js' %}"></script>
+<script src="{% versioned_static 'js/lightbox.js' %}"></script>
 {% endblock %}

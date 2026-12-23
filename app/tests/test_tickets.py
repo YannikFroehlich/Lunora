@@ -2431,7 +2431,7 @@ class SprintAndArchiveTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         html = detail.content.decode()
         # Lightbox dialog present (LUNORA-74).
-        self.assertIn('id="ticket-lightbox"', html)
+        self.assertIn('id="lightbox"', html)
         # Zoom controls in the lightbox (LUNORA-81).
         for action in ("out", "in", "fit", "actual"):
             self.assertIn(f'data-lightbox-zoom="{action}"', html)
@@ -3854,7 +3854,7 @@ class TicketDrawerTests(TestCase):
             page = self.client.get(reverse(name))
             self.assertEqual(page.status_code, 200)
             self.assertContains(page, "data-ticket-drawer")
-            self.assertContains(page, 'id="ticket-lightbox"')
+            self.assertContains(page, 'id="lightbox"')
 
     def test_drawer_shows_attachments_lightbox_triggers_and_ai_badge(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
