@@ -15,7 +15,7 @@ from app.services.note_files import NOTE_IMAGE_MAX_BYTES
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.throttle import count_hit
 
-# Room for one picture as base64 (ticket_attachment_add: 8 MB become about 10.7 MB).
+# Room for one picture as base64 (ticket_attachment_add, docs_image_add: 8 MB become about 10.7 MB).
 MAX_BODY_BYTES = 12 * 1024 * 1024
 
 
@@ -27,7 +27,7 @@ def _upload_answer(data, status=200):
 @csrf_exempt  # the one-time address is the credential; no cookies are read
 @never_cache
 def assistant_upload(request, token):
-    """Takes the picture for an upload address that ticket_attachment_add handed out (LUNORA-175)."""
+    """Takes the picture for an upload address that ticket_attachment_add or docs_image_add handed out."""
     if not assistant_access.is_configured():
         raise Http404
     if request.method not in ("PUT", "POST"):
@@ -47,13 +47,10 @@ def assistant_upload(request, token):
     user = get_user_model().objects.filter(pk=pending["user"], is_active=True).first()
     if user is None:
         return _upload_answer({"error": "Kein Zugriff."}, 403)
-    if reason := assistant_access._refusal_reason(user, "ticket_attachment_add"):
+    if reason := assistant_access._refusal_reason(user, pending["tool"]):
         return _upload_answer({"error": reason}, 403)
-    task = assistant_access.find_ticket(user, pending["key"])
-    if task is None:
-        return _upload_answer({"error": "Kein Zugriff auf dieses Ticket."}, 403)
     try:
-        answer = assistant_access.attach_picture(user, task, pending["filename"], content, pending["comment"])
+        answer = assistant_access.store_upload(user, pending, content)
     except assistant_access.ToolError as error:
         return _upload_answer({"error": str(error)}, 400)
     return _upload_answer({"ok": True, "message": answer})

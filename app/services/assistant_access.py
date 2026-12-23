@@ -15,6 +15,7 @@ page allow (assistant_permissions.py), and only while the area's feature flag is
 
 import base64
 import contextvars
+import io
 import secrets
 import time
 from datetime import date, datetime, timedelta
@@ -31,6 +32,7 @@ from django.http import QueryDict
 from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from app.forms import DocSpaceForm, ShoppingItemForm, TaskForm, WishListForm
 from app.models import (
@@ -58,6 +60,7 @@ from app.services.note_markdown import NoteMarkdownRenderer
 from app.services.notes import (
     NoteConflictError,
     collab_head,
+    create_attachment,
     display_name,
     note_title,
     save_note,
@@ -190,6 +193,7 @@ INSTRUCTIONS = (
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
     "In der Doku stehen Seiten zu Projekten und Tickets: docs_get nennt Bereiche und Seiten oder liest eine "
     "Seite, docs_create schreibt eine neue und docs_update ändert eine; verknüpfte Tickets gehören in keys. "
+    "docs_image_add fügt einen Screenshot ein, als Datei über eine Upload-Adresse wie bei Tickets. "
     "docs_move ordnet Seiten um, docs_delete legt eine in den Papierkorb, docs_space_save verwaltet Bereiche. "
     "Datum als „2026-12-24“, Uhrzeit als „14:30“, beides in der Ortszeit des Nutzers."
 )
@@ -1589,6 +1593,44 @@ TOOLS += [
         "annotations": {**_WRITES, "idempotentHint": False},
     },
     {
+        "name": "docs_image_add",
+        "title": "Bild in Doku-Seite einfügen",
+        "description": (
+            "Fügt ein Bild (PNG, JPEG oder WebP, höchstens 8 MB und 4096×4096 Pixel) in eine Doku-Seite ein, "
+            "z. B. einen eigenen Screenshot: am Ende der Seite oder mit section am Ende eines Abschnitts. Ein "
+            "Bild pro Aufruf. Liegt das Bild als Datei vor, data_base64 weglassen: dann kommt eine einmalige "
+            "Upload-Adresse zurück (10 Minuten gültig), an die du die Datei selbst schickst, z. B. mit "
+            "curl -T bild.png <Adresse>. Base64 nie von Hand abtippen. Danach ändert docs_update den Text "
+            "der Seite nur noch mit append, also erst den Text fertig schreiben. Keine Zugangsdaten oder "
+            "privaten Daten anderer im Bild zeigen."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "page_id": {"type": "integer", "description": "page_id aus docs_get"},
+                "filename": {
+                    "type": "string",
+                    "description": "Dateiname mit Endung .png, .jpg, .jpeg oder .webp, z. B. „startseite.png“",
+                },
+                "alt": {
+                    "type": "string",
+                    "description": "Kurz, was das Bild zeigt (für Screenreader), höchstens 300 Zeichen",
+                },
+                "section": {
+                    "type": "string",
+                    "description": "Optional: Text der Überschrift, unter deren Text das Bild kommt",
+                },
+                "data_base64": {
+                    "type": "string",
+                    "description": "Optional: das Bild als Base64, nur wenn ein Werkzeug es erzeugt hat. "
+                    "Ohne: Upload-Adresse für die Datei",
+                },
+            },
+            "required": ["page_id", "filename"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
         "name": "docs_move",
         "title": "Doku-Seite verschieben",
         "description": (
@@ -2639,22 +2681,17 @@ def _upload_cache_key(token):
     return f"assistant-upload:{token}"
 
 
-def _ticket_attachment_add(user, arguments):
-    task = _ticket_argument(user, arguments, "key")
+def _picture_argument(arguments):
+    """The checked filename and the decoded data_base64 (None without: the file comes by upload)."""
     filename = arguments.get("filename")
     data = arguments.get("data_base64")
-    comment_text = arguments.get("comment")
     if not isinstance(filename, str) or not filename.strip():
         raise ToolError("Gib filename mit Endung an, z. B. „startseite.png“.")
     filename = Path(filename.strip().replace("\\", "/")).name[:200]
     if Path(filename).suffix.lower() not in IMAGE_EXTENSIONS:
-        raise ToolError(
-            "Hier lassen sich nur Bilder anhängen: filename muss auf .png, .jpg, .jpeg oder .webp enden."
-        )
-    if comment_text is not None and not isinstance(comment_text, str):
-        raise ToolError("comment muss Text sein.")
+        raise ToolError("Hier gehen nur Bilder: filename muss auf .png, .jpg, .jpeg oder .webp enden.")
     if data is None or (isinstance(data, str) and not data.strip()):
-        return _upload_address(user, task, filename, comment_text)
+        return filename, None
     if not isinstance(data, str):
         raise ToolError("data_base64 muss Text sein.")
     data = data.strip()
@@ -2664,34 +2701,48 @@ def _ticket_attachment_add(user, arguments):
     if len(data) * 3 // 4 > NOTE_IMAGE_MAX_BYTES + 3:
         raise ToolError(f"Das Bild darf höchstens {filesizeformat(NOTE_IMAGE_MAX_BYTES)} groß sein.")
     try:
-        content = base64.b64decode(data, validate=True)
+        return filename, base64.b64decode(data, validate=True)
     except (ValueError, TypeError) as error:
         raise ToolError(
             "data_base64 ist kein gültiges Base64. Lass data_base64 weg und lade die Datei über die "
             "Upload-Adresse hoch, die dann zurückkommt."
         ) from error
-    return attach_picture(user, task, filename, content, comment_text)
 
 
-def _upload_address(user, task, filename, comment_text):
+def _picture_upload(content, filename):
+    return SimpleUploadedFile(filename, content, content_type=IMAGE_TYPES[Path(filename).suffix.lower()])
+
+
+def _ticket_attachment_add(user, arguments):
+    task = _ticket_argument(user, arguments, "key")
+    filename, content = _picture_argument(arguments)
+    comment_text = arguments.get("comment")
+    if comment_text is not None and not isinstance(comment_text, str):
+        raise ToolError("comment muss Text sein.")
+    if content is not None:
+        return attach_picture(user, task, filename, content, comment_text)
+    if comment_text is not None and len(comment_text) > 2000:
+        raise ToolError("Der Kommentar darf höchstens 2000 Zeichen lang sein.")
+    return _upload_address(
+        user,
+        f"„{filename}“ an {task.key}",
+        {"tool": "ticket_attachment_add", "key": task.key, "filename": filename, "comment": comment_text},
+    )
+
+
+def _upload_address(user, label, pending):
     request = _request.get()
     if request is None:
         raise ToolError("Upload-Adressen gibt es nur über den MCP-Endpunkt.")
-    if comment_text is not None and len(comment_text) > 2000:
-        raise ToolError("Der Kommentar darf höchstens 2000 Zeichen lang sein.")
     token = secrets.token_urlsafe(32)
-    cache.set(
-        _upload_cache_key(token),
-        {"user": user.pk, "key": task.key, "filename": filename, "comment": comment_text},
-        UPLOAD_SECONDS,
-    )
+    cache.set(_upload_cache_key(token), {"user": user.pk, **pending}, UPLOAD_SECONDS)
     url = request.build_absolute_uri(reverse("assistant_upload", args=[token]))
     return (
-        f"Upload-Adresse für „{filename}“ an {task.key} (einmal nutzbar, {UPLOAD_SECONDS // 60} Minuten "
+        f"Upload-Adresse für {label} (einmal nutzbar, {UPLOAD_SECONDS // 60} Minuten "
         f"gültig, höchstens {filesizeformat(NOTE_IMAGE_MAX_BYTES)}):\n{url}\n\n"
         f"Datei als Rohdaten per PUT oder POST schicken, ohne Anmeldung, z. B.:\n"
-        f'curl -sS -T "{filename}" "{url}"\n'
-        "Die Antwort nennt die attachment_id oder den Fehler."
+        f'curl -sS -T "{pending["filename"]}" "{url}"\n'
+        "Die Antwort bestätigt das Bild oder nennt den Fehler."
     )
 
 
@@ -2704,9 +2755,18 @@ def take_upload(token):
     return pending
 
 
+def store_upload(user, pending, content):
+    """Store the file sent to an upload address; the caller checked the permission again."""
+    if pending["tool"] == "docs_image_add":
+        page = _own_doc_page(user, pending)
+        return _add_doc_picture(user, page, pending["filename"], content, pending["alt"], pending["section"])
+    task = _ticket_argument(user, pending, "key")
+    return attach_picture(user, task, pending["filename"], content, pending["comment"])
+
+
 def attach_picture(user, task, filename, content, comment_text):
     """Store one picture (and an optional comment above it) like the upload form; the answer text."""
-    upload = SimpleUploadedFile(filename, content, content_type=IMAGE_TYPES[Path(filename).suffix.lower()])
+    upload = _picture_upload(content, filename)
     with transaction.atomic():
         comment = None
         if comment_text is not None and comment_text.strip():
@@ -3896,6 +3956,25 @@ def _docs_create(user, arguments):
     return f"Seite „{note_title(page.note)}“ angelegt (page_id {page.pk}) im Bereich „{page.space.name}“."
 
 
+def _save_doc(user, note, document, *, title=None, changes_text=True):
+    # Steps from an open editor that no snapshot holds yet would be lost.
+    if collab_head(note) > note.collab_version:
+        raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.")
+    try:
+        save_note(
+            user,
+            note.pk,
+            title=note.title if title is None else title,
+            document=document,
+            base_revision=note.revision,
+            conflict_resolution=changes_text,
+        )
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    except NoteConflictError as error:
+        raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.") from error
+
+
 def _docs_update(user, arguments):
     page = docs.get_page(user, _own_doc_page(user, arguments).pk)
     tickets, removed = _doc_tickets(user, arguments), _doc_tickets(user, arguments, "remove_keys")
@@ -3906,37 +3985,84 @@ def _docs_update(user, arguments):
     note = page.note
     changes_text = markdown is not None or append is not None
     if changes_text or title is not None:
-        # Steps from an open editor that no snapshot holds yet would be lost.
-        if collab_head(note) > note.collab_version:
-            raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.")
         document = note.document
         if markdown is not None and any(validate_note_document(document).values()):
             raise ToolError(
                 "Die Seite enthält Bilder, Dateien, Kommentare, Erwähnungen oder Verweise, die beim Ersetzen "
                 "verloren gingen. Ergänze sie mit append oder bitte den Nutzer, sie selbst zu ändern."
             )
-        try:
-            if changes_text:
+        if changes_text:
+            try:
                 blocks = markdown_blocks(append if markdown is None else markdown)
-                kept = document.get("content") or [] if markdown is None else []
-                document = {"type": "doc", "content": [*kept, *blocks] or [{"type": "paragraph"}]}
-            save_note(
-                user,
-                note.pk,
-                title=note.title if title is None else title,
-                document=document,
-                base_revision=note.revision,
-                conflict_resolution=changes_text,
-            )
-        except ValidationError as error:
-            raise ToolError(" ".join(error.messages)) from error
-        except NoteConflictError as error:
-            raise ToolError("Die Seite wird gerade bearbeitet. Versuche es gleich noch einmal.") from error
+            except ValidationError as error:
+                raise ToolError(" ".join(error.messages)) from error
+            kept = document.get("content") or [] if markdown is None else []
+            document = {"type": "doc", "content": [*kept, *blocks] or [{"type": "paragraph"}]}
+        _save_doc(user, note, document, title=title, changes_text=changes_text)
     for ticket in tickets:
         docs.link_ticket(page, ticket)
     for ticket in removed:
         docs.unlink_ticket(page, ticket.pk)
     return f"Seite {page.pk} gespeichert."
+
+
+def _section_end(blocks, section):
+    """Where a block at the end of the section headed `section` goes; None without such a heading."""
+
+    def text(node):
+        return node.get("text", "") + "".join(text(child) for child in node.get("content") or [])
+
+    headings = [index for index, node in enumerate(blocks) if node["type"] == "heading"]
+    wanted = section.strip().lstrip("#").strip().casefold()
+    for position, index in enumerate(headings):
+        if text(blocks[index]).strip().casefold() == wanted:
+            return headings[position + 1] if position + 1 < len(headings) else len(blocks)
+    return None
+
+
+def _docs_image_add(user, arguments):
+    page = docs.get_page(user, _own_doc_page(user, arguments).pk)
+    filename, content = _picture_argument(arguments)
+    alt = (_doc_text(arguments, "alt") or "").strip()
+    section = _doc_text(arguments, "section")
+    if len(alt) > 300:
+        raise ToolError("alt darf höchstens 300 Zeichen lang sein.")
+    if section is not None and _section_end(page.note.document.get("content") or [], section) is None:
+        raise ToolError(f"Eine Überschrift „{section}“ gibt es auf dieser Seite nicht; docs_get zeigt sie.")
+    if content is not None:
+        return _add_doc_picture(user, page, filename, content, alt, section)
+    pending = {
+        "tool": "docs_image_add",
+        "page_id": page.pk,
+        "filename": filename,
+        "alt": alt,
+        "section": section,
+    }
+    return _upload_address(user, f"„{filename}“ auf Seite „{note_title(page.note)}“", pending)
+
+
+def _add_doc_picture(user, page, filename, content, alt, section):
+    note = docs.get_page(user, page.pk).note
+    blocks = list(note.document.get("content") or [])
+    index = len(blocks) if section is None else _section_end(blocks, section)
+    if index is None:
+        raise ToolError(f"Die Überschrift „{section}“ gibt es auf der Seite nicht mehr.")
+    try:
+        attachment = create_attachment(user, note.pk, _picture_upload(content, filename), kind="image")
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            width = min(max(image.width, 120), 720)  # the editor's own default is 720
+        attrs = {"attachmentId": str(attachment.file_id), "alt": alt or filename, "width": width}
+        blocks.insert(index, {"type": "noteImage", "attrs": attrs})
+        _save_doc(user, note, {"type": "doc", "content": blocks})
+    except Exception:
+        # The page does not show it, so neither the row nor the file may stay behind.
+        attachment.file.delete(save=False)
+        attachment.delete()
+        raise
+    return f"„{filename}“ in Seite {page.pk} eingefügt."
 
 
 def _docs_move(user, arguments):
@@ -4009,6 +4135,7 @@ TOOL_HANDLERS = {
     "docs_get": _docs_get,
     "docs_create": _docs_create,
     "docs_update": _docs_update,
+    "docs_image_add": _docs_image_add,
     "docs_move": _docs_move,
     "docs_delete": _docs_delete,
     "docs_restore": _docs_restore,
@@ -4065,6 +4192,7 @@ TOOL_ACCESS = {
     "docs_get": ("docs", READ),
     "docs_create": ("docs", WRITE),
     "docs_update": ("docs", WRITE),
+    "docs_image_add": ("docs", WRITE),
     "docs_move": ("docs", WRITE),
     "docs_delete": ("docs", WRITE),
     "docs_restore": ("docs", WRITE),

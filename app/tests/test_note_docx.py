@@ -163,6 +163,13 @@ class NoteDocxRenderTests(NoteDocxTestCase):
             "Name: __________ Klasse: 10b",
         )
 
+    def test_pdf_shows_paragraph_colors(self):
+        renderer = NotePdfRenderer(self.note)
+        node = {"type": "paragraph", "content": [{"type": "text", "text": "Text"}]}
+        colored = {**node, "attrs": {"backgroundColor": "#c8f0d0"}}
+        self.assertEqual(renderer.paragraph(colored).style.backColor.hexval(), "0xc8f0d0")
+        self.assertIsNone(renderer.paragraph(node).style.backColor)
+
     def test_form_field_attributes_are_validated(self):
         for attrs in (
             {"placeholder": "", "value": 3},

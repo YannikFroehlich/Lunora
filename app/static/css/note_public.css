@@ -174,6 +174,24 @@
   margin-top: 0;
 }
 
+/* Colors picked in the editor are made for white paper. In dark mode a filled block keeps its
+   color and gets dark text, and colored text without a fill is lightened as in the editor. */
+[data-theme="dark"] .note-public-body [style*="background-color"] {
+  --color-heading: #1c1c1c;
+  --surface-control: rgb(0 0 0 / 8%);
+  color: #1c1c1c;
+}
+
+[data-theme="dark"] .note-public-body [style*="background-color"] a {
+  color: inherit;
+}
+
+[data-theme="dark"]
+  .note-public-body
+  span[style*="color:"]:not([style*="background-color"], [style*="background-color"] *) {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .note-public-body figure {
   margin: 1em 0;
 }
