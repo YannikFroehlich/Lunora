@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -28,7 +29,7 @@ from app.services import docs
 from app.services.assistant_access import ToolError, call_tool, store_upload, take_upload
 from app.services.data_export import write_user_export
 from app.services.global_search import GlobalSearch
-from app.services.notes import create_note, set_trash_state, share_note
+from app.services.notes import create_attachment, create_note, set_trash_state, share_note
 from app.services.tasks import set_task_status
 from app.services.trash import restore_item, trash_task
 
@@ -209,6 +210,29 @@ class DocReadingTests(DocsTestCase):
         self.assertEqual(body.count('href="/browse/LUN-1/"'), 1)
         self.assertIn("LUN-99", body)
         self.assertNotIn("/browse/LUN-1/", docs.render_page(self.lukas, page)["body"])
+
+    def test_images_open_in_the_lightbox(self):
+        page = self.page("Handbuch", markdown="Text")
+        url = reverse("doc_page", args=[page.pk])
+        self.assertNotContains(self.client.get(url), 'id="lightbox"')
+        output = io.BytesIO()
+        Image.new("RGB", (300, 200), "teal").save(output, "PNG")
+        upload = SimpleUploadedFile("bild.png", output.getvalue(), content_type="image/png")
+        image = create_attachment(self.mira, page.note_id, upload, kind="image")
+        page.note.document = {
+            "type": "doc",
+            "content": [
+                {"type": "noteImage", "attrs": {"attachmentId": str(image.file_id), "alt": 'Start "neu"'}},
+                {"type": "noteImage", "attrs": {"attachmentId": "weg"}},
+            ],
+        }
+        page.note.save()
+        response = self.client.get(url)
+        self.assertContains(response, 'id="lightbox"')
+        self.assertContains(response, "js/lightbox")
+        self.assertContains(response, '<a class="docs-image-link"', count=1)
+        self.assertContains(response, 'data-lightbox-name="Start &quot;neu&quot;"')
+        self.assertContains(response, reverse("note_attachment_download", args=[image.file_id, "download"]))
 
     def test_note_links_lead_to_pages_the_reader_may_open(self):
         target, private = self.page("Ziel"), create_note(self.mira, title="Privat")

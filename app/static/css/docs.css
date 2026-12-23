@@ -609,3 +609,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Pictures open in the lightbox (LUNORA-184). */
+.docs-image-link {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  cursor: zoom-in;
+}
