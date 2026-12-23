@@ -26,6 +26,8 @@
         .passkey { margin-top: 10px; }
         .passkey .yf-btn { margin-top: 0; }
         [data-passkey-status]:empty { display: none; }
+        /* iOS zooms into fields with text below 16px. */
+        @media (pointer: coarse) { .yf-auth-box input { font-size: 16px !important; } }
     </style>
 </head>
 <body class="yf-page yf-auth">

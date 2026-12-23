@@ -500,6 +500,7 @@
 /* "⋯" menu of a page */
 .docs-menu {
   position: relative;
+  margin-left: auto;
 }
 
 .docs-menu > summary {

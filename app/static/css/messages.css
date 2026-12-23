@@ -510,6 +510,8 @@
 
 .bubble > div {
   max-width: min(78%, 460px);
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 12px 16px;
   background: var(--surface-control-hover);
   border: 1px solid var(--glass-border-soft);
@@ -2179,8 +2181,9 @@
   flex-shrink: 0;
 }
 
-/* On phones the text gets a row of its own above the tools, so it isn't squeezed to a sliver. */
-@media (max-width: 520px) {
+/* On phones and upright tablets the text gets a row of its own above the tools, so it isn't squeezed to
+   a sliver. */
+@media (max-width: 900px) {
   .compose-bar {
     flex-wrap: wrap;
     gap: 6px;

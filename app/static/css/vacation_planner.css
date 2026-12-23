@@ -25,6 +25,7 @@
 .form-row {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: 0.7rem;
 }
 
@@ -37,6 +38,11 @@
 
 .year-config-form .primary-button {
     align-self: flex-end;
+}
+
+.form-row label {
+    flex-basis: 140px;
+    min-width: 0;
 }
 
 .year-config-form label span,
@@ -107,6 +113,7 @@
 .compact-form,
 .holiday-panel details form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.8rem;
 }
 
@@ -134,6 +141,7 @@
 .vacation-list,
 .holiday-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
 }
 
@@ -171,6 +179,7 @@
     background: rgba(158, 177, 182, 0.22);
     border-radius: var(--radius-pill);
     color: var(--color-heading);
+    flex: none;
     font-size: var(--text-xs);
     font-weight: 800;
     padding: 0.25rem 0.6rem;

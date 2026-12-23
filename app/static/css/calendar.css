@@ -901,6 +901,12 @@ fieldset.event-form-field > legend {
     grid-column: span 2;
   }
 
+  /* "Heute" leaves the last column of its row to the trash button. */
+  .month-toolbar .ghost-button:has(+ .icon-button) {
+    grid-column: span 1;
+    padding-inline: 8px;
+  }
+
   .month-toolbar:not(:has([data-event-dialog-open])) .ghost-button {
     grid-column: 1 / -1;
   }
@@ -951,6 +957,19 @@ fieldset.event-form-field > legend {
     margin-top: 0;
     font-size: var(--text-2xs);
     line-height: 1;
+    text-align: center;
+  }
+
+  /* The centered column sizes its children by their text: holidays and birthdays stay in their day. */
+  .calendar-day .day-markers {
+    width: 100%;
+    gap: 2px;
+    margin-top: 0;
+  }
+
+  .calendar-day .day-marker {
+    width: 100%;
+    padding-inline: 3px;
   }
 
   .side-stack > .glass-panel {
@@ -1275,6 +1294,13 @@ fieldset.event-form-field > legend {
 .calendar-view-switch a.is-active {
   color: var(--color-heading);
   background: var(--surface-selected);
+}
+
+/* Tablets: the trash button joins the title's row, so it isn't left alone in a third one. */
+@media (min-width: 761px) and (max-width: 1240px) {
+  .month-toolbar > :is(.calendar-view-switch, .ghost-button) {
+    order: 1;
+  }
 }
 
 .month-toolbar h2 small {
@@ -1609,6 +1635,8 @@ button.week-event:hover {
     position: sticky;
     left: 0;
     z-index: 5;
+    align-self: stretch;
+    align-content: center;
     background: var(--surface-panel-solid);
   }
 
@@ -1668,6 +1696,12 @@ button.week-event:hover {
   min-width: 0;
   height: 42px;
   padding: 0;
+  background: none;
+  border: 0;
+}
+
+.calendar-quick-add-field input:focus {
+  box-shadow: none;
 }
 
 .calendar-quick-add-field:focus-within {
