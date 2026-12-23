@@ -32,9 +32,10 @@ from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 from django.utils import timezone
 
-from app.forms import ShoppingItemForm, TaskForm, WishListForm
+from app.forms import DocSpaceForm, ShoppingItemForm, TaskForm, WishListForm
 from app.models import (
     TASK_COLOR_CHOICES,
+    DocSpace,
     Profile,
     ProjectComponent,
     ShoppingItem,
@@ -189,6 +190,7 @@ INSTRUCTIONS = (
     "er es mit task_set_status auf in_progress, danach je nach Stand auf in_review, in_test oder done. "
     "In der Doku stehen Seiten zu Projekten und Tickets: docs_get nennt Bereiche und Seiten oder liest eine "
     "Seite, docs_create schreibt eine neue und docs_update ändert eine; verknüpfte Tickets gehören in keys. "
+    "docs_move ordnet Seiten um, docs_delete legt eine in den Papierkorb, docs_space_save verwaltet Bereiche. "
     "Datum als „2026-12-24“, Uhrzeit als „14:30“, beides in der Ortszeit des Nutzers."
 )
 MAX_TASKS_SHOWN = 100
@@ -1513,7 +1515,8 @@ TOOLS += [
         "name": "docs_get",
         "title": "Doku lesen",
         "description": (
-            "Ohne page_id: alle Doku-Bereiche des Nutzers mit ihrem Seitenbaum (page_id je Seite). "
+            "Ohne page_id: alle Doku-Bereiche des Nutzers mit ihrem Seitenbaum (page_id je Seite) und den "
+            "Seiten im Papierkorb. "
             "Mit page_id: diese Seite ganz, als Markdown, mit ihren verknüpften Tickets."
         ),
         "inputSchema": {
@@ -1584,6 +1587,90 @@ TOOLS += [
             "required": ["page_id"],
         },
         "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "docs_move",
+        "title": "Doku-Seite verschieben",
+        "description": (
+            "Verschiebt eine Doku-Seite mit allen Unterseiten ans Ende eines anderen Platzes (genau eines von "
+            "project, space_id für die oberste Ebene oder parent_page_id) oder mit direction um einen Platz "
+            "unter ihren Nachbarn."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "page_id": {"type": "integer", "description": "page_id aus docs_get"},
+                "project": {"type": "string", "description": "Projekt-Schlüssel wie „LUNORA“"},
+                "space_id": {"type": "integer", "description": "space_id aus docs_get"},
+                "parent_page_id": {"type": "integer", "description": "page_id der übergeordneten Seite"},
+                "direction": {
+                    "type": "string",
+                    "enum": ["up", "down"],
+                    "description": "Statt eines Platzes: up = eins nach oben, down = eins nach unten",
+                },
+            },
+            "required": ["page_id"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "docs_delete",
+        "title": "Doku-Seite löschen",
+        "description": (
+            "Legt eine Doku-Seite in den Papierkorb, wo sie 30 Tage bleibt; docs_restore holt sie zurück. "
+            "Unterseiten bleiben erhalten und rücken eine Ebene hoch."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"page_id": {"type": "integer", "description": "page_id aus docs_get"}},
+            "required": ["page_id"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
+    },
+    {
+        "name": "docs_restore",
+        "title": "Doku-Seite wiederherstellen",
+        "description": "Holt eine Doku-Seite aus dem Papierkorb an ihren alten Platz zurück.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "page_id": {"type": "integer", "description": "page_id einer Seite im Papierkorb (docs_get)"}
+            },
+            "required": ["page_id"],
+        },
+        "annotations": {**_WRITES, "idempotentHint": True},
+    },
+    {
+        "name": "docs_space_save",
+        "title": "Doku-Bereich speichern",
+        "description": (
+            "Ohne space_id: legt einen freien Doku-Bereich an, der zu keinem Projekt gehört (den eines "
+            "Projekts legt docs_create an). Mit space_id: ändert Name, Beschreibung oder Farbe."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "space_id": {"type": "integer", "description": "space_id aus docs_get"},
+                "name": {"type": "string", "description": "Name, höchstens 80 Zeichen"},
+                "description": {"type": "string", "description": 'Höchstens 200 Zeichen; "" leert sie'},
+                "color": _COLOR_ARGUMENT,
+            },
+        },
+        "annotations": {**_WRITES, "idempotentHint": False},
+    },
+    {
+        "name": "docs_space_delete",
+        "title": "Doku-Bereich löschen",
+        "description": (
+            "Löscht einen Doku-Bereich endgültig. Die Texte seiner Seiten bleiben als Notizen erhalten, "
+            "Seitenbaum und Ticket-Verknüpfungen gehen verloren. Nur auf ausdrücklichen Wunsch des Nutzers."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"space_id": {"type": "integer", "description": "space_id aus docs_get"}},
+            "required": ["space_id"],
+        },
+        "annotations": {**_WRITES, "destructiveHint": True, "idempotentHint": True},
     },
 ]
 
@@ -3734,6 +3821,10 @@ def _docs_get(user, arguments):
             lines += [f"{'  ' * depth}- [page_id {page.pk}] {title}" for page, title, depth in rows]
             if not rows:
                 lines.append("(noch keine Seiten)")
+            lines += [
+                f"- im Papierkorb: [page_id {page.pk}] {note_title(page.note)}"
+                for page in docs.trashed_pages(space)
+            ]
         return (
             "\n".join(lines) or "Es gibt noch keine Doku-Bereiche; docs_create legt den zu einem Projekt an."
         )
@@ -3848,10 +3939,81 @@ def _docs_update(user, arguments):
     return f"Seite {page.pk} gespeichert."
 
 
+def _docs_move(user, arguments):
+    page = _own_doc_page(user, arguments)
+    title, direction = note_title(page.note), arguments.get("direction")
+    if direction is None:
+        try:
+            page = docs.move_page(user, page, _doc_location(user, arguments))
+        except ValidationError as error:
+            raise ToolError(" ".join(error.messages)) from error
+        return f"Seite „{title}“ steht jetzt im Bereich „{page.space.name}“."
+    if direction not in ("up", "down"):
+        raise ToolError("direction muss up oder down sein.")
+    if any(arguments.get(key) is not None for key in ("project", "space_id", "parent_page_id")):
+        raise ToolError("Gib einen neuen Platz oder direction an, nicht beides.")
+    docs.shift_page(page, -1 if direction == "up" else 1)
+    return f"Seite „{title}“ umsortiert."
+
+
+def _docs_delete(user, arguments):
+    page = _own_doc_page(user, arguments)
+    docs.trash_page(user, page)
+    return f"Seite „{note_title(page.note)}“ liegt im Papierkorb; docs_restore holt sie zurück."
+
+
+def _docs_restore(user, arguments):
+    page_id = _id_argument(arguments, "page_id", "docs_get", required=True)
+    for space in docs.own_spaces(user):
+        if page := docs.trashed_pages(space).filter(pk=page_id).first():
+            docs.restore_page(user, page)
+            return f"Seite „{note_title(page.note)}“ wiederhergestellt."
+    raise ToolError(f"Im Papierkorb der Doku liegt keine Seite mit page_id {page_id}.")
+
+
+def _own_doc_space(user, arguments):
+    space_id = _id_argument(arguments, "space_id", "docs_get", required=True)
+    space = docs.own_spaces(user).filter(pk=space_id).first()
+    if space is None:
+        raise ToolError(f"Einen eigenen Doku-Bereich mit space_id {space_id} gibt es nicht.")
+    return space
+
+
+def _docs_space_save(user, arguments):
+    is_new = arguments.get("space_id") is None
+    space = DocSpace(owner=user) if is_new else _own_doc_space(user, arguments)
+    given = {
+        "name": _doc_text(arguments, "name"),
+        "description": _doc_text(arguments, "description"),
+        "color": _color_argument(arguments),
+    }
+    form = DocSpaceForm(
+        {field: getattr(space, field) if value is None else value for field, value in given.items()},
+        instance=space,
+    )
+    if not form.is_valid():
+        raise ToolError(
+            " ".join(f"{field}: {error}" for field, errors in form.errors.items() for error in errors)
+        )
+    form.save()
+    return f"Bereich „{space.name}“ {'angelegt' if is_new else 'geändert'} (space_id {space.pk})."
+
+
+def _docs_space_delete(user, arguments):
+    space = _own_doc_space(user, arguments)
+    space.delete()
+    return f"Bereich „{space.name}“ gelöscht; die Texte seiner Seiten liegen jetzt in den Notizen."
+
+
 TOOL_HANDLERS = {
     "docs_get": _docs_get,
     "docs_create": _docs_create,
     "docs_update": _docs_update,
+    "docs_move": _docs_move,
+    "docs_delete": _docs_delete,
+    "docs_restore": _docs_restore,
+    "docs_space_save": _docs_space_save,
+    "docs_space_delete": _docs_space_delete,
     "shopping_list_get": _shopping_list_get,
     "shopping_list_add": _shopping_list_add,
     "shopping_list_check": _shopping_list_check,
@@ -3903,6 +4065,11 @@ TOOL_ACCESS = {
     "docs_get": ("docs", READ),
     "docs_create": ("docs", WRITE),
     "docs_update": ("docs", WRITE),
+    "docs_move": ("docs", WRITE),
+    "docs_delete": ("docs", WRITE),
+    "docs_restore": ("docs", WRITE),
+    "docs_space_save": ("docs", WRITE),
+    "docs_space_delete": ("docs", WRITE),
     "shopping_list_get": ("shopping", READ),
     "shopping_list_add": ("shopping", WRITE),
     "shopping_list_check": ("shopping", WRITE),

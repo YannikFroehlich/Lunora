@@ -341,7 +341,7 @@ class DocTicketTests(DocsTestCase):
 
 
 class DocExportAndAssistantTests(DocsTestCase):
-    def call(self, name, **arguments):
+    def call(self, name, /, **arguments):
         result = call_tool(self.mira, name, arguments)
         return result["content"][0]["text"], result["isError"]
 
@@ -425,3 +425,65 @@ class DocExportAndAssistantTests(DocsTestCase):
         self.assertTrue(self.call("docs_create", title="X", space_id=self.space.pk, project="LUN")[1])
         self.assertTrue(self.call("docs_create", title="X")[1])
         self.assertTrue(self.call("docs_create", space_id=self.space.pk)[1])
+
+    def test_assistant_moves_deletes_and_restores_pages(self):
+        self.allow(docs="write")
+        guide, other = self.page("Handbuch"), self.page("Netzwerk")
+        child = self.page("Backup", parent=guide)
+        self.assertFalse(self.call("docs_move", page_id=other.pk, direction="up")[1])
+        self.assertEqual(self.titles(), [("Netzwerk", 0), ("Handbuch", 0), ("Backup", 1)])
+        self.assertFalse(self.call("docs_move", page_id=other.pk, parent_page_id=guide.pk)[1])
+        self.assertEqual(self.titles(), [("Handbuch", 0), ("Backup", 1), ("Netzwerk", 1)])
+        for wrong in (
+            {},
+            {"direction": "left"},
+            {"direction": "up", "space_id": self.space.pk},
+            {"parent_page_id": child.pk},
+        ):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(self.call("docs_move", page_id=guide.pk, **wrong)[1])
+        self.assertTrue(self.call("docs_restore", page_id=guide.pk)[1])
+        self.assertFalse(self.call("docs_delete", page_id=guide.pk)[1])
+        self.assertEqual(self.titles(), [("Backup", 0), ("Netzwerk", 0)])
+        self.assertIn(f"im Papierkorb: [page_id {guide.pk}] Handbuch", self.call("docs_get")[0])
+        self.assertFalse(self.call("docs_restore", page_id=guide.pk)[1])
+        self.assertEqual(self.titles(), [("Handbuch", 0), ("Backup", 1), ("Netzwerk", 1)])
+
+    def test_assistant_manages_spaces(self):
+        self.allow(docs="write")
+        self.assertFalse(self.call("docs_space_save", name="Reisen", color="green")[1])
+        space = DocSpace.objects.get(name="Reisen")
+        self.assertEqual((space.owner, space.color, space.task_list), (self.mira, "green", None))
+        self.assertFalse(self.call("docs_space_save", space_id=space.pk, description="Alle Ziele")[1])
+        space.refresh_from_db()
+        self.assertEqual((space.name, space.description, space.color), ("Reisen", "Alle Ziele", "green"))
+        self.assertTrue(self.call("docs_space_save")[1])
+        self.assertTrue(self.call("docs_space_save", name="x" * 81)[1])
+        page = self.page("Handbuch")
+        self.assertFalse(self.call("docs_space_delete", space_id=self.space.pk)[1])
+        self.assertFalse(DocSpace.objects.filter(pk=self.space.pk).exists())
+        self.assertTrue(Note.objects.filter(pk=page.note_id, deleted_at__isnull=True).exists())
+
+    def test_assistant_changes_nothing_of_others_and_nothing_with_read_access(self):
+        foreign = DocSpace.objects.create(owner=self.lukas, name="Fremd")
+        page = docs.create_page(self.lukas, title="Fremde Seite", location=f"space-{foreign.pk}")
+        share_note(self.lukas, page.note_id, self.mira.pk, "editor")
+        own = self.page("Eigene")
+        calls = (
+            ("docs_move", {"page_id": page.pk, "space_id": self.space.pk}),
+            ("docs_move", {"page_id": own.pk, "space_id": foreign.pk}),
+            ("docs_delete", {"page_id": page.pk}),
+            ("docs_space_save", {"space_id": foreign.pk, "name": "Meins"}),
+            ("docs_space_delete", {"space_id": foreign.pk}),
+        )
+        self.allow(docs="write")
+        for name, arguments in calls:
+            with self.subTest(name=name):
+                self.assertTrue(self.call(name, **arguments)[1])
+        docs.trash_page(self.lukas, page)
+        self.assertTrue(self.call("docs_restore", page_id=page.pk)[1])
+        self.allow(docs="read")
+        self.assertTrue(self.call("docs_delete", page_id=own.pk)[1])
+        self.assertTrue(self.call("docs_space_delete", space_id=self.space.pk)[1])
+        foreign.refresh_from_db()
+        self.assertEqual((foreign.name, self.titles()), ("Fremd", [("Eigene", 0)]))
