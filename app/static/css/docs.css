@@ -425,6 +425,12 @@
   min-width: 0;
 }
 
+.docs-rows .docs-template-rename {
+  flex: 1;
+  align-items: center;
+  margin-top: 0;
+}
+
 /* Start page: one card per space */
 .docs-space-grid {
   display: grid;

@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from app.models import ShoppingItem
 from app.services.shopping import group_items
+from app.services.shopping_lists import note_list_change
 from app.services.system_settings import feature_enabled, user_can_login
 from app.services.tasks import dashboard_open_tasks, toggle_task
 from app.services.user_preferences import localtime_for_user
@@ -88,7 +89,8 @@ def _apply_actions(user, actions):
     it wants, so sending it twice changes nothing; what is gone by now is skipped."""
     for action in actions:
         if action["kind"] == "shopping" and feature_enabled("tool_shopping"):
-            ShoppingItem.objects.filter(owner=user, pk=action["id"]).update(is_done=action["done"])
+            if ShoppingItem.objects.filter(owner=user, pk=action["id"]).update(is_done=action["done"]):
+                note_list_change(user.pk)
         elif action["kind"] == "task" and feature_enabled("tasks"):
             toggle_task(user, action["id"], action["done"])
 

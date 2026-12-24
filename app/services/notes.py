@@ -1169,20 +1169,37 @@ def list_note_templates(user):
     return NoteTemplate.objects.filter(owner=user)
 
 
-def create_note_template(user, note_id, *, name):
+def _clean_template_name(name):
     clean_name = str(name or "").strip()
     if not clean_name:
         raise ValidationError("Der Vorlagenname darf nicht leer sein.")
     if len(clean_name) > 100:
         raise ValidationError("Der Vorlagenname darf maximal 100 Zeichen lang sein.")
+    return clean_name
+
+
+def create_note_template(user, note_id, *, name):
+    clean_name = _clean_template_name(name)
     if NoteTemplate.objects.filter(owner=user).count() >= MAX_NOTE_TEMPLATES:
         raise ValidationError(f"Es sind maximal {MAX_NOTE_TEMPLATES} eigene Vorlagen erlaubt.")
     note = get_accessible_note(user, note_id)
     document = _strip_template_hazards(copy.deepcopy(note.document))
     try:
-        return NoteTemplate.objects.create(owner=user, name=clean_name, document=document)
+        with transaction.atomic():
+            return NoteTemplate.objects.create(owner=user, name=clean_name, document=document)
     except IntegrityError as error:
         raise ValidationError("Es gibt bereits eine Vorlage mit diesem Namen.") from error
+
+
+def rename_note_template(user, template_id, *, name):
+    template = NoteTemplate.objects.get(owner=user, pk=template_id)
+    template.name = _clean_template_name(name)
+    try:
+        with transaction.atomic():
+            template.save(update_fields=["name"])
+    except IntegrityError as error:
+        raise ValidationError("Es gibt bereits eine Vorlage mit diesem Namen.") from error
+    return template
 
 
 def delete_note_template(user, template_id):

@@ -59,4 +59,31 @@
     {% include "app/docs/partials/page_rows.html" with rows=shared_pages %}
 </section>
 {% endif %}
+
+{# A page load after each change, because the "Neue Seite" dialog lists the templates too. #}
+{% if own_templates %}
+<details class="docs-panel disclosure" id="docs-templates">
+    <summary>Eigene Vorlagen ({{ own_templates|length }})</summary>
+    <p class="docs-muted">Sie stehen unter „Neue Seite“ und auch bei neuen Notizen zur Wahl. Eine neue speicherst du über „⋯“ auf einer Seite.</p>
+    <ul class="docs-rows">
+        {% for item in own_templates %}
+        <li>
+            <form class="docs-inline-form docs-template-rename" method="post" action="{% url 'docs_action' %}" data-no-soft>
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="template_rename">
+                <input type="hidden" name="template_id" value="{{ item.pk }}">
+                <input class="yf-input" type="text" name="name" required maxlength="100" value="{{ item.name }}" aria-label="Name der Vorlage {{ item.name }}" autocomplete="off">
+                <button class="icon-button" type="submit" aria-label="Neuen Namen für {{ item.name }} speichern" title="Umbenennen"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+            </form>
+            <form method="post" action="{% url 'docs_action' %}" data-no-soft data-confirm="Vorlage „{{ item.name }}“ löschen? Seiten daraus bleiben, wie sie sind.">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="template_delete">
+                <input type="hidden" name="template_id" value="{{ item.pk }}">
+                <button class="icon-button" type="submit" aria-label="Vorlage {{ item.name }} löschen"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}
 {% endblock %}
