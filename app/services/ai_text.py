@@ -1,5 +1,5 @@
 """One answer from an AI to one text, on demand only: the buttons on tickets (ticket_summary.py) and
-documentation pages (doc_summary.py).
+documentation pages (doc_summary.py) and questions to the search page (ai_search.py).
 
 Uses the AI chat's settings (ai_providers.py): the user's own provider and model if there is one, else
 Cloudflare Workers AI (free daily allocation; Cloudflare doesn't train on the content). Without either
@@ -39,16 +39,22 @@ def provider_label(user):
     return provider["label"] if provider else ""
 
 
-def complete(user, system_prompt, prompt):
-    """The answer to ``prompt``; ValidationError with a message for the user when there is none."""
+class Throttled(ValidationError):
+    """The user asked again too soon."""
+
+
+def complete(user, system_prompt, prompt, *, timeout=None, follow_up=False):
+    """The answer to ``prompt``; ValidationError with a message for the user when there is none.
+
+    ``follow_up`` marks the second request of one click, which the throttle lets through."""
     target = ai_providers.target_for(user)
     throttle = THROTTLE_SECONDS if target.shared else OWN_THROTTLE_SECONDS
-    if not cache.add(f"ai-text-throttle:{user.pk}", 1, throttle):
-        raise ValidationError("Bitte warte einen Moment vor der nächsten KI-Anfrage.")
-    return _call_model(target, system_prompt, prompt)
+    if not follow_up and not cache.add(f"ai-text-throttle:{user.pk}", 1, throttle):
+        raise Throttled("Bitte warte einen Moment vor der nächsten KI-Anfrage.")
+    return _call_model(target, system_prompt, prompt, timeout or settings.CLOUDFLARE_AI_TIMEOUT)
 
 
-def _call_model(target, system_prompt, prompt):
+def _call_model(target, system_prompt, prompt, timeout):
     payload = {
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -76,7 +82,7 @@ def _call_model(target, system_prompt, prompt):
         method="POST",
     )
     try:
-        with urlopen(request, timeout=settings.CLOUDFLARE_AI_TIMEOUT) as response:
+        with urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read(RESPONSE_MAX_BYTES).decode("utf-8"))
     except HTTPError as error:
         logger.warning("AI text request to %s failed with HTTP %s", target.label, error.code)

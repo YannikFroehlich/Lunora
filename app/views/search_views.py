@@ -1,11 +1,13 @@
 from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from app.models import SavedSearch
+from app.services import ai_search
 from app.services.global_search import GlobalSearch, toggle_saved_search_alert
 from app.services.saved_searches import (
     MAX_SAVED_SEARCHES,
@@ -111,6 +113,8 @@ def global_search(request):
         {
             "active_page": "search",
             "query": query,
+            "answer_provider": ai_search.search_provider(request.user),
+            "answer": ai_search.stored_answer(request.user, query) if query else None,
             "saved_searches": saved,
             "is_saved": any(item["is_current"] for item in saved),
             "saved_search_limit_reached": len(saved) >= MAX_SAVED_SEARCHES,
@@ -161,6 +165,24 @@ def saved_searches(request):
             django_messages.error(request, f"Du kannst höchstens {MAX_SAVED_SEARCHES} Suchen speichern.")
         else:
             SavedSearch.objects.get_or_create(owner=request.user, query=query, area=area)
+    return redirect(search_url(query, area) if query else "global_search")
+
+
+@login_required
+@require_POST
+def search_ask(request):
+    """Let the AI answer the search text as a question (LUNORA-190), or put its answer away."""
+    query = request.POST.get("q", "").strip()
+    area = request.POST.get("in", "")
+    if area not in {key for key, *_rest in SEARCH_AREAS}:
+        area = ""
+    if request.POST.get("form_name") == "answer_discard":
+        ai_search.discard_answer(request.user, query)
+    else:
+        try:
+            ai_search.ask(request.user, query)
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
     return redirect(search_url(query, area) if query else "global_search")
 
 

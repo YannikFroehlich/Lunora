@@ -101,7 +101,7 @@ from .poker_views import poker_join, poker_session, poker_sessions
 from .pwa_views import offline, privacy, service_worker, share_note, share_target, web_manifest
 from .realtime_views import sse_retro_stream, sse_user_stream
 from .retro_views import retro_board, retro_boards, retro_join
-from .search_views import global_search, quick_search, saved_searches
+from .search_views import global_search, quick_search, saved_searches, search_ask
 from .tasks_views import task_time_report, tasks
 from .ticket_csv_views import ticket_export_csv, ticket_import
 from .tickets_views import (
@@ -260,6 +260,7 @@ __all__ = [
     "global_search",
     "quick_search",
     "saved_searches",
+    "search_ask",
     "tasks",
     "ticket_project",
     "ticket_projects",

@@ -58,6 +58,7 @@ urlpatterns = [
     path("home/countdowns/", view.dashboard_countdowns, name="dashboard_countdowns"),
     path("search/", view.global_search, name="global_search"),
     path("search/quick/", view.quick_search, name="quick_search"),
+    path("search/ask/", view.search_ask, name="search_ask"),
     path("search/saved/", view.saved_searches, name="saved_searches"),
     path("settings/", view.settings, name="settings"),
     path("settings/export/", view.data_export, name="data_export"),

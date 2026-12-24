@@ -2,6 +2,96 @@
   max-width: 1180px;
 }
 
+/* The AI's answer to a question (LUNORA-190) */
+.search-answer {
+  margin-top: 16px;
+}
+
+.search-answer > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.search-answer small,
+.search-answer-panel > p {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.search-answer-panel {
+  display: grid;
+  gap: 12px;
+  padding: 18px 22px 20px;
+}
+
+.search-answer-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-answer-panel :is(h2, h3, p) {
+  margin: 0;
+}
+
+.search-answer-panel h2 {
+  font-size: var(--text-lg);
+}
+
+.search-answer-panel h3 {
+  font-size: var(--text-sm);
+}
+
+.search-answer-text {
+  max-width: 74ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.search-answer-text p + p {
+  margin-top: 8px;
+}
+
+.search-answer-text :is(ul, ol) {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.search-answer-text a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.search-answer-text .search-answer-ref {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.search-answer-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-answer-sources a {
+  display: inline-block;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+}
+
+.search-answer-sources a:hover {
+  background: var(--surface-control);
+}
+
 .search-form {
   display: flex;
   align-items: center;

@@ -62,6 +62,41 @@
     {% endif %}
     </div>
 
+    {% if query and answer_provider or answer %}
+    <div class="search-answer" id="search-answer" data-soft-region>
+        {% if answer %}
+        <section class="glass-panel search-answer-panel" aria-labelledby="search-answer-title">
+            <header>
+                <h2 id="search-answer-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Antwort</h2>
+                <form method="post" action="{% url 'search_ask' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="answer_discard">
+                    <input type="hidden" name="q" value="{{ query }}">
+                    <input type="hidden" name="in" value="{{ selected_area }}">
+                    <button class="icon-button" type="submit" aria-label="Antwort ausblenden"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </form>
+            </header>
+            <div class="search-answer-text">{{ answer.html }}</div>
+            {% if answer.sources %}
+            <h3>{% if answer.is_cited %}Quellen{% else %}Durchgelesen{% endif %}</h3>
+            <ul class="search-answer-sources">
+                {% for source in answer.sources %}<li><a href="{{ source.url }}"><small>{{ source.number }}</small> <i class="{{ source.icon }}" aria-hidden="true"></i> {{ source.title }}</a></li>{% endfor %}
+            </ul>
+            {% endif %}
+            <p>Von einer KI über {{ answer.provider }}, kann Fehler enthalten.</p>
+        </section>
+        {% else %}
+        <form method="post" action="{% url 'search_ask' %}">
+            {% csrf_token %}
+            <input type="hidden" name="q" value="{{ query }}">
+            <input type="hidden" name="in" value="{{ selected_area }}">
+            <button class="ghost-button" type="submit"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Als Frage an die KI</button>
+            <small>Antwortet aus deinen Tickets und deiner Doku, über {% if feature_flags.ai_chat %}<a href="{% url 'ai_chat_provider' %}" title="KI-Anbieter ändern">{{ answer_provider }}</a>{% else %}{{ answer_provider }}{% endif %}</small>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {% if query %}
     {% if has_search_results %}
     <nav class="search-area-filter" aria-label="Treffer nach Bereich filtern">
@@ -130,6 +165,7 @@
             <div>
                 <strong>Wonach suchst du?</strong>
                 <p>Mehrere Wörter müssen alle vorkommen, &bdquo;Anführungszeichen&ldquo; suchen eine Phrase, ein Minus schließt aus und #tag filtert Notizen und Lesezeichen. Mit nach:2026-10-01 und vor:31.10.2026 grenzt du Notizen (zuletzt geändert), Termine, Tickets (fällig), Lesezeichen und Urlaub auf einen Zeitraum ein.</p>
+                {% if answer_provider %}<p>Du kannst auch eine ganze Frage eingeben, zum Beispiel &bdquo;Was war nochmal mit dem Login-Bug?&ldquo;, und sie danach von der KI beantworten lassen.</p>{% endif %}
             </div>
         </div>
         <nav class="search-shortcut-grid" aria-label="Suchbereiche öffnen">
