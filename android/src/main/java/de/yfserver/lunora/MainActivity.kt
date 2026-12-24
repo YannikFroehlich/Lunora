@@ -179,6 +179,11 @@ class MainActivity : Activity() {
     }
 
     private fun applyTheme(dark: Boolean) {
+        // Also in the theme; set here too, as in YFAppstore, so no vendor theme can win
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
         root.setBackgroundColor(if (dark) 0xFF0A0A0B.toInt() else 0xFFFAFAF9.toInt())
         val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
