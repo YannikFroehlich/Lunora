@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_shopping">Dein Einkaufszettel zum Abhaken, auch ohne Netz</string>
+    <string name="widget_tasks">Deine offenen Aufgaben zum Abhaken, auch ohne Netz</string>
+</resources>
