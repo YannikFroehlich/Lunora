@@ -335,6 +335,7 @@ class PageAccessibilityMarkupTests(TestCase):
             "/wrapped/",
             "/week/",
             "/assistant/",
+            "/assistant/provider/",
             "/week/?week=2026-W01",
             f"/tools/wishlist/{self.wish_list.pk}/",
             "/tools/vocabulary/",
@@ -366,7 +367,7 @@ class PageAccessibilityMarkupTests(TestCase):
             ]
             self.assertEqual(unnamed, [], f"{url}: form fields without an accessible name")
 
-    # With the keys set, so the AI chat page is there.
+    # With the keys set, so the AI chat page shows its full content.
     @override_settings(CLOUDFLARE_AI_ACCOUNT_ID="acc", CLOUDFLARE_AI_API_TOKEN="token")
     def test_signed_in_pages(self):
         for url in self.pages():

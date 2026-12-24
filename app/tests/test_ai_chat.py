@@ -78,13 +78,17 @@ class AiChatTests(TestCase):
         """What the last model call was told by the tools."""
         return self.sent()["messages"][-1]["content"]
 
-    def test_hidden_without_keys_or_when_switched_off(self):
-        self.assertContains(self.client.get("/home/"), 'href="/assistant/"')
+    def test_without_any_provider_the_page_asks_for_a_key(self):
         with override_settings(CLOUDFLARE_AI_API_TOKEN=""):
-            self.assertNotContains(self.client.get("/home/"), 'href="/assistant/"')
-            self.assertEqual(self.client.get("/assistant/").status_code, 503)
-            self.assertEqual(self.send().status_code, 503)
+            self.assertContains(self.client.get("/assistant/"), "Noch kein KI-Anbieter")
+            self.assertIn("eigenen API-Key", self.send().json()["error"])
+        self.urlopen.assert_not_called()
+
+    def test_hidden_when_switched_off(self):
+        self.assertContains(self.client.get("/home/"), 'href="/assistant/"')
         SystemSettings.objects.update_or_create(pk=1, defaults={"ai_chat_enabled": False})
+        self.assertNotContains(self.client.get("/home/"), 'href="/assistant/"')
+        self.assertEqual(self.client.get("/assistant/provider/").status_code, 503)
         self.assertEqual(self.client.get("/assistant/").status_code, 503)
         self.assertEqual(self.send().status_code, 503)
         self.urlopen.assert_not_called()

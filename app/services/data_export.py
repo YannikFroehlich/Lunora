@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from app.models import (
+    AiProviderConnection,
     Bookmark,
     CalendarEvent,
     CalendarEventComment,
@@ -77,6 +78,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
 - tickets/anhaenge/, tickets/projekt-*: Anhänge deiner Tickets und Projektbilder
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
+- ki-anbieter.json: dein eigener Anbieter im KI-Chat (ohne API-Key)
 - papierkorb.json: Gelöschtes (Tickets, Termine, Gewohnheiten, Vokabellisten, Rezepte), das noch wiederhergestellt werden kann
 - nachrichten.json, nachrichten/anhaenge/: Nachrichten (auch geplante und Umfragen) und Dateien, die du gesendet hast
 - vokabeln.json: Vokabellisten mit Lernfortschritt
@@ -150,6 +152,7 @@ def write_user_export(user, fileobj):
         _add_json(archive, "doku.json", _docs(user))
         _add_json(archive, "aufgaben.json", _tasks(user, archive))
         _add_json(archive, "kalender.json", _calendar(user))
+        _add_json(archive, "ki-anbieter.json", _ai_provider(user))
         _add_json(archive, "papierkorb.json", _trash(user))
         _add_json(archive, "nachrichten.json", _messages(user, archive))
         _add_json(archive, "vokabeln.json", _vocabulary(user))
@@ -782,6 +785,11 @@ def _tasks(user, archive=None):
             for saved in SavedTicketFilter.objects.filter(user=user)
         ],
     }
+
+
+def _ai_provider(user):
+    """The own provider of the AI chat; its API key stays out."""
+    return list(AiProviderConnection.objects.filter(user=user).values("provider", "model", "created_at"))
 
 
 def _calendar(user):

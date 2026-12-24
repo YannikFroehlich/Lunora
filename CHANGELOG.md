@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Neben „Mit KI zusammenfassen“ gibt es jetzt „Kommentare zusammenfassen“ (führt alle Kommentare zu einem zusammen, die Originale bleiben) und „Nächste Schritte“. Alle drei nutzen denselben Anbieter und dasselbe Modell wie der KI-Chat, also auch einen eigenen API-Key (LUNORA-187).
+- KI-Chat: Unter „Anbieter“ lässt sich ein eigener API-Key eintragen (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Mistral oder Groq) und das Modell wählen. Der Chat läuft dann darüber statt über das gemeinsame kostenlose Kontingent. Der Key wird verschlüsselt gespeichert und nicht wieder angezeigt (LUNORA-186).
 - KI-Chat: Unter `/assistant/` (Zauberstab in der Kopfzeile oder Strg+K) hilft ein Assistent beim Suchen und Anlegen. Er durchsucht Notizen, Doku, Termine, Tickets, Rezepte, Kontakte und mehr, liest Notizen und Tickets und legt auf Wunsch Aufgaben, Tickets, Termine und Notizen an oder füllt den Einkaufszettel. Löschen, teilen und anderen schreiben kann er nicht, und private Nachrichten durchsucht er nicht. Er läuft kostenlos über Cloudflare Workers AI mit einer festen Tagesgrenze (LUNORA-185).
 - Android-App: Die Statusleiste oben ist auf Tablets mit Android 13 (z. B. Galaxy Tab S7+) nicht mehr blau, sondern hat die Farbe der Seite.
 - Android-App: Lunora gibt es jetzt als eigene App (`android/`) mit zwei Widgets für den Startbildschirm. Das Einkaufszettel-Widget zeigt den eigenen Zettel, das Aufgaben-Widget die offenen Aufgaben; Abhaken geht direkt dort, auch ohne Netz, und wird später gesendet. Angemeldet wird über den Browser des Handys, damit auch Google und Passkeys funktionieren. Text und Links lassen sich aus anderen Apps an Lunora teilen.

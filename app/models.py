@@ -847,6 +847,23 @@ class GoogleCalendarConnection(models.Model):
         return f"Google Calendar ({self.account_email or self.user})"
 
 
+class AiProviderConnection(models.Model):
+    """A user's own AI provider for the chat (app.services.ai_providers, LUNORA-186). The API key is
+    stored Fernet-encrypted and never shown, exported or logged."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_provider_connection"
+    )
+    provider = models.CharField(max_length=20)
+    model = models.CharField(max_length=200)
+    api_key_encrypted = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.provider} ({self.user})"
+
+
 PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 _KEY_UMLAUTS = str.maketrans({"Ä": "AE", "Ö": "OE", "Ü": "UE", "ß": "SS"})
 
