@@ -6596,9 +6596,13 @@ tr[data-backlog-row].is-drawer-active {
   }
 }
 
-/* "Mit KI zusammenfassen" under the comment form (LUNORA-172) */
+/* AI buttons under the comment form (LUNORA-172, LUNORA-187) */
 .ticket-summary-form {
-  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 16px;
 }
 
 /* Touch fields use 16px text: date and time still fit the narrow column. */

@@ -37,7 +37,7 @@
     {% elif shared_available %}
     <div class="glass-panel ai-provider__panel">
         <h2>Cloudflare (kostenlos)</h2>
-        <p>Das kostenlose Kontingent teilen sich alle Nutzer. Mit einem eigenen API-Key bist du davon unabhängig.</p>
+        <p>Das kostenlose Kontingent teilen sich alle Nutzer. Mit einem eigenen API-Key bist du davon unabhängig, im Chat und bei den KI-Knöpfen an Tickets.</p>
     </div>
     {% endif %}
 
@@ -59,7 +59,7 @@
             <button class="primary-button" type="submit">Prüfen und speichern</button>
         </form>
         <p class="ai-provider__hint">Key erstellen bei {% for provider in providers.values %}<a href="{{ provider.key_url }}" target="_blank" rel="noopener noreferrer">{{ provider.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
-        <p class="ai-provider__hint">Lunora speichert den Key verschlüsselt und zeigt ihn nicht wieder an. Kosten rechnet der Anbieter mit dir ab. Deine Nachrichten und die nachgeschlagenen Einträge gehen dann an ihn. Je nach Tarif, vor allem bei kostenlosen, darf er sie auch zum Verbessern seiner Modelle nutzen.</p>
+        <p class="ai-provider__hint">Lunora speichert den Key verschlüsselt und zeigt ihn nicht wieder an. Kosten rechnet der Anbieter mit dir ab. Er gilt für den KI-Chat und die KI-Knöpfe an Tickets: Deine Nachrichten, die nachgeschlagenen Einträge und die Tickets gehen dann an diesen Anbieter. Je nach Tarif, vor allem bei kostenlosen, darf er sie auch zum Verbessern seiner Modelle nutzen.</p>
     </div>
 </section>
 {% endblock %}
