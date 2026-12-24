@@ -25,6 +25,7 @@ FEATURE_FIELDS = {
     "note_public_links": "note_public_links_enabled",
     "docs": "docs_enabled",
     "assistant_access": "assistant_access_enabled",
+    "ai_chat": "ai_chat_enabled",
 }
 
 
@@ -43,6 +44,7 @@ FEATURE_LABELS = {
     "note_public_links": "Öffentliche Notiz-Links",
     "docs": "Doku",
     "assistant_access": "Zugriff für KI-Assistenten",
+    "ai_chat": "KI-Chat",
 }
 
 
@@ -63,6 +65,7 @@ class DefaultSystemSettings:
     note_public_links_enabled: bool = True
     docs_enabled: bool = True
     assistant_access_enabled: bool = False
+    ai_chat_enabled: bool = True
     disabled_tools: tuple = ()
     user_storage_limit_mb: int = 1024
     updated_by: object = None

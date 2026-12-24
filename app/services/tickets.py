@@ -33,6 +33,7 @@ from app.models import (
     TicketLink,
     TicketStar,
 )
+from app.services.ai_text import provider_label
 from app.services.github_integration import card_pull, dev_items_context, with_pulls
 from app.services.notes import (
     display_name,
@@ -55,7 +56,6 @@ from app.services.ticket_markdown import (
     visible_mention_map,
     visible_ticket_map,
 )
-from app.services.ticket_summary import summary_enabled
 from app.services.ticket_watchers import is_watching, watcher_people
 from app.services.user_preferences import format_user_date, format_user_datetime, localtime_for_user
 
@@ -1513,7 +1513,7 @@ def ticket_page_context(user, task, *, activity="comments"):
         labels=list(task.labels.all()),
         subtasks_done=sum(1 for row in subtasks if row["is_done"]),
         can_comment=True,
-        can_summarize=summary_enabled(),
+        summary_provider=provider_label(user),
         reaction_emojis=COMMENT_REACTION_EMOJIS,
         comment_items=[
             {

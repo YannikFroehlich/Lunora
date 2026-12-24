@@ -132,6 +132,11 @@
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                 </button>
             </div>
+            {% if feature_flags.ai_chat %}
+            <a class="yf-icon-btn{% if active_page == 'ai_chat' %} is-on{% endif %}" href="{% url 'ai_chat' %}" aria-label="KI-Chat" title="KI-Chat" {% if active_page == 'ai_chat' %}aria-current="page"{% endif %}>
+                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+            </a>
+            {% endif %}
             <details class="notification-menu details-menu" data-notification-menu data-popup-url="{% url 'notification_popup' %}">
                 <summary class="yf-icon-btn nav-notification-orb{% if active_page == 'notifications' %} is-on{% endif %}" title="Benachrichtigungen">
                     <i class="fa-solid fa-bell" aria-hidden="true"></i>

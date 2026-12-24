@@ -477,7 +477,7 @@ def tasks(request):
                 )
         return redirect(request.get_full_path())
     elif form_name == "ticket_summarize":
-        # LUNORA-172: an AI summary of the ticket, posted as a comment marked as the assistant's.
+        # LUNORA-172, LUNORA-187: an AI summary or next steps, posted as a comment marked as the assistant's.
         task = (
             visible_tasks(request.user)
             .filter(pk=_positive_int(request.POST.get("task_id")), number__isnull=False)
@@ -485,12 +485,12 @@ def tasks(request):
         )
         if task is not None:
             try:
-                summary = summarize_ticket(request.user, task)
+                summary = summarize_ticket(request.user, task, request.POST.get("kind") or "ticket")
             except ValidationError as error:
                 django_messages.error(request, " ".join(error.messages))
             else:
                 add_task_comment(request.user, task.pk, summary, via_assistant=True)
-                django_messages.success(request, "Zusammenfassung als Kommentar gespeichert.")
+                django_messages.success(request, "Antwort der KI als Kommentar gespeichert.")
         return redirect(local_return_to(request) or request.get_full_path())
     elif form_name in ("task_comment_edit", "task_comment_delete"):
         comment_id = request.POST.get("comment_id") or 0

@@ -11,6 +11,7 @@ __all__ = [
     "chat_upload_to",
     "infer_attachment_kind",
     "private_note_storage",
+    "validate_audio",
     "validate_chat_upload",
 ]
 
@@ -52,13 +53,13 @@ def audio_content_type(filename):
 def validate_chat_upload(upload):
     kind = infer_attachment_kind(getattr(upload, "name", ""))
     if kind == "audio":
-        _validate_audio(upload)
+        validate_audio(upload)
     else:
         validate_note_upload(upload, kind=kind)
     return kind
 
 
-def _validate_audio(upload):
+def validate_audio(upload):
     extension = Path(upload.name).suffix.lower()
     content_type = (getattr(upload, "content_type", "") or "").lower()
     if not content_type.startswith("audio/") and content_type not in _ACCEPTED_CLIENT_AUDIO_TYPES:

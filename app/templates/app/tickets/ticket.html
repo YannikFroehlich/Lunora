@@ -372,13 +372,20 @@
                 </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
-            {% if can_summarize and comment_items %}
+            {% if summary_provider %}
             <form method="post" action="{% url 'tasks' %}" class="ticket-summary-form">
                 {% csrf_token %}
                 <input type="hidden" name="form_name" value="ticket_summarize">
                 <input type="hidden" name="task_id" value="{{ ticket.pk }}">
                 <input type="hidden" name="return_to" value="{{ request.path }}?activity={{ activity }}#ticket-activity">
-                <button class="ghost-button is-compact" type="submit" title="Ziel, Entscheidungen und offene Punkte als Kommentar zusammenfassen (Cloudflare Workers AI)"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Mit KI zusammenfassen</button>
+                {% if comment_items %}
+                <button class="ghost-button is-compact" type="submit" name="kind" value="ticket" title="Ziel, Entscheidungen und offene Punkte als Kommentar"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Mit KI zusammenfassen</button>
+                {% endif %}
+                {% if comment_count > 1 %}
+                <button class="ghost-button is-compact" type="submit" name="kind" value="comments" title="Alle Kommentare zu einem zusammenführen, die Originale bleiben"><i class="fa-solid fa-comments" aria-hidden="true"></i> Kommentare zusammenfassen</button>
+                {% endif %}
+                <button class="ghost-button is-compact" type="submit" name="kind" value="steps" title="Aus Beschreibung und Kommentaren Schritte vorschlagen, als Kommentar"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> Nächste Schritte</button>
+                <small class="ticket-muted">{% if feature_flags.ai_chat %}<a href="{% url 'ai_chat_provider' %}" title="KI-Anbieter ändern">über {{ summary_provider }}</a>{% else %}über {{ summary_provider }}{% endif %}</small>
             </form>
             {% endif %}
             {% endif %}

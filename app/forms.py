@@ -261,6 +261,7 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled",
             "docs_enabled",
             "assistant_access_enabled",
+            "ai_chat_enabled",
         ]
         labels = {
             "normal_login_enabled": "Login und Registrierung für Nutzer",
@@ -278,6 +279,7 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
             "docs_enabled": "Doku (braucht die Notizen)",
             "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
+            "ai_chat_enabled": "KI-Chat in Lunora",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),
@@ -295,6 +297,7 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled": forms.CheckboxInput(),
             "docs_enabled": forms.CheckboxInput(),
             "assistant_access_enabled": forms.CheckboxInput(),
+            "ai_chat_enabled": forms.CheckboxInput(),
         }
 
     def __init__(self, *args, **kwargs):
@@ -335,6 +338,7 @@ class SystemSettingsForm(forms.ModelForm):
                 "docs_enabled",
                 "tasks_enabled",
                 "messages_enabled",
+                "ai_chat_enabled",
                 "weather_enabled",
                 "dashboard_customization_enabled",
             ),
@@ -347,6 +351,7 @@ class SystemSettingsForm(forms.ModelForm):
             "KI-Assistenten",
             "Claude, Gemini & Co. per MCP, soweit jeder Nutzer es erlaubt",
         ),
+        "ai_chat_enabled": ("KI-Chat", "Kostenlos über Cloudflare oder mit eigenem API-Key"),
         "calendar_event_creation_enabled": ("Eigene Termine erstellen", ""),
         "calendar_reminders_enabled": ("Erinnerungen", ""),
         "calendar_feed_enabled": ("Abo-Link", "Für Google Kalender, Outlook & Co."),
@@ -1490,7 +1495,6 @@ class DocPageForm(forms.Form):
     template = forms.ChoiceField(
         label="Vorlage",
         required=False,
-        choices=[(key, label) for key, (label, _text) in docs.TEMPLATES.items()],
     )
     # Only shown for the changelog template (docs.css).
     release = forms.ModelChoiceField(
@@ -1504,6 +1508,7 @@ class DocPageForm(forms.Form):
         kwargs.setdefault("auto_id", "id_doc_%s")
         super().__init__(*args, **kwargs)
         self.fields["location"].choices = docs.location_choices(user)
+        self.fields["template"].choices = docs.template_choices(user)
         self.fields["release"].queryset = (
             Release.objects.filter(task_list__owner=user)
             .select_related("task_list")

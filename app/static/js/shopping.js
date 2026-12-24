@@ -167,16 +167,22 @@
     }
   });
 
-  // Asks every few seconds whether the list changed elsewhere (another member of a shared list,
-  // another device, an assistant over MCP) and then swaps in the new list. Only the list region is
-  // replaced, so the add form keeps what is being typed. Shared lists ask more often.
+  // Swaps in the new list when it changed elsewhere (another member of a shared list, another device,
+  // an assistant over MCP). The server says so at once (base.js passes its event on); without that
+  // connection the page still asks every few seconds, on shared lists more often. Only the list
+  // region is replaced, so the add form keeps what is being typed.
   function initLiveUpdates() {
     const region = document.querySelector("[data-shopping-live][data-poll-url]");
     if (!region) return;
     let checking = false;
+    let changedMeanwhile = false;
 
     async function check() {
-      if (checking || document.visibilityState !== "visible" || document.querySelector("dialog[open]")) return;
+      if (checking) {
+        changedMeanwhile = true;
+        return;
+      }
+      if (document.visibilityState !== "visible" || document.querySelector("dialog[open]")) return;
       checking = true;
       try {
         const response = await fetch(region.dataset.pollUrl, { credentials: "same-origin", cache: "no-store" });
@@ -188,9 +194,14 @@
         // Offline or a hiccup; the next round tries again.
       } finally {
         checking = false;
+        if (changedMeanwhile) {
+          changedMeanwhile = false;
+          check();
+        }
       }
     }
 
+    document.addEventListener("lunora:shopping-update", check);
     setInterval(check, Number(region.dataset.pollInterval) || 10000);
     document.addEventListener("visibilitychange", check);
   }

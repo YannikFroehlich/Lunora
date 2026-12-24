@@ -2,14 +2,21 @@
 
 Every user has exactly one list (their `ShoppingItem` rows). Sharing it gives each member the
 same rights as the owner on its items; only the owner manages who is in.
+
+Changes reach everyone on the list at once (LUNORA-191): saves and deletes only note the list, and
+when the request ends each changed list is announced once, however many items it touched.
 """
 
+import threading
 from hashlib import sha256
 
 from django.contrib.auth import get_user_model
+from django.core.signals import request_finished, request_started
+from django.db.models.signals import post_delete, post_save
 
-from app.models import ShoppingListShare, UserNotification
+from app.models import ShoppingItem, ShoppingListShare, UserNotification
 from app.services.notifications import materialize_shopping_share_notification
+from app.services.realtime import is_realtime_enabled, publish_shopping_update
 from app.services.vocabulary import resolve_share_recipient
 
 MAX_SHOPPING_LIST_SHARES = 10
@@ -72,3 +79,35 @@ def list_version(items):
     """Changes whenever anything visible on the list changes; members poll it for live updates."""
     state = sorted((item.pk, item.name, item.quantity, item.is_done, item.barcode) for item in items)
     return sha256(repr(state).encode("utf-8")).hexdigest()[:16]
+
+
+_changed = threading.local()
+
+
+def note_list_change(owner_id):
+    """Announce this list when the request ends. Item saves and deletes call it by themselves, a
+    queryset `update()` sends no signal and has to do so itself."""
+    if is_realtime_enabled():
+        _changed.__dict__.setdefault("owners", set()).add(owner_id)
+
+
+def _item_changed(sender, instance, **kwargs):
+    note_list_change(instance.owner_id)
+
+
+def _forget_changes(sender, **kwargs):
+    _changed.__dict__.pop("owners", None)
+
+
+def _announce_changes(sender, **kwargs):
+    """Whoever may open the list now hears of it, so a member who was removed no longer does."""
+    for owner_id in _changed.__dict__.pop("owners", ()):
+        members = ShoppingListShare.objects.filter(owner_id=owner_id).values_list("user_id", flat=True)
+        publish_shopping_update([owner_id, *members])
+
+
+def connect_signals():
+    post_save.connect(_item_changed, sender=ShoppingItem, dispatch_uid="shopping_item_saved")
+    post_delete.connect(_item_changed, sender=ShoppingItem, dispatch_uid="shopping_item_deleted")
+    request_started.connect(_forget_changes, dispatch_uid="shopping_changes_forget")
+    request_finished.connect(_announce_changes, dispatch_uid="shopping_changes_announce")

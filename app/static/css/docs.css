@@ -270,6 +270,56 @@
   font-size: 1.06em;
 }
 
+/* AI summary above the text (LUNORA-188) */
+.docs-summary {
+  max-width: 74ch;
+  margin-bottom: 24px;
+}
+
+.docs-summary > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.docs-summary-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px 16px;
+  background: var(--surface-control);
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-md);
+}
+
+.docs-summary-box header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.docs-summary-box h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.docs-summary-text {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.docs-summary-text > :first-child {
+  margin-top: 0;
+}
+
+.docs-summary-text > :last-child {
+  margin-bottom: 0;
+}
+
+.docs-summary-text ul {
+  padding-left: 20px;
+}
+
 .docs-ticket-key {
   font-weight: 600;
   white-space: nowrap;
@@ -373,6 +423,12 @@
 .docs-inline-form .yf-input {
   flex: 1;
   min-width: 0;
+}
+
+.docs-rows .docs-template-rename {
+  flex: 1;
+  align-items: center;
+  margin-top: 0;
 }
 
 /* Start page: one card per space */

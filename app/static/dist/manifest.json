@@ -1,5 +1,6 @@
 {
   "css/administration.css": "dist/css/administration.min.css",
+  "css/ai_chat.css": "dist/css/ai_chat.min.css",
   "css/base.css": "dist/css/base.min.css",
   "css/calendar.css": "dist/css/calendar.min.css",
   "css/docs.css": "dist/css/docs.min.css",
@@ -19,6 +20,7 @@
   "css/vacation_planner.css": "dist/css/vacation_planner.min.css",
   "css/weather.css": "dist/css/weather.min.css",
   "css/week.css": "dist/css/week.min.css",
+  "js/ai_chat.js": "dist/js/ai_chat.min.js",
   "js/base.js": "dist/js/base.min.js",
   "js/calendar.js": "dist/js/calendar.min.js",
   "js/cook_mode.js": "dist/js/cook_mode.min.js",

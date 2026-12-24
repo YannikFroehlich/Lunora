@@ -56,6 +56,8 @@ class SystemSettings(models.Model):
     docs_enabled = models.BooleanField(default=True)
     # The MCP endpoint for AI assistants (app/services/assistant_access.py); off until an admin opts in.
     assistant_access_enabled = models.BooleanField(default=False)
+    # The chat inside Lunora (app/services/ai_chat.py); also needs the Cloudflare AI keys.
+    ai_chat_enabled = models.BooleanField(default=True)
     # Ids from app.services.tool_catalog.TOOLS switched off one by one, under the "tools" switch.
     disabled_tools = models.JSONField(default=list, blank=True)
     # Per user, for files they uploaded (see app.services.storage_quota). 0 means no limit.
@@ -843,6 +845,23 @@ class GoogleCalendarConnection(models.Model):
 
     def __str__(self):
         return f"Google Calendar ({self.account_email or self.user})"
+
+
+class AiProviderConnection(models.Model):
+    """A user's own AI provider for the chat (app.services.ai_providers, LUNORA-186). The API key is
+    stored Fernet-encrypted and never shown, exported or logged."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_provider_connection"
+    )
+    provider = models.CharField(max_length=20)
+    model = models.CharField(max_length=200)
+    api_key_encrypted = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.provider} ({self.user})"
 
 
 PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")

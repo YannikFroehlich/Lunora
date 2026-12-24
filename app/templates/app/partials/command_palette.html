@@ -15,6 +15,11 @@
             <a class="command-palette-item" id="command-week" role="option" href="{% url 'week' %}" data-command-item data-keywords="woche wochenübersicht überblick diese woche agenda planung">
                 <i class="fa-solid fa-calendar-week" aria-hidden="true"></i><span>Diese Woche</span><small>Seite</small>
             </a>
+            {% if feature_flags.ai_chat %}
+            <a class="command-palette-item" id="command-ai-chat" role="option" href="{% url 'ai_chat' %}" data-command-item data-keywords="ki chat assistent ai bot fragen hilfe">
+                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>KI-Chat</span><small>Seite</small>
+            </a>
+            {% endif %}
             <a class="command-palette-item" id="command-wrapped" role="option" href="{% url 'wrapped' %}" data-command-item data-keywords="jahresrückblick wrapped jahr statistik rückblick">
                 <i class="fa-solid fa-champagne-glasses" aria-hidden="true"></i><span>Jahresrückblick</span><small>Seite</small>
             </a>

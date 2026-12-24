@@ -24,6 +24,10 @@ The ticket page has a "Doku" panel (`ticket_docs_context`, `docs/partials/ticket
 
 `DocHtmlRenderer` extends the public links' `NoteHtmlRenderer` (the second trust boundary) through its hooks `block`, `note_link` and `leaf`: heading ids for the table of contents, note links and ticket keys as links, each only where the reader has access. `image` wraps pictures in a `data-lightbox-trigger` link, which opens the lightbox shared with the tickets (`partials/lightbox.html`, `lightbox.js`, LUNORA-184); the page loads it only when it holds a picture.
 
+"Mit KI zusammenfassen" (`app/services/doc_summary.py`, LUNORA-188) puts a summary above the text. Reading rights are enough. It lives only in the cache, per person and under a hash of the text, so it never changes the page and disappears once the text does.
+
 ## Assistants and export
 
 `docs_get`, `docs_create`, `docs_update`, `docs_move`, `docs_delete`/`docs_restore` and `docs_space_save`/`docs_space_delete` (area `docs`, default none) reach only the user's own documentation pages, never personal notes or pages shared with them; ticket titles and keys also need the `tasks` area. `docs_update` refuses to replace a text holding what Markdown can't express (`append` still works) and keeps the old text as a version. `docs_image_add` puts a picture into a page (at the end, or with `section` at the end of the text under that heading): with `data_base64`, or without it through a one-time upload address like `ticket_attachment_add` (`_upload_address`, `store_upload`, which checks permission and page again). It goes through `create_attachment`, so the note's format, size and storage limits apply, and the file is removed again when the page can't be saved. `doku.json` in the data export holds the tree; the texts are in the notes part.
+
+Own page templates (LUNORA-192) are the note templates (`NoteTemplate`): "Als Vorlage speichern" on a page makes one (reading the page is enough), "Neue Seite" offers them as `own-<pk>` after the built-in `TEMPLATES`, and the start page lists them for renaming and deleting. Their placeholders are filled in by `create_note`.

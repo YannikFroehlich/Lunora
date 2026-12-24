@@ -598,3 +598,63 @@ class DocExportAndAssistantTests(DocsTestCase):
         self.assertTrue(self.call("docs_space_delete", space_id=self.space.pk)[1])
         foreign.refresh_from_db()
         self.assertEqual((foreign.name, self.titles()), ("Fremd", [("Eigene", 0)]))
+
+
+class DocTemplateTests(DocsTestCase):
+    """LUNORA-192: pages saved as own templates."""
+
+    def save_template(self, page, name="Runbook"):
+        return self.post("template_save", page_id=page.pk, name=name)
+
+    def test_page_becomes_a_template_and_a_new_page(self):
+        source = self.page("Backup", markdown="# Schritte in {{titel}}\n\n1. Dienst stoppen")
+        self.assertRedirects(self.save_template(source), reverse("doc_page", args=[source.pk]))
+        template = self.mira.note_templates.get()
+        self.assertContains(self.client.get(reverse("docs_home")), f'value="own-{template.pk}"')
+        self.post(
+            "page_create",
+            title="Restore",
+            location=f"space-{self.space.pk}",
+            template=f"own-{template.pk}",
+        )
+        page = DocPage.objects.exclude(pk=source.pk).get()
+        self.assertEqual(page.note.title, "Restore")
+        self.assertIn("Schritte in Restore", page.note.plain_text)
+        self.assertIn("Dienst stoppen", page.note.plain_text)
+
+    def test_page_without_title_is_named_after_the_template(self):
+        self.save_template(self.page("Backup", markdown="Text"))
+        template = self.mira.note_templates.get()
+        self.post("page_create", location=f"space-{self.space.pk}", template=f"own-{template.pk}")
+        self.assertTrue(DocPage.objects.filter(note__title="Runbook").exists())
+
+    def test_rename_and_delete_leave_pages_alone(self):
+        source = self.page("Backup", markdown="Text")
+        self.save_template(source)
+        self.save_template(source, "Zweite")
+        template = self.mira.note_templates.get(name="Runbook")
+        self.post("template_rename", template_id=template.pk, name="Zweite")
+        template.refresh_from_db()
+        self.assertEqual(template.name, "Runbook")
+        self.post("template_rename", template_id=template.pk, name="Ablauf")
+        template.refresh_from_db()
+        self.assertEqual(template.name, "Ablauf")
+        self.post("template_delete", template_id=template.pk)
+        self.assertEqual([item.name for item in self.mira.note_templates.all()], ["Zweite"])
+        self.assertTrue(DocPage.objects.filter(pk=source.pk).exists())
+
+    def test_templates_belong_to_their_owner(self):
+        source = self.page("Backup", markdown="Geheim")
+        self.save_template(source)
+        template = self.mira.note_templates.get()
+        self.client.force_login(self.lukas)
+        space = DocSpace.objects.create(owner=self.lukas, name="Lukas")
+        self.assertNotContains(self.client.get(reverse("docs_home")), f"own-{template.pk}")
+        self.assertEqual(self.save_template(source).status_code, 404)
+        for form_name in ("template_rename", "template_delete"):
+            self.assertEqual(self.post(form_name, template_id=template.pk, name="X").status_code, 404)
+        self.post("page_create", location=f"space-{space.pk}", template=f"own-{template.pk}")
+        self.assertFalse(space.pages.exists())
+        for key in (f"own-{template.pk}", "own-", "own-x"):
+            with self.assertRaises(ValidationError):
+                docs.create_page(self.lukas, title="", location=f"space-{space.pk}", template=key)
