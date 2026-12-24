@@ -480,6 +480,11 @@ CLOUDFLARE_AI_ACCOUNT_ID = os.getenv("CLOUDFLARE_AI_ACCOUNT_ID", "").strip()
 CLOUDFLARE_AI_API_TOKEN = os.getenv("CLOUDFLARE_AI_API_TOKEN", "").strip()
 CLOUDFLARE_AI_MODEL = os.getenv("CLOUDFLARE_AI_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast").strip()
 CLOUDFLARE_AI_TIMEOUT = env_int("CLOUDFLARE_AI_TIMEOUT", 30)
+# The AI chat (app/services/ai_chat.py, LUNORA-185) on the same account. The model must support tool
+# calls. The chat stops for the day after this many neurons (10,000 a day are free per account, shared
+# with the ticket summary and the dev instance), so it never costs anything.
+CLOUDFLARE_AI_CHAT_MODEL = os.getenv("CLOUDFLARE_AI_CHAT_MODEL", "@cf/zai-org/glm-4.7-flash").strip()
+CLOUDFLARE_AI_CHAT_DAILY_NEURONS = env_int("CLOUDFLARE_AI_CHAT_DAILY_NEURONS", 4500)
 
 # Google Calendar OAuth2 (app/services/google_calendar.py): lets users connect their Google
 # account to create events directly in writable Google calendars from Lunora.

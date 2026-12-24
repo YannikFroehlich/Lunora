@@ -1,4 +1,5 @@
 from .administration_views import administration
+from .ai_chat_views import ai_chat_clear, ai_chat_page, ai_chat_send
 from .app_views import app_connect, app_login, app_widgets
 from .assistant_views import assistant_mcp, assistant_oauth_resource, assistant_upload
 from .auth_views import (
@@ -162,6 +163,9 @@ from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "ai_chat_clear",
+    "ai_chat_page",
+    "ai_chat_send",
     "app_connect",
     "app_login",
     "app_widgets",
