@@ -164,6 +164,7 @@ urlpatterns = [
     path("week/", view.week_view, name="week"),
     path("assistant/", view.ai_chat_page, name="ai_chat"),
     path("assistant/send/", view.ai_chat_send, name="ai_chat_send"),
+    path("assistant/provider/", view.ai_chat_provider, name="ai_chat_provider"),
     path("assistant/clear/", view.ai_chat_clear, name="ai_chat_clear"),
     path("tools/wishlist/", view.wish_lists, name="wish_lists"),
     path("tools/wishlist/<int:list_id>/", view.wish_list_detail, name="wish_list_detail"),

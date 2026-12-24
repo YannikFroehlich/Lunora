@@ -1,7 +1,6 @@
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.db import OperationalError, ProgrammingError
 from django.http import JsonResponse
@@ -172,11 +171,6 @@ def _tool_flags(settings_obj):
 def _feature_flag(settings_obj, feature_key):
     # A documentation page is a note, opened in the notes editor, so it can't work without that area.
     if feature_key == "docs" and not settings_obj.notes_enabled:
-        return False
-    # Without a provider there is nothing to talk to, so the chat hides itself everywhere.
-    if feature_key == "ai_chat" and not (
-        settings.CLOUDFLARE_AI_ACCOUNT_ID and settings.CLOUDFLARE_AI_API_TOKEN
-    ):
         return False
     return getattr(settings_obj, FEATURE_FIELDS[feature_key])
 

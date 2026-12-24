@@ -1,13 +1,14 @@
 """The AI chat page (/assistant/); logic in app/services/ai_chat.py."""
 
+from django.contrib import messages as django_messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from app.services import ai_chat
+from app.services import ai_chat, ai_providers
 from app.services.system_settings import disabled_feature_response, feature_enabled
 
 
@@ -26,6 +27,7 @@ def ai_chat_page(request):
             "chat_messages": [
                 ai_chat.rendered_message(request.user, entry) for entry in ai_chat.load_history(request.user)
             ],
+            "chat_provider": ai_providers.describe(request.user),
             "message_max_length": ai_chat.MESSAGE_MAX_CHARS,
         },
     )
@@ -50,3 +52,42 @@ def ai_chat_send(request):
 def ai_chat_clear(request):
     ai_chat.clear_history(request.user)
     return redirect("ai_chat")
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def ai_chat_provider(request):
+    """Which provider answers: connect an own API key, choose its model, or go back to the free one."""
+    if not feature_enabled("ai_chat"):
+        return disabled_feature_response(request, "ai_chat")
+    if request.method == "POST":
+        action = request.POST.get("form_name")
+        try:
+            if action == "provider_connect":
+                connection = ai_providers.connect(
+                    request.user, request.POST.get("provider", ""), request.POST.get("api_key", "")
+                )
+                label = ai_providers.PROVIDERS[connection.provider].label
+                django_messages.success(request, f"Der KI-Chat läuft jetzt über {label}.")
+            elif action == "provider_model":
+                ai_providers.set_model(request.user, request.POST.get("model", ""))
+                django_messages.success(request, "Modell gespeichert.")
+            elif action == "provider_disconnect":
+                ai_providers.disconnect(request.user)
+                django_messages.success(request, "API-Key gelöscht.")
+        except ValidationError as error:
+            django_messages.error(request, " ".join(error.messages))
+        return redirect("ai_chat_provider")
+    return render(
+        request,
+        "app/ai_chat_provider.html",
+        {
+            "active_page": "ai_chat",
+            "providers": ai_providers.PROVIDERS,
+            "connection": ai_providers.connection_for(request.user),
+            "chat_provider": ai_providers.describe(request.user),
+            "model_names": ai_providers.model_names(request.user),
+            "shared_available": ai_providers.shared_available(),
+        },
+    )

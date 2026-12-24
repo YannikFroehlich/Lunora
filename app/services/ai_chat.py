@@ -1,8 +1,9 @@
 """The AI chat inside Lunora (LUNORA-185): answers questions, searches and creates things.
 
-Runs on Cloudflare Workers AI like the ticket summary, on the free daily allocation only: every
-answer's tokens are counted as neurons and the chat stops for the day at CLOUDFLARE_AI_CHAT_DAILY_NEURONS,
-so it can't run into a bill. Without CLOUDFLARE_AI_ACCOUNT_ID and CLOUDFLARE_AI_API_TOKEN it is hidden.
+ai_providers.py says who answers: by default Cloudflare Workers AI like the ticket summary, on the free
+daily allocation only: every answer's tokens are counted as neurons and the chat stops for the day at
+CLOUDFLARE_AI_CHAT_DAILY_NEURONS, so it can't run into a bill. A user with an own API key uses that
+provider instead, without our daily limits.
 
 The model never touches the database. It names a tool from TOOLS, and the tool runs with the signed-in
 user's rights through the same code as the pages and the MCP endpoint. TOOLS is deliberately short:
@@ -20,7 +21,6 @@ import time
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -31,7 +31,7 @@ from django.utils import timezone
 
 from app.forms import CalendarEventForm
 from app.models import CalendarEvent, CalendarEventAttendee, Note, Task
-from app.services import assistant_clients
+from app.services import ai_providers, assistant_clients
 from app.services.assistant_access import TOOL_HANDLERS, ToolError
 from app.services.data_import import create_markdown_note
 from app.services.global_search import GlobalSearch
@@ -51,7 +51,6 @@ from app.view_models import _calendar_visible_events_query
 
 logger = logging.getLogger(__name__)
 
-API_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions"
 RESPONSE_MAX_BYTES = 512 * 1024
 CLIENT_ID = "lunora-chat"  # how the audit log names the chat (assistant_clients.KNOWN_NAMES)
 
@@ -467,27 +466,25 @@ def _count_neurons(usage, sent, received):
         cache.set(key, neurons, 25 * 60 * 60)
 
 
-def _call_model(messages, tools, *, timeout):
+def _call_model(target, messages, tools, *, timeout):
     """The model's next message (a dict with `content` and maybe `tool_calls`)."""
-    if cache.get(_neuron_key(), 0) >= settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS:
+    if target.shared and cache.get(_neuron_key(), 0) >= settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS:
         raise ValidationError(USED_UP)
-    payload = {
-        "model": settings.CLOUDFLARE_AI_CHAT_MODEL,
-        "messages": messages,
-        "max_tokens": ANSWER_MAX_TOKENS,
-        "temperature": 0.2,
-    }
+    payload = {"model": target.model, "messages": messages, target.token_limit: ANSWER_MAX_TOKENS}
+    if target.shared:
+        # Not for own providers: some models refuse the parameter.
+        payload["temperature"] = 0.2
     if tools:
         payload["tools"] = tools
     body = json.dumps(payload).encode("utf-8")
     request = Request(
-        API_URL.format(account=quote(settings.CLOUDFLARE_AI_ACCOUNT_ID, safe="")),
+        target.url,
         data=body,
         headers={
-            "Authorization": f"Bearer {settings.CLOUDFLARE_AI_API_TOKEN}",
+            "Authorization": f"Bearer {target.key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "Lunora AI Chat/1.0",
+            "User-Agent": ai_providers.USER_AGENT,
         },
         method="POST",
     )
@@ -496,27 +493,33 @@ def _call_model(messages, tools, *, timeout):
             raw = response.read(RESPONSE_MAX_BYTES)
         data = json.loads(raw.decode("utf-8"))
     except HTTPError as error:
-        logger.warning("Workers AI chat request failed with HTTP %s", error.code)
+        logger.warning("AI chat request to %s failed with HTTP %s", target.label, error.code)
+        if not target.shared:
+            raise ValidationError(ai_providers.refusal_text(target.label, error)) from None
         raise ValidationError(USED_UP if error.code == 429 else UNAVAILABLE) from None
     except (URLError, TimeoutError, OSError, ValueError) as error:
-        logger.warning("Workers AI chat request failed: %s", error.__class__.__name__)
+        logger.warning("AI chat request to %s failed: %s", target.label, error.__class__.__name__)
         raise ValidationError(UNAVAILABLE) from None
     # The OpenAI-style answer, with or without Cloudflare's {"result": …} around it.
     if isinstance(data, dict) and isinstance(data.get("result"), dict):
         data = data["result"]
     data = data if isinstance(data, dict) else {}
-    _count_neurons(data.get("usage"), len(body), len(raw))
+    if target.shared:
+        _count_neurons(data.get("usage"), len(body), len(raw))
     choices = data.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     message = choice.get("message") if isinstance(choice, dict) else None
     if not isinstance(message, dict):
-        logger.warning("Workers AI chat returned no message.")
+        logger.warning("AI chat answer from %s has no message", target.label)
         raise ValidationError(UNAVAILABLE)
     return message
 
 
 def _tool_calls(message):
-    """[(id, name, arguments)] from the model's message; unreadable arguments become None."""
+    """[(id, name, arguments, extra)] from the model's message; unreadable arguments become None.
+
+    `extra` must go back with the call: Gemini refuses the next request without its thought signature.
+    """
     calls = []
     raw_calls = message.get("tool_calls")
     for index, call in enumerate(raw_calls if isinstance(raw_calls, list) else []):
@@ -529,7 +532,9 @@ def _tool_calls(message):
                 arguments = json.loads(arguments or "{}")
             except ValueError:
                 arguments = None
-        calls.append((str(call.get("id") or f"call_{index}"), function["name"], arguments))
+        calls.append(
+            (str(call.get("id") or f"call_{index}"), function["name"], arguments, call.get("extra_content"))
+        )
     return calls[:MAX_CALLS_PER_ROUND]
 
 
@@ -580,7 +585,7 @@ def _history_for_model(history):
     return messages
 
 
-def _converse(user, history, text, actions, *, request=None):
+def _converse(user, target, history, text, actions, *, request=None):
     """The answer to `text`; what the tools changed on the way is appended to `actions`."""
     now = localtime_for_user(profile_or_user=user)
     messages = [
@@ -600,7 +605,9 @@ def _converse(user, history, text, actions, *, request=None):
         remaining = deadline - time.monotonic()
         if remaining < 2:
             raise ValidationError("Das hat zu lange gedauert. Versuch es mit einer kürzeren Frage.")
-        message = _call_model(messages, schemas, timeout=min(remaining, settings.CLOUDFLARE_AI_TIMEOUT))
+        message = _call_model(
+            target, messages, schemas, timeout=min(remaining, settings.CLOUDFLARE_AI_TIMEOUT)
+        )
         calls = _tool_calls(message)
         if not calls:
             if answer := _answer_text(message):
@@ -611,7 +618,7 @@ def _converse(user, history, text, actions, *, request=None):
         messages.append(
             {
                 "role": "assistant",
-                "content": _answer_text(message),
+                "content": _answer_text(message) or ("" if target.shared else None),
                 "tool_calls": [
                     {
                         "id": call_id,
@@ -620,12 +627,13 @@ def _converse(user, history, text, actions, *, request=None):
                             "name": name,
                             "arguments": json.dumps(arguments or {}, ensure_ascii=False),
                         },
+                        **({"extra_content": extra} if extra else {}),
                     }
-                    for call_id, name, arguments in calls
+                    for call_id, name, arguments, extra in calls
                 ],
             }
         )
-        for call_id, name, arguments in calls:
+        for call_id, name, arguments, _extra in calls:
             signature = f"{name}:{json.dumps(arguments, sort_keys=True)}"
             result = changed.get(signature)
             if result is None:
@@ -647,17 +655,18 @@ def send_message(user, text, *, request=None):
         raise ValidationError("Schreib zuerst eine Nachricht.")
     if len(text) > MESSAGE_MAX_CHARS:
         raise ValidationError(f"Eine Nachricht darf höchstens {MESSAGE_MAX_CHARS} Zeichen lang sein.")
+    target = ai_providers.target_for(user)
     busy_key = f"ai-chat-busy:{user.pk}"
     if not cache.add(busy_key, 1, TOTAL_SECONDS + 15):
         raise ValidationError("Die vorige Antwort ist noch unterwegs.")
     try:
         day = localtime_for_user(timezone.now(), user).date()
-        if count_hit(f"ai-chat-messages:{user.pk}:{day}", 25 * 60 * 60) > MESSAGES_PER_DAY:
+        if target.shared and count_hit(f"ai-chat-messages:{user.pk}:{day}", 25 * 60 * 60) > MESSAGES_PER_DAY:
             raise ValidationError(f"Mehr als {MESSAGES_PER_DAY} Nachrichten am Tag gehen nicht.")
         history = load_history(user)
         actions = []
         try:
-            answer = _converse(user, history, text, actions, request=request)
+            answer = _converse(user, target, history, text, actions, request=request)
         except ValidationError as error:
             if not actions:
                 raise

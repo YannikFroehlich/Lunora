@@ -279,7 +279,7 @@ class SystemSettingsForm(forms.ModelForm):
             "note_public_links_enabled": "Notizen: öffentliche Links zum Lesen ohne Anmeldung",
             "docs_enabled": "Doku (braucht die Notizen)",
             "assistant_access_enabled": "KI-Assistenten (Claude, Gemini) dürfen per MCP auf Lunora zugreifen, soweit jeder Nutzer es erlaubt",
-            "ai_chat_enabled": "KI-Chat in Lunora (Cloudflare Workers AI)",
+            "ai_chat_enabled": "KI-Chat in Lunora",
         }
         widgets = {
             "normal_login_enabled": forms.CheckboxInput(),
@@ -351,7 +351,7 @@ class SystemSettingsForm(forms.ModelForm):
             "KI-Assistenten",
             "Claude, Gemini & Co. per MCP, soweit jeder Nutzer es erlaubt",
         ),
-        "ai_chat_enabled": ("KI-Chat", "Braucht die Cloudflare-Zugangsdaten auf dem Server"),
+        "ai_chat_enabled": ("KI-Chat", "Kostenlos über Cloudflare oder mit eigenem API-Key"),
         "calendar_event_creation_enabled": ("Eigene Termine erstellen", ""),
         "calendar_reminders_enabled": ("Erinnerungen", ""),
         "calendar_feed_enabled": ("Abo-Link", "Für Google Kalender, Outlook & Co."),

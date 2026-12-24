@@ -11,6 +11,7 @@
 <section class="page-shell ai-chat" data-ai-chat data-send-url="{% url 'ai_chat_send' %}">
     <header class="ai-chat__head">
         <h1>KI-Chat</h1>
+        <a class="ai-chat__provider" href="{% url 'ai_chat_provider' %}">{% if chat_provider %}{{ chat_provider.label }}{% if not chat_provider.own %} (kostenlos){% endif %}{% else %}Anbieter einrichten{% endif %} <i class="fa-solid fa-sliders" aria-hidden="true"></i></a>
         <form method="post" action="{% url 'ai_chat_clear' %}" data-ai-chat-clear {% if not chat_messages %}hidden{% endif %}>
             {% csrf_token %}
             <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neuer Chat</button>
@@ -19,6 +20,11 @@
 
     <div class="ai-chat__log glass-panel" role="log" aria-label="Unterhaltung" tabindex="0" data-ai-chat-log>
         <div class="ai-chat__empty" data-ai-chat-empty {% if chat_messages %}hidden{% endif %}>
+            {% if not chat_provider %}
+            <h2>Noch kein KI-Anbieter</h2>
+            <p>Trag deinen eigenen API-Key ein, dann kann es losgehen.</p>
+            <a class="primary-button" href="{% url 'ai_chat_provider' %}">Anbieter einrichten</a>
+            {% else %}
             <h2>Was kann ich für dich tun?</h2>
             <p>Ich suche in deinen Einträgen und lege Neues an.</p>
             <div class="ai-chat__examples">
@@ -26,6 +32,7 @@
                 {% if feature_flags.tasks %}<button class="ghost-button" type="button" data-ai-chat-example>Welche Aufgaben sind überfällig?</button>{% endif %}
                 {% if feature_flags.tool_shopping %}<button class="ghost-button" type="button" data-ai-chat-example>Setz Milch und Eier auf den Einkaufszettel</button>{% endif %}
             </div>
+            {% endif %}
         </div>
         {% for message in chat_messages %}
         {% if message.role == "user" %}
@@ -43,10 +50,10 @@
     </div>
 
     <form class="ai-chat__form" data-ai-chat-form>
-        <textarea name="message" rows="1" maxlength="{{ message_max_length }}" required placeholder="Frag etwas oder lass etwas anlegen …" aria-label="Nachricht an den KI-Chat" data-ai-chat-input></textarea>
+        <textarea class="yf-textarea" name="message" rows="1" maxlength="{{ message_max_length }}" required placeholder="Frag etwas oder lass etwas anlegen …" aria-label="Nachricht an den KI-Chat" data-ai-chat-input></textarea>
         <button class="primary-button" type="submit" aria-label="Senden" title="Senden"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
     </form>
-    <p class="ai-chat__note">Antworten können falsch sein. Deine Nachrichten und die nachgeschlagenen Einträge verarbeitet Cloudflare, mehr dazu im <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
+    <p class="ai-chat__note">Antworten können falsch sein. Deine Nachrichten und die nachgeschlagenen Einträge verarbeitet {{ chat_provider.label|default:"der KI-Anbieter" }}, mehr dazu im <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
 </section>
 {% endblock %}
 

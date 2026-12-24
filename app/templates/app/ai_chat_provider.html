@@ -1,0 +1,65 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}KI-Anbieter • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/ai_chat.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell ai-provider">
+    <header class="ai-chat__head">
+        <h1>KI-Anbieter</h1>
+        <a class="ghost-button" href="{% url 'ai_chat' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Zum Chat</a>
+    </header>
+
+    {% if connection %}
+    <div class="glass-panel ai-provider__panel">
+        <h2>{{ chat_provider.label }}</h2>
+        <form class="ai-provider__form" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="provider_model">
+            <label class="ai-provider__field">
+                <span>Modell</span>
+                <input class="yf-input" type="text" name="model" value="{{ connection.model }}" list="ai-provider-models" maxlength="200" required autocomplete="off" autocapitalize="none" spellcheck="false">
+            </label>
+            <datalist id="ai-provider-models">{% for name in model_names %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+            <button class="primary-button" type="submit">Modell speichern</button>
+        </form>
+        <form method="post" data-confirm="Deinen API-Key wirklich aus Lunora löschen?">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="provider_disconnect">
+            <button class="ghost-button" type="submit">API-Key löschen</button>
+        </form>
+        <p class="ai-provider__hint">Nach dem Löschen {% if shared_available %}antwortet wieder das kostenlose Modell{% else %}braucht der Chat einen neuen Key{% endif %}.</p>
+    </div>
+    {% elif shared_available %}
+    <div class="glass-panel ai-provider__panel">
+        <h2>Cloudflare (kostenlos)</h2>
+        <p>Das kostenlose Kontingent teilen sich alle Nutzer. Mit einem eigenen API-Key bist du davon unabhängig.</p>
+    </div>
+    {% endif %}
+
+    <div class="glass-panel ai-provider__panel">
+        <h2>{% if connection %}Anderen Key eintragen{% else %}Eigenen API-Key verwenden{% endif %}</h2>
+        <form class="ai-provider__form" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="provider_connect">
+            <label class="ai-provider__field">
+                <span>Anbieter</span>
+                <select class="yf-select" name="provider" required>
+                    {% for id, provider in providers.items %}<option value="{{ id }}" {% if connection.provider == id %}selected{% endif %}>{{ provider.label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="ai-provider__field">
+                <span>API-Key</span>
+                <input class="yf-input" type="password" name="api_key" maxlength="400" required autocomplete="off" spellcheck="false">
+            </label>
+            <button class="primary-button" type="submit">Prüfen und speichern</button>
+        </form>
+        <p class="ai-provider__hint">Key erstellen bei {% for provider in providers.values %}<a href="{{ provider.key_url }}" target="_blank" rel="noopener noreferrer">{{ provider.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        <p class="ai-provider__hint">Lunora speichert den Key verschlüsselt und zeigt ihn nicht wieder an. Kosten rechnet der Anbieter mit dir ab. Deine Nachrichten und die nachgeschlagenen Einträge gehen dann an ihn. Je nach Tarif, vor allem bei kostenlosen, darf er sie auch zum Verbessern seiner Modelle nutzen.</p>
+    </div>
+</section>
+{% endblock %}
