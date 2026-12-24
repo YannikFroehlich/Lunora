@@ -1,5 +1,5 @@
 from .administration_views import administration
-from .ai_chat_views import ai_chat_clear, ai_chat_page, ai_chat_provider, ai_chat_send
+from .ai_chat_views import ai_chat_clear, ai_chat_page, ai_chat_provider, ai_chat_send, ai_chat_transcribe
 from .app_views import app_connect, app_login, app_widgets
 from .assistant_views import assistant_mcp, assistant_oauth_resource, assistant_upload
 from .auth_views import (
@@ -167,6 +167,7 @@ __all__ = [
     "ai_chat_page",
     "ai_chat_provider",
     "ai_chat_send",
+    "ai_chat_transcribe",
     "app_connect",
     "app_login",
     "app_widgets",

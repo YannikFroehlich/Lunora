@@ -67,11 +67,11 @@ def validate_note_upload(upload, *, kind):
         _validate_image(data, extension, content_type)
         return
 
-    from app.services.chat_files import AUDIO_EXTENSIONS, _validate_audio
+    from app.services.chat_files import AUDIO_EXTENSIONS, validate_audio
 
     if extension in AUDIO_EXTENSIONS:
         # Voice notes recorded in the editor (and audio files) are checked like chat voice messages.
-        _validate_audio(upload)
+        validate_audio(upload)
         return
     allowed_types = DOCUMENT_CONTENT_TYPES.get(extension)
     if not allowed_types:

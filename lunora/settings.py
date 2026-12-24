@@ -484,6 +484,8 @@ CLOUDFLARE_AI_TIMEOUT = env_int("CLOUDFLARE_AI_TIMEOUT", 30)
 # calls. The chat stops for the day after this many neurons (10,000 a day are free per account, shared
 # with the ticket summary and the dev instance), so it never costs anything.
 CLOUDFLARE_AI_CHAT_MODEL = os.getenv("CLOUDFLARE_AI_CHAT_MODEL", "@cf/zai-org/glm-4.7-flash").strip()
+# Used instead when the conversation holds pictures: vision and tool calls (LUNORA-189).
+CLOUDFLARE_AI_VISION_MODEL = os.getenv("CLOUDFLARE_AI_VISION_MODEL", "@cf/google/gemma-4-26b-a4b-it").strip()
 CLOUDFLARE_AI_CHAT_DAILY_NEURONS = env_int("CLOUDFLARE_AI_CHAT_DAILY_NEURONS", 4500)
 
 # Google Calendar OAuth2 (app/services/google_calendar.py): lets users connect their Google
