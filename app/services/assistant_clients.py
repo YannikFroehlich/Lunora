@@ -29,7 +29,13 @@ OUTCOME_REFUSED = "abgelehnt"
 OUTCOME_FAILED = "fehlgeschlagen"
 
 # Keycloak client ids are whatever the admin named them; these read better in the list.
-KNOWN_NAMES = (("claude", "Claude"), ("gemini", "Gemini"), ("chatgpt", "ChatGPT"), ("openai", "ChatGPT"))
+KNOWN_NAMES = (
+    ("lunora-chat", "KI-Chat"),
+    ("claude", "Claude"),
+    ("gemini", "Gemini"),
+    ("chatgpt", "ChatGPT"),
+    ("openai", "ChatGPT"),
+)
 
 
 def client_label(client_id):

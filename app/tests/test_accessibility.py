@@ -11,7 +11,7 @@ from decimal import Decimal
 from html.parser import HTMLParser
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app.models import (
@@ -334,6 +334,7 @@ class PageAccessibilityMarkupTests(TestCase):
             "/tools/bookmarks/?tag=reise&q=pack",
             "/wrapped/",
             "/week/",
+            "/assistant/",
             "/week/?week=2026-W01",
             f"/tools/wishlist/{self.wish_list.pk}/",
             "/tools/vocabulary/",
@@ -365,6 +366,8 @@ class PageAccessibilityMarkupTests(TestCase):
             ]
             self.assertEqual(unnamed, [], f"{url}: form fields without an accessible name")
 
+    # With the keys set, so the AI chat page is there.
+    @override_settings(CLOUDFLARE_AI_ACCOUNT_ID="acc", CLOUDFLARE_AI_API_TOKEN="token")
     def test_signed_in_pages(self):
         for url in self.pages():
             self.assert_page_markup(url, self.collect(url))

@@ -56,6 +56,8 @@ class SystemSettings(models.Model):
     docs_enabled = models.BooleanField(default=True)
     # The MCP endpoint for AI assistants (app/services/assistant_access.py); off until an admin opts in.
     assistant_access_enabled = models.BooleanField(default=False)
+    # The chat inside Lunora (app/services/ai_chat.py); also needs the Cloudflare AI keys.
+    ai_chat_enabled = models.BooleanField(default=True)
     # Ids from app.services.tool_catalog.TOOLS switched off one by one, under the "tools" switch.
     disabled_tools = models.JSONField(default=list, blank=True)
     # Per user, for files they uploaded (see app.services.storage_quota). 0 means no limit.

@@ -1,0 +1,55 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}KI-Chat • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/ai_chat.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell ai-chat" data-ai-chat data-send-url="{% url 'ai_chat_send' %}">
+    <header class="ai-chat__head">
+        <h1>KI-Chat</h1>
+        <form method="post" action="{% url 'ai_chat_clear' %}" data-ai-chat-clear {% if not chat_messages %}hidden{% endif %}>
+            {% csrf_token %}
+            <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neuer Chat</button>
+        </form>
+    </header>
+
+    <div class="ai-chat__log glass-panel" role="log" aria-label="Unterhaltung" tabindex="0" data-ai-chat-log>
+        <div class="ai-chat__empty" data-ai-chat-empty {% if chat_messages %}hidden{% endif %}>
+            <h2>Was kann ich für dich tun?</h2>
+            <p>Ich suche in deinen Einträgen und lege Neues an.</p>
+            <div class="ai-chat__examples">
+                <button class="ghost-button" type="button" data-ai-chat-example>Was steht diese Woche an?</button>
+                {% if feature_flags.tasks %}<button class="ghost-button" type="button" data-ai-chat-example>Welche Aufgaben sind überfällig?</button>{% endif %}
+                {% if feature_flags.tool_shopping %}<button class="ghost-button" type="button" data-ai-chat-example>Setz Milch und Eier auf den Einkaufszettel</button>{% endif %}
+            </div>
+        </div>
+        {% for message in chat_messages %}
+        {% if message.role == "user" %}
+        <div class="ai-chat__message is-user"><span class="visually-hidden">Du:</span><p>{{ message.text }}</p></div>
+        {% else %}
+        <div class="ai-chat__message is-assistant">
+            <span class="visually-hidden">Assistent:</span>
+            <div class="ai-chat__text">{{ message.html }}</div>
+            {% if message.actions %}
+            <ul class="ai-chat__actions" aria-label="Erledigt">{% for action in message.actions %}<li>{{ action }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+    </div>
+
+    <form class="ai-chat__form" data-ai-chat-form>
+        <textarea name="message" rows="1" maxlength="{{ message_max_length }}" required placeholder="Frag etwas oder lass etwas anlegen …" aria-label="Nachricht an den KI-Chat" data-ai-chat-input></textarea>
+        <button class="primary-button" type="submit" aria-label="Senden" title="Senden"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+    </form>
+    <p class="ai-chat__note">Antworten können falsch sein. Deine Nachrichten und die nachgeschlagenen Einträge verarbeitet Cloudflare, mehr dazu im <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
+</section>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% versioned_static 'js/ai_chat.js' %}"></script>
+{% endblock %}
