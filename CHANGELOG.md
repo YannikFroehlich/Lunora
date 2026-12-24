@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Suche: „Als Frage an die KI“ beantwortet Fragen wie „Was war nochmal mit dem Login-Bug?“ aus Tickets, ihren Kommentaren und der Doku, mit Links zu den Quellen. Gelesen wird nur, was man selbst sehen darf, und nur auf Klick (LUNORA-190).
 - KI-Chat: Das Mikrofon schreibt mit, was du sagst; der Text landet im Eingabefeld und lässt sich vor dem Senden korrigieren. Bis zu drei Bilder lassen sich per Knopf, Strg+V oder Ziehen mitschicken, zum Beispiel ein Screenshot für ein Ticket oder ein Rezeptfoto für den Einkaufszettel. Beides geht auch kostenlos über Cloudflare; mit eigenem Anbieter braucht das gewählte Modell Bilderkennung (LUNORA-189).
 - Doku: „Mit KI zusammenfassen“ zeigt über einer Seite eine kurze Zusammenfassung, mit demselben Anbieter wie der KI-Chat. Nur wer sie anfordert, sieht sie, der Seitentext bleibt unverändert, und nach einer Änderung am Text verschwindet sie (LUNORA-188).
 - Tickets: Neben „Mit KI zusammenfassen“ gibt es jetzt „Kommentare zusammenfassen“ (führt alle Kommentare zu einem zusammen, die Originale bleiben) und „Nächste Schritte“. Alle drei nutzen denselben Anbieter und dasselbe Modell wie der KI-Chat, also auch einen eigenen API-Key (LUNORA-187).
