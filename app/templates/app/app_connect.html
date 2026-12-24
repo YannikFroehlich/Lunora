@@ -1,0 +1,23 @@
+{% load static static_versioning %}<!DOCTYPE html>
+{# The Android app opens this in the browser to sign in (app/views/app_views.py). #}
+<html lang="de"{% if title_suffix %} data-yf-env="dev"{% endif %}>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, noarchive">
+    <title>App verbinden • Lunora{{ title_suffix }}</title>
+    <link rel="icon" href="{% app_icon 'favicon.ico' %}?v=brand-4" sizes="any">
+    <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="{% versioned_static 'yfserver/yfserver.css' %}">
+    <script src="{% versioned_static 'yfserver/yfserver.js' %}"></script>
+</head>
+<body class="yf-page yf-auth">
+    <main class="yf-auth-box">
+        <div class="yf-auth-icon"><img src="{% static 'img/lunora_logo.svg' %}" alt=""></div>
+        <h1>In der App anmelden?</h1>
+        <p class="yf-sub">Die Lunora-App auf diesem Gerät bekommt Zugriff auf das Konto {{ request.user.email|default:request.user.username }}. Fahre nur fort, wenn du die Anmeldung gerade in der App gestartet hast.</p>
+        <a class="yf-btn is-primary" href="{{ app_link }}">In der App fortfahren <span class="yf-arr">→</span></a>
+    </main>
+</body>
+</html>

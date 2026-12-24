@@ -1,0 +1,10 @@
+<resources>
+    <!-- yfserver design system v2, as in app/static/yfserver/yfserver.css -->
+    <color name="bg">#FAFAF9</color>
+    <color name="card">#FFFFFF</color>
+    <color name="line">#E7E5E4</color>
+    <color name="text">#0A0A0B</color>
+    <color name="muted">#6B6A67</color>
+    <color name="danger">#B42318</color>
+    <color name="icon_bg">#1D1A16</color>
+</resources>

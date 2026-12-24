@@ -1,4 +1,5 @@
 from .administration_views import administration
+from .app_views import app_connect, app_login, app_widgets
 from .assistant_views import assistant_mcp, assistant_oauth_resource, assistant_upload
 from .auth_views import (
     LunoraLoginView,
@@ -161,6 +162,9 @@ from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "app_connect",
+    "app_login",
+    "app_widgets",
     "doc_page",
     "doc_space",
     "docs_action",

@@ -1,0 +1,16 @@
+<!-- Shown in the widget picker -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="16dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Aufgaben"
+        android:textColor="@color/text" android:textSize="16sp" android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Müll rausbringen"
+        android:drawableStart="@drawable/ic_open" android:drawablePadding="10dp" android:gravity="center_vertical"
+        android:paddingTop="10dp" android:textColor="@color/text" android:textSize="15sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Rechnung bezahlen"
+        android:drawableStart="@drawable/ic_open" android:drawablePadding="10dp" android:gravity="center_vertical"
+        android:paddingTop="10dp" android:textColor="@color/text" android:textSize="15sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Zahnarzt anrufen"
+        android:drawableStart="@drawable/ic_open" android:drawablePadding="10dp" android:gravity="center_vertical"
+        android:paddingTop="10dp" android:textColor="@color/text" android:textSize="15sp" />
+</LinearLayout>
