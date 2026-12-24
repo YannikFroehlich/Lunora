@@ -142,6 +142,13 @@ def publish_notification_update(user_id: int, *, unread_count: int | None = None
     return publish_event(notifications_channel(user_id), "notification_update", payload)
 
 
+def publish_shopping_update(user_ids) -> None:
+    """Tell everyone on a shopping list that it changed (LUNORA-191). This travels on the channel every
+    page listens to anyway, because each further stream would hold a server thread."""
+    for uid in {int(u) for u in user_ids if u}:
+        publish_event(notifications_channel(uid), "shopping_update")
+
+
 def _replay_since(client, channels: list[str], last_event_id: int) -> list[dict]:
     """Collect buffered events newer than last_event_id across channels, oldest first."""
     missed = []

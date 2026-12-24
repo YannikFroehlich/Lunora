@@ -20,8 +20,10 @@ from app.services.data_import import create_markdown_note
 from app.services.note_html import NoteHtmlRenderer
 from app.services.notes import (
     accessible_notes,
+    create_note,
     display_name,
     get_accessible_note,
+    list_note_templates,
     note_title,
     readable_note_ids,
     set_trash_state,
@@ -35,6 +37,8 @@ from app.services.user_preferences import format_user_datetime
 MAX_DEPTH = 6
 RECENT_PAGES = 8
 
+# "own-<pk>" as a template means one of the user's own (NoteTemplate).
+OWN_TEMPLATE_PREFIX = "own-"
 # key: (label, Markdown). "# " is a top-level heading of the page, whose title is a field of its own.
 TEMPLATES = {
     "blank": ("Leere Seite", ""),
@@ -66,6 +70,14 @@ TEMPLATES = {
     ),
     "changelog": ("Changelog", "# Neu\n\n- \n\n# Geändert\n\n- \n\n# Behoben\n\n- \n"),
 }
+
+
+def template_choices(user):
+    """The templates of the "Neue Seite" dialog: the built-in ones, then the user's own, which are the
+    same as in the notes area (LUNORA-192)."""
+    built_in = [(key, label) for key, (label, _text) in TEMPLATES.items()]
+    own = [(f"{OWN_TEMPLATE_PREFIX}{template.pk}", template.name) for template in list_note_templates(user)]
+    return [*built_in, ("Eigene Vorlagen", own)] if own else built_in
 
 
 # ---- Spaces and pages ----------------------------------------------------------------------------
@@ -239,9 +251,13 @@ def _check_depth(parent, height=1):
 def create_page(user, *, title, location, template="blank", release=None, ticket=None, markdown=None):
     """A new page of the user. ``ticket`` is linked and its description opens the page, ``release``
     makes the page that release's changelog. ``markdown`` replaces the template."""
-    if template not in TEMPLATES:
+    own_template = None
+    if template.startswith(OWN_TEMPLATE_PREFIX):
+        own_id = template.removeprefix(OWN_TEMPLATE_PREFIX)
+        own_template = list_note_templates(user).filter(pk=own_id).first() if own_id.isdecimal() else None
+    if own_template is None and template not in TEMPLATES:
         raise ValidationError("Diese Vorlage gibt es nicht.")
-    label, text = TEMPLATES[template]
+    label, text = TEMPLATES[template] if own_template is None else ("", "")
     tickets = [ticket] if ticket else []
     if markdown is not None:
         text = markdown
@@ -255,7 +271,11 @@ def create_page(user, *, title, location, template="blank", release=None, ticket
     with transaction.atomic():
         space, parent = resolve_location(user, location)
         _check_depth(parent)
-        note = create_markdown_note(user, text, title, title=title[:200])
+        if own_template is not None:
+            # Without a title the page is named after the template, whose placeholders are filled in.
+            note = create_note(user, title=title[:200], custom_template_id=own_template.pk)
+        else:
+            note = create_markdown_note(user, text, title, title=title[:200])
         page = DocPage.objects.create(
             space=space, parent=parent, note=note, release=release, position=_next_position(space, parent)
         )

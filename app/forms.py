@@ -1495,7 +1495,6 @@ class DocPageForm(forms.Form):
     template = forms.ChoiceField(
         label="Vorlage",
         required=False,
-        choices=[(key, label) for key, (label, _text) in docs.TEMPLATES.items()],
     )
     # Only shown for the changelog template (docs.css).
     release = forms.ModelChoiceField(
@@ -1509,6 +1508,7 @@ class DocPageForm(forms.Form):
         kwargs.setdefault("auto_id", "id_doc_%s")
         super().__init__(*args, **kwargs)
         self.fields["location"].choices = docs.location_choices(user)
+        self.fields["template"].choices = docs.template_choices(user)
         self.fields["release"].queryset = (
             Release.objects.filter(task_list__owner=user)
             .select_related("task_list")

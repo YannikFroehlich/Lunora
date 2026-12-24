@@ -1855,6 +1855,8 @@ function updateNavNotificationCount(unreadCount) {
       // Ignore malformed frames.
     }
   });
+  // One stream per page: the shopping list listens here instead of opening its own (LUNORA-191).
+  source.addEventListener("shopping_update", () => document.dispatchEvent(new Event("lunora:shopping-update")));
   window.addEventListener("pagehide", () => source.close());
 })();
 
