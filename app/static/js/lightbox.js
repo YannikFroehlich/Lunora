@@ -2,8 +2,9 @@
 // <dialog> with keyboard/swipe navigation.
 // Zoom (LUNORA-81): the image keeps its fitted layout size and is scaled and moved with a
 // transform. Scale 1 is "fitted"; the level shown is relative to the image's own pixels. Buttons,
-// +/−/0/1 keys, the wheel (with or without Ctrl, which is also a trackpad pinch), a two-finger
-// pinch and a double-click zoom around a point; dragging pans. Every image change resets it.
+// +/−/0/1 keys, Ctrl+wheel (also a trackpad pinch), a two-finger pinch and a double-click zoom
+// around a point; dragging and the plain wheel (with Shift sideways) pan (LUNORA-193). Every image
+// change resets it.
 (() => {
   let items = [];
   let current = 0;
@@ -205,10 +206,20 @@
       const box = stage();
       if (!dialog()?.open || !box?.contains(event.target)) return;
       event.preventDefault();
-      // Ctrl+wheel is also what a trackpad pinch sends, in much smaller steps.
-      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-      const factor = Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002));
-      zoomTo(view.scale * factor, { x: event.clientX, y: event.clientY });
+      const unit = event.deltaMode === 1 ? 16 : 1;
+      let dx = event.deltaX * unit;
+      let dy = event.deltaY * unit;
+      if (event.ctrlKey) {
+        // A trackpad pinch sends the same in much smaller steps than a wheel, hence the limit.
+        const factor = Math.exp(-Math.min(25, Math.max(-25, dy)) * 0.01);
+        zoomTo(view.scale * factor, { x: event.clientX, y: event.clientY });
+        return;
+      }
+      // Chrome swaps the axes for Shift itself, Firefox does not.
+      if (event.shiftKey && !dx) [dx, dy] = [dy, 0];
+      view.x -= dx;
+      view.y -= dy;
+      apply();
     },
     { passive: false },
   );
