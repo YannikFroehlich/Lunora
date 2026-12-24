@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets: Im Backlog lassen sich neue Tickets jetzt direkt anlegen, unter jedem eigenen Sprint, jedem Epic, jeder Komponente und am Ende der Liste; Sprint, Epic oder Komponente sind dann schon gesetzt. Bei nur einem möglichen Projekt bleibt das Feld nach dem Erstellen offen, auch auf dem Board. Im Dialog „Ticket erstellen“ (Taste C) öffnet „Weiteres Ticket anlegen“ ihn nach dem Speichern gleich wieder, mit Projekt, Typ, Status, Sprint, Priorität, Epic und Komponente wie zuvor (LUNORA-139).
 - Einkaufszettel: Änderungen erscheinen sofort bei allen, die den Zettel offen haben, egal ob von der Seite, der Android-App, einem Rezept oder einem Assistenten. Ohne Live-Verbindung lädt die Seite weiter alle paar Sekunden nach (LUNORA-191).
 - Doku: Jede Seite lässt sich als eigene Vorlage speichern und unter „Neue Seite“ verwenden. Umbenennen und löschen geht auf der Doku-Startseite; dieselben Vorlagen stehen auch bei neuen Notizen zur Wahl (LUNORA-192).
 - Suche: „Als Frage an die KI“ beantwortet Fragen wie „Was war nochmal mit dem Login-Bug?“ aus Tickets, ihren Kommentaren und der Doku, mit Links zu den Quellen. Gelesen wird nur, was man selbst sehen darf, und nur auf Klick (LUNORA-190).

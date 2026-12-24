@@ -3938,6 +3938,47 @@ class TicketCreationUxTests(TestCase):
         self.assertNotContains(res, "Sprint 1 (Abgeschlossen)")
         self.assertContains(res, 'rows="10"')
 
+    def test_create_dialog_offers_to_add_another_ticket(self):
+        res = self.client.get(reverse("tickets_home"))
+        self.assertContains(res, "data-create-another")
+        self.assertContains(res, "Weiteres Ticket anlegen")
+
+    def test_backlog_has_an_add_form_per_own_sprint_epic_and_for_the_rest(self):
+        epic = Task.objects.create(user=self.owner, title="Epos", task_list=self.project, kind=Task.KIND_EPIC)
+        Task.objects.create(user=self.owner, title="Im Epos", task_list=self.project, epic=epic)
+        res = self.client.get(reverse("tickets_backlog"))
+        self.assertContains(res, f'id="add-sprint-{self.planned_sprint.pk}"', count=1)
+        self.assertNotContains(res, f'id="add-sprint-{self.done_sprint.pk}"')
+        self.assertContains(res, f'id="add-epic-{epic.key}"', count=1)
+        self.assertContains(res, f'<input type="hidden" name="epic" value="{epic.pk}">', html=True)
+        self.assertContains(res, 'id="add-backlog"', count=1)
+
+        self.client.post(
+            reverse("tasks"),
+            {"form_name": "task_add", "task_list": self.project.pk, "epic": epic.pk, "title": "Schnell"},
+        )
+        ticket = Task.objects.get(title="Schnell")
+        self.assertEqual((ticket.epic_id, ticket.sprint_id, ticket.kind), (epic.pk, None, Task.KIND_TASK))
+
+    def test_backlog_component_group_has_an_add_form(self):
+        component = ProjectComponent.objects.create(project=self.project, name="Editor")
+        Task.objects.create(user=self.owner, title="Teil", task_list=self.project, component=component)
+        res = self.client.get(reverse("tickets_backlog"), {"group": "component"})
+        self.assertContains(res, f'id="add-component-{component.pk}"', count=1)
+        self.assertContains(res, f'<input type="hidden" name="component" value="{component.pk}">', html=True)
+
+    def test_backlog_offers_no_add_form_for_other_peoples_epics(self):
+        other = User.objects.create_user("fremd", "fremd@example.com", "pw-123456789")
+        project = TaskList.objects.create(owner=other, name="Fremd", key="FREMD")
+        epic = Task.objects.create(
+            user=other, title="Ihrs", task_list=project, kind=Task.KIND_EPIC, assignee=self.owner
+        )
+        Task.objects.create(user=other, title="Für mich", task_list=project, epic=epic, assignee=self.owner)
+        res = self.client.get(reverse("tickets_backlog"))
+        self.assertContains(res, "Für mich")
+        self.assertContains(res, epic.key)
+        self.assertNotContains(res, 'id="add-epic-')
+
     def test_creating_ticket_with_sprint_assigns_it_and_shows_open_link_toast(self):
         res = self.client.post(
             reverse("tasks"),

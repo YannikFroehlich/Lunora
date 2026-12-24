@@ -222,6 +222,9 @@
         {% else %}
         <p class="sprint-drop-empty">Tickets aus dem Backlog hierher ziehen, um diesen Sprint zu füllen.</p>
         {% endif %}
+        {% if item.is_owner and own_projects %}
+        {% with sprint_pk=item.sprint.pk|stringformat:"s" %}{% with sprint_add_id="add-sprint-"|add:sprint_pk %}{% include "app/tickets/partials/column_add.html" with add_id=sprint_add_id add_sprint=item.sprint projects=own_projects place=item.sprint.name %}{% endwith %}{% endwith %}
+        {% endif %}
     </section>
     {% endfor %}
 
@@ -300,10 +303,19 @@
                     </tbody>
                 </table>
             </div>
+            {# Tickets without epic or component come from the form below all groups. #}
+            {% if group.epic and group.epic.user_id == request.user.pk and not group.epic.is_done %}
+            {% with epic_add_id="add-epic-"|add:group.epic.key %}{% include "app/tickets/partials/column_add.html" with add_id=epic_add_id add_epic=group.epic fixed_project=group.epic.task_list place=group.epic.key label="Ticket in diesem Epic" %}{% endwith %}
+            {% elif group.component and group.component.project.owner_id == request.user.pk %}
+            {% with component_pk=group.component.pk|stringformat:"s" %}{% with component_add_id="add-component-"|add:component_pk %}{% include "app/tickets/partials/column_add.html" with add_id=component_add_id add_component=group.component fixed_project=group.component.project place=group.component.name label="Ticket in dieser Komponente" %}{% endwith %}{% endwith %}
+            {% endif %}
         </div>
         {% empty %}
         <p class="sprint-drop-empty">{% if backlog.is_filtered %}Keine Backlog-Tickets passen zu den Filtern.{% else %}Das Backlog ist leer. Hierher ziehen legt Tickets aus einem Sprint zurück ins Backlog.{% endif %}</p>
         {% endfor %}
+        {% if own_projects %}
+        {% include "app/tickets/partials/column_add.html" with add_id="add-backlog" projects=own_projects place="Backlog" label="Ticket ins Backlog" %}
+        {% endif %}
     </section>
 
     {% if backlog.completed_sprints %}

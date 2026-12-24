@@ -125,7 +125,7 @@
                         {% for card in cell.cards %}{% include "app/tickets/partials/board_card.html" with show_project=False %}{% endfor %}
                     </ol>
                     {% if cell.status != "done" and lane.project.owner_id == request.user.pk %}
-                    {% with lane_place=lane.project.name|add:": "|add:cell.name %}{% include "app/tickets/partials/column_add.html" with status=cell.status projects=lane.own place=lane_place %}{% endwith %}
+                    {% with lane_place=lane.project.name|add:": "|add:cell.name lane_add_id="add-"|add:lane.project.key|add:"-"|add:cell.status %}{% include "app/tickets/partials/column_add.html" with add_id=lane_add_id status=cell.status add_sprint=board.active_sprint projects=lane.own place=lane_place %}{% endwith %}
                     {% endif %}
                 </section>
                 {% endfor %}
@@ -166,7 +166,7 @@
             <p class="ticket-done-hint">Fertige Tickets erscheinen hier und lassen sich einzeln oder gesammelt archivieren.</p>
             {% if board.archived_count %}<a class="ghost-button is-compact" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archiv ansehen ({{ board.archived_count }})</a>{% endif %}
             {% elif column.status != "done" and own_projects %}
-            {% include "app/tickets/partials/column_add.html" with status=column.status projects=own_projects place=column.name %}
+            {% with column_add_id="add-"|add:column.status %}{% include "app/tickets/partials/column_add.html" with add_id=column_add_id status=column.status add_sprint=board.active_sprint projects=own_projects place=column.name %}{% endwith %}
             {% endif %}
         </section>
         {% endfor %}

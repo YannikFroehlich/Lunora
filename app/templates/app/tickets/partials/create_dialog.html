@@ -47,6 +47,8 @@
             {% include "app/tickets/partials/ticket_form.html" with form=create_form %}
             <footer class="ticket-dialog-foot">
                 <span class="ticket-muted" data-next-key></span>
+                {# No name: only tickets.js reads it and opens the dialog again after the reload. #}
+                <label class="ticket-create-another"><input type="checkbox" data-create-another> Weiteres Ticket anlegen</label>
                 <button class="ghost-button" type="button" commandfor="ticket-create" command="close">Abbrechen</button>
                 <button class="primary-button" type="submit">Erstellen</button>
             </footer>

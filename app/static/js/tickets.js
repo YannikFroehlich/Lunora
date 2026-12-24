@@ -497,6 +497,63 @@ document.addEventListener("click", async (event) => {
   syncAll();
 })();
 
+// "Weiteres Ticket anlegen" (LUNORA-139): the create dialog loads the page again after saving. With
+// the box ticked it opens once more, with everything but the texts, people and dates as before.
+(() => {
+  const STORAGE_KEY = "lunora-ticket-create-another";
+  const KEPT_FIELDS = ["stage", "sprint_id", "priority", "epic", "component"];
+  const read = () => {
+    try {
+      const value = window.sessionStorage.getItem(STORAGE_KEY);
+      window.sessionStorage.removeItem(STORAGE_KEY);
+      return value ? JSON.parse(value) : null;
+    } catch {
+      return null;
+    }
+  };
+  const setField = (field, value) => {
+    if (!field || value === undefined) return;
+    if (![...field.options].some((option) => option.value === value)) return;
+    field.value = value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest?.("#ticket-create [data-ticket-form]");
+    if (!form || event.defaultPrevented) return;
+    read();
+    if (!form.querySelector("[data-create-another]")?.checked) return;
+    const values = { path: window.location.pathname, kind: form.querySelector('[name="kind"]:checked')?.value };
+    ["task_list", ...KEPT_FIELDS].forEach((name) => {
+      if (form.elements[name]) values[name] = form.elements[name].value;
+    });
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(values));
+    } catch {
+      // Storage is blocked: the ticket is saved all the same, the dialog just stays closed.
+    }
+  });
+
+  const reopen = () => {
+    const values = read();
+    const dialog = document.getElementById("ticket-create");
+    const form = dialog?.querySelector("[data-ticket-form]");
+    // Only after a saved ticket: form errors and a sign-in page have no "Ticket öffnen" message.
+    if (!values || !form || values.path !== window.location.pathname) return;
+    if (!document.querySelector("[data-flash-stack] .flash-action-link")) return;
+    const kind = [...form.querySelectorAll('[name="kind"]')].find((radio) => radio.value === values.kind);
+    if (kind) kind.checked = true;
+    // The project first: it decides which epics and components can be picked.
+    setField(form.elements.task_list, values.task_list);
+    KEPT_FIELDS.forEach((name) => setField(form.elements[name], values[name]));
+    form.querySelector("[data-create-another]").checked = true;
+    dialog.showModal();
+    form.elements.title.focus();
+  };
+  if (document.readyState === "complete") reopen();
+  else window.addEventListener("load", reopen, { once: true });
+})();
+
 // Backlog & Archive: "select all" per group, Shift-click for a range, X ticks the focused row, Esc
 // clears the selection, and the bulk bar shows how many tickets are ticked. A bulk action on many
 // tickets asks first.

@@ -1,20 +1,26 @@
-{# "+ Ticket erstellen" under a board column: a new ticket in that stage of the active sprint. Pass projects (the user's own ones to pick from) and place (column or lane name for the labels). #}
-<details class="ticket-column-add">
-    <summary>+ Ticket erstellen</summary>
+{% comment %}"+ Ticket erstellen" under a board column, a sprint, an epic or a component (LUNORA-139). Pass add_id (unique on the page),
+place (where it lands, for the labels) and either projects (the user's own ones to pick from) or fixed_project; optional: status, add_sprint,
+add_epic, add_component, label (instead of "Ticket erstellen"). With one project the form keeps its id, so a soft swap leaves it open for the next title.{% endcomment %}
+<details class="ticket-column-add"{% if fixed_project or projects|length == 1 %} id="{{ add_id }}"{% endif %}>
+    <summary>{% if label %}+ {{ label }}{% else %}+ Ticket erstellen<span class="visually-hidden"> in {{ place }}</span>{% endif %}</summary>
     <form method="post" action="{% url 'tasks' %}">
         {% csrf_token %}
         <input type="hidden" name="form_name" value="task_add">
-        <input type="hidden" name="stage" value="{{ status }}">
-        <input type="hidden" name="sprint_id" value="{{ board.active_sprint.pk }}">
+        {% if status %}<input type="hidden" name="stage" value="{{ status }}">{% endif %}
+        {% if add_sprint %}<input type="hidden" name="sprint_id" value="{{ add_sprint.pk }}">{% endif %}
+        {% if add_epic %}<input type="hidden" name="epic" value="{{ add_epic.pk }}">{% endif %}
+        {% if add_component %}<input type="hidden" name="component" value="{{ add_component.pk }}">{% endif %}
         <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-        {% if projects|length == 1 %}
+        {% if fixed_project %}
+        <input type="hidden" name="task_list" value="{{ fixed_project.pk }}">
+        {% elif projects|length == 1 %}
         <input type="hidden" name="task_list" value="{{ projects.0.pk }}">
         {% else %}
         <select class="yf-select" name="task_list" required aria-label="Projekt des neuen Tickets in {{ place }}">
             {% for item in projects %}<option value="{{ item.pk }}">{{ item.name }}</option>{% endfor %}
         </select>
         {% endif %}
-        <input class="yf-input" type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ place }}" autocomplete="off">
+        <input class="yf-input" id="{{ add_id }}-title" type="text" name="title" maxlength="180" required placeholder="Was ist zu tun?" aria-label="Titel des neuen Tickets in {{ place }}" autocomplete="off">
         <button class="primary-button" type="submit">Erstellen</button>
     </form>
 </details>

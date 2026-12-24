@@ -1557,6 +1557,16 @@
   font-size: var(--text-sm);
 }
 
+/* In the backlog the form has the whole width: one row instead of a stack. */
+.sprint-box .ticket-column-add form {
+  flex-flow: row wrap;
+}
+
+.sprint-box .ticket-column-add .yf-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
 .ticket-column.is-done {
   background: color-mix(in srgb, var(--status-done) 6%, var(--surface-control));
   border: 1px solid color-mix(in srgb, var(--status-done) 22%, var(--yf-line));
@@ -2770,6 +2780,15 @@
 .ticket-dialog-foot [data-next-key] {
   margin-right: auto;
   font-size: var(--text-sm);
+}
+
+.ticket-create-another {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  cursor: pointer;
 }
 
 @media (max-width: 480px) {
