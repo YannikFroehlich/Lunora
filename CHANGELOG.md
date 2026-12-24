@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Android-App: Lunora gibt es jetzt als eigene App (`android/`) mit zwei Widgets für den Startbildschirm. Das Einkaufszettel-Widget zeigt den eigenen Zettel, das Aufgaben-Widget die offenen Aufgaben; Abhaken geht direkt dort, auch ohne Netz, und wird später gesendet. Angemeldet wird über den Browser des Handys, damit auch Google und Passkeys funktionieren. Text und Links lassen sich aus anderen Apps an Lunora teilen.
 - Handy und Tablet: Alle Seiten sind auf Handy- und Tabletgrößen (hoch und quer) geprüft und angepasst. Ticketseite, Backlog, Planning Poker, Vokabeln und Urlaubsplaner ragen am Handy nicht mehr über den Rand, lange Wörter und Links brechen überall um, und Feiertage, Urlaub und Geburtstage bleiben in der Monatsansicht in ihrem Tag. Auf Tablets zeigt die Zeitachse beim Scrollen weiter die Ticketnamen, der Backlog bricht Titel nicht mehr Buchstabe für Buchstabe um, und der Notiz-Editor passt auch quer neben die Liste. iPhone und iPad zoomen beim Antippen eines Textfelds nicht mehr in die Seite, und kleine Knöpfe lassen sich leichter treffen. Der Menü-Knopf erscheint nur noch, wenn die Navigation eingeklappt ist.
 - Doku: Bilder auf einer Seite öffnen sich per Klick groß, mit derselben Ansicht wie bei Tickets: vorheriges und nächstes Bild, Zoom, Einpassen, Originalgröße und Herunterladen (LUNORA-184).
 - Kalender: Die Knöpfe über dem Kalender sind bei mittlerer Fensterbreite nicht mehr abgeschnitten, sie rutschen dann in eine zweite Zeile (LUNORA-183).
