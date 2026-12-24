@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="page-shell ai-chat" data-ai-chat data-send-url="{% url 'ai_chat_send' %}">
+<section class="page-shell ai-chat" data-ai-chat data-send-url="{% url 'ai_chat_send' %}" data-transcribe-url="{% url 'ai_chat_transcribe' %}" data-speech-seconds="{{ speech_max_seconds }}" data-max-images="{{ max_images }}" data-image-bytes="{{ image_max_bytes|stringformat:'d' }}">
     <header class="ai-chat__head">
         <h1>KI-Chat</h1>
         <a class="ai-chat__provider" href="{% url 'ai_chat_provider' %}">{% if chat_provider %}{{ chat_provider.label }}{% if not chat_provider.own %} (kostenlos){% endif %}{% else %}Anbieter einrichten{% endif %} <i class="fa-solid fa-sliders" aria-hidden="true"></i></a>
@@ -36,7 +36,11 @@
         </div>
         {% for message in chat_messages %}
         {% if message.role == "user" %}
-        <div class="ai-chat__message is-user"><span class="visually-hidden">Du:</span><p>{{ message.text }}</p></div>
+        <div class="ai-chat__message is-user"><span class="visually-hidden">Du:</span>
+            {% if message.images %}<div class="ai-chat__images">{% for url in message.images %}<img src="{{ url }}" alt="Mitgeschicktes Bild">{% endfor %}</div>{% endif %}
+            {% if message.images_gone %}<p class="ai-chat__gone"><i class="fa-regular fa-image" aria-hidden="true"></i> {{ message.images_gone }} {{ message.images_gone|pluralize:"Bild,Bilder" }}</p>{% endif %}
+            {% if message.text %}<p>{{ message.text }}</p>{% endif %}
+        </div>
         {% else %}
         <div class="ai-chat__message is-assistant">
             <span class="visually-hidden">Assistent:</span>
@@ -50,10 +54,15 @@
     </div>
 
     <form class="ai-chat__form" data-ai-chat-form>
-        <textarea class="yf-textarea" name="message" rows="1" maxlength="{{ message_max_length }}" required placeholder="Frag etwas oder lass etwas anlegen …" aria-label="Nachricht an den KI-Chat" data-ai-chat-input></textarea>
+        <ul class="ai-chat__previews" aria-label="Angehängte Bilder" data-ai-chat-previews hidden></ul>
+        <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple tabindex="-1" aria-label="Bilder auswählen" data-ai-chat-files>
+        <button class="icon-button" type="button" aria-label="Bild hinzufügen" title="Bild hinzufügen (auch mit Strg+V)" data-ai-chat-add-image><i class="fa-regular fa-image" aria-hidden="true"></i></button>
+        {% if speech_provider %}<button class="icon-button" type="button" aria-label="Spracheingabe" title="Spracheingabe (über {{ speech_provider }})" aria-pressed="false" data-ai-chat-voice hidden><i class="fa-solid fa-microphone" aria-hidden="true"></i></button>{% endif %}
+        <textarea class="yf-textarea" name="message" rows="1" maxlength="{{ message_max_length }}" placeholder="Frag etwas …" aria-label="Nachricht an den KI-Chat" data-ai-chat-input></textarea>
         <button class="primary-button" type="submit" aria-label="Senden" title="Senden"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+        <p class="ai-chat__status" role="status" data-ai-chat-status></p>
     </form>
-    <p class="ai-chat__note">Antworten können falsch sein. Deine Nachrichten und die nachgeschlagenen Einträge verarbeitet {{ chat_provider.label|default:"der KI-Anbieter" }}, mehr dazu im <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
+    <p class="ai-chat__note">Antworten können falsch sein. Deine Nachrichten, Bilder und die nachgeschlagenen Einträge verarbeitet {{ chat_provider.label|default:"der KI-Anbieter" }}, {% if speech_provider and speech_provider != chat_provider.label %}Sprachaufnahmen {{ speech_provider }}, {% endif %}mehr dazu im <a href="{% url 'privacy' %}">Datenschutz</a>.</p>
 </section>
 {% endblock %}
 

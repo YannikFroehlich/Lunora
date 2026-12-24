@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Chat: Das Mikrofon schreibt mit, was du sagst; der Text landet im Eingabefeld und lässt sich vor dem Senden korrigieren. Bis zu drei Bilder lassen sich per Knopf, Strg+V oder Ziehen mitschicken, zum Beispiel ein Screenshot für ein Ticket oder ein Rezeptfoto für den Einkaufszettel. Beides geht auch kostenlos über Cloudflare; mit eigenem Anbieter braucht das gewählte Modell Bilderkennung (LUNORA-189).
 - Doku: „Mit KI zusammenfassen“ zeigt über einer Seite eine kurze Zusammenfassung, mit demselben Anbieter wie der KI-Chat. Nur wer sie anfordert, sieht sie, der Seitentext bleibt unverändert, und nach einer Änderung am Text verschwindet sie (LUNORA-188).
 - Tickets: Neben „Mit KI zusammenfassen“ gibt es jetzt „Kommentare zusammenfassen“ (führt alle Kommentare zu einem zusammen, die Originale bleiben) und „Nächste Schritte“. Alle drei nutzen denselben Anbieter und dasselbe Modell wie der KI-Chat, also auch einen eigenen API-Key (LUNORA-187).
 - KI-Chat: Unter „Anbieter“ lässt sich ein eigener API-Key eintragen (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Mistral oder Groq) und das Modell wählen. Der Chat läuft dann darüber statt über das gemeinsame kostenlose Kontingent. Der Key wird verschlüsselt gespeichert und nicht wieder angezeigt (LUNORA-186).

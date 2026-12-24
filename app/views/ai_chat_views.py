@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from app.services import ai_chat, ai_providers
+from app.services import ai_chat, ai_providers, ai_speech
 from app.services.system_settings import disabled_feature_response, feature_enabled
 
 
@@ -28,6 +28,10 @@ def ai_chat_page(request):
                 ai_chat.rendered_message(request.user, entry) for entry in ai_chat.load_history(request.user)
             ],
             "chat_provider": ai_providers.describe(request.user),
+            "speech_provider": ai_speech.provider_label(request.user),
+            "speech_max_seconds": ai_speech.MAX_SECONDS,
+            "max_images": ai_chat.MAX_IMAGES,
+            "image_max_bytes": ai_chat.IMAGE_MAX_BYTES,
             "message_max_length": ai_chat.MESSAGE_MAX_CHARS,
         },
     )
@@ -40,11 +44,29 @@ def ai_chat_send(request):
     if not feature_enabled("ai_chat"):
         return disabled_feature_response(request, "ai_chat", json_response=True)
     try:
-        entry = ai_chat.send_message(request.user, request.POST.get("message", ""), request=request)
+        entry = ai_chat.send_message(
+            request.user,
+            request.POST.get("message", ""),
+            uploads=request.FILES.getlist("images"),
+            request=request,
+        )
     except ValidationError as error:
         return JsonResponse({"ok": False, "error": " ".join(error.messages)}, status=400)
     message = ai_chat.rendered_message(request.user, entry)
     return JsonResponse({"ok": True, "html": message["html"], "actions": message["actions"]})
+
+
+@never_cache
+@login_required
+@require_POST
+def ai_chat_transcribe(request):
+    if not feature_enabled("ai_chat"):
+        return disabled_feature_response(request, "ai_chat", json_response=True)
+    try:
+        text = ai_speech.transcribe(request.user, request.FILES.get("audio"))
+    except ValidationError as error:
+        return JsonResponse({"ok": False, "error": " ".join(error.messages)}, status=400)
+    return JsonResponse({"ok": True, "text": text})
 
 
 @login_required

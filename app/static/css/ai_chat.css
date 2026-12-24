@@ -194,14 +194,114 @@
   }
 }
 
+.ai-chat__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-chat__images:not(:last-child) {
+  margin-bottom: 8px;
+}
+
+.ai-chat__images img {
+  max-width: min(260px, 100%);
+  max-height: 220px;
+  border-radius: var(--radius-sm);
+}
+
+.ai-chat__gone {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.ai-chat.is-dropping .ai-chat__form textarea {
+  border-color: var(--color-accent);
+  border-style: dashed;
+}
+
+.ai-chat__previews {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-chat__previews li {
+  position: relative;
+}
+
+.ai-chat__previews img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid var(--yf-line-2);
+  border-radius: var(--radius-sm);
+}
+
+.ai-chat__remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  color: var(--yf-text);
+  background: var(--yf-surface);
+  border: 1px solid var(--yf-line-2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ai-chat__status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.ai-chat__status:empty {
+  display: none;
+}
+
+.ai-chat__form .icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.ai-chat__form [data-ai-chat-voice][aria-pressed="true"] {
+  width: auto;
+  padding: 0 14px;
+  grid-auto-flow: column;
+  gap: 8px;
+  color: var(--color-danger);
+  border-color: currentcolor;
+  border-radius: 22px;
+}
+
+.ai-chat__form [data-ai-chat-voice][aria-pressed="true"]::after {
+  content: attr(data-time) / "";
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 .ai-chat__form {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
 }
 
 .ai-chat__form textarea {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
   max-height: 180px;

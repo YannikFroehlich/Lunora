@@ -14,6 +14,8 @@ Chat messages of other people are never searched.
 The conversation lives in the cache only, for HISTORY_SECONDS, never in the database.
 """
 
+import base64
+import io
 import json
 import logging
 import re
@@ -28,6 +30,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image, ImageOps
 
 from app.forms import CalendarEventForm
 from app.models import CalendarEvent, CalendarEventAttendee, Note, Task
@@ -35,6 +38,7 @@ from app.services import ai_providers, assistant_clients
 from app.services.assistant_access import TOOL_HANDLERS, ToolError
 from app.services.data_import import create_markdown_note
 from app.services.global_search import GlobalSearch
+from app.services.image_uploads import shrink_to_jpeg
 from app.services.notes import get_accessible_note
 from app.services.saved_searches import enabled_search_areas
 from app.services.system_settings import feature_enabled
@@ -66,15 +70,27 @@ HISTORY_MESSAGES = 12
 HISTORY_SECONDS = 12 * 60 * 60
 MESSAGES_PER_DAY = 60
 
-# Neurons per million tokens of the default model (0.06 $ in, 0.40 $ out, at 0.011 $ per 1,000 neurons).
-NEURONS_PER_MILLION_INPUT = 5500
-NEURONS_PER_MILLION_OUTPUT = 36400
+# Pictures sent along (LUNORA-189). Three of them stay below nginx's 25 MB.
+MAX_IMAGES = 3
+IMAGE_MAX_BYTES = 8 * 1024 * 1024
+IMAGE_MAX_PIXELS = 50_000_000
+IMAGE_MAX_EDGE = 1568
+IMAGE_TOKENS = 2000  # rough cost of one, for answers that name no usage
+
+# Neurons per million tokens, in and out: the default model (0.06 $ and 0.40 $, at 0.011 $ per 1,000
+# neurons) and the default model for pictures (0.10 $ and 0.30 $).
+NEURONS_PER_MILLION = (5500, 36400)
+VISION_NEURONS_PER_MILLION = (9100, 27300)
 
 SEARCH_HITS_PER_AREA = 5
 SEARCH_HITS = 20
 MAX_EVENTS = 50
 MAX_AGENDA_DAYS = 62
 
+NO_IMAGES = (
+    "{label} kann mit diesem Modell keine Bilder lesen. Wähl unter „Anbieter“ ein anderes oder beginn einen "
+    "neuen Chat ohne Bild."
+)
 UNAVAILABLE = "Der KI-Chat ist gerade nicht erreichbar. Versuch es gleich noch einmal."
 USED_UP = "Das kostenlose KI-Kontingent für heute ist aufgebraucht. Morgen geht es weiter."
 
@@ -448,16 +464,12 @@ def _neuron_key():
     return f"ai-chat-neurons:{datetime.now(UTC):%Y%m%d}"
 
 
-def _count_neurons(usage, sent, received):
-    """Add one call's cost to today's total, estimated from the text when the answer names no usage."""
-    usage = usage if isinstance(usage, dict) else {}
-    tokens = []
-    for key, characters in (("prompt_tokens", sent), ("completion_tokens", received)):
-        value = usage.get(key)
-        tokens.append(value if isinstance(value, int) and value > 0 else characters // 3)
-    neurons = (
-        tokens[0] * NEURONS_PER_MILLION_INPUT + tokens[1] * NEURONS_PER_MILLION_OUTPUT
-    ) // 1_000_000 + 1
+def check_neurons():
+    if cache.get(_neuron_key(), 0) >= settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS:
+        raise ValidationError(USED_UP)
+
+
+def add_neurons(neurons):
     key = _neuron_key()
     cache.add(key, 0, 25 * 60 * 60)
     try:
@@ -466,11 +478,38 @@ def _count_neurons(usage, sent, received):
         cache.set(key, neurons, 25 * 60 * 60)
 
 
+def _count_neurons(usage, sent, received, *, images=0):
+    """Add one call's cost to today's total, estimated from the text when the answer names no usage."""
+    usage = usage if isinstance(usage, dict) else {}
+    tokens = []
+    for key, estimate in (
+        ("prompt_tokens", sent // 3 + images * IMAGE_TOKENS),
+        ("completion_tokens", received // 3),
+    ):
+        value = usage.get(key)
+        tokens.append(value if isinstance(value, int) and value > 0 else estimate)
+    rates = VISION_NEURONS_PER_MILLION if images else NEURONS_PER_MILLION
+    add_neurons((tokens[0] * rates[0] + tokens[1] * rates[1]) // 1_000_000 + 1)
+
+
+def _images_in(messages):
+    return [
+        part["image_url"]["url"]
+        for message in messages
+        if isinstance(message["content"], list)
+        for part in message["content"]
+        if part["type"] == "image_url"
+    ]
+
+
 def _call_model(target, messages, tools, *, timeout):
     """The model's next message (a dict with `content` and maybe `tool_calls`)."""
-    if target.shared and cache.get(_neuron_key(), 0) >= settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS:
-        raise ValidationError(USED_UP)
-    payload = {"model": target.model, "messages": messages, target.token_limit: ANSWER_MAX_TOKENS}
+    images = _images_in(messages)
+    if target.shared:
+        check_neurons()
+    # The shared chat model reads text only.
+    model = settings.CLOUDFLARE_AI_VISION_MODEL if target.shared and images else target.model
+    payload = {"model": model, "messages": messages, target.token_limit: ANSWER_MAX_TOKENS}
     if target.shared:
         # Not for own providers: some models refuse the parameter.
         payload["temperature"] = 0.2
@@ -495,7 +534,13 @@ def _call_model(target, messages, tools, *, timeout):
     except HTTPError as error:
         logger.warning("AI chat request to %s failed with HTTP %s", target.label, error.code)
         if not target.shared:
-            raise ValidationError(ai_providers.refusal_text(target.label, error)) from None
+            if images and error.code in (404, 413, 422):
+                raise ValidationError(NO_IMAGES.format(label=target.label)) from None
+            text = ai_providers.refusal_text(target.label, error)
+            # 400 can also be a refused key, which refusal_text tells apart.
+            if images and error.code == 400 and "API-Key" not in text:
+                text = NO_IMAGES.format(label=target.label)
+            raise ValidationError(text) from None
         raise ValidationError(USED_UP if error.code == 429 else UNAVAILABLE) from None
     except (URLError, TimeoutError, OSError, ValueError) as error:
         logger.warning("AI chat request to %s failed: %s", target.label, error.__class__.__name__)
@@ -505,7 +550,8 @@ def _call_model(target, messages, tools, *, timeout):
         data = data["result"]
     data = data if isinstance(data, dict) else {}
     if target.shared:
-        _count_neurons(data.get("usage"), len(body), len(raw))
+        sent = len(body) - sum(len(url) for url in images)
+        _count_neurons(data.get("usage"), sent, len(raw), images=len(images))
     choices = data.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     message = choice.get("message") if isinstance(choice, dict) else None
@@ -567,7 +613,12 @@ def render_markdown(user, text):
 def rendered_message(user, entry):
     """One history entry for the page: the user's text stays plain, answers are rendered."""
     if entry["role"] == "user":
-        return {"role": "user", "text": entry["text"]}
+        return {
+            "role": "user",
+            "text": entry["text"],
+            "images": entry.get("images", []),
+            "images_gone": entry.get("images_gone", 0),
+        }
     return {
         "role": "assistant",
         "html": render_markdown(user, entry["text"]),
@@ -575,17 +626,58 @@ def rendered_message(user, entry):
     }
 
 
+def _user_content(text, images):
+    if not images:
+        return text
+    return [
+        {"type": "text", "text": text or "Schau dir das an."},
+        *({"type": "image_url", "image_url": {"url": url}} for url in images),
+    ]
+
+
 def _history_for_model(history):
     messages = []
     for entry in history[-HISTORY_MESSAGES:]:
-        text = entry["text"]
+        text = entry["text"][:MESSAGE_MAX_CHARS]
         if entry.get("actions"):
-            text = f"{text}\n\n(Erledigt: {' '.join(entry['actions'])})"
-        messages.append({"role": entry["role"], "content": text[:MESSAGE_MAX_CHARS]})
+            text = f"{entry['text']}\n\n(Erledigt: {' '.join(entry['actions'])})"[:MESSAGE_MAX_CHARS]
+        if entry.get("images_gone"):
+            text = f"{text}\n\n(Dazu gehörte ein Bild, das nicht mehr vorliegt.)"
+        messages.append({"role": entry["role"], "content": _user_content(text, entry.get("images"))})
     return messages
 
 
-def _converse(user, target, history, text, actions, *, request=None):
+def _without_images(entry):
+    """Only the latest pictures stay for follow-up questions: they cost memory and tokens."""
+    if not entry.get("images"):
+        return entry
+    kept = {key: value for key, value in entry.items() if key != "images"}
+    return {**kept, "images_gone": len(entry["images"])}
+
+
+def read_images(uploads):
+    """The uploaded pictures as data URLs: decoded, shrunk and written anew, which also drops the place
+    a photo was taken and all other metadata."""
+    if len(uploads) > MAX_IMAGES:
+        raise ValidationError(f"Mehr als {MAX_IMAGES} Bilder auf einmal gehen nicht.")
+    urls = []
+    for upload in uploads:
+        if upload.size > IMAGE_MAX_BYTES:
+            raise ValidationError(f"Ein Bild darf höchstens {IMAGE_MAX_BYTES // (1024 * 1024)} MB groß sein.")
+        try:
+            with Image.open(io.BytesIO(upload.read()), formats=("JPEG", "PNG", "WEBP")) as image:
+                if image.width * image.height > IMAGE_MAX_PIXELS:
+                    raise ValidationError("Das Bild hat zu viele Pixel.")
+                image.draft("RGB", (IMAGE_MAX_EDGE, IMAGE_MAX_EDGE))  # big JPEGs decode smaller
+                # RGBA first: Pillow shrinks palette pictures without smoothing, which ruins small text.
+                data = shrink_to_jpeg(ImageOps.exif_transpose(image).convert("RGBA"), IMAGE_MAX_EDGE)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+            raise ValidationError("Das Bild konnte nicht gelesen werden. JPG, PNG und WebP gehen.") from error
+        urls.append(f"data:image/jpeg;base64,{base64.b64encode(data).decode('ascii')}")
+    return urls
+
+
+def _converse(user, target, history, text, images, actions, *, request=None):
     """The answer to `text`; what the tools changed on the way is appended to `actions`."""
     now = localtime_for_user(profile_or_user=user)
     messages = [
@@ -596,7 +688,7 @@ def _converse(user, target, history, text, actions, *, request=None):
             ),
         },
         *_history_for_model(history),
-        {"role": "user", "content": text},
+        {"role": "user", "content": _user_content(text, images)},
     ]
     schemas = [tool["schema"] for tool in available_tools()]
     deadline = time.monotonic() + TOTAL_SECONDS
@@ -645,13 +737,13 @@ def _converse(user, target, history, text, actions, *, request=None):
     raise ValidationError("Das waren zu viele Schritte auf einmal. Teil die Bitte am besten auf.")
 
 
-def send_message(user, text, *, request=None):
+def send_message(user, text, *, uploads=(), request=None):
     """Answer `text` and return the new history entry; ValidationError when there is no answer.
 
     A failure after something was already created still answers, so the user learns what was done.
     """
     text = text.strip()
-    if not text:
+    if not text and not uploads:
         raise ValidationError("Schreib zuerst eine Nachricht.")
     if len(text) > MESSAGE_MAX_CHARS:
         raise ValidationError(f"Eine Nachricht darf höchstens {MESSAGE_MAX_CHARS} Zeichen lang sein.")
@@ -663,16 +755,20 @@ def send_message(user, text, *, request=None):
         day = localtime_for_user(timezone.now(), user).date()
         if target.shared and count_hit(f"ai-chat-messages:{user.pk}:{day}", 25 * 60 * 60) > MESSAGES_PER_DAY:
             raise ValidationError(f"Mehr als {MESSAGES_PER_DAY} Nachrichten am Tag gehen nicht.")
+        images = read_images(uploads)
         history = load_history(user)
+        if images:
+            history = [_without_images(entry) for entry in history]
         actions = []
         try:
-            answer = _converse(user, target, history, text, actions, request=request)
+            answer = _converse(user, target, history, text, images, actions, request=request)
         except ValidationError as error:
             if not actions:
                 raise
             answer = " ".join(error.messages)
         entry = {"role": "assistant", "text": answer, "actions": actions}
-        history = [*history, {"role": "user", "text": text}, entry][-HISTORY_MESSAGES:]
+        question = {"role": "user", "text": text, **({"images": images} if images else {})}
+        history = [*history, question, entry][-HISTORY_MESSAGES:]
         cache.set(_history_key(user), history, HISTORY_SECONDS)
         return entry
     finally:
