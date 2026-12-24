@@ -8,7 +8,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from app.forms import DocPageForm, DocSpaceForm
 from app.models import DocPage, DocSpace
-from app.services import docs
+from app.services import doc_summary, docs
+from app.services.ai_text import provider_label
 from app.services.notes import can_edit_note, display_name, note_title
 from app.services.system_settings import disabled_feature_response, feature_enabled
 from app.services.tasks import find_ticket
@@ -99,6 +100,8 @@ def doc_page(request, page_id):
         can_edit=can_edit_note(page.note, request.user),
         editor_name=display_name(page.note.last_edited_by or page.note.owner),
         updated_label=format_user_datetime(page.note.updated_at, request.user),
+        summary_provider=provider_label(request.user),
+        summary=doc_summary.page_summary(request.user, page),
         linked_tickets=docs.linked_tickets(request.user, page) if feature_enabled("tasks") else [],
     )
     if is_own:
@@ -216,6 +219,32 @@ def _page_restore(request):
     return redirect("doc_page", page.pk)
 
 
+def _readable_page(request):
+    """Reading is enough here: the page may be one shared with the user."""
+    try:
+        page = docs.get_page(request.user, posted_id(request, "page_id"))
+    except DocPage.DoesNotExist as error:
+        raise Http404("Diese Seite gibt es nicht.") from error
+    if page.note.deleted_at is not None:
+        raise Http404("Diese Seite liegt im Papierkorb.")
+    return page
+
+
+def _page_summarize(request):
+    page = _readable_page(request)
+    try:
+        doc_summary.summarize_page(request.user, page)
+    except ValidationError as error:
+        django_messages.error(request, " ".join(error.messages))
+    return redirect("doc_page", page.pk)
+
+
+def _summary_discard(request):
+    page = _readable_page(request)
+    doc_summary.discard_summary(request.user, page)
+    return redirect("doc_page", page.pk)
+
+
 def _ticket_link(request):
     page, ticket = _own_page(request), _posted_ticket(request)
     if ticket is None:
@@ -239,6 +268,8 @@ ACTIONS = {
     "page_shift": _page_shift,
     "page_trash": _page_trash,
     "page_restore": _page_restore,
+    "page_summarize": _page_summarize,
+    "summary_discard": _summary_discard,
     "ticket_link": _ticket_link,
     "ticket_unlink": _ticket_unlink,
 }

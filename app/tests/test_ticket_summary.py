@@ -41,7 +41,7 @@ class TicketSummaryTests(TestCase):
         self.assertEqual(self.task.comments.count(), 1)
 
     @override_settings(**AI)
-    @mock.patch("app.services.ticket_summary.urlopen")
+    @mock.patch("app.services.ai_text.urlopen")
     def test_summary_becomes_an_assistant_comment(self, urlopen):
         urlopen.return_value = answer(
             {"result": {"response": "**Ziel**\n- Login reparieren"}, "success": True}
@@ -59,7 +59,7 @@ class TicketSummaryTests(TestCase):
         self.assertIn("Wir nehmen Variante B.", prompt)
 
     @override_settings(**AI)
-    @mock.patch("app.services.ticket_summary.urlopen")
+    @mock.patch("app.services.ai_text.urlopen")
     def test_throttle_errors_and_openai_style_answers(self, urlopen):
         urlopen.return_value = answer({"result": {"choices": [{"message": {"content": "Kurz"}}]}})
         self.summarize()
@@ -76,7 +76,7 @@ class TicketSummaryTests(TestCase):
     def test_only_visible_tickets(self):
         other = User.objects.create_user("bob", "bob@example.com", "pw-123456789")
         self.client.force_login(other)
-        with mock.patch("app.services.ticket_summary.urlopen") as urlopen:
+        with mock.patch("app.services.ai_text.urlopen") as urlopen:
             self.summarize()
         urlopen.assert_not_called()
 
@@ -96,7 +96,7 @@ class TicketSummaryTests(TestCase):
         ):
             with (
                 self.subTest(kind=kind),
-                mock.patch("app.services.ticket_summary.urlopen") as urlopen,
+                mock.patch("app.services.ai_text.urlopen") as urlopen,
             ):
                 cache.clear()
                 urlopen.return_value = answer(
@@ -114,7 +114,7 @@ class TicketSummaryTests(TestCase):
                 self.assertIn("max_completion_tokens", payload)
 
     @override_settings(**AI)
-    @mock.patch("app.services.ticket_summary.urlopen")
+    @mock.patch("app.services.ai_text.urlopen")
     def test_failing_own_provider_and_unknown_kind(self, urlopen):
         AiProviderConnection.objects.create(
             user=self.user, provider="openai", model="gpt-9", api_key_encrypted=encrypt_token("my-own-key")

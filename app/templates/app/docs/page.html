@@ -51,6 +51,33 @@
 
 <div class="docs-reader">
     <article class="docs-panel docs-article">
+        {% if summary_provider and page.note.plain_text.strip or summary %}
+        <div class="docs-summary" id="docs-summary" data-soft-region>
+            {% if summary %}
+            <section class="docs-summary-box" aria-labelledby="docs-summary-title">
+                <header>
+                    <h2 id="docs-summary-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Zusammenfassung</h2>
+                    <form method="post" action="{% url 'docs_action' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="summary_discard">
+                        <input type="hidden" name="page_id" value="{{ page.pk }}">
+                        <button class="icon-button" type="submit" aria-label="Zusammenfassung ausblenden"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    </form>
+                </header>
+                <div class="docs-summary-text">{{ summary.html }}</div>
+                <p class="docs-muted">{% if summary.shortened %}Die Seite ist sehr lang, gelesen wurde nur der Anfang. {% endif %}Von einer KI über {{ summary.provider }}, kann Fehler enthalten. Nur du siehst das.</p>
+            </section>
+            {% else %}
+            <form method="post" action="{% url 'docs_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_name" value="page_summarize">
+                <input type="hidden" name="page_id" value="{{ page.pk }}">
+                <button class="ghost-button is-compact" type="submit"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Mit KI zusammenfassen</button>
+                <small class="docs-muted">{% if feature_flags.ai_chat %}<a href="{% url 'ai_chat_provider' %}" title="KI-Anbieter ändern">über {{ summary_provider }}</a>{% else %}über {{ summary_provider }}{% endif %}</small>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
         {% if page.note.plain_text.strip or rendered.has_math or page.note.attachments.all %}
         <div class="note-public-body">{{ rendered.body }}</div>
         {% else %}
