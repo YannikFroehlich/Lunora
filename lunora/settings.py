@@ -469,6 +469,10 @@ if OIDC_ISSUER:
 # tokens it accepts (the token's `azp`), e.g. "lunora-mcp". Empty: the endpoint is off (404).
 LUNORA_MCP_CLIENT_IDS = env_list("LUNORA_MCP_CLIENT_IDS")
 
+# Start pages that may show the signed-in user's overview and quick search (app/views/portal_views.py).
+# They read it with the user's own session cookie, so only list pages you run yourself.
+LUNORA_PORTAL_ORIGINS = env_list("LUNORA_PORTAL_ORIGINS")
+
 # eBay Browse API keys (app/services/ebay_api.py) for wish list items from eBay, which refuses
 # automated page requests. App ID and Cert ID of a "Production" keyset on developer.ebay.com.
 LUNORA_EBAY_CLIENT_ID = os.getenv("LUNORA_EBAY_CLIENT_ID", "").strip()

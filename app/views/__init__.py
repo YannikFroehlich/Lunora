@@ -98,6 +98,7 @@ from .notification_views import (
     web_push_test,
 )
 from .poker_views import poker_join, poker_session, poker_sessions
+from .portal_views import portal_overview
 from .pwa_views import offline, privacy, service_worker, share_note, share_target, web_manifest
 from .realtime_views import sse_retro_stream, sse_user_stream
 from .retro_views import retro_board, retro_boards, retro_join
@@ -163,6 +164,7 @@ from .week_views import week_view
 from .wishlist_views import wish_item_image, wish_list_detail, wish_lists
 
 __all__ = [
+    "portal_overview",
     "ai_chat_clear",
     "ai_chat_page",
     "ai_chat_provider",
