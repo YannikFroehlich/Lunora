@@ -23,15 +23,17 @@
         <div class="docs-side-group">
             <p class="docs-side-title">Bereiche <button class="icon-button" type="button" commandfor="docs-space-new" command="show-modal" aria-label="Neuer Bereich"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></p>
             {% for item in spaces %}
-            <a class="docs-side-link" href="{% url 'doc_space' item.pk %}" {% if item.pk == space.pk %}aria-current="{% if page %}true{% else %}page{% endif %}"{% endif %}>{% include "app/docs/partials/space_mark.html" with item=item %}<span>{{ item.name }}</span></a>
+            {% if item.pk == space.pk %}
+            <div class="docs-side-row">
+                <a class="docs-side-link" href="{% url 'doc_space' item.pk %}" aria-current="{% if page %}true{% else %}page{% endif %}">{% include "app/docs/partials/space_mark.html" with item=item %}<span>{{ item.name }}</span></a>
+                <button class="icon-button" type="button" commandfor="docs-page-new" command="show-modal" aria-label="Neue Seite"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </div>
+            {% if tree %}<ul class="docs-tree" aria-label="Seiten in {{ item.name }}">{% include "app/docs/partials/tree.html" with nodes=tree %}</ul>{% else %}<p class="docs-muted docs-side-empty">Noch keine Seiten.</p>{% endif %}
+            {% else %}
+            <a class="docs-side-link" href="{% url 'doc_space' item.pk %}">{% include "app/docs/partials/space_mark.html" with item=item %}<span>{{ item.name }}</span></a>
+            {% endif %}
             {% endfor %}
         </div>
-        {% if space %}
-        <div class="docs-side-group">
-            <p class="docs-side-title">Seiten <button class="icon-button" type="button" commandfor="docs-page-new" command="show-modal" aria-label="Neue Seite"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></p>
-            {% if tree %}<ul class="docs-tree">{% include "app/docs/partials/tree.html" with nodes=tree %}</ul>{% else %}<p class="docs-muted docs-side-empty">Noch keine Seiten.</p>{% endif %}
-        </div>
-        {% endif %}
     </nav>
     <div class="docs-main">
         {% block docs_content %}{% endblock %}
