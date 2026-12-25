@@ -11,6 +11,7 @@ import json
 import logging
 import threading
 import time
+from urllib.parse import urlsplit
 
 from django.conf import settings
 
@@ -70,16 +71,23 @@ def _redis_client():
         return None
 
 
+def _channel(name: str) -> str:
+    """Redis Pub/Sub ignores database numbers, so the name carries it: production and dev share one
+    Redis server and the same user ids (LUNORA-196)."""
+    database = urlsplit(settings.CACHE_URL or "").path.strip("/") or "0"
+    return f"lunora:sse:{database}:{name}"
+
+
 def retro_channel(board_id: int) -> str:
-    return f"lunora:sse:retro:{int(board_id)}"
+    return _channel(f"retro:{int(board_id)}")
 
 
 def chat_channel(user_id: int) -> str:
-    return f"lunora:sse:chat:{int(user_id)}"
+    return _channel(f"chat:{int(user_id)}")
 
 
 def notifications_channel(user_id: int) -> str:
-    return f"lunora:sse:notifications:{int(user_id)}"
+    return _channel(f"notifications:{int(user_id)}")
 
 
 def _buffer_key(channel: str) -> str:

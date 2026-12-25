@@ -11,9 +11,11 @@ from app.models import RetroBoard, RetroParticipant
 from app.services import realtime
 from app.services.realtime import (
     bind_worker,
+    chat_channel,
     format_sse_frame,
     is_realtime_enabled,
     iter_sse_events,
+    notifications_channel,
     publish_chat_update,
     publish_event,
     publish_notification_update,
@@ -177,6 +179,15 @@ class RealtimeServiceTests(TestCase):
         self.assertEqual(ids, ["id: 2", "id: 3", "id: 4"])
         self.assertTrue(fake._pubsub.closed)
         self.assertTrue(fake.closed)
+
+    def test_channels_differ_between_databases_of_one_redis_server(self):
+        def names(url):
+            with override_settings(CACHE_URL=url):
+                return {retro_channel(1), chat_channel(1), notifications_channel(1)}
+
+        production = names("redis://127.0.0.1:6379/1")
+        self.assertEqual(len(production), 3)
+        self.assertTrue(production.isdisjoint(names("redis://127.0.0.1:6379/2")))
 
     def _bind_worker(self, **kwargs):
         for name in ("_stream_slots", "_worker_alive"):

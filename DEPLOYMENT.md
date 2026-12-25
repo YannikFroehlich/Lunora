@@ -394,6 +394,8 @@ bisherige HTTP-Polling zurück.
 - **Nginx (`deploy/nginx-lunora.conf`):** Eigener `location /events/`-Block mit
   `proxy_buffering off`, `proxy_cache off`, `proxy_set_header Connection ""` und erhöhtem
   `proxy_read_timeout 360s`. Zusätzlich setzt Django `X-Accel-Buffering: no`.
+- **Redis:** Pub/Sub trennt nicht nach Datenbank. Deshalb steht die Nummer aus `DJANGO_CACHE_URL` im
+  Kanalnamen (`lunora:sse:1:…`). Instanzen auf demselben Redis-Server brauchen verschiedene Nummern.
 - **Gunicorn (`deploy/lunora-web.service`):** Jeder offene Tab belegt mit seinem Stream einen
   Thread. Ein Worker nimmt auch dann weiter Anfragen an, wenn alle Threads belegt sind; sie warten
   dann bis zum Ende eines Streams (LUNORA-195). Deshalb bekommen Streams höchstens die Hälfte der
