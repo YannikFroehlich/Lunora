@@ -15,6 +15,7 @@ urlpatterns = [
     path("app/connect/", view.app_connect, name="app_connect"),
     path("app/login/", view.app_login, name="app_login"),
     path("app/widgets/", view.app_widgets, name="app_widgets"),
+    path("portal/overview/", view.portal_overview, name="portal_overview"),
     path("healthz/", view.healthz, name="healthz"),
     path("datenschutz/", view.privacy, name="privacy"),
     path("kontakt/", view.contact_form, name="contact_form"),

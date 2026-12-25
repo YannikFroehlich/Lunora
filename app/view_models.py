@@ -115,7 +115,7 @@ def get_dashboard_context(user=None):
     new_note_shares = _dashboard_new_note_share_count(user) if flags["notes"] else 0
     # Lists load the largest selectable limit; the template hides rows beyond the widget's own
     # limit so the customizer can preview a different limit without a reload.
-    upcoming_dashboard_events = _dashboard_upcoming_events(user, now) if user else []
+    upcoming_dashboard_events = dashboard_upcoming_events(user, now) if user else []
     dashboard_tasks = (
         dashboard_open_tasks(user, now, limit=MAX_WIDGET_ITEMS) if flags["tasks"] and user else []
     )
@@ -744,7 +744,7 @@ def _calendar_visible_events_query(user):
     return events.select_related("subscription").distinct()
 
 
-def _dashboard_upcoming_events(user, now):
+def dashboard_upcoming_events(user, now):
     events = (
         _calendar_visible_events_query(user).filter(end_at__gte=now).order_by("start_at")[:MAX_WIDGET_ITEMS]
     )
