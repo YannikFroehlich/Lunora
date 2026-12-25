@@ -9,6 +9,7 @@ no-op and clients stay on their existing polling loops.
 
 import json
 import logging
+import threading
 import time
 
 from django.conf import settings
@@ -20,8 +21,27 @@ EVENT_BUFFER_TTL_SECONDS = 120
 DEFAULT_HEARTBEAT_SECONDS = 15
 DEFAULT_MAX_DURATION_SECONDS = 300
 RETRY_MS = 3000
+BUSY_RETRY_MS = 30000
 
 _SEQUENCE_KEY = "lunora:sse:seq"
+
+# Set per Gunicorn worker by bind_worker(); without Gunicorn (runserver, tests) streams are unlimited.
+_stream_slots = None
+
+
+def _worker_alive() -> bool:
+    return True
+
+
+def bind_worker(*, threads: int, is_alive) -> None:
+    """Fit the streams to one Gunicorn worker (called from gunicorn.conf.py, LUNORA-195).
+
+    A stream holds its thread for minutes, and a worker keeps accepting requests while all its threads
+    are busy. So streams get at most half of the threads, and they end as soon as the worker stops.
+    """
+    global _stream_slots, _worker_alive
+    _stream_slots = threading.BoundedSemaphore(max(1, threads // 2))
+    _worker_alive = is_alive
 
 
 def is_realtime_enabled() -> bool:
@@ -177,7 +197,25 @@ def iter_sse_events(
     max_duration_seconds: float = DEFAULT_MAX_DURATION_SECONDS,
     client_factory=None,
 ):
-    """Yield SSE frames from Redis Pub/Sub with Last-Event-ID replay and keep-alive heartbeats."""
+    """Yield SSE frames from Redis Pub/Sub with Last-Event-ID replay and keep-alive heartbeats.
+
+    Without a free slot the stream ends at once: the page polls and the browser asks again later.
+    """
+    slots = _stream_slots
+    # Taken in here, not in the view: a generator that never starts would never give its slot back.
+    if slots is not None and not slots.acquire(blocking=False):
+        yield f"retry: {BUSY_RETRY_MS}\n\n"
+        return
+    try:
+        yield from _iter_redis_events(
+            channels, last_event_id, heartbeat_seconds, max_duration_seconds, client_factory
+        )
+    finally:
+        if slots is not None:
+            slots.release()
+
+
+def _iter_redis_events(channels, last_event_id, heartbeat_seconds, max_duration_seconds, client_factory):
     factory = client_factory or _redis_client
     client = factory()
     if client is None:
@@ -209,7 +247,7 @@ def iter_sse_events(
 
         started = time.monotonic()
         last_activity = started
-        while (time.monotonic() - started) < max_duration_seconds:
+        while _worker_alive() and (time.monotonic() - started) < max_duration_seconds:
             msg = pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
             now = time.monotonic()
             if msg and msg.get("type") == "message":

@@ -13,11 +13,12 @@ EnvironmentFile=/etc/lunora/lunora.env
 RuntimeDirectory=lunora
 RuntimeDirectoryMode=0750
 UMask=0007
-# Threaded workers (--threads 4) keep long-lived SSE streams (/events/) from starving regular HTTP requests.
+# Every open tab holds one thread with its SSE stream (/events/). gunicorn.conf.py limits the streams to
+# half of the threads, the other half stays free for pages (LUNORA-195).
 # Two workers are enough for this host's load; --max-requests 300 recycles a worker before CPython's
 # freed-but-fragmented memory adds up (each worker grew to ~700 MB with 1000, LUNORA-162).
 # For higher concurrent SSE volume, run a dedicated ASGI/uvicorn worker for /events/ behind nginx.
-ExecStart=/srv/lunora/venv/bin/gunicorn --workers 2 --threads 4 --timeout 60 --graceful-timeout 30 --max-requests 300 --max-requests-jitter 50 --access-logfile - --error-logfile - --umask 007 --no-control-socket --bind unix:/run/lunora/gunicorn.sock lunora.wsgi:application
+ExecStart=/srv/lunora/venv/bin/gunicorn --workers 2 --threads 16 --timeout 60 --graceful-timeout 30 --max-requests 300 --max-requests-jitter 50 --access-logfile - --error-logfile - --umask 007 --no-control-socket --bind unix:/run/lunora/gunicorn.sock lunora.wsgi:application
 ExecReload=/bin/kill -s HUP $MAINPID
 KillSignal=SIGQUIT
 TimeoutStopSec=45

@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Behoben: Lunora hängt nicht mehr minutenlang, wenn mehrere Tabs offen sind. Live-Verbindungen belegen höchstens die Hälfte der Server-Threads und enden sofort, wenn ein Prozess neu startet (LUNORA-195).
 - Tickets und Doku: In der Großansicht von Bildern zoomt jetzt Strg + Mausrad. Ist ein Bild vergrößert, scrollt das Mausrad hoch und runter, mit Shift seitlich (LUNORA-193).
 - Einkaufszettel: Änderungen erscheinen sofort bei allen, die den Zettel offen haben, egal ob von der Seite, der Android-App, einem Rezept oder einem Assistenten. Ohne Live-Verbindung lädt die Seite weiter alle paar Sekunden nach (LUNORA-191).
 - Doku: Jede Seite lässt sich als eigene Vorlage speichern und unter „Neue Seite“ verwenden. Umbenennen und löschen geht auf der Doku-Startseite; dieselben Vorlagen stehen auch bei neuen Notizen zur Wahl (LUNORA-192).
