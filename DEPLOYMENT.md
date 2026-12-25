@@ -394,11 +394,13 @@ bisherige HTTP-Polling zurück.
 - **Nginx (`deploy/nginx-lunora.conf`):** Eigener `location /events/`-Block mit
   `proxy_buffering off`, `proxy_cache off`, `proxy_set_header Connection ""` und erhöhtem
   `proxy_read_timeout 360s`. Zusätzlich setzt Django `X-Accel-Buffering: no`.
-- **Gunicorn (`deploy/lunora-web.service`):** `--workers 2 --threads 4` stellt sicher, dass
-  offene SSE-Streams reguläre HTTP-Anfragen nicht blockieren; Streams beenden sich nach 300 s
-  kontrolliert und der Browser verbindet sich mit `Last-Event-ID` nahtlos neu. Für deutlich mehr
-  parallele Verbindungen lässt sich `/events/` in Nginx auf einen separaten ASGI-/uvicorn-Worker
-  routen.
+- **Gunicorn (`deploy/lunora-web.service`):** Jeder offene Tab belegt mit seinem Stream einen
+  Thread. Ein Worker nimmt auch dann weiter Anfragen an, wenn alle Threads belegt sind; sie warten
+  dann bis zum Ende eines Streams (LUNORA-195). Deshalb bekommen Streams höchstens die Hälfte der
+  Threads: mit `--workers 2 --threads 16` also 16 Streams, und mindestens 16 Threads bleiben für
+  Seiten frei. Ist kein Platz, fragt die Seite per Polling nach und versucht es alle 30 s erneut.
+  Streams enden nach 300 s oder sobald ihr Worker stoppt, der Browser verbindet sich mit
+  `Last-Event-ID` neu. Beides regelt `gunicorn.conf.py`, das Gunicorn aus dem Arbeitsverzeichnis lädt.
   `--max-requests 300` startet einen Worker nach 300 Anfragen neu: Python gibt Speicher nach großen
   Seiten nicht ans System zurück, mit 1000 wuchs jeder Worker auf rund 700 MB (LUNORA-162). Die
   Unit-Datei wird nicht von `deploy.sh` installiert: nach einer Änderung von Hand nach

@@ -8,7 +8,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from app.models import RetroBoard, RetroParticipant
+from app.services import realtime
 from app.services.realtime import (
+    bind_worker,
     format_sse_frame,
     is_realtime_enabled,
     iter_sse_events,
@@ -174,6 +176,27 @@ class RealtimeServiceTests(TestCase):
         ids = [line for f in frames for line in f.splitlines() if line.startswith("id: ")]
         self.assertEqual(ids, ["id: 2", "id: 3", "id: 4"])
         self.assertTrue(fake._pubsub.closed)
+        self.assertTrue(fake.closed)
+
+    def _bind_worker(self, **kwargs):
+        for name in ("_stream_slots", "_worker_alive"):
+            self.addCleanup(setattr, realtime, name, getattr(realtime, name))
+        bind_worker(**kwargs)
+
+    def test_streams_use_at_most_half_of_the_threads(self):
+        self._bind_worker(threads=4, is_alive=lambda: True)
+        streams = [iter_sse_events(["c"], client_factory=FakeRedisClient) for _ in range(3)]
+        self.assertEqual(
+            [next(s) for s in streams], ["retry: 3000\n\n", "retry: 3000\n\n", "retry: 30000\n\n"]
+        )
+        self.assertEqual(list(streams[2]), [])
+        streams[0].close()
+        self.assertEqual(next(iter_sse_events(["c"], client_factory=FakeRedisClient)), "retry: 3000\n\n")
+
+    def test_stream_ends_when_its_worker_stops(self):
+        self._bind_worker(threads=4, is_alive=lambda: False)
+        fake = FakeRedisClient()
+        self.assertEqual(list(iter_sse_events(["c"], client_factory=lambda: fake)), ["retry: 3000\n\n"])
         self.assertTrue(fake.closed)
 
 
