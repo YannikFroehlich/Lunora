@@ -17,6 +17,7 @@ from app.services.saved_searches import (
     search_url,
 )
 from app.views.navigation import posted_id
+from app.views.portal_views import readable_by_portal
 
 SEARCH_RESULT_LIMIT = 20
 # With one area picked (?in=…), that area shows more of its hits.
@@ -186,6 +187,7 @@ def search_ask(request):
     return redirect(search_url(query, area) if query else "global_search")
 
 
+@readable_by_portal
 @never_cache
 @login_required
 @require_GET
