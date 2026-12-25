@@ -46,7 +46,8 @@
   font-weight: 600;
 }
 
-.docs-side-title .icon-button {
+.docs-side-title .icon-button,
+.docs-side-row .icon-button {
   width: 30px;
   height: 30px;
 }
@@ -83,6 +84,24 @@
   background: var(--surface-selected);
   color: var(--color-text);
   font-weight: 600;
+}
+
+/* The open space, with its pages listed right below it. */
+.docs-side-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.docs-side-row .docs-side-link {
+  flex: 1;
+}
+
+.docs-side-group > .docs-tree,
+.docs-side-group > .docs-side-empty {
+  margin: 2px 0 6px 20px;
+  border-left: 1px solid var(--yf-line);
 }
 
 .docs-space-dot {

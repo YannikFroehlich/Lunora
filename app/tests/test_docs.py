@@ -176,6 +176,17 @@ class DocAccessTests(DocsTestCase):
         for hidden in ("Geheim", "Serverraum", "Doku bauen", "Bearbeiten</a>", "page_trash"):
             self.assertNotContains(response, hidden)
 
+    def test_sidebar_lists_the_pages_right_below_the_open_space(self):
+        other = DocSpace.objects.create(owner=self.mira, name="Zweiter Bereich")
+        root = self.page("Startseite")
+        self.page("Unterseite", parent=root)
+        html = self.client.get(reverse("doc_space", args=[self.space.pk])).content.decode()
+        sidebar = html[html.index('id="docs-nav"') : html.index("</nav>", html.index('id="docs-nav"'))]
+        order = [sidebar.index(text) for text in ("Serverraum", "Startseite", "Unterseite", other.name)]
+        self.assertEqual(order, sorted(order))
+        # A lone top page has nothing beside it, so its subpages show at once.
+        self.assertIn(f'id="docs-branch-{root.pk}" open', sidebar)
+
     def test_switched_off_answers_503_and_shows_pages_as_notes(self):
         page = self.page("Handbuch")
         for field in ("docs_enabled", "notes_enabled"):
