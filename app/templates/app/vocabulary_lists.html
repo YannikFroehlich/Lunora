@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Vokabeltrainer</h1>
-            <p>Listen anlegen, Vokabeln eintragen und mit der Lernkartei üben.</p>
+            <p class="page-hero-lead">Listen anlegen, Vokabeln eintragen und mit der Lernkartei üben.</p>
         </div>
         <i class="fa-solid fa-language hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="vocab-list-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="vocab-list-add" title="Neue Vokabelliste" %}
     <section class="glass-panel uml-create-panel">
         <form class="vocab-create-form" method="post">
             {% csrf_token %}
@@ -38,6 +40,8 @@
             {% if form.errors %}<ul class="errorlist">{% for field in form %}{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="vocab-list-add" label="Neue Vokabelliste" %}
 
     <div class="soft-contents" id="vocab-lists" data-soft-region>
     {% if lists %}

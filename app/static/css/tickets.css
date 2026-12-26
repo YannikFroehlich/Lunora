@@ -5991,6 +5991,7 @@ a.tickets-project-card-head {
 .tickets-fold-toggle,
 .tickets-head-actions > .tickets-sheet-toggle,
 .tickets-nav-group > .tickets-sheet-toggle,
+.tickets-nav-group > .tickets-areas-toggle,
 .tickets-filters > .tickets-filters-toggle {
   display: none;
 }
@@ -6136,6 +6137,15 @@ a.tickets-project-card-head {
 }
 
 @media (max-width: 720px) {
+  /* The way out of the tickets: phones have no hamburger menu (see phone.css). */
+  .tickets-sidebar > .tickets-nav-group > .tickets-areas-toggle {
+    display: flex;
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+  }
+
   .tickets-head-row {
     gap: 4px 8px;
   }
@@ -6600,7 +6610,7 @@ tr[data-backlog-row].is-drawer-active {
     background: var(--surface-panel-solid);
   }
 
-  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) {
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle, .tickets-areas-toggle) {
     flex: 1 1 0;
     flex-direction: column;
     justify-content: center;
@@ -6613,7 +6623,11 @@ tr[data-backlog-row].is-drawer-active {
     color: var(--color-muted);
   }
 
-  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) > i {
+  .tickets-sidebar > .tickets-nav-group > .tickets-areas-toggle > span {
+    flex: none;
+  }
+
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle, .tickets-areas-toggle) > i {
     width: auto;
     font-size: 18px;
   }

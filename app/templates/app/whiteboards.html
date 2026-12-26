@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Whiteboards</h1>
-            <p>Frei skizzieren: Stift, Formen, Pfeile und Text.</p>
+            <p class="page-hero-lead">Frei skizzieren: Stift, Formen, Pfeile und Text.</p>
         </div>
         <i class="fa-solid fa-pen-ruler hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="whiteboard-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="whiteboard-add" title="Neues Whiteboard" %}
     <section class="glass-panel uml-create-panel">
         <form class="uml-create-form" method="post">
             {% csrf_token %}
@@ -36,6 +38,8 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neues Whiteboard</button>
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="whiteboard-add" label="Neues Whiteboard" %}
 
     {% if boards %}
     <ul class="uml-diagram-list">

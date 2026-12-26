@@ -919,7 +919,17 @@
     }
   });
 
+  // On phones the phases are one scrolling row; the current one stays in view.
+  function showCurrentPhase() {
+    const row = document.querySelector(".retro-phases");
+    const current = row?.querySelector(".is-current");
+    if (!current || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft += current.getBoundingClientRect().left - row.getBoundingClientRect().left - 24;
+  }
+
+  showCurrentPhase();
   document.addEventListener("lunora:soft-update", () => {
+    showCurrentPhase();
     syncPresent();
     tickTimer();
     syncCreateMode();

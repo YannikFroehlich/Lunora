@@ -81,6 +81,13 @@
       return;
     }
 
+    // On phones the form for a new period is a sheet that a button opens (see phone.css).
+    const sheet = target.closest(".phone-sheet");
+    if (sheet && window.matchMedia("(max-width: 720px)").matches) {
+      sheet.showPopover();
+      return;
+    }
+
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
 

@@ -308,6 +308,10 @@ class PwaTests(TestCase):
         )
         self.assertRegex(
             response.content.decode("utf-8"),
+            r'"/static/dist/css/phone\.min\.css\?v=[0-9a-f]{12}"',
+        )
+        self.assertRegex(
+            response.content.decode("utf-8"),
             r'"/static/dist/js/base\.min\.js\?v=[0-9a-f]{12}"',
         )
 
@@ -862,3 +866,69 @@ class AnalyticsTests(TestCase):
                 request = RequestFactory().get(path)
                 request.resolver_match = resolve(path)
                 self.assertEqual(analytics(request), {})
+
+
+class PhoneLayoutTests(TestCase):
+    """The tab bar, the sheets and the stylesheet that turn the pages into a phone app."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="phone", password="StrongPassword123!")
+        Profile.objects.create(user=self.user, display_name="Phone")
+
+    def test_phone_styles_come_last_and_only_apply_to_narrow_screens(self):
+        self.client.force_login(self.user)
+        html = self.client.get("/tools/habits/").content.decode("utf-8")
+
+        self.assertRegex(html, r'phone(\.min)?\.css[^>]*media="screen and \(max-width: 720px\)"')
+        self.assertGreater(html.index("css/phone."), html.index("css/tools."))
+
+    def test_tab_bar_links_the_areas_and_marks_the_current_one(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/calendar/")
+
+        self.assertContains(response, 'class="app-tabbar"', count=1)
+        self.assertContains(
+            response, '<a href="/calendar/" aria-current="page"><i class="fa-regular fa-calendar"', count=2
+        )
+        self.assertContains(response, 'popovertarget="app-areas"', count=1)
+
+    def test_tab_bar_leaves_out_areas_that_are_switched_off(self):
+        SystemSettings.objects.update_or_create(
+            pk=1, defaults={"notes_enabled": False, "tools_enabled": False}
+        )
+        cache.clear()
+        self.client.force_login(self.user)
+        bar = (
+            self.client.get("/calendar/")
+            .content.decode("utf-8")
+            .split('class="app-tabbar"')[1]
+            .split("app-areas__foot")[0]
+        )
+
+        self.assertNotIn('href="/notes/"', bar)
+        self.assertNotIn('href="/tools/"', bar)
+        self.assertIn('href="/tickets/"', bar)
+
+    def test_visitors_get_no_tab_bar(self):
+        self.assertNotContains(self.client.get("/login/"), "app-tabbar")
+
+    def test_every_floating_button_opens_a_sheet_on_its_page(self):
+        self.client.force_login(self.user)
+        paths = (
+            "habits",
+            "recipes",
+            "expenses",
+            "vocabulary",
+            "retro",
+            "uml",
+            "whiteboard",
+            "wishlist",
+            "poker",
+        )
+        paths += ("bookmarks", "contracts", "contacts", "loans")
+        for path in [f"/tools/{name}/" for name in paths] + ["/messages/", "/vacation-planner/"]:
+            with self.subTest(path=path):
+                html = self.client.get(path).content.decode("utf-8")
+                target = re.search(r'class="phone-fab" popovertarget="([^"]+)"', html).group(1)
+                self.assertEqual(html.count(f'<div class="phone-sheet" id="{target}" popover>'), 1)
+                self.assertEqual(html.count(f'popovertarget="{target}" popovertargetaction="hide"'), 1)

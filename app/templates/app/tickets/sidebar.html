@@ -3,6 +3,7 @@
 <nav class="tickets-sidebar" aria-label="Tickets" id="tickets-sidebar" data-soft-region>
     <div class="tickets-nav-group">
         <span class="tickets-nav-title">Ansichten</span>
+        <button type="button" class="tickets-nav-button tickets-areas-toggle" popovertarget="app-areas"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Lunora</span></button>
         <a href="{% url 'tickets_home' %}" {% if active == "board" %}aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Board</span></a>
         <a href="{% url 'tickets_backlog' %}" {% if active == "backlog" %}aria-current="page"{% endif %}><i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog</span></a>
         <a href="{% url 'tickets_timeline' %}" {% if active == "timeline" %}aria-current="page"{% endif %}><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i><span>Zeitachse</span></a>

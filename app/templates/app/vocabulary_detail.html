@@ -42,6 +42,8 @@
 
     <div class="vocab-layout">
         <section class="glass-panel vocab-panel" id="vokabel-neu">
+            <div class="phone-sheet" id="vocab-card-add" popover>
+            {% include "app/partials/phone_sheet_head.html" with sheet="vocab-card-add" title="Vokabel hinzufügen" %}
             <h2>Vokabel hinzufügen</h2>
             <form class="vocab-card-form" method="post">
                 {% csrf_token %}
@@ -62,6 +64,8 @@
                 {% if card_form.errors %}<ul class="errorlist">{% for field in card_form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
             </form>
             <p class="uml-muted vocab-hint">Mehrere Bedeutungen mit Komma oder Schrägstrich trennen, z. B. <code>Haus, Gebäude</code> – beim Eintippen zählt jede davon.</p>
+            </div>
+            {% include "app/partials/phone_fab.html" with sheet="vocab-card-add" label="Vokabel hinzufügen" %}
 
             <details class="vocab-details disclosure" {% if bulk_text %}open{% endif %}>
                 <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Viele Vokabeln auf einmal einfügen</summary>
