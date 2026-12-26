@@ -18,6 +18,8 @@
     </header>
 
     <div class="poker-overview-grid">
+        <div class="phone-sheet" id="poker-add" popover>
+        {% include "app/partials/phone_sheet_head.html" with sheet="poker-add" title="Neue Schätz-Session" %}
         <section class="glass-panel poker-create-card" aria-labelledby="poker-create-heading">
             <h2 id="poker-create-heading">Neue Schätz-Session</h2>
             <form method="post" class="poker-form" data-no-soft>
@@ -53,6 +55,8 @@
                 <button class="primary-button" type="submit"><i class="fa-solid fa-play" aria-hidden="true"></i> Session starten</button>
             </form>
         </section>
+        </div>
+        {% include "app/partials/phone_fab.html" with sheet="poker-add" label="Neue Schätz-Session" %}
 
         <section class="glass-panel poker-sessions-card" aria-labelledby="poker-list-heading">
             <h2 id="poker-list-heading">Deine Sessions</h2>

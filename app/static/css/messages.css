@@ -9,7 +9,8 @@
   margin-top: 20px;
 }
 
-.messages-layout > .glass-panel {
+.messages-layout > .glass-panel,
+.messages-layout > :where(.phone-sheet) > .glass-panel {
   height: clamp(700px, calc(100vh - 188px), 940px);
   min-height: 0;
   padding: 18px;
@@ -711,7 +712,8 @@
     display: none;
   }
 
-  .messages-layout > .glass-panel {
+  .messages-layout > .glass-panel,
+  .messages-layout > :where(.phone-sheet) > .glass-panel {
     height: auto;
     min-height: auto;
   }
@@ -729,7 +731,8 @@
 }
 
 @media (max-width: 620px) {
-  .messages-layout > .glass-panel {
+  .messages-layout > .glass-panel,
+  .messages-layout > :where(.phone-sheet) > .glass-panel {
     padding: 14px;
   }
 

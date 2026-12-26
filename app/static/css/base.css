@@ -1190,6 +1190,21 @@ button:disabled,
   margin: 0 auto;
 }
 
+/* Phone-only pieces (phone.css shows them): the tab bar, floating buttons and sheets. On wider screens a
+   .phone-sheet is no box at all, its content simply stands in the page. */
+.only-on-phones,
+.app-tabbar,
+.phone-fab,
+.phone-sheet__head,
+.chat-details-button {
+  display: none;
+}
+
+.phone-sheet:not(:popover-open) {
+  display: contents;
+  color: inherit;
+}
+
 /* Primary surface cards in the quiet yfserver v2 style: 20px radius, hairline border, no heavy glass blur. */
 .glass-panel,
 .page-hero {

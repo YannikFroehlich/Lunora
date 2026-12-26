@@ -21,6 +21,8 @@
         <i class="fa-solid fa-address-book hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="contact-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="contact-add" title="Neuer Kontakt" %}
     <details class="glass-panel wish-list-settings disclosure"{% if form_errors or not contact_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Kontakt hinzufügen</summary>
         <form class="contract-form" method="post">
@@ -31,6 +33,8 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
         </form>
     </details>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="contact-add" label="Neuer Kontakt" %}
 
     <details class="glass-panel wish-list-settings disclosure">
         <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren und exportieren</summary>

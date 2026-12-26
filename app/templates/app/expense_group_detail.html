@@ -21,6 +21,8 @@
 
     <div class="vocab-layout">
         <section class="glass-panel vocab-panel" aria-labelledby="expense-add-title">
+            <div class="phone-sheet" id="expense-add" popover>
+            {% include "app/partials/phone_sheet_head.html" with sheet="expense-add" title="Ausgabe eintragen" %}
             <h2 id="expense-add-title">Ausgabe eintragen</h2>
             <form class="vocab-card-form" method="post">
                 {% csrf_token %}
@@ -51,6 +53,8 @@
                 {% if form.errors %}<ul class="errorlist">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
                 <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</button>
             </form>
+            </div>
+            {% include "app/partials/phone_fab.html" with sheet="expense-add" label="Ausgabe eintragen" %}
 
             <details class="vocab-details disclosure" id="expense-members">
                 <summary><i class="fa-solid fa-user-group" aria-hidden="true"></i> Mitglieder</summary>

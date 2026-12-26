@@ -74,6 +74,12 @@
     }
 
     event.preventDefault();
+    // On phones the form is a sheet of its own (phone.css).
+    const sheet = newChatCard.closest(".phone-sheet");
+    if (sheet?.showPopover && window.matchMedia("(max-width: 720px)").matches) {
+      sheet.showPopover();
+      return;
+    }
     newChatCard.open = true;
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

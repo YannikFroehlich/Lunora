@@ -39,6 +39,8 @@
     </header>
 
     {% if is_owner %}
+    <div class="phone-sheet" id="wish-item-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="wish-item-add" title="Artikel hinzufügen" %}
     <section class="glass-panel uml-create-panel">
         <form class="vocab-create-form wish-create-form" method="post">
             {% csrf_token %}
@@ -51,6 +53,8 @@
             {% if add_error %}<ul class="errorlist"><li>{{ add_error }}</li></ul>{% endif %}
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="wish-item-add" label="Artikel hinzufügen" %}
     {% else %}
     <p class="glass-panel wish-giver-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Reservier, was du schenken möchtest. {{ owner_name }} sieht nicht, was reserviert ist; die anderen, mit denen die Liste geteilt ist, schon.</p>
     {% endif %}

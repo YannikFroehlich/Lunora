@@ -12,7 +12,7 @@
     <header class="page-hero">
         <div>
             <h1>Nachrichten</h1>
-            <p>Schreibe mit anderen Accounts auf Lunora und behalte neue Antworten im Blick.</p>
+            <p class="page-hero-lead">Schreibe mit anderen Accounts auf Lunora und behalte neue Antworten im Blick.</p>
         </div>
         <i class="hero-branch fa-solid fa-comments" aria-hidden="true"></i>
     </header>
@@ -32,6 +32,8 @@
                 <a class="{% if current_filter == 'groups' %}is-active{% endif %}" href="{% url 'messages' %}?filter=groups{% if query %}&q={{ query|urlencode }}{% endif %}" {% if current_filter == 'groups' %}aria-current="page"{% endif %}>Gruppen</a>
             </nav>
 
+            <div class="phone-sheet" id="new-chat" popover>
+            {% include "app/partials/phone_sheet_head.html" with sheet="new-chat" title="Neue Unterhaltung" %}
             <details class="new-chat-card disclosure" data-new-chat-card {% if start_form.errors %}open{% endif %}>
                 <summary><i class="fa-solid fa-pen-to-square"></i> Neue Unterhaltung</summary>
                 <form method="post" action="{% url 'messages' %}">
@@ -55,6 +57,8 @@
                     <button class="start-chat-button" type="submit">Chat starten</button>
                 </form>
             </details>
+            </div>
+            {% include "app/partials/phone_fab.html" with sheet="new-chat" label="Neue Unterhaltung" icon="fa-pen-to-square" %}
 
             {% include "app/partials/messages_contact_list.html" %}
         </section>
@@ -74,6 +78,7 @@
                     <h2>{{ selected_title }}</h2>
                     <p><span class="status-dot"></span>{{ selected_members|length }} Mitglied{% if selected_members|length != 1 %}er{% endif %}</p>
                 </div>
+                <button type="button" class="icon-button chat-details-button" popovertarget="chat-details" aria-label="Details zur Unterhaltung" title="Details"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>
                 <form class="chat-search" method="get" action="{% url 'messages_detail' selected_conversation.id %}" role="search">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                     <input type="search" name="find" value="{{ chat_search_query }}" placeholder="Im Verlauf suchen" autocomplete="off" aria-label="Im Verlauf suchen">
@@ -210,6 +215,8 @@
             {% endif %}
         </section>
 
+        <div class="phone-sheet" id="chat-details" popover>
+        {% include "app/partials/phone_sheet_head.html" with sheet="chat-details" title="Details" %}
         <section class="glass-panel details-panel" aria-label="Details zur Unterhaltung">
             {% if selected_conversation %}
             <div class="details-head">
@@ -310,6 +317,7 @@
             </div>
             {% endif %}
         </section>
+        </div>
     </div>
 </section>
 {% endblock %}

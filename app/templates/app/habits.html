@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Gewohnheiten</h1>
-            <p>Hake täglich oder wöchentlich ab, was du dir vorgenommen hast, und halte deine Serie.</p>
+            <p class="page-hero-lead">Hake täglich oder wöchentlich ab, was du dir vorgenommen hast, und halte deine Serie.</p>
         </div>
         <i class="fa-solid fa-seedling hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="habit-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="habit-add" title="Neue Gewohnheit" %}
     <section class="glass-panel uml-create-panel">
         <form class="vocab-create-form habit-create-form" method="post" data-soft>
             {% csrf_token %}
@@ -42,6 +44,8 @@
             {% if habit_form.errors %}<ul class="errorlist">{% for field in habit_form %}{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="habit-add" label="Neue Gewohnheit" %}
 
     <div class="soft-contents" id="habit-list" data-soft-region>
     {% if habits %}

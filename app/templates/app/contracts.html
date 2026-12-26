@@ -22,6 +22,8 @@
         <i class="fa-solid fa-file-signature hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="contract-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="contract-add" title="Neuer Vertrag" %}
     <details class="glass-panel wish-list-settings disclosure"{% if form_errors or not cards %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Vertrag hinzufügen</summary>
         <form class="contract-form" method="post">
@@ -32,6 +34,8 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Hinzufügen</button>
         </form>
     </details>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="contract-add" label="Neuer Vertrag" %}
 
     {% if categories %}
     <section class="glass-panel contract-categories" aria-label="Kosten nach Kategorie">

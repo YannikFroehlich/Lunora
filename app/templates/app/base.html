@@ -16,6 +16,8 @@
     <script src="{% versioned_static 'yfserver/yf-components.js' %}" defer></script>
     <link rel="stylesheet" href="{% versioned_static 'css/base.css' %}">
     {% block page_css %}{% endblock %}
+    {% comment %}Last, so it can adjust every page's own styles; wider screens never apply it.{% endcomment %}
+    <link rel="stylesheet" href="{% versioned_static 'css/phone.css' %}" media="screen and (max-width: 720px)">
 
     <link rel="icon" href="{% app_icon 'favicon.ico' %}?v=brand-4" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="{% app_icon 'favicon-32.png' %}?v=brand-4">
@@ -233,6 +235,10 @@
     {% endif %}
     {% block content %}{% endblock %}
 </main>
+
+{% if request.user.is_authenticated %}
+{% include 'app/partials/app_tabbar.html' %}
+{% endif %}
 
 <footer class="site-footer yf-foot">
     <a class="yf-link" href="https://my.yfserver.de">← Alle Apps</a>
