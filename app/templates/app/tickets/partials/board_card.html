@@ -27,6 +27,8 @@
     <details class="ticket-card-menu details-menu">
         <summary aria-label="Aktionen für {{ card.key }}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
         <div class="ticket-card-menu-list">
+            {# Phones open the menu as a sheet at the bottom of the screen, away from its card. #}
+            <p class="ticket-card-menu-title"><strong>{{ card.key }}</strong> {{ card.title }}</p>
             {% for value, name in board.status_choices %}{% if value != card.status %}
             <form method="post" action="{% url 'tasks' %}" data-card-status-form>
                 {% csrf_token %}

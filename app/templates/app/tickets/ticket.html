@@ -49,7 +49,7 @@
             <input type="hidden" name="task_id" value="{{ ticket.pk }}">
             <input type="hidden" name="watching" value="{% if is_watching %}0{% else %}1{% endif %}">
             <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
-            <button class="ghost-button" type="submit" aria-pressed="{% if is_watching %}true{% else %}false{% endif %}" title="{% if is_watching %}Keine Benachrichtigungen mehr zu diesem Ticket{% else %}Bei Änderungen benachrichtigt werden{% endif %}"><i class="fa-regular {% if is_watching %}fa-eye-slash{% else %}fa-eye{% endif %}" aria-hidden="true"></i> {% if is_watching %}Nicht mehr beobachten{% else %}Beobachten{% endif %}</button>
+            <button class="ghost-button" type="submit" aria-pressed="{% if is_watching %}true{% else %}false{% endif %}" title="{% if is_watching %}Keine Benachrichtigungen mehr zu diesem Ticket{% else %}Bei Änderungen benachrichtigt werden{% endif %}"><i class="fa-regular {% if is_watching %}fa-eye-slash{% else %}fa-eye{% endif %}" aria-hidden="true"></i> <span class="ticket-watch-label">{% if is_watching %}Nicht mehr beobachten{% else %}Beobachten{% endif %}</span></button>
         </form>
         {% endif %}
         {% if edit_form %}<button class="ghost-button" type="button" id="ticket-edit-open" commandfor="ticket-edit" command="show-modal"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</button>{% endif %}
@@ -372,6 +372,8 @@
                 </div>
                 <button class="primary-button" type="submit">Kommentieren</button>
             </form>
+            {# Phones: floats over the page until the form itself comes into view (tickets.js). #}
+            <button class="primary-button ticket-comment-fab" type="button" data-comment-jump aria-label="Kommentar schreiben"><i class="fa-regular fa-comment" aria-hidden="true"></i></button>
             {% if summary_provider %}
             <form method="post" action="{% url 'tasks' %}" class="ticket-summary-form">
                 {% csrf_token %}

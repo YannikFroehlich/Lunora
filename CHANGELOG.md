@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Tickets am Handy: Das Board zeigt immer nur eine Spalte und ist nur so lang wie diese, gewechselt wird per Wischen oder über Reiter, die beim Scrollen oben stehen bleiben. Der Reiter „Backlog“ öffnet das Backlog direkt, ohne an „Erledigt“ vorbeizuscrollen. „Erledigt“ zeigt zuerst die letzten zehn Tickets, und auch die Backlog-Seite klappt erledigte Tickets eines Sprints ein. Board, Backlog, Zeitachse und „Mehr“ liegen als feste Leiste am unteren Rand, darüber schwebt ein Knopf zum Erstellen (auf der Ticketseite zum Kommentieren), und das Menü einer Karte öffnet sich groß von unten.
 - Behoben: Live-Updates der Dev-Instanz kommen nicht mehr in offenen Tabs der Produktion an und umgekehrt (LUNORA-196).
 - Behoben: Lunora hängt nicht mehr minutenlang, wenn mehrere Tabs offen sind. Live-Verbindungen belegen höchstens die Hälfte der Server-Threads und enden sofort, wenn ein Prozess neu startet (LUNORA-195).
 - Tickets und Doku: In der Großansicht von Bildern zoomt jetzt Strg + Mausrad. Ist ein Bild vergrößert, scrollt das Mausrad hoch und runter, mit Shift seitlich (LUNORA-193).

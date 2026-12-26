@@ -1032,59 +1032,171 @@ document.addEventListener("change", (event) => {
   });
 })();
 
-// Phones (LUNORA-39): the board shows one column per swipe. The chips above it jump to a column and
-// follow the swipes; strips that scroll sideways (the views strip) fade out at the edge that has more.
+// Phones: the board shows one column at a time, by swipe or through the tabs above it (LUNORA-39). The
+// scroller is only as tall as the column in view, so a long "Erledigt" doesn't stretch the page for
+// all of them. The tab in use sits in <html data-board-tab>, outside every soft region: "backlog"
+// shows the drawer in place of the board, and lanes (grouped by project) show that status only (CSS).
 (() => {
-  const boardScroller = () => document.querySelector(".ticket-board-scroll");
-  const markCurrentColumn = () => {
-    const scroller = boardScroller();
-    const buttons = document.querySelectorAll("[data-column-jump]");
-    if (!scroller || !buttons.length) return;
-    const left = scroller.getBoundingClientRect().left;
-    let current = null;
-    let best = Infinity;
-    scroller.querySelectorAll(".ticket-column").forEach((column) => {
-      const distance = Math.abs(column.getBoundingClientRect().left - left);
-      if (distance < best) {
-        best = distance;
-        current = column.dataset.ticketColumn;
-      }
-    });
-    buttons.forEach((button) => {
-      if (button.dataset.columnJump === current) button.setAttribute("aria-current", "true");
+  const STORAGE_KEY = "lunora-board-tab";
+  const root = document.documentElement;
+  const phone = window.matchMedia("(max-width: 720px)");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const scroller = () => document.querySelector(".ticket-board-scroll");
+  const tabs = () => document.getElementById("board-column-jump");
+  const columns = () => [...document.querySelectorAll(".ticket-board > .ticket-column")];
+  const columnOf = (tab) => columns().find((column) => column.dataset.ticketColumn === tab);
+  let observed = [];
+  let settleTimer = 0;
+  // The tab a tap is scrolling to: the columns passed on the way don't count.
+  let target = "";
+
+  function stored() {
+    try {
+      return sessionStorage.getItem(STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setTab(tab) {
+    root.dataset.boardTab = tab;
+    document.querySelectorAll("[data-column-jump]").forEach((button) => {
+      if (button.dataset.columnJump === tab) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
     });
-  };
+    // The tab stands in for the drawer's own summary.
+    const drawer = document.getElementById("board-backlog-drawer");
+    if (tab === "backlog" && drawer && !drawer.open) drawer.open = true;
+    try {
+      sessionStorage.setItem(STORAGE_KEY, tab);
+    } catch {
+      // Private mode: the board opens on its first column.
+    }
+  }
+
+  function nearestColumn() {
+    const left = scroller().getBoundingClientRect().left;
+    const distance = (column) => Math.abs(column.getBoundingClientRect().left - left);
+    return columns().reduce((best, column) => (!best || distance(column) < distance(best) ? column : best), null);
+  }
+
+  function fitHeight() {
+    const box = scroller();
+    if (!box) return;
+    const column = phone.matches && root.dataset.boardTab !== "backlog" && columnOf(root.dataset.boardTab);
+    box.style.height = column ? `${Math.ceil(column.getBoundingClientRect().height)}px` : "";
+  }
+
+  // Another tab starts at its top, right below the tabs, however far the last one was scrolled.
+  function scrollToTabs() {
+    const nav = tabs();
+    if (!nav) return;
+    const start = nav.nextElementSibling.getBoundingClientRect().top;
+    const wanted = nav.getBoundingClientRect().height + 10;
+    if (start < wanted) window.scrollBy({ top: start - wanted, behavior: "instant" });
+  }
+
+  function show(tab, { smooth = false } = {}) {
+    const wasBacklog = root.dataset.boardTab === "backlog";
+    if (smooth) scrollToTabs();
+    setTab(tab);
+    const box = scroller();
+    const column = columnOf(tab);
+    if (box && column) {
+      const left = box.scrollLeft + column.getBoundingClientRect().left - box.getBoundingClientRect().left;
+      const animate = smooth && !wasBacklog && !reduceMotion.matches && Math.abs(left - box.scrollLeft) > 1;
+      target = animate ? tab : "";
+      box.scrollTo({ left, behavior: animate ? "smooth" : "instant" });
+    }
+    fitHeight();
+  }
+
+  function settle() {
+    target = "";
+    const box = scroller();
+    if (!box || !phone.matches || root.dataset.boardTab === "backlog") return;
+    const tab = nearestColumn()?.dataset.ticketColumn;
+    if (!tab) return;
+    if (tab !== root.dataset.boardTab) {
+      scrollToTabs();
+      setTab(tab);
+    }
+    fitHeight();
+  }
+
+  // Cards come and go, menus of a column unfold: the scroller follows its column's height.
+  const observer = "ResizeObserver" in window ? new ResizeObserver(fitHeight) : null;
+
+  function setUp() {
+    const box = scroller();
+    if (!phone.matches || !tabs() || !box) {
+      delete root.dataset.boardTab;
+      if (box) box.style.height = "";
+      observer?.disconnect();
+      observed = [];
+      return;
+    }
+    const wanted = root.dataset.boardTab || stored();
+    const known = [...document.querySelectorAll("[data-column-jump]")].map((button) => button.dataset.columnJump);
+    show(known.includes(wanted) ? wanted : known[0]);
+    const now = columns();
+    if (observer && (now.length !== observed.length || now.some((column, index) => column !== observed[index]))) {
+      observer.disconnect();
+      now.forEach((column) => observer.observe(column));
+      observed = now;
+    }
+  }
 
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-column-jump]");
-    if (!button) return;
-    const column = document.querySelector(`.ticket-column[data-ticket-column="${button.dataset.columnJump}"]`);
-    const scroller = boardScroller();
-    if (!column || !scroller) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    scroller.scrollTo({
-      left: scroller.scrollLeft + column.getBoundingClientRect().left - scroller.getBoundingClientRect().left,
-      behavior: reduce ? "auto" : "smooth",
-    });
+    if (button) show(button.dataset.columnJump, { smooth: true });
   });
-
-  let frame = 0;
   document.addEventListener(
     "scroll",
     (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.matches(".ticket-board-scroll")) {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(markCurrentColumn);
+      if (!(event.target instanceof Element) || !event.target.matches(".ticket-board-scroll")) return;
+      if (!phone.matches) return;
+      if (!target && root.dataset.boardTab !== "backlog") {
+        const tab = nearestColumn()?.dataset.ticketColumn;
+        document.querySelectorAll("[data-column-jump]").forEach((button) => {
+          if (button.dataset.columnJump === tab) button.setAttribute("aria-current", "true");
+          else button.removeAttribute("aria-current");
+        });
       }
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(settle, 120);
     },
     true,
   );
-  window.addEventListener("resize", markCurrentColumn);
-  document.addEventListener("lunora:soft-update", markCurrentColumn);
-  markCurrentColumn();
+  phone.addEventListener("change", setUp);
+  document.addEventListener("lunora:soft-update", setUp);
+  setUp();
+})();
+
+// Phones: the floating comment button of a ticket page leads to the comment form and steps aside
+// while the form is on screen.
+(() => {
+  const form = () => document.querySelector("#ticket-activity [data-comment-new]");
+  const observer =
+    "IntersectionObserver" in window
+      ? new IntersectionObserver((entries) => {
+          const button = document.querySelector("[data-comment-jump]");
+          if (button) button.hidden = entries.at(-1).isIntersecting;
+        })
+      : null;
+  const observe = () => {
+    observer?.disconnect();
+    if (form()) observer?.observe(form());
+  };
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest?.("[data-comment-jump]")) return;
+    const field = form()?.querySelector("textarea[name=body]");
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  document.addEventListener("lunora:soft-update", observe);
+  observe();
 })();
 
 // Timeline on phones (LUNORA-40): the chart is wider than the screen, so it opens scrolled to today

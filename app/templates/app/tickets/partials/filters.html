@@ -24,7 +24,7 @@
         <input type="search" name="q" value="{{ filters.q }}" placeholder="{{ label }} durchsuchen" aria-label="{{ label }} durchsuchen">
     </label>
     {# Phones show only the search; the rest unfolds below it (LUNORA-151). #}
-    <button class="ghost-button tickets-filters-toggle" type="button" data-tickets-fold="filters" aria-expanded="false" aria-controls="tickets-filters-more"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Filter{% if filters.active_count %} <small>{{ filters.active_count }}<span class="visually-hidden"> aktiv</span></small>{% endif %}</button>
+    <button class="ghost-button tickets-filters-toggle" type="button" data-tickets-fold="filters" aria-expanded="false" aria-controls="tickets-filters-more"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <span>Filter</span>{% if filters.active_count %} <small>{{ filters.active_count }}<span class="visually-hidden"> aktiv</span></small>{% endif %}</button>
     {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
     {% for name, value in scope_chips.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <div class="tickets-filters-more" id="tickets-filters-more">
