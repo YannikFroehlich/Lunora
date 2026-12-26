@@ -518,6 +518,13 @@
   font-size: var(--text-2xs);
 }
 
+/* Takes no row of the grid, which would push the label off the middle. */
+.task-date-field > .yf-datetime-wrap {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
 .task-date-field input[type="datetime-local"] {
   position: absolute;
   inset: 0;
@@ -2005,14 +2012,14 @@
   .task-checkbox {
     flex: 0 0 auto;
     align-self: flex-start;
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     margin-top: 1px;
     margin-right: 4px;
   }
 
   .task-copy {
-    flex: 1 1 calc(100% - 34px);
+    flex: 1 1 calc(100% - 40px);
     min-width: 0;
     gap: 6px;
   }
@@ -2065,9 +2072,9 @@
   .task-row .task-edit-button.task-template-button,
   .task-delete-button {
     flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    min-height: 32px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
     margin-top: 2px;
     border: 1px solid var(--glass-border-soft);
     border-radius: var(--radius-xs);
@@ -2110,6 +2117,34 @@
     flex: 0 0 auto;
     width: 36px;
     height: 36px;
+  }
+
+  /* Rows stay short: a tap on the title opens the actions, comments and the subtask field. */
+  .task-title-details > summary {
+    min-height: 28px;
+  }
+
+  .task-title-details > summary::after {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 4px 3px auto;
+    border: solid var(--color-muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    content: "";
+  }
+
+  .task-title-details[open] > summary::after {
+    margin-bottom: -3px;
+    transform: rotate(225deg);
+  }
+
+  .task-row:not(:has(.task-title-details[open]))
+    > :is(.task-timer-button:not(.is-running), .task-edit-button, .task-delete-button),
+  .task-group:not(:has(> .task-row:not(.is-subtask) .task-title-details[open]))
+    > :is(.task-subtask-add-form, .task-comments:not(.task-return, :has(ol))) {
+    display: none;
   }
 
   .task-running-timer {
@@ -2209,15 +2244,6 @@
   .task-row {
     gap: 8px 4px;
     padding: 10px 9px 8px;
-  }
-
-  .task-timer-button,
-  .task-edit-button,
-  .task-row .task-edit-button.task-template-button,
-  .task-delete-button {
-    width: 30px;
-    height: 30px;
-    min-height: 30px;
   }
 }
 

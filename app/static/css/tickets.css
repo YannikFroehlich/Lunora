@@ -722,6 +722,11 @@
   font-size: var(--text-lg);
 }
 
+.tickets-panel > .disclosure > summary > h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
 /* Start page */
 .tickets-project-grid {
   display: grid;
@@ -3466,6 +3471,11 @@ a.tickets-project-card-head {
   position: relative;
 }
 
+/* Milestone flags get a row of their own below the months. */
+.timeline-months:has(.timeline-marker-pin) {
+  padding-bottom: 22px;
+}
+
 .timeline-marker {
   position: absolute;
   top: 0;
@@ -4975,6 +4985,11 @@ a.tickets-project-card-head {
   z-index: 2;
   background: var(--surface-panel-solid);
   box-shadow: 1px 0 0 var(--color-line);
+}
+
+/* Above the milestone flags that scroll along below it. */
+.project-timeline .timeline-table thead th:first-child {
+  z-index: 3;
 }
 
 /* Timeline on tablets and phones (LUNORA-40): the status column goes (the bar's color already shows it). */
@@ -7061,9 +7076,363 @@ tr[data-backlog-row].is-drawer-active {
   }
 }
 
+/* Phones: long titles, rows and forms. */
+@media (max-width: 720px) {
+  /* Ticket rows: the title gets its own line, and a tap anywhere on the row opens the ticket. */
+  :is(.ticket-subtasks, .ticket-rows, .overview-list, .sprint-report-list) > li {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-height: 44px;
+    padding-block: 10px;
+  }
+
+  :is(.ticket-subtasks, .ticket-rows, .overview-list, .sprint-report-list)
+    > li
+    > :is(.ticket-row-title, .overview-list-title, .sprint-report-title) {
+    order: 1;
+    flex: 1 0 100%;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  :is(.ticket-subtasks, .ticket-rows, .overview-list, .sprint-report-list)
+    > li
+    > :is(.ticket-subtask-key, .task-key-chip, .backlog-key, .backlog-key-link)::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  :is(.ticket-subtasks, .ticket-rows, .overview-list, .sprint-report-list)
+    > li
+    > :is(.ticket-status-chip, .sprint-pill, .is-alert, .ticket-muted):not(.ticket-link-label, .ticket-status-chip ~ *) {
+    margin-left: auto;
+  }
+
+  .overview-list-due {
+    min-width: 0;
+  }
+
+  .ticket-subtasks > li > form {
+    position: relative;
+    z-index: 1;
+  }
+
+  .ticket-link-label {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .ticket-subtasks > li:has(.ticket-link-delete) > .ticket-row-title {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .ticket-link-delete {
+    order: 2;
+  }
+
+  /* Fingers need more room than the drawn box. */
+  .ticket-check {
+    position: relative;
+    width: 24px;
+    height: 24px;
+  }
+
+  .ticket-check::after,
+  .ticket-markdown .md-checkbox-btn::before {
+    position: absolute;
+    inset: -10px;
+    content: "";
+  }
+
+  .ticket-markdown .md-checkbox-btn {
+    position: relative;
+    width: 20px;
+    height: 20px;
+  }
+
+  .ticket-markdown .md-checkbox-btn::before {
+    inset: -5px -10px;
+  }
+
+  .ticket-markdown li:has(> .md-checkbox-btn) {
+    padding-block: 3px;
+  }
+
+  :is(.tickets-main, .ticket-dialog) :is(.ghost-button, .primary-button).is-compact {
+    min-height: 36px;
+  }
+
+  :is(.ticket-card-title, .backlog-title, .board-backlog-title) {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+
+  .tickets-main input:placeholder-shown,
+  .ticket-dialog input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
+  .ticket-scope-menu {
+    min-width: 0;
+  }
+
+  /* The search takes the project menu's place while typing. */
+  .tickets-main:has(> #tickets-filters-region .tickets-search input:focus) .ticket-scope {
+    display: none;
+  }
+
+  .tickets-filters > .tickets-search:has(input:focus) {
+    grid-column: 1 / 3;
+  }
+
+  /* Saved filters: one row that scrolls sideways. */
+  .tickets-saved-filters-bar {
+    flex-wrap: nowrap;
+    margin: 0 -16px;
+    padding: 2px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tickets-saved-filters-bar > * {
+    flex: none;
+  }
+
+  .tickets-saved-filter-chip {
+    min-height: 36px;
+  }
+
+  .ticket-filter-manage-list li {
+    flex-wrap: wrap;
+  }
+
+  .ticket-filter-rename-form {
+    flex: 1 1 100%;
+  }
+
+  .ticket-filter-manage-list .ticket-template-actions {
+    margin-left: auto;
+  }
+
+  /* The path stays in one line; a long epic gives way first. */
+  .tickets-crumbs {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .tickets-crumbs > a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tickets-crumbs > a:nth-of-type(3) {
+    flex-shrink: 1000;
+  }
+
+  .tickets-crumbs > span {
+    flex: none;
+  }
+
+  .ticket-page-title h1.ticket-inline-display {
+    margin: -4px 0 -4px -7px;
+  }
+
+  .ticket-activity > .ticket-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ticket-activity > .ticket-tabs a {
+    flex: none;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  /* The total also stands in the tab's content. */
+  .ticket-activity [data-activity-tab="time"] > small {
+    display: none;
+  }
+
+  /* Reactions, quoting and editing share one row below a comment. */
+  .ticket-comment-reactions {
+    position: relative; /* The picker opens from the row's start, so it always fits. */
+    display: inline-flex;
+    margin-right: 6px;
+  }
+
+  .ticket-reaction-picker {
+    position: static;
+  }
+
+  .ticket-reaction-chip,
+  .ticket-reaction-add {
+    min-height: 36px;
+    padding-inline: 12px;
+  }
+
+  .ticket-reaction-popover {
+    gap: 0;
+  }
+
+  .ticket-reaction-option {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ticket-comment-manage:not([open]) {
+    display: inline-block;
+    margin: 0 0 0 6px;
+  }
+
+  .ticket-comment-manage > summary {
+    min-height: 36px;
+  }
+
+  /* Writing: every tool in one row, and a description that leaves the next fields in view. */
+  .md-tools {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+
+  .md-field .md-toolbar button {
+    min-height: 36px;
+  }
+
+  .md-tool {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .ticket-dialog #id_new_description {
+    height: 128px;
+  }
+
+  /* The buttons of a long dialog stay in reach. */
+  .ticket-dialog-panel {
+    padding-inline: 16px;
+  }
+
+  .ticket-dialog:not(#project-edit) .ticket-dialog-foot {
+    position: sticky;
+    z-index: 3;
+    bottom: 0;
+    margin: 0 -16px -20px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--yf-line);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--surface-panel-solid);
+  }
+
+  .backlog-group-head :is(h2, h3) {
+    flex: 1 1 60%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ticket-lane > summary strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ticket-lane > summary .ticket-muted {
+    flex: none;
+    margin-left: auto;
+  }
+
+  /* Project pages */
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :is(.release-notes-actions, .release-actions) {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .release-notes-actions > .ghost-button,
+  .release-actions > form,
+  .release-actions > form > .ghost-button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .release-actions {
+    position: relative;
+    flex-wrap: wrap;
+  }
+
+  .release-menu {
+    position: static;
+  }
+
+  .release-actions > form {
+    display: flex;
+    padding: 0;
+  }
+
+  .tickets-project-card-links a {
+    flex: 1;
+    padding-block: 9px;
+    text-align: center;
+  }
+
+  .project-component {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--yf-line);
+  }
+
+  .project-component-form {
+    flex-basis: 100%;
+  }
+
+  .project-component-form > .yf-input {
+    flex-basis: 100%;
+  }
+
+  .project-component-form .yf-select-wrap,
+  .project-component-form > select {
+    flex: 1 1 0;
+  }
+
+  .project-component-count {
+    margin-right: auto;
+  }
+
+  /* The chart is drawn at half its size here, so its labels are twice as large. */
+  .burndown-axis {
+    font-size: 20px;
+  }
+
+  /* Out of the way while typing. */
+  .tickets-shell:has(:is(input[type="text"], input[type="search"], textarea):focus)
+    :is(.ticket-comment-fab, .tickets-head-actions > .primary-button[commandfor="ticket-create"]) {
+    display: none;
+  }
+}
+
 @media (max-width: 380px) {
   .ticket-scope {
-    max-width: 36vw;
+    max-width: 40vw;
+  }
+
+  .ticket-scope-menu > .ticket-scope-chip.is-menu {
+    padding-inline: 9px;
+  }
+
+  .ticket-link-label {
+    flex-basis: 100%;
+  }
+
+  .ticket-stepper button {
+    letter-spacing: -0.03em;
   }
 
   .ticket-column-jump {
