@@ -178,7 +178,7 @@
         </header>
         {% if item.sprint.goal %}<p class="sprint-goal">{{ item.sprint.goal }}</p>{% endif %}
         {% if item.cards %}
-        <div class="backlog-scroll">
+        <div class="backlog-scroll{% if item.done and not backlog.is_filtered %} has-folded-done{% endif %}">
             <table class="backlog-table is-draggable">
                 <thead>
                     <tr>
@@ -219,6 +219,10 @@
                 </tbody>
             </table>
         </div>
+        {% if item.done and not backlog.is_filtered %}
+        {# Phones fold a sprint's done tickets, so the backlog below stays within reach. #}
+        <button class="ghost-button ticket-fold-more" type="button" data-tickets-fold="sprint-done" aria-expanded="false"><span class="is-closed-label">{{ item.done }} erledigte{{ item.done|pluralize:"s," }} anzeigen</span><span class="is-open-label">Erledigte ausblenden</span></button>
+        {% endif %}
         {% else %}
         <p class="sprint-drop-empty">Tickets aus dem Backlog hierher ziehen, um diesen Sprint zu füllen.</p>
         {% endif %}

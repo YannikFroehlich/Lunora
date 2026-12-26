@@ -4815,26 +4815,6 @@ a.tickets-project-card-head {
   }
 }
 
-@media (max-width: 720px) {
-  /* One column per screen width that snaps into place, so the next column peeks in at the edge. */
-  .ticket-board-scroll {
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 2px;
-  }
-
-  .ticket-board {
-    min-width: 0;
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: min(82vw, 300px);
-  }
-
-  .ticket-board > .ticket-column {
-    min-height: 320px;
-    scroll-snap-align: start;
-  }
-}
-
 @media (max-width: 560px) {
   .ticket-page-title h1 {
     font-size: var(--text-xl);
@@ -4957,8 +4937,12 @@ a.tickets-project-card-head {
   border-radius: var(--radius-xs);
 }
 
-/* Phones and tablets (LUNORA-39): column chips above the board. */
-.ticket-column-jump {
+/* Only phones show these; their styles are in the last section. */
+.ticket-column-jump,
+.ticket-column-empty,
+.ticket-fold-more,
+.ticket-card-menu-title,
+.ticket-comment-fab {
   display: none;
 }
 
@@ -4981,54 +4965,6 @@ a.tickets-project-card-head {
   .ticket-board .ticket-card-meta,
   .ticket-board .ticket-done-tools {
     flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 720px) {
-  .ticket-column-jump {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 10px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .ticket-column-jump button {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--yf-line-2);
-    border-radius: var(--radius-pill);
-    background: var(--surface-panel);
-    backdrop-filter: blur(12px);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--color-text);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .ticket-column-jump button small {
-    color: var(--color-muted);
-  }
-
-  .ticket-column-jump button[aria-current] {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-  }
-
-  .ticket-column-jump button[aria-current] small {
-    color: inherit;
-  }
-
-  /* Each column nearly as wide as the screen, so long titles keep to two or three lines. */
-  .ticket-board {
-    grid-auto-columns: calc(100vw - 56px);
   }
 }
 
@@ -6185,10 +6121,6 @@ a.tickets-project-card-head {
 }
 
 @media (max-width: 720px) {
-  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) > i {
-    display: none;
-  }
-
   .tickets-head-row {
     gap: 4px 8px;
   }
@@ -6629,4 +6561,516 @@ tr[data-backlog-row].is-drawer-active {
 .ticket-docs-add select {
   flex: 1;
   min-width: 0;
+}
+
+/* Phones: the ticket area works like an app. The views are a tab bar at the bottom edge, creating (or
+   commenting) is a floating button above it, and the board shows one column at a time below tabs that
+   stay on top while scrolling. tickets.js sizes the board to that column and keeps the tab in
+   <html data-board-tab>. */
+@media (max-width: 720px) {
+  .tickets-shell {
+    --tickets-bar: calc(58px + env(safe-area-inset-bottom));
+  }
+
+  .tickets-sidebar {
+    position: fixed;
+    z-index: 25;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    background: var(--surface-panel-solid);
+  }
+
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 49px;
+    padding: 4px 2px;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    color: var(--color-muted);
+  }
+
+  .tickets-sidebar > .tickets-nav-group > :is(a, .tickets-sheet-toggle) > i {
+    width: auto;
+    font-size: 18px;
+  }
+
+  .tickets-sidebar > .tickets-nav-group > [aria-current="page"],
+  .tickets-sidebar:has(#tickets-nav-more [aria-current="page"]) .tickets-sheet-toggle {
+    color: var(--color-text);
+  }
+
+  /* The bar and the floating button never cover the end of the page. */
+  .yf-page:has(.tickets-sidebar) .site-footer {
+    margin-bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+
+  .yf-page:has(.tickets-sidebar) .flash-stack {
+    bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+
+  .tickets-head-actions > .primary-button[commandfor="ticket-create"],
+  .ticket-comment-fab:not([hidden]) {
+    position: fixed;
+    z-index: 24;
+    right: 16px;
+    bottom: calc(var(--tickets-bar) + 14px);
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 18px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 28%);
+    font-size: 20px;
+  }
+
+  .ticket-create-label,
+  .tickets-filters-toggle > span,
+  .ticket-watch-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Projects, search and filter share one row. */
+  .tickets-main:has(> #tickets-filters-region) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px 8px;
+  }
+
+  .tickets-main:has(> #tickets-filters-region) > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .tickets-main > :is(.tickets-head, #board-sprint-bar, .ticket-tabs),
+  #tickets-filters-region > .tickets-saved-filters-bar {
+    order: -2;
+  }
+
+  #tickets-filters-region > .tickets-saved-filters-bar {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  /* The project menu, the sprint bar and the tabs say the same. */
+  #board-meta:not(:has(.is-alert)) {
+    display: none;
+  }
+
+  #board-sprint-bar:empty {
+    display: none;
+  }
+
+  #ticket-scope-region > .ticket-scope,
+  #tickets-filters-region > .tickets-filters > * {
+    order: -1;
+  }
+
+  #tickets-filters-region > .tickets-filters {
+    display: contents;
+  }
+
+  .ticket-scope {
+    grid-column: 1;
+    min-width: 0;
+    max-width: 44vw;
+  }
+
+  .ticket-scope-chip.is-menu {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    border-radius: var(--radius-sm);
+  }
+
+  .tickets-filters > .tickets-search {
+    grid-column: 2;
+    height: 40px;
+  }
+
+  .tickets-filters > .tickets-search input {
+    text-overflow: ellipsis;
+  }
+
+  .tickets-main:not(:has(.ticket-scope)) .tickets-filters > .tickets-search {
+    grid-column: 1 / 3;
+  }
+
+  .tickets-filters > .tickets-filters-toggle {
+    grid-column: 3;
+    min-width: 44px;
+    min-height: 40px;
+    justify-content: center;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+  }
+
+  .tickets-filters-more {
+    grid-column: 1 / -1;
+  }
+
+  /* Status tabs: all of them fit next to each other, count on top. */
+  .ticket-column-jump {
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin-inline: -16px;
+    padding: 4px 8px 0;
+    border-bottom: 1px solid var(--yf-line);
+    background: var(--bg-base);
+  }
+
+  .ticket-column-jump button {
+    position: relative;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 1px;
+    min-height: 50px;
+    padding: 6px 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .ticket-column-jump button > :is(.ticket-status-dot, i) {
+    display: none;
+  }
+
+  .ticket-column-jump button small {
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-md);
+    font-weight: 700;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ticket-column-jump button::after {
+    position: absolute;
+    right: 8px;
+    bottom: -1px;
+    left: 8px;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: transparent;
+    content: "";
+  }
+
+  .ticket-column-jump button[aria-current] {
+    color: var(--color-text);
+  }
+
+  .ticket-column-jump button[aria-current]::after {
+    background: var(--color-text);
+  }
+
+  /* One column per swipe, straight on the page instead of in a box. */
+  .ticket-board-scroll {
+    position: relative; /* Keeps the visually hidden texts of the other columns inside. */
+    overflow: auto hidden;
+    margin-inline: -16px;
+    padding: 0;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .ticket-board-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ticket-board {
+    grid-template-columns: none;
+    grid-auto-columns: 100%;
+    grid-auto-flow: column;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .ticket-board > .ticket-column,
+  .ticket-board > .ticket-column.is-done {
+    min-height: 46dvh;
+    padding: 2px 16px 8px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  /* The tab above names the column. */
+  .ticket-board > .ticket-column > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ticket-column-empty {
+    display: block;
+    margin: 0;
+    padding: 32px 12px 20px;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  .ticket-column-add > summary {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border: 1px dashed var(--yf-line-2);
+    border-radius: var(--radius-sm);
+  }
+
+  .ticket-column-add[open] > summary {
+    margin-bottom: 8px;
+  }
+
+  /* Also in the card's menu. */
+  .ticket-card-archive {
+    display: none;
+  }
+
+  .ticket-fold-more {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .ticket-fold-more[aria-expanded="false"] > .is-open-label,
+  .ticket-fold-more[aria-expanded="true"] > .is-closed-label {
+    display: none;
+  }
+
+  html:not([data-tickets-open~="done"])
+    :is(.ticket-column.is-done, .ticket-lane-cell.is-done)
+    .ticket-card:nth-child(n + 11),
+  html:not([data-tickets-open~="sprint-done"]) .has-folded-done tr[data-ticket-done="1"] {
+    display: none !important;
+  }
+
+  /* Grouped by project: the chosen status of every project below each other. */
+  .ticket-lanes {
+    min-width: 0;
+    padding-inline: 16px;
+  }
+
+  .ticket-lane-heads {
+    display: none;
+  }
+
+  .ticket-lane-cells {
+    display: block;
+  }
+
+  .ticket-lane-cell {
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .ticket-lane-cell .ticket-column-empty {
+    padding: 10px 0;
+  }
+
+  html:is([data-board-tab="open"], :not([data-board-tab])) .ticket-lane-cell:not([data-ticket-column="open"]),
+  html[data-board-tab="in_progress"] .ticket-lane-cell:not([data-ticket-column="in_progress"]),
+  html[data-board-tab="in_review"] .ticket-lane-cell:not([data-ticket-column="in_review"]),
+  html[data-board-tab="in_test"] .ticket-lane-cell:not([data-ticket-column="in_test"]),
+  html[data-board-tab="done"] .ticket-lane-cell:not([data-ticket-column="done"]),
+  html[data-board-tab="backlog"] .ticket-board-scroll,
+  html[data-board-tab]:not([data-board-tab="backlog"]) #board-backlog-region {
+    display: none;
+  }
+
+  /* The backlog tab: the drawer without its frame, two lines per ticket. */
+  html[data-board-tab="backlog"] .board-backlog {
+    min-height: 46dvh;
+    margin: 0;
+    border: 0;
+    background: none;
+  }
+
+  html[data-board-tab="backlog"] .board-backlog > summary {
+    display: none;
+  }
+
+  .board-backlog-search {
+    width: auto;
+    height: 40px;
+    margin: 0 0 10px;
+  }
+
+  html[data-board-tab="backlog"] :is(.board-backlog-list, .board-backlog-empty) {
+    padding-inline: 0;
+  }
+
+  .board-backlog-item {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    background: var(--surface-panel-solid);
+  }
+
+  .board-backlog-item > .ticket-drag-grip,
+  .backlog-key > .ticket-drag-grip {
+    display: none;
+  }
+
+  .board-backlog-title {
+    order: -1;
+    flex: 1 1 100%;
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .board-backlog-item > form {
+    margin-left: auto;
+  }
+
+  /* A card's menu opens as a sheet; a tap on the dimmed page hits its summary and closes it. */
+  .ticket-card-menu > summary {
+    width: 40px;
+    height: 40px;
+    margin: -5px -5px 0 0;
+  }
+
+  .ticket-card-menu[open] > summary::before {
+    position: fixed;
+    z-index: 49;
+    inset: 0;
+    background: rgb(0 0 0 / 40%);
+    content: "";
+  }
+
+  .ticket-card-menu[open] > .ticket-card-menu-list {
+    position: fixed;
+    z-index: 50;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 80dvh;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .ticket-card-menu > .ticket-card-menu-list button {
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 12px;
+    font-size: var(--text-md);
+  }
+
+  .ticket-card-menu-title {
+    display: block;
+    flex: none;
+    margin: 0 0 6px;
+    padding: 4px 12px 10px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--yf-line);
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-main:has(.ticket-card-menu[open]) {
+    z-index: 21;
+  }
+
+  /* Selected backlog rows: their actions float above the tab bar in one row that scrolls sideways. */
+  .ticket-bulk {
+    position: fixed;
+    z-index: 26;
+    top: auto;
+    right: 8px;
+    bottom: calc(var(--tickets-bar) + 8px);
+    left: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .ticket-bulk > * {
+    flex: none;
+  }
+
+  .ticket-bulk [data-bulk-clear] {
+    order: -1;
+  }
+
+  .tickets-main:has(.ticket-bulk.is-active) .tickets-head-actions > .primary-button[commandfor="ticket-create"] {
+    display: none;
+  }
+
+  /* The ticket page's actions stay in one row. */
+  .ticket-page-head .tickets-head-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .ticket-page-head .tickets-head-actions #ticket-edit-open {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* The four kinds next to each other, icon on top. */
+  .ticket-type-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ticket-type-option {
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+  }
+}
+
+@media (max-width: 380px) {
+  .ticket-scope {
+    max-width: 36vw;
+  }
+
+  .ticket-column-jump {
+    padding-inline: 2px;
+  }
+
+  .ticket-column-jump button {
+    letter-spacing: -0.03em;
+  }
 }
