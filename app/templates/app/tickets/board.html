@@ -75,14 +75,14 @@
 {% if board.active_sprint %}
 {% include "app/tickets/partials/filters.html" with filters=board.filters is_filtered=board.is_filtered label="Board" hint="Ziehen zwischen Spalten oder aus dem Backlog ändert Status & Sprint" %}
 
-{% if not grouped %}
-{# Phones: the board shows one column per swipe, these jump straight to one (tickets.js). #}
+{% comment %}Phones: tabs that stay on top while scrolling. The board shows one column at a time (swipe or tab), the
+last tab shows the backlog drawer in its place (tickets.js keeps the tab in <html data-board-tab>).{% endcomment %}
 <nav class="ticket-column-jump" id="board-column-jump" aria-label="Spalte zeigen" data-soft-region>
     {% for column in board.columns %}
-    <button type="button" data-column-jump="{{ column.status }}" aria-controls="column-{{ column.status }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span>{{ column.name }} <small{% if column.wip_exceeded %} class="is-wip-exceeded"{% endif %}>{{ column.cards|length }}{% if column.wip_limit %} / {{ column.wip_limit }}{% endif %}</small></button>
+    <button type="button" data-column-jump="{{ column.status }}" aria-controls="column-{{ column.status }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="ticket-status-dot is-{{ column.status }}" aria-hidden="true"></span><span>{{ column.name }}</span> <small{% if column.wip_exceeded %} class="is-wip-exceeded"{% endif %}>{{ column.cards|length }}{% if column.wip_limit %} / {{ column.wip_limit }}{% endif %}</small></button>
     {% endfor %}
+    <button type="button" data-column-jump="backlog" aria-controls="board-backlog-drawer"><i class="fa-solid fa-list" aria-hidden="true"></i><span>Backlog</span> <small>{{ board.backlog_total }}</small></button>
 </nav>
-{% endif %}
 <div class="ticket-board-scroll">
     {% if grouped %}
     <div class="ticket-lanes" id="ticket-board" data-soft-region data-ticket-board data-active-sprint="{{ board.active_sprint.pk }}">
@@ -124,6 +124,11 @@
                     <ol class="ticket-cards" id="board-cards-{{ lane.project.key }}-{{ cell.status }}">
                         {% for card in cell.cards %}{% include "app/tickets/partials/board_card.html" with show_project=False %}{% endfor %}
                     </ol>
+                    {% if cell.status == "done" and cell.cards|length > 10 %}
+                    <button class="ghost-button ticket-fold-more" type="button" data-tickets-fold="done" aria-expanded="false" aria-controls="board-cards-{{ lane.project.key }}-done"><span class="is-closed-label">Alle {{ cell.cards|length }} erledigten anzeigen</span><span class="is-open-label">Weniger anzeigen</span></button>
+                    {% elif cell.status != "done" and not cell.cards %}
+                    <p class="ticket-column-empty">Keine Tickets in „{{ cell.name }}“</p>
+                    {% endif %}
                     {% if cell.status != "done" and lane.project.owner_id == request.user.pk %}
                     {% with lane_place=lane.project.name|add:": "|add:cell.name %}{% include "app/tickets/partials/column_add.html" with status=cell.status projects=lane.own place=lane_place %}{% endwith %}
                     {% endif %}
@@ -162,6 +167,12 @@
             <ol class="ticket-cards" id="board-cards-{{ column.status }}">
                 {% for card in column.cards %}{% include "app/tickets/partials/board_card.html" with show_project=show_project %}{% endfor %}
             </ol>
+            {% if column.status == "done" and column.cards|length > 10 %}
+            {# Phones list the latest ten first (CSS), or this column makes the page endless. #}
+            <button class="ghost-button ticket-fold-more" type="button" data-tickets-fold="done" aria-expanded="false" aria-controls="board-cards-done"><span class="is-closed-label">Alle {{ column.cards|length }} erledigten anzeigen</span><span class="is-open-label">Weniger anzeigen</span></button>
+            {% elif column.status != "done" and not column.cards %}
+            <p class="ticket-column-empty">Keine Tickets in „{{ column.name }}“</p>
+            {% endif %}
             {% if column.status == "done" and not column.cards %}
             <p class="ticket-done-hint">Fertige Tickets erscheinen hier und lassen sich einzeln oder gesammelt archivieren.</p>
             {% if board.archived_count %}<a class="ghost-button is-compact" href="{% url 'tickets_archive' %}{% if scope_chips.query %}?{{ scope_chips.query }}{% endif %}"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archiv ansehen ({{ board.archived_count }})</a>{% endif %}

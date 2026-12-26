@@ -1226,6 +1226,31 @@ class OneBoardTests(TestCase):
         response = self.client.get("/tickets/?kind=epic&q=nichts")
         self.assertContains(response, "Kein Backlog-Ticket passt zu den Filtern.")
 
+    def test_phone_tabs_cover_the_backlog_and_long_done_columns_fold(self):
+        # Phones show one column per tab; the last tab is the backlog, grouped or not.
+        for url in ("/tickets/", "/tickets/?group=project"):
+            response = self.client.get(url)
+            for tab in ("open", "in_progress", "in_review", "in_test", "done", "backlog"):
+                self.assertContains(response, f'data-column-jump="{tab}"', count=1)
+            self.assertNotContains(response, 'data-tickets-fold="done"')
+        now = timezone.now()
+        for number in range(11):
+            Task.objects.create(
+                user=self.user,
+                title=f"Erledigt {number}",
+                task_list=self.lunora,
+                sprint=self.sprint,
+                is_done=True,
+                completed_at=now,
+            )
+        for url in ("/tickets/", "/tickets/?group=project"):
+            self.assertContains(self.client.get(url), 'data-tickets-fold="done"', count=1)
+        # The backlog page folds a sprint's done tickets, but never the hits of a filter.
+        self.assertContains(self.client.get("/tickets/backlog/"), 'data-tickets-fold="sprint-done"')
+        self.assertNotContains(
+            self.client.get("/tickets/backlog/?q=Erledigt"), 'data-tickets-fold="sprint-done"'
+        )
+
     def test_a_long_backlog_drawer_comes_in_pages(self):
         # LUNORA-93: the board renders the first page in board order, the rest is fetched by offset.
         for number in range(BACKLOG_PAGE_SIZE + 5):
