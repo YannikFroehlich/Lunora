@@ -16,7 +16,7 @@
         <div>
             <span class="eyebrow"><i class="fa-solid fa-umbrella-beach" aria-hidden="true"></i> Urlaubsplaner</span>
             <h1>{{ selected_year }}</h1>
-            <p>Urlaubstage, Feiertage und Jahresauslastung getrennt pro Benutzer verwalten.</p>
+            <p class="page-hero-lead">Urlaubstage, Feiertage und Jahresauslastung getrennt pro Benutzer verwalten.</p>
         </div>
         <nav class="year-switcher" aria-label="Jahr wechseln">
             <a class="icon-button" href="{% url 'vacation_planner' %}?year={{ prev_year }}&month={{ selected_month }}" aria-label="Vorheriges Jahr">
@@ -86,6 +86,8 @@
     </section>
 
     <div class="planner-grid">
+        <div class="phone-sheet" id="vacation-add" popover>
+        {% include "app/partials/phone_sheet_head.html" with sheet="vacation-add" title="Zeitraum eintragen" %}
         <section class="glass-panel vacation-editor" id="vacation-period-editor" data-vacation-period-panel>
             <div class="panel-title">
                 <i class="fa-solid fa-plane-departure" aria-hidden="true"></i>
@@ -124,6 +126,8 @@
                 </button>
             </form>
         </section>
+        </div>
+        {% include "app/partials/phone_fab.html" with sheet="vacation-add" label="Zeitraum eintragen" %}
 
         <section class="glass-panel vacation-list-panel">
             <div class="panel-title">
@@ -221,7 +225,7 @@
                 <a class="icon-button" href="{% url 'vacation_planner' %}?year={{ calendar_model.next_month.year }}&month={{ calendar_model.next_month.month }}#vacation-calendar" data-calendar-nav aria-label="Nächster Monat"><i class="fa-solid fa-chevron-right"></i></a>
             </nav>
         </div>
-        <p class="calendar-hint">Rechtsklick auf einen Tag (am Handy antippen) oder mit gedrückter Maustaste über mehrere Tage ziehen, um Urlaube und Feiertage direkt hier anzulegen oder zu bearbeiten.</p>
+        <p class="calendar-hint"><span class="not-on-phones">Rechtsklick auf einen Tag (am Handy antippen) oder mit gedrückter Maustaste über mehrere Tage ziehen, um Urlaube und Feiertage direkt hier anzulegen oder zu bearbeiten.</span><span class="only-on-phones">Tippe auf einen Tag, um Urlaub oder einen Feiertag einzutragen oder zu ändern.</span></p>
         <div class="calendar-body">
             <div class="calendar-month-stats">
                 <div class="month-stat">

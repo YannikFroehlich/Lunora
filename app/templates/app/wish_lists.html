@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Wunschlisten</h1>
-            <p>Produktlinks aus Onlineshops sammeln, Preise im Blick behalten und sehen, was eine Liste insgesamt kostet.</p>
+            <p class="page-hero-lead">Produktlinks aus Onlineshops sammeln, Preise im Blick behalten und sehen, was eine Liste insgesamt kostet.</p>
         </div>
         <i class="fa-solid fa-gift hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="wish-list-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="wish-list-add" title="Neue Wunschliste" %}
     <section class="glass-panel uml-create-panel">
         <form class="vocab-create-form wish-create-form" method="post">
             {% csrf_token %}
@@ -30,6 +32,8 @@
             {% if form.errors %}<ul class="errorlist">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for error in form.title.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="wish-list-add" label="Neue Wunschliste" %}
 
     {% if lists %}
     <ul class="uml-diagram-list">

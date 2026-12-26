@@ -3997,6 +3997,8 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 
 .bookmark-card-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
   min-width: 0;
   gap: 6px;
 }
@@ -4020,6 +4022,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 
 .bookmark-card-description {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--color-text);
   font-size: var(--text-sm);
   line-height: 1.45;

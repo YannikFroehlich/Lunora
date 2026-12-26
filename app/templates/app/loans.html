@@ -23,6 +23,8 @@
 
     <datalist id="loan-person-names">{% for name in person_names %}<option value="{{ name }}">{% endfor %}</datalist>
 
+    <div class="phone-sheet" id="loan-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="loan-add" title="Neuer Eintrag" %}
     <details class="glass-panel wish-list-settings disclosure"{% if form_errors or new_values.person or not loan_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</summary>
         <form class="contract-form" method="post">
@@ -33,6 +35,8 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Eintragen</button>
         </form>
     </details>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="loan-add" label="Neuer Eintrag" %}
 
     {% if loan_total %}
     <form class="glass-panel bookmark-search" method="get" role="search">

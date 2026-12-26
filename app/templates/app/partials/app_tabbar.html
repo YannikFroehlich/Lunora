@@ -1,0 +1,51 @@
+{% comment %}Phones only (phone.css): the main areas as a tab bar at the bottom edge, everything else in the sheet
+behind "Mehr". The ticket area shows its own bar instead, whose first entry opens the same sheet.{% endcomment %}
+<nav class="app-tabbar" aria-label="Bereiche">
+    <a href="{% url 'home' %}"{% if active_page == 'home' %} aria-current="page"{% endif %}><i class="fa-solid fa-house" aria-hidden="true"></i><span>Start</span></a>
+    <a href="{% url 'calendar' %}"{% if active_page == 'calendar' %} aria-current="page"{% endif %}><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Kalender</span></a>
+    {% if feature_flags.tasks %}
+    <a href="{% url 'tickets_home' %}"{% if active_page == 'tasks' %} aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Tickets</span></a>
+    {% endif %}
+    {% if feature_flags.notes %}
+    <a href="{% url 'notes' %}"{% if active_page == 'notes' and not doc_page %} aria-current="page"{% endif %}><i class="fa-regular fa-note-sticky" aria-hidden="true"></i><span>Notizen</span></a>
+    {% endif %}
+    <button type="button" popovertarget="app-areas"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span>Mehr</span></button>
+</nav>
+<div class="app-areas" id="app-areas" popover>
+    <nav class="app-areas__grid" aria-label="Alle Bereiche">
+        <a href="{% url 'home' %}"{% if active_page == 'home' %} aria-current="page"{% endif %}><i class="fa-solid fa-house" aria-hidden="true"></i><span>Start</span></a>
+        <a href="{% url 'calendar' %}"{% if active_page == 'calendar' %} aria-current="page"{% endif %}><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Kalender</span></a>
+        {% if feature_flags.tasks %}
+        <a href="{% url 'tickets_home' %}"{% if active_page == 'tasks' %} aria-current="page"{% endif %}><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Tickets</span></a>
+        {% endif %}
+        {% if feature_flags.notes %}
+        <a href="{% url 'notes' %}"{% if active_page == 'notes' and not doc_page %} aria-current="page"{% endif %}><i class="fa-regular fa-note-sticky" aria-hidden="true"></i><span>Notizen</span></a>
+        {% endif %}
+        {% if feature_flags.messages %}
+        <a href="{% url 'messages' %}"{% if active_page == 'messages' %} aria-current="page"{% endif %}><i class="fa-regular fa-comments" aria-hidden="true"></i><span>Nachrichten</span></a>
+        {% endif %}
+        {% if feature_flags.docs %}
+        <a href="{% url 'docs_home' %}"{% if active_page == 'docs' or doc_page %} aria-current="page"{% endif %}><i class="fa-solid fa-book" aria-hidden="true"></i><span>Doku</span></a>
+        {% endif %}
+        {% if feature_flags.tools %}
+        <a href="{% url 'tools' %}"{% if active_page == 'tools' %} aria-current="page"{% endif %}><i class="fa-solid fa-toolbox" aria-hidden="true"></i><span>Tools</span></a>
+        {% endif %}
+        {% if feature_flags.weather %}
+        <a href="{% url 'weather' %}"{% if active_page == 'weather' %} aria-current="page"{% endif %}><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i><span>Wetter</span></a>
+        {% endif %}
+        <a href="{% url 'week' %}"{% if active_page == 'week' %} aria-current="page"{% endif %}><i class="fa-solid fa-calendar-week" aria-hidden="true"></i><span>Woche</span></a>
+        {% if feature_flags.ai_chat %}
+        <a href="{% url 'ai_chat' %}"{% if active_page == 'ai_chat' %} aria-current="page"{% endif %}><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>KI-Chat</span></a>
+        {% endif %}
+        <a href="{% url 'global_search' %}"{% if active_page == 'search' %} aria-current="page"{% endif %}><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Suche</span></a>
+        <a href="{% url 'settings' %}"{% if active_page == 'settings' %} aria-current="page"{% endif %}><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Einstellungen</span></a>
+    </nav>
+    <div class="app-areas__foot">
+        <a href="https://my.yfserver.de">Alle Apps</a>
+        <a href="https://yfserver.de/impressum/">Impressum</a>
+        <a href="{% url 'contact_form' %}">Kontakt</a>
+        <a href="{% url 'privacy' %}">Datenschutz</a>
+        {% if analytics_id %}<button type="button" data-yf-consent>Cookies</button>{% endif %}
+        <button type="button" class="yf-icon-btn" data-yf-theme></button>
+    </div>
+</div>

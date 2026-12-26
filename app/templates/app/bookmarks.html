@@ -19,6 +19,8 @@
     </header>
 
     <div class="soft-contents" id="bookmarks-content" data-soft-region>
+    <div class="phone-sheet" id="bookmark-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="bookmark-add" title="Neues Lesezeichen" %}
     <details class="glass-panel wish-list-settings disclosure"{% if not bookmark_total %} open{% endif %}>
         <summary><i class="fa-solid fa-plus" aria-hidden="true"></i> Lesezeichen hinzufügen</summary>
         <form class="bookmark-form" method="post">
@@ -31,6 +33,8 @@
             <p class="bookmark-hint">Titel und Beschreibung liest Lunora von der Seite selbst, wenn du den Namen leer lässt.</p>
         </form>
     </details>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="bookmark-add" label="Neues Lesezeichen" %}
 
     <details class="glass-panel wish-list-settings disclosure">
         <summary><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importieren und exportieren</summary>

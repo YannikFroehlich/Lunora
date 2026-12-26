@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Geteilte Ausgaben</h1>
-            <p>Für WG, Urlaub oder Ausflug: eintragen, wer was bezahlt hat, und am Ende fair ausgleichen.</p>
+            <p class="page-hero-lead">Für WG, Urlaub oder Ausflug: eintragen, wer was bezahlt hat, und am Ende fair ausgleichen.</p>
         </div>
         <i class="fa-solid fa-scale-balanced hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="expense-group-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="expense-group-add" title="Neue Gruppe" %}
     <section class="glass-panel uml-create-panel">
         <form class="vocab-create-form" method="post">
             {% csrf_token %}
@@ -30,6 +32,8 @@
             {% if name_error %}<ul class="errorlist"><li>{{ name_error }}</li></ul>{% endif %}
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="expense-group-add" label="Neue Gruppe" %}
 
     {% if groups %}
     <ul class="uml-diagram-list">

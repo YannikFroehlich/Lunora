@@ -11,6 +11,7 @@
   "css/notes.css": "dist/css/notes.min.css",
   "css/notifications.css": "dist/css/notifications.min.css",
   "css/offline.css": "dist/css/offline.min.css",
+  "css/phone.css": "dist/css/phone.min.css",
   "css/poker.css": "dist/css/poker.min.css",
   "css/search.css": "dist/css/search.min.css",
   "css/settings.css": "dist/css/settings.min.css",

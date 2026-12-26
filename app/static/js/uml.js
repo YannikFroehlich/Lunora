@@ -830,7 +830,8 @@
       selection = new Set([id]);
     });
     const nameField = kind === "note" ? fields.text : fields.name;
-    nameField.focus();
+    // Phones keep the diagram in view: its fields peek out below it.
+    nameField.focus({ preventScroll: window.matchMedia("(max-width: 720px)").matches });
     nameField.select();
   }
 

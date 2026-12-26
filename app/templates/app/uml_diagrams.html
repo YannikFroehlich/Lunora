@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>UML-Klassendiagramme</h1>
-            <p>Klassen, Interfaces, Enums und ihre Beziehungen modellieren.</p>
+            <p class="page-hero-lead">Klassen, Interfaces, Enums und ihre Beziehungen modellieren.</p>
         </div>
         <i class="fa-solid fa-diagram-project hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="uml-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="uml-add" title="Neues Diagramm" %}
     <section class="glass-panel uml-create-panel">
         <form class="uml-create-form" method="post">
             {% csrf_token %}
@@ -30,6 +32,8 @@
             <button class="primary-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neues Diagramm</button>
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="uml-add" label="Neues Diagramm" %}
 
     {% if diagrams %}
     <ul class="uml-diagram-list">

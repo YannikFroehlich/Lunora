@@ -826,6 +826,8 @@ initCommandPalette();
 // The magnifier in the header unfolds a search field in place; while typing, the best hits of
 // every area (the command palette's /search/quick/) appear underneath like search suggestions.
 // Enter opens the highlighted hit or, with none picked, the full search for the typed text.
+const phoneScreen = window.matchMedia("(max-width: 720px)");
+
 function initHeaderSearch() {
   const root = document.querySelector("[data-header-search]");
   if (!root) return;
@@ -998,7 +1000,8 @@ function initHeaderSearch() {
   document.addEventListener("pointerdown", (event) => {
     if (root.contains(event.target)) return;
     showList(false);
-    if (!input.value.trim()) close();
+    // On phones the open field covers the header, so it always makes room again.
+    if (!input.value.trim() || phoneScreen.matches) close();
   });
 }
 
@@ -1334,6 +1337,7 @@ async function softSubmit(form, submitter) {
 
   if (response.redirected) {
     form.closest("dialog")?.close();
+    form.closest(".phone-sheet:popover-open")?.hidePopover();
     if (!inRegion) form.reset();
   }
   const freshDocument = new DOMParser().parseFromString(html, "text/html");
@@ -2040,6 +2044,46 @@ function initKeepMenusInView() {
 }
 
 initKeepMenusInView();
+
+// Phone sheets (`.phone-sheet`, phone.css): forms that stand in the page on wider screens and rise from
+// the bottom edge behind a floating button on phones. Opening one unfolds its <details> and puts the
+// cursor into the first field; a form the server sent back with errors comes up again by itself.
+function initPhoneSheets() {
+  // Unfolded before the sheet shows, so its fields can take the focus right away.
+  document.addEventListener(
+    "beforetoggle",
+    (event) => {
+      const sheet = event.target;
+      if (!(sheet instanceof HTMLElement) || !sheet.matches(".phone-sheet") || event.newState !== "open") return;
+      const details = sheet.querySelector(":scope > details");
+      if (details) details.open = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const sheet = event.target;
+      if (!(sheet instanceof HTMLElement) || !sheet.matches(".phone-sheet") || event.newState !== "open") return;
+      sheet
+        .querySelector("form :is(input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), textarea)")
+        ?.focus({ preventScroll: true });
+    },
+    true,
+  );
+  const showErrors = () => {
+    if (!phoneScreen.matches) return;
+    const sheet = document.querySelector(".phone-sheet:has(.errorlist, .form-error)");
+    if (sheet?.showPopover && !sheet.matches(":popover-open")) sheet.showPopover();
+  };
+  showErrors();
+  document.addEventListener("lunora:soft-update", showErrors);
+  phoneScreen.addEventListener("change", () => {
+    if (!phoneScreen.matches) document.querySelector(".phone-sheet:popover-open")?.hidePopover();
+  });
+}
+
+initPhoneSheets();
 
 // Sideways-scrolling rows (`data-scroll-hint`) get `can-scroll-start`/`can-scroll-end` while
 // content lies past that edge, so their CSS can fade the edge as a hint that there is more.

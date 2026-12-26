@@ -13,11 +13,13 @@
         <div>
             <a class="tools-back-link" href="{% url 'tools' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Werkzeuge</a>
             <h1>Retrospektiven</h1>
-            <p>Sammeln, gruppieren, abstimmen, besprechen – mit dem Team, Gäste auch ohne Konto.</p>
+            <p class="page-hero-lead">Sammeln, gruppieren, abstimmen, besprechen – mit dem Team, Gäste auch ohne Konto.</p>
         </div>
         <i class="fa-solid fa-clock-rotate-left hero-branch" aria-hidden="true"></i>
     </header>
 
+    <div class="phone-sheet" id="retro-add" popover>
+    {% include "app/partials/phone_sheet_head.html" with sheet="retro-add" title="Neue Retro" %}
     <section class="glass-panel uml-create-panel">
         <form class="retro-create-form" method="post" data-retro-create-form>
             {% csrf_token %}
@@ -115,6 +117,8 @@
             </div>
         </form>
     </section>
+    </div>
+    {% include "app/partials/phone_fab.html" with sheet="retro-add" label="Neue Retro" %}
 
     {% if has_boards %}
     <nav class="bookmark-tags" aria-label="Retros filtern">
