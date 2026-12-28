@@ -1021,19 +1021,99 @@ a.tool-card:active {
 }
 
 .note-workspace:not(.is-empty) {
+  padding: 0 0 env(safe-area-inset-bottom);
   border: 0;
   border-radius: 0;
 }
 
-/* The sheet of paper is the screen. */
+/* The sheet of paper is the screen: edge to edge, and down to the bottom even in a short note. */
 .note-editor-scroll {
+  display: flex;
+  flex-direction: column;
   padding: 0;
 }
 
+.note-editor-zoom-frame {
+  flex: 1 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .note-editor-page {
+  flex: 1 0 auto;
+  min-height: 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* Headings sized for a sheet of A4 would take three lines here. */
+.note-editor-page .tiptap h1 {
+  font-size: 1.7em;
+}
+
+.note-editor-page .tiptap h2 {
+  font-size: 1.4em;
+}
+
+.note-editor-page .tiptap h3 {
+  font-size: 1.2em;
+}
+
+.note-editor-page .tiptap :is(h1, h2, h3) {
+  line-height: 1.25;
+}
+
+/* A freely placed picture has its place on the A4 sheet; here it stands in the text like the others
+   (startMove in frontend/notes.js leaves it alone then). */
+.note-image-wrapper.is-floating {
+  position: relative;
+  inset: auto !important;
+  margin: 18px auto;
+}
+
+.note-image-wrapper .note-image-layout-menu {
+  display: none;
+}
+
+.note-editor-page :is(.note-attachment, .note-math-inline) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Fill-in fields: flat boxes in the paper's own colors instead of the browser's bevelled ones. */
+.note-editor-page .note-form-field-input {
+  margin-block: 2px;
+  padding: 2px 6px;
+  color: inherit;
+  font-family: inherit;
+  background: rgba(0, 0, 0, 0.08);
+  border: 0;
+  border-bottom: 1px solid #8c8c8c;
+  border-radius: 4px 4px 0 0;
+  appearance: none;
+}
+
+.note-editor-page .note-form-field-input::placeholder {
+  color: #595959;
+}
+
+.note-editor-page .tiptap :is(td, th) {
+  padding-inline: 5px;
+}
+
+/* In a table the field follows its column instead of widening it. */
+.note-editor-page .tiptap :is(td, th) :is(.note-form-field, .note-form-field-input) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* "Name: [ ]  Klasse: [ ]" in one line of the sheet becomes one line per field, so a label never
+   ends up a line above its field (FieldLabels in frontend/notes.js). */
+.note-editor-page .note-field-label::before {
+  content: "\A";
+  white-space: pre;
 }
 
 /* ---------- Weather ---------- */
@@ -1407,10 +1487,11 @@ i.notification-chevron {
 }
 
 .note-workspace .note-document-header {
+  position: relative;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  gap: 6px 4px;
-  padding: calc(8px + env(safe-area-inset-top)) 12px 6px 4px;
+  grid-template-columns: 44px minmax(0, 1fr) auto 44px;
+  gap: 0 4px;
+  padding: calc(8px + env(safe-area-inset-top)) 4px 6px;
 }
 
 .note-workspace .note-title-wrap {
@@ -1423,9 +1504,58 @@ i.notification-chevron {
   margin-left: 8px;
 }
 
+.note-workspace .note-meta-line {
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.note-workspace .note-meta-line > span:not(:last-child)::after {
+  margin-left: 6px;
+}
+
+.note-workspace .note-meta-line > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Only "⋯" stays next to the title. It unfolds every action and the tag field, so the text starts
+   near the top; tags a note already has are always shown. */
 .note-workspace .note-header-actions {
   grid-column: 1 / -1;
-  padding-left: 8px;
+  padding-inline: 8px;
+}
+
+.notes-shell:not(.is-focus-mode) .note-header-actions:not(.is-expanded) > .is-primary-action {
+  display: none;
+}
+
+.note-workspace .note-header-actions.is-expanded {
+  padding-top: 8px;
+}
+
+.note-workspace .note-header-actions .note-actions-more {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+.note-document-header:not(:has(.note-header-actions.is-expanded))
+  .note-tags-line:not(:focus-within):has(input:placeholder-shown) {
+  display: none;
+}
+
+.note-toolbar {
+  min-height: 0;
+  padding-block: 4px;
+  scrollbar-width: none;
+}
+
+.note-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .note-toolbar :is(button, select) {
