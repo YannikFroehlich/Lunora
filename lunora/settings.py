@@ -188,6 +188,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "app.context_processors.appearance_settings",
                 "app.context_processors.system_settings",
+                "app.context_processors.area_navigation",
                 "app.context_processors.analytics",
             ],
         },

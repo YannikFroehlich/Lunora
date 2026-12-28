@@ -23,6 +23,8 @@
         .yf-top-slash { color: var(--yf-line-2); font-size: 18px; }
         .yf-top-app { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -.03em; white-space: nowrap; }
         .yf-top-app img { width: 22px; height: 22px; flex: none; }
+        /* Below the status bar, see --safe-top in base.css (not loaded here). */
+        .yf-auth > .yf-top { margin-top: max(env(safe-area-inset-top, 0px), var(--app-inset-top, 0px)); }
         .passkey { margin-top: 10px; }
         .passkey .yf-btn { margin-top: 0; }
         [data-passkey-status]:empty { display: none; }

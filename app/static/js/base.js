@@ -175,7 +175,8 @@ function updateThemeChoices() {
 
 // Mobile browsers tint their toolbar with theme-color; follow the page background token.
 // A fresh probe element reads it, since <body> may still be mid-transition right after a switch,
-// and a canvas normalizes the color-mix()/color(srgb …) result to plain rgb.
+// and a canvas normalizes the color-mix()/color(srgb …) result to plain rgb. An open note or chat fills
+// a phone's screen, so there the installed web app's status bar takes the color of that surface.
 function syncThemeColorMeta() {
   const meta = document.querySelector("meta[name='theme-color']");
   const context = document.createElement("canvas").getContext("2d");
@@ -194,6 +195,13 @@ function syncThemeColorMeta() {
   if (context.fillStyle === sentinel) return;
 
   context.fillRect(0, 0, 1, 1);
+  const surface = document.querySelector(
+    ".note-workspace:not(.is-empty), .messages-layout:has(.chat-header) > .chat-panel",
+  );
+  if (surface && surface.offsetHeight && surface.getBoundingClientRect().top <= 0) {
+    context.fillStyle = getComputedStyle(surface).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+  }
   const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
   const hex = `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
   meta.setAttribute("content", hex);

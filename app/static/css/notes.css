@@ -4,7 +4,7 @@ body[data-page="notes"] {
 
 .notes-shell {
   max-width: 1760px;
-  height: calc(100dvh - 112px);
+  height: calc(var(--view-height) - 112px);
   min-height: 680px;
   display: grid;
   grid-template-columns: minmax(290px, 370px) minmax(0, 1fr);
@@ -2725,7 +2725,7 @@ body[data-page="notes"] {
 
 @media (max-width: 760px) {
   .notes-shell {
-    height: calc(100dvh - 102px);
+    height: calc(var(--view-height) - 102px);
     min-height: 560px;
   }
   .note-document-header {
@@ -2762,11 +2762,11 @@ body[data-page="notes"] {
     padding: 12px 8px 28px;
   }
   .note-editor-page {
-    min-height: calc(100dvh - 290px);
+    min-height: calc(var(--view-height) - 290px);
     padding: 24px 18px;
   }
   .note-editor-page .tiptap {
-    min-height: calc(100dvh - 350px);
+    min-height: calc(var(--view-height) - 350px);
   }
   .note-editor-page .tiptap :is(th, td) {
     min-width: 64px;
@@ -2808,7 +2808,7 @@ body[data-page="notes"] {
   }
 
   body[data-page="notes"] .notes-shell {
-    height: calc(100dvh - 116px);
+    height: calc(var(--view-height) - 116px);
   }
 
   body[data-page="notes"] .note-document-header {
@@ -3119,6 +3119,7 @@ html:has(.notes-shell.is-focus-mode) :is(.site-header, .site-footer) {
 .notes-shell.is-focus-mode .note-workspace {
   position: fixed;
   inset: 0;
+  padding-top: var(--safe-top);
   z-index: 90;
   border-radius: 0;
   background: var(--surface-panel-solid);

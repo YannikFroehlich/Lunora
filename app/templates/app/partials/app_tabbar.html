@@ -1,5 +1,14 @@
 {% comment %}Phones only (phone.css): the main areas as a tab bar at the bottom edge, everything else in the sheet
-behind "Mehr". The ticket area shows its own bar instead, whose first entry opens the same sheet.{% endcomment %}
+behind "Mehr". Pages with an area_bar (services/area_nav.py) show that area's own pages instead, and the ticket area
+has a bar of its own; the first entry of both opens the same sheet.{% endcomment %}
+{% if area_bar %}
+<nav class="app-tabbar is-area" aria-label="{{ area_bar.label }}">
+    <button type="button" popovertarget="app-areas"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Lunora</span></button>
+    {% for tab in area_bar.tabs %}
+    <a href="{% url tab.url_name %}"{% if tab.is_current %} aria-current="page"{% endif %}><i class="{{ tab.icon }}" aria-hidden="true"></i><span>{{ tab.label }}</span></a>
+    {% endfor %}
+</nav>
+{% else %}
 <nav class="app-tabbar" aria-label="Bereiche">
     <a href="{% url 'home' %}"{% if active_page == 'home' %} aria-current="page"{% endif %}><i class="fa-solid fa-house" aria-hidden="true"></i><span>Start</span></a>
     <a href="{% url 'calendar' %}"{% if active_page == 'calendar' %} aria-current="page"{% endif %}><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>Kalender</span></a>
@@ -11,6 +20,7 @@ behind "Mehr". The ticket area shows its own bar instead, whose first entry open
     {% endif %}
     <button type="button" popovertarget="app-areas"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span>Mehr</span></button>
 </nav>
+{% endif %}
 <div class="app-areas" id="app-areas" popover>
     <nav class="app-areas__grid" aria-label="Alle Bereiche">
         <a href="{% url 'home' %}"{% if active_page == 'home' %} aria-current="page"{% endif %}><i class="fa-solid fa-house" aria-hidden="true"></i><span>Start</span></a>

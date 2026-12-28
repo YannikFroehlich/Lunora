@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 12px;
   max-width: 860px;
-  height: calc(100dvh - 190px);
+  height: calc(var(--view-height) - 190px);
   min-height: 420px;
 }
 
@@ -326,7 +326,7 @@
 
 @media (max-width: 640px) {
   .ai-chat {
-    height: calc(100dvh - 130px);
+    height: calc(var(--view-height) - 130px);
   }
 
   .ai-chat__log {

@@ -2,7 +2,8 @@
 
 `de.yfserver.lunora`: the website in a WebView, plus what a website can't do. Kotlin, no UI library, Android 12 and newer.
 
-- `MainActivity.kt`: the WebView. Sign-in, theme of the system bars, file picker, downloads, camera/microphone/location
+- `MainActivity.kt`: the WebView. Sign-in, system bars (the page runs behind the see-through status bar and learns its
+  height as `--app-inset-top`, see `--safe-top` in `base.css`), file picker, downloads, camera/microphone/location
   permissions, text shared from other apps (`/share/`), back button.
 - `Widgets.kt`: the home screen widgets "Einkaufszettel" (the user's own list) and "Aufgaben" (open tasks).
 - `Sync.kt`: the widgets' data. A tick shows at once, waits in a queue and is sent when there is a connection. Widgets

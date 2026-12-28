@@ -273,7 +273,7 @@
 }
 
 .note-deck:fullscreen .note-slide {
-  min-height: calc(100vh - 120px);
+  min-height: calc(var(--view-height) - 120px);
 }
 
 .note-slide.is-title {
