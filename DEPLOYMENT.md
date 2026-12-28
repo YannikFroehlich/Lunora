@@ -222,7 +222,8 @@ Environment=LUNORA_HEALTH_URL=http://127.0.0.1:8092/login/
 
 Der Tunnel `lunora-yfsrv1` hat dafür eine zweite Route `lunora-dev.yfserver.de` →
 `http://localhost:8092`. Davor liegt eine Cloudflare-Access-Anwendung, die nur freigegebene
-E-Mail-Adressen durchlässt. Einen Superuser legt man wie unten an, nur mit der Dev-Env und
+E-Mail-Adressen durchlässt. Für Android gibt es dazu die eigene App „Lunora-Dev“ im privaten Bereich des
+YFAppstore (`android/README.md`). Einen Superuser legt man wie unten an, nur mit der Dev-Env und
 `/srv/lunora-dev/…`. Diagnose: `sudo journalctl -u lunora-dev-auto-deploy.service -n 100`.
 
 ## Initialer Superuser

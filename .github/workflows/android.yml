@@ -1,10 +1,13 @@
 name: Android app
 
+# main builds "Lunora" (release "latest"), develop builds "Lunora-Dev" for the dev instance (pre-release
+# "develop-build"). YFAppstore picks up both, the dev app only behind its login. Pull requests and a run by hand on
+# any other branch only check that everything builds.
 on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   push:
-    branches: [main]
+    branches: [main, develop]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
@@ -17,7 +20,7 @@ concurrency:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
+    if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -26,10 +29,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: cd android && bash gradlew assembleDebug lintDebug --console=plain
+      - run: cd android && bash gradlew assembleDebug assembleDev lintDebug --console=plain
 
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -38,6 +41,7 @@ jobs:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: lunora
+      BUILD_TYPE: ${{ github.ref == 'refs/heads/main' && 'release' || 'dev' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,13 +59,23 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/app.p12"
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/app.p12"
-          cd android && bash gradlew assembleRelease --console=plain
+          cd android && bash gradlew "assemble${BUILD_TYPE^}" --console=plain
           rm -f "$RUNNER_TEMP/app.p12"
-          cp build/outputs/apk/release/*-release.apk ../Lunora.apk
+          cp build/outputs/apk/$BUILD_TYPE/*-$BUILD_TYPE.apk ../Lunora.apk
       - name: Replace release "latest"
+        if: env.BUILD_TYPE == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest Lunora.apk --target "$GITHUB_SHA" --latest \
             --title "Lunora für Android" --notes "Lunora als App mit Widgets für Einkaufszettel und Aufgaben."
+      - name: Replace pre-release "develop-build"
+        if: env.BUILD_TYPE == 'dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv Lunora.apk Lunora-Dev.apk
+          gh release delete develop-build --cleanup-tag --yes || true
+          gh release create develop-build Lunora-Dev.apk --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Lunora-Dev für Android" --notes "Vorabversion für die Dev-Instanz (Branch develop), installiert sich neben Lunora."

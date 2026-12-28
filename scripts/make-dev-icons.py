@@ -1,6 +1,6 @@
 """Builds the dev instance's app icons (app/static/img/dev/) from the production ones in
 app/static/img/: a red "DEV" badge at the bottom of the large icons, a red dot on the favicons,
-which are too small for text. Rerun after changing the production icons:
+which are too small for text. Also the icon of the Android app "Lunora-Dev" (android/src/dev/). Rerun after changing the production icons:
 
     python scripts/make-dev-icons.py [path/to/bold-font.ttf]
 """
@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "app" / "static" / "img"
 TARGET = SOURCE / "dev"
+ANDROID_ICON = Path("res") / "drawable-nodpi" / "icon.png"
 BADGE = (229, 72, 77, 255)
 TEXT = (255, 255, 255, 255)
 OUTLINE = (29, 25, 20, 255)
@@ -30,13 +31,15 @@ def bold_font(size):
     raise SystemExit("No bold font found; pass the path of a bold .ttf file.")
 
 
-def with_badge(image):
-    """A pill reading DEV across the lower middle, inside the maskable safe zone."""
+def with_badge(image, visible=1):
+    """A pill reading DEV across the lower middle, inside the maskable safe zone. `visible` is the
+    share of the icon's width that is shown at all: Android cuts the outer third off."""
     image = image.convert("RGBA")
-    size = image.width
+    size = image.width * visible
+    edge = (image.width - size) / 2
     draw = ImageDraw.Draw(image)
     width, height = size * 0.5, size * 0.19
-    left, top = (size - width) / 2, size * 0.665
+    left, top = edge + (size - width) / 2, edge + size * 0.665
     box = (left, top, left + width, top + height)
     draw.rounded_rectangle(
         box, radius=height / 2, fill=BADGE, outline=OUTLINE, width=max(1, round(size * 0.016))
@@ -70,6 +73,11 @@ def main():
         with_dot(Image.open(SOURCE / name)).save(TARGET / name, optimize=True)
     with_dot(Image.open(SOURCE / "favicon-32.png").resize((48, 48), Image.LANCZOS)).save(
         TARGET / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)]
+    )
+    android = ROOT / "android" / "src"
+    (android / "dev" / ANDROID_ICON).parent.mkdir(parents=True, exist_ok=True)
+    with_badge(Image.open(android / "main" / ANDROID_ICON), visible=2 / 3).save(
+        android / "dev" / ANDROID_ICON, optimize=True
     )
 
 

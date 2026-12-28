@@ -131,6 +131,12 @@ class AppSignInTests(AppTestCase):
         get_user_model().objects.filter(pk=self.user.pk).update(is_active=False)
         self.assertEqual(self.redeem(Client(), code), 403)
 
+    def test_link_goes_back_to_the_app_that_asked(self):
+        self.client.force_login(self.user)
+        for package in ("de.yfserver.lunora", "de.yfserver.lunora.dev"):
+            response = self.client.get(reverse("app_connect"), {"challenge": CHALLENGE, "package": package})
+            self.assertContains(response, f"package={package};end")
+
     def test_connect_page_needs_a_login_and_a_known_app(self):
         url = reverse("app_connect")
         self.assertEqual(self.client.get(url, {"challenge": CHALLENGE}).status_code, 302)
