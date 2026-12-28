@@ -37,6 +37,13 @@ android {
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release { signingConfig = signingConfigs.findByName("release") }
+        // "Lunora-Dev": the release build for the dev instance, installs next to Lunora (name and icon: src/dev/)
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            buildConfigField("String", "BASE_URL", "\"https://lunora-dev.yfserver.de\"")
+        }
     }
 }
 

@@ -133,6 +133,13 @@ class MainActivity : Activity() {
 
     private fun isLunora(url: Uri) = url.scheme == base.scheme && url.authority == base.authority
 
+    /**
+     * Cloudflare Access guards the dev instance. Its sign-in has to stay in here: it ends with a cookie for Lunora's
+     * address, which the page needs and the widgets send along (see [Http]).
+     */
+    private fun isAccessSignIn(url: Uri) =
+        BuildConfig.BUILD_TYPE == "dev" && url.scheme == "https" && url.host.orEmpty().endsWith(".cloudflareaccess.com")
+
     // --- Sign-in through the browser (app/views/app_views.py): Google and passkeys don't work in a WebView ---
 
     private fun startSignIn() {
@@ -294,6 +301,7 @@ class MainActivity : Activity() {
                 startSignIn()
                 return true
             }
+            if (isAccessSignIn(url)) return false
             // Only links that belong to other apps; intent: and the like could start anything
             if (request.isForMainFrame && url.scheme in setOf("https", "http", "mailto", "tel", "geo")) {
                 launch(Intent(Intent.ACTION_VIEW, url))

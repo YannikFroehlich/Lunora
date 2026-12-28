@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Android-App: Für die Dev-Instanz gibt es jetzt eine eigene App „Lunora-Dev“ mit „DEV“-Icon, die sich neben Lunora installiert. Sie entsteht bei jeder Änderung an der App auf `develop` und steht im YFAppstore nur nach der Anmeldung bereit (LUNORA-202).
 - Handy: Die Leiste am unteren Rand passt sich dem Bereich an. Im Kalender stehen dort Kalender, Woche, Urlaub und Kontakte, bei Einkauf und Rezepten, Finanzen, Gewohnheiten und den Teamwerkzeugen jeweils die Seiten, die dazugehören. „Lunora“ ganz links öffnet wie bei den Tickets alle Bereiche; auf den übrigen Seiten bleibt die normale Leiste (LUNORA-200).
 - Android-App: Die Statusleiste mit Uhrzeit und Akku ist jetzt durchsichtig, die Seite läuft dahinter weiter. Beim Scrollen wird der Inhalt dort weichgezeichnet, damit die Uhrzeit lesbar bleibt (LUNORA-201).
 - Notizen am Handy: Eine geöffnete Notiz passt jetzt immer auf den Bildschirm und scrollt nicht mehr seitlich, auch mit Tabellen und Kästen aus Word. Das Blatt geht bis an den Rand, Spalten werden schmaler, und nur Tabellen mit sehr vielen Spalten lassen sich für sich verschieben. Eingabefelder wie „Name“ und „Klasse“ stehen untereinander neben ihrer Beschriftung, Überschriften sind kleiner, und oben bleibt nur der Titel mit „⋯“ für alle Aktionen und Tags, sodass der Text viel weiter oben beginnt (LUNORA-199).

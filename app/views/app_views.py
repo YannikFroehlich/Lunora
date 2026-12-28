@@ -26,7 +26,7 @@ from app.services.user_preferences import localtime_for_user
 from app.services.user_sessions import SSO_SID_SESSION_KEY
 from app.views.auth_views import _notify_login
 
-APP_PACKAGES = ("de.yfserver.lunora", "de.yfserver.lunora.debug")
+APP_PACKAGES = ("de.yfserver.lunora", "de.yfserver.lunora.dev", "de.yfserver.lunora.debug")
 CONNECT_SECONDS = 5 * 60
 MAX_WIDGET_TASKS = 50
 MAX_WIDGET_ACTIONS = 500

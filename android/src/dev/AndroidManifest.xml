@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Named like the dev instance's installed web app (LUNORA_APP_NAME) -->
+    <application android:label="Lunora-Dev" tools:replace="android:label" />
+</manifest>
