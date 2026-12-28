@@ -2675,6 +2675,34 @@ body[data-page="notes"] {
   }
 }
 
+/* Where the text reflows, tables do too. Tiptap writes a table's desktop width inline (imported ones
+   always have one), so without this they stick out of the page. Columns shrink in proportion but never
+   below their longest word; a table that still doesn't fit scrolls on its own, not the whole note. */
+@media screen and (max-width: 1420px) {
+  .note-editor-page .tiptap .tableWrapper {
+    margin: 18px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .note-editor-page .tiptap table {
+    min-width: 0 !important;
+    max-width: 100%;
+    margin: 0;
+    table-layout: auto;
+  }
+  /* One cell per row is a box around text (Word's framed hints): it always fits, whatever is in it. */
+  .note-editor-page .tiptap table:not(:has(:is(td, th) + :is(td, th))) {
+    table-layout: fixed;
+  }
+  .note-editor-page .tiptap table:not(:has(:is(td, th) + :is(td, th))) col {
+    width: auto !important;
+  }
+  /* An input may shrink to nothing in a table; keep enough of it to tap and read. */
+  .note-editor-page .tiptap :is(td, th) .note-form-field-input {
+    min-width: 4.5em;
+  }
+}
+
 /* Phones and portrait tablets show either the list or the open note, so the editor gets the full width. */
 @media (max-width: 1024px) {
   .notes-shell {
@@ -2740,13 +2768,8 @@ body[data-page="notes"] {
   .note-editor-page .tiptap {
     min-height: calc(100dvh - 350px);
   }
-  /* Wide tables scroll sideways instead of squeezing every column to a few letters. */
-  .note-editor-page .tiptap table {
-    display: block;
-    overflow-x: auto;
-  }
   .note-editor-page .tiptap :is(th, td) {
-    min-width: 88px;
+    min-width: 64px;
   }
   /* One scrolling row; a faded edge shows that more tools lie that way (classes from initScrollHints in base.js). */
   .note-toolbar {
