@@ -16,11 +16,13 @@ from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import default_storage
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
-from django.urls import resolve
+from django.urls import resolve, reverse
 
 from app.context_processors import analytics
 from app.models import Note, Profile, SystemSettings, WishList
+from app.services.area_nav import AREA_BARS
 from app.services.note_files import private_note_storage
+from app.services.system_settings import feature_flags
 from app.templatetags.static_versioning import DIGEST_SALT, versioned_static
 from app.view_models import (
     _dashboard_greeting,
@@ -882,15 +884,64 @@ class PhoneLayoutTests(TestCase):
         self.assertRegex(html, r'phone(\.min)?\.css[^>]*media="screen and \(max-width: 720px\)"')
         self.assertGreater(html.index("css/phone."), html.index("css/tools."))
 
+    def tab_bar(self, path):
+        html = self.client.get(path).content.decode("utf-8")
+        return re.search(r'<nav class="app-tabbar.*?</nav>', html, re.S).group()
+
     def test_tab_bar_links_the_areas_and_marks_the_current_one(self):
         self.client.force_login(self.user)
-        response = self.client.get("/calendar/")
+        response = self.client.get("/notes/")
 
         self.assertContains(response, 'class="app-tabbar"', count=1)
         self.assertContains(
-            response, '<a href="/calendar/" aria-current="page"><i class="fa-regular fa-calendar"', count=2
+            response, '<a href="/notes/" aria-current="page"><i class="fa-regular fa-note-sticky"', count=2
         )
         self.assertContains(response, 'popovertarget="app-areas"', count=1)
+
+    def test_tab_bar_shows_the_pages_of_the_current_area(self):
+        self.client.force_login(self.user)
+        for path, links in (
+            ("/calendar/", ["/calendar/", "/week/", "/vacation-planner/", "/tools/contacts/"]),
+            ("/week/", ["/calendar/", "/week/", "/vacation-planner/", "/tools/contacts/"]),
+            ("/tools/recipes/", ["/tools/shopping/", "/tools/recipes/", "/tools/wishlist/"]),
+        ):
+            with self.subTest(path=path):
+                bar = self.tab_bar(path)
+                self.assertEqual(re.findall(r'href="([^"]+)"', bar), links)
+                self.assertEqual(re.findall(r'href="([^"]+)" aria-current="page"', bar), [path])
+                self.assertIn('popovertarget="app-areas"', bar)
+
+    def test_full_height_layouts_leave_room_for_the_status_bar(self):
+        for path in sorted((BASE_DIR / "app/static/css").glob("*.css")):
+            css = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.name):
+                self.assertNotRegex(css, r"calc\(100d?vh - (?!var\(--safe-top\))", "use var(--view-height)")
+                if path.name != "base.css":
+                    self.assertNotIn("safe-area-inset-top", css, "use var(--safe-top)")
+
+    def test_area_tabs_follow_the_switched_off_features(self):
+        SystemSettings.objects.update_or_create(
+            pk=1,
+            defaults={
+                "vacation_planner_enabled": False,
+                "disabled_tools": ["contacts", "loans", "contracts"],
+            },
+        )
+        cache.clear()
+        self.client.force_login(self.user)
+
+        self.assertEqual(re.findall(r'href="([^"]+)"', self.tab_bar("/calendar/")), ["/calendar/", "/week/"])
+        # Only one page of the area is left: the main areas are more use than a single tab.
+        self.assertIn('href="/home/"', self.tab_bar("/tools/expenses/"))
+
+    def test_every_area_tab_is_a_page_with_a_known_switch(self):
+        flags = feature_flags()
+        for _label, tabs in AREA_BARS:
+            self.assertLessEqual(len(tabs), 4)
+            for tab in tabs:
+                with self.subTest(tab=tab.label):
+                    self.assertTrue(reverse(tab.url_name))
+                    self.assertTrue(tab.flag is None or tab.flag in flags)
 
     def test_tab_bar_leaves_out_areas_that_are_switched_off(self):
         SystemSettings.objects.update_or_create(
@@ -899,7 +950,7 @@ class PhoneLayoutTests(TestCase):
         cache.clear()
         self.client.force_login(self.user)
         bar = (
-            self.client.get("/calendar/")
+            self.client.get("/home/")
             .content.decode("utf-8")
             .split('class="app-tabbar"')[1]
             .split("app-areas__foot")[0]

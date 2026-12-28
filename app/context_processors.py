@@ -2,6 +2,7 @@ from django.conf import settings as django_settings
 from django.db import OperationalError, ProgrammingError
 
 from app.models import Profile, UserNotification
+from app.services.area_nav import area_bar
 from app.services.notification_preferences import CHANNEL_INBOX, enabled_notification_kinds
 from app.services.realtime import is_realtime_enabled
 from app.services.system_settings import feature_flags, get_system_settings
@@ -82,6 +83,14 @@ def system_settings(request):
             else ""
         ),
     }
+
+
+def area_navigation(request):
+    """`area_bar` for partials/app_tabbar.html: the tabs of the area a page belongs to, if it has any."""
+    match = request.resolver_match
+    if not match or not request.user.is_authenticated:
+        return {}
+    return {"area_bar": area_bar(match.url_name, feature_flags())}
 
 
 # Google's script can read the whole page, so it stays off pages with passwords, codes or secrets.

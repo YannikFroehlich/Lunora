@@ -11,6 +11,7 @@ import { Superscript } from "@tiptap/extension-superscript";
 import { CharacterCount } from "@tiptap/extensions";
 import Suggestion from "@tiptap/suggestion";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { createLowlight } from "lowlight";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
@@ -34,6 +35,7 @@ import yaml from "highlight.js/lib/languages/yaml";
 
 import { checklistProgress, dueDateAttributes } from "./checklist-utils.js";
 import { Authorship, Collaboration, KEEP_AUTHORS, cursorTone, isRemoteTransaction, startCollabSync } from "./collab.js";
+import { fieldLabelRanges } from "./form-field-utils.js";
 import { normalizeLinkHref } from "./link-utils.js";
 import { editingLabel } from "./presence-utils.js";
 import { eventToShortcut, findShortcutConflict, mergeShortcuts, shortcutMatches } from "./shortcut-utils.js";
@@ -170,7 +172,8 @@ function createNoteImageNodeView() {
     }
 
     function startMove(event) {
-      if (!node.attrs.float) return;
+      // On phones a floating picture stands in the text (phone.css), so there is nothing to move.
+      if (!node.attrs.float || getComputedStyle(wrapper).position !== "absolute") return;
       event.preventDefault();
       const startClientX = event.clientX;
       const startClientY = event.clientY;
@@ -702,6 +705,37 @@ const FormField = Node.create({
         ignoreMutation: () => true,
       };
     };
+  },
+});
+
+// Marks labels like "Klasse:" that follow another field in the same line, so phone.css can start a new
+// line before them. Decorations only: the document itself stays as it is.
+function fieldLabelDecorations(doc) {
+  const decorations = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    fieldLabelRanges(node).forEach(({ from, to }) => {
+      decorations.push(Decoration.inline(pos + 1 + from, pos + 1 + to, { class: "note-field-label" }));
+    });
+    return false;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+const FieldLabels = Extension.create({
+  name: "fieldLabels",
+  addProseMirrorPlugins() {
+    const key = new PluginKey("fieldLabels");
+    return [
+      new Plugin({
+        key,
+        state: {
+          init: (_config, state) => fieldLabelDecorations(state.doc),
+          apply: (tr, decorations) => (tr.docChanged ? fieldLabelDecorations(tr.doc) : decorations),
+        },
+        props: { decorations: (state) => key.getState(state) },
+      }),
+    ];
   },
 });
 
@@ -1344,6 +1378,7 @@ function initNotesApp() {
         MathInline.configure({ onEdit: openMathDialog }),
         MathBlock.configure({ onEdit: openMathDialog }),
         FormField,
+        FieldLabels,
         Callout,
         Details,
         CommentThread,

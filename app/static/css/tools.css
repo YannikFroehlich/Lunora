@@ -451,7 +451,7 @@ a.tool-card:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 330px;
   gap: 12px;
-  height: max(520px, calc(100vh - 290px));
+  height: max(520px, calc(var(--view-height) - 290px));
 }
 
 .uml-canvas-wrap {
@@ -518,7 +518,7 @@ a.tool-card:hover {
 
 .whiteboard-canvas-wrap {
   position: relative;
-  height: max(520px, calc(100dvh - 290px));
+  height: max(520px, calc(var(--view-height) - 290px));
 }
 
 [data-whiteboard-editor]:fullscreen,
@@ -528,7 +528,7 @@ a.tool-card:hover {
   height: 100dvh;
   flex-direction: column;
   margin: 0;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) 16px 16px;
   background: var(--color-bg);
 }
 
@@ -2607,8 +2607,9 @@ html:has([data-whiteboard-editor].is-fullscreen) {
   max-width: none;
   height: 100dvh;
   max-height: none;
+  inset-block-start: 0;
   margin: 0;
-  padding: 0;
+  padding: var(--safe-top) 0 0;
   color: var(--color-text);
   background: var(--surface-panel-solid);
   border: 0;
@@ -4042,7 +4043,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .retro-shell {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - clamp(64px, 4.5vw, 86px) - 16px);
+  height: calc(var(--view-height) - clamp(64px, 4.5vw, 86px) - 16px);
   min-height: 420px;
 }
 
@@ -4887,7 +4888,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
 .retro-settings-panel {
   display: grid;
   gap: 14px;
-  max-height: calc(100dvh - 48px);
+  max-height: calc(var(--view-height) - 48px);
   padding: 20px 22px;
   overflow-y: auto;
 }
@@ -5101,7 +5102,7 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   }
 
   .retro-shell {
-    height: calc(100dvh - 98px);
+    height: calc(var(--view-height) - 98px);
   }
 
   .retro-body.has-side,

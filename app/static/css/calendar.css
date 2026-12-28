@@ -458,7 +458,7 @@ button.event-chip {
 
 .calendar-event-dialog {
   width: min(620px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  max-height: calc(var(--view-height) - 32px);
   padding: 0;
   color: var(--color-text);
   background: transparent;
@@ -467,7 +467,7 @@ button.event-chip {
 }
 
 .event-dialog-card {
-  max-height: calc(100vh - 32px);
+  max-height: calc(var(--view-height) - 32px);
   padding: 28px;
   overflow-y: auto;
 }

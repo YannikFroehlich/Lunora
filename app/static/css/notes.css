@@ -4,7 +4,7 @@ body[data-page="notes"] {
 
 .notes-shell {
   max-width: 1760px;
-  height: calc(100dvh - 112px);
+  height: calc(var(--view-height) - 112px);
   min-height: 680px;
   display: grid;
   grid-template-columns: minmax(290px, 370px) minmax(0, 1fr);
@@ -2675,6 +2675,34 @@ body[data-page="notes"] {
   }
 }
 
+/* Where the text reflows, tables do too. Tiptap writes a table's desktop width inline (imported ones
+   always have one), so without this they stick out of the page. Columns shrink in proportion but never
+   below their longest word; a table that still doesn't fit scrolls on its own, not the whole note. */
+@media screen and (max-width: 1420px) {
+  .note-editor-page .tiptap .tableWrapper {
+    margin: 18px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .note-editor-page .tiptap table {
+    min-width: 0 !important;
+    max-width: 100%;
+    margin: 0;
+    table-layout: auto;
+  }
+  /* One cell per row is a box around text (Word's framed hints): it always fits, whatever is in it. */
+  .note-editor-page .tiptap table:not(:has(:is(td, th) + :is(td, th))) {
+    table-layout: fixed;
+  }
+  .note-editor-page .tiptap table:not(:has(:is(td, th) + :is(td, th))) col {
+    width: auto !important;
+  }
+  /* An input may shrink to nothing in a table; keep enough of it to tap and read. */
+  .note-editor-page .tiptap :is(td, th) .note-form-field-input {
+    min-width: 4.5em;
+  }
+}
+
 /* Phones and portrait tablets show either the list or the open note, so the editor gets the full width. */
 @media (max-width: 1024px) {
   .notes-shell {
@@ -2697,7 +2725,7 @@ body[data-page="notes"] {
 
 @media (max-width: 760px) {
   .notes-shell {
-    height: calc(100dvh - 102px);
+    height: calc(var(--view-height) - 102px);
     min-height: 560px;
   }
   .note-document-header {
@@ -2734,19 +2762,14 @@ body[data-page="notes"] {
     padding: 12px 8px 28px;
   }
   .note-editor-page {
-    min-height: calc(100dvh - 290px);
+    min-height: calc(var(--view-height) - 290px);
     padding: 24px 18px;
   }
   .note-editor-page .tiptap {
-    min-height: calc(100dvh - 350px);
-  }
-  /* Wide tables scroll sideways instead of squeezing every column to a few letters. */
-  .note-editor-page .tiptap table {
-    display: block;
-    overflow-x: auto;
+    min-height: calc(var(--view-height) - 350px);
   }
   .note-editor-page .tiptap :is(th, td) {
-    min-width: 88px;
+    min-width: 64px;
   }
   /* One scrolling row; a faded edge shows that more tools lie that way (classes from initScrollHints in base.js). */
   .note-toolbar {
@@ -2785,7 +2808,7 @@ body[data-page="notes"] {
   }
 
   body[data-page="notes"] .notes-shell {
-    height: calc(100dvh - 116px);
+    height: calc(var(--view-height) - 116px);
   }
 
   body[data-page="notes"] .note-document-header {
@@ -3096,6 +3119,7 @@ html:has(.notes-shell.is-focus-mode) :is(.site-header, .site-footer) {
 .notes-shell.is-focus-mode .note-workspace {
   position: fixed;
   inset: 0;
+  padding-top: var(--safe-top);
   z-index: 90;
   border-radius: 0;
   background: var(--surface-panel-solid);
