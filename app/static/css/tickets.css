@@ -31,7 +31,7 @@
 /* Sidebar */
 .tickets-sidebar {
   position: sticky;
-  top: 12px;
+  top: calc(12px + var(--safe-top));
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1261,7 +1261,7 @@
    lets the page grow while the columns keep their height instead of jumping. */
 @media (min-width: 901px) {
   .tickets-shell.is-board-viewport {
-    height: calc(100dvh - 116px);
+    height: calc(var(--view-height) - 116px);
     min-height: 520px;
     align-items: stretch;
   }
@@ -2602,7 +2602,7 @@
 .ticket-dialog {
   width: min(680px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
+  max-height: calc(var(--view-height) - 24px);
   padding: 0;
   border: 0;
   background: transparent;
@@ -2930,7 +2930,7 @@
 .ticket-bulk {
   position: sticky;
   z-index: 5;
-  top: 8px;
+  top: calc(8px + var(--safe-top));
   display: none;
   flex-wrap: wrap;
   align-items: center;
@@ -4601,7 +4601,7 @@ a.tickets-project-card-head {
   z-index: 10050;
   min-width: 230px;
   max-width: min(300px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  max-height: calc(var(--view-height) - 24px);
   overflow-y: auto;
   display: grid;
   gap: 2px;
@@ -6348,6 +6348,7 @@ a.tickets-project-card-head {
   width: min(560px, 92vw);
   height: 100dvh;
   max-height: 100dvh;
+  padding-top: var(--safe-top);
   border-left: 1px solid var(--yf-line-2);
   background: var(--surface-panel-solid);
   box-shadow: var(--yf-shadow);
@@ -6757,7 +6758,7 @@ tr[data-backlog-row].is-drawer-active {
   .ticket-column-jump {
     position: sticky;
     z-index: 6;
-    top: 0;
+    top: var(--safe-top);
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);

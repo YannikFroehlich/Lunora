@@ -1275,7 +1275,7 @@
 
 .task-edit-dialog {
   width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  max-height: calc(var(--view-height) - 32px);
   padding: 0;
   color: var(--color-text);
   background: transparent;
@@ -1284,7 +1284,7 @@
 }
 
 .task-edit-dialog-card {
-  max-height: calc(100vh - 32px);
+  max-height: calc(var(--view-height) - 32px);
   padding: 26px;
   color: var(--color-text);
   overflow-y: auto;
@@ -2163,11 +2163,11 @@
 
   .task-edit-dialog {
     width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--view-height) - 24px);
   }
 
   .task-edit-dialog-card {
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--view-height) - 24px);
     padding: 18px 16px;
   }
 

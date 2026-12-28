@@ -32,6 +32,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -39,6 +40,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlin.concurrent.thread
+import kotlin.math.ceil
 
 /** Shows the Lunora website. Everything native is in here only because the page can't do it itself. */
 class MainActivity : Activity() {
@@ -48,6 +50,9 @@ class MainActivity : Activity() {
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     /** Runs once the user has answered Android's permission dialog. */
     private var afterPermission: (() -> Unit)? = null
+    /** Tells each new page the status bar's height (in CSS pixels), see [tellTopInset]. */
+    private var insetScript: ScriptHandler? = null
+    private var topInset = -1
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
@@ -67,14 +72,15 @@ class MainActivity : Activity() {
         }
         listenToPage()
         root = FrameLayout(this).apply { addView(web) }
-        // The page stays clear of the system bars and the keyboard; the strip behind the bars has the page's color.
+        // The page runs behind the see-through status bar and keeps its own content below it. It stays clear of the
+        // other system bars and the keyboard; the strip behind those has the page's color.
         root.setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-            )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val bars = insets.getInsets(BARS or WindowInsets.Type.ime())
+            view.setPadding(bars.left, if (tellTopInset(bars.top)) 0 else bars.top, bars.right, bars.bottom)
             WindowInsets.CONSUMED
         }
+        // Known before the first page loads, so nothing jumps
+        tellTopInset(windowManager.currentWindowMetrics.windowInsets.getInsets(BARS).top)
         setContentView(root)
         applyTheme(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -176,6 +182,23 @@ class MainActivity : Activity() {
             }
         }
         WebViewCompat.addDocumentStartJavaScript(web, PAGE_SCRIPT, origins)
+    }
+
+    /**
+     * Sets --app-inset-top (base.css) on the open page and on every page to come, because a WebView doesn't reliably
+     * fill in env(safe-area-inset-top) for the status bar. False if this WebView can't be told, then the page has to
+     * start below the status bar.
+     */
+    private fun tellTopInset(pixels: Int): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        val inset = ceil(pixels / resources.displayMetrics.density).toInt()
+        if (inset == topInset) return true
+        topInset = inset
+        val script = INSET_SCRIPT.replace("INSET", "${inset}px")
+        insetScript?.remove()
+        insetScript = WebViewCompat.addDocumentStartJavaScript(web, script, setOf(BuildConfig.BASE_URL))
+        web.evaluateJavascript(script, null)
+        return true
     }
 
     private fun applyTheme(dark: Boolean) {
@@ -330,6 +353,17 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+
+        const val INSET_SCRIPT = """
+(() => {
+  if (window !== window.top) return;
+  const set = () => document.documentElement?.style.setProperty("--app-inset-top", "INSET");
+  set();
+  document.addEventListener("DOMContentLoaded", set);
+})();
+"""
+
         const val CLOSE_DIALOG =
             "(() => { const d = [...document.querySelectorAll('dialog:modal')].pop(); if (!d) return false;" +
                 " d.requestClose ? d.requestClose() : d.close(); return true; })()"
