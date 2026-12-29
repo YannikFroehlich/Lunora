@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Behoben: In schmaleren Fenstern und auf Tablets im Querformat (etwa 1024 px) lag „Tools“ in der Kopfzeile unter der Lupe. Menü und Symbole stehen jetzt bei jeder Breite nebeneinander (LUNORA-209).
 - Notizen: Eine ältere Fassung aus dem Versionsverlauf lässt sich mit „Als neue Notiz“ kopieren, die aktuelle Notiz bleibt dabei unverändert. Auf dem Handy ist der Versionsverlauf jetzt auch lesbar. Der Datenexport enthält jetzt auch die älteren Fassungen deiner Notizen (LUNORA-170).
 - Android-App: Neu ist das Widget „Termine“. Es zeigt die nächsten Termine mit Tag und Uhrzeit auf dem Startbildschirm, ein Tipp öffnet den Termin (LUNORA-208). Heruntergeladene Dateien behalten in der App außerdem ihren Namen, auch mit Umlauten.
 - Verträge & Abos: An jeden Vertrag lassen sich jetzt PDFs und Bilder hängen, zum Beispiel der unterschriebene Vertrag oder die Kündigungsbestätigung (Büroklammer auf der Karte, bis zu zehn Dateien). Sie öffnen sich direkt im Browser, und nur du siehst sie. Papierkorb und Datenexport nehmen sie mit (LUNORA-207).
