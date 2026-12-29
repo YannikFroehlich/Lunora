@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app.models import CalendarEvent, CalendarSubscription, GoogleCalendarConnection
+from app.services.system_settings import feature_enabled
 from app.services.user_preferences import get_user_zoneinfo
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -591,6 +592,18 @@ def _resync_after_conflict(event):
     from app.services.calendar_subscriptions import sync_subscription
 
     sync_subscription(event.subscription)
+
+
+def own_google_event(user, event_id):
+    """The user's event in a mirrored Google calendar, which is edited through Google (LUNORA-31)."""
+    if not feature_enabled("calendar_subscriptions"):
+        return None
+    return (
+        CalendarEvent.objects.filter(pk=event_id if str(event_id or "").isdigit() else 0, user=user)
+        .exclude(subscription__google_connection=None)
+        .select_related("subscription__google_connection", "user__profile")
+        .first()
+    )
 
 
 def update_google_event(event, *, title, start_at, end_at, is_all_day, location):

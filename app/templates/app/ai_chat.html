@@ -70,7 +70,7 @@
             <a class="primary-button" href="{% url 'ai_chat_provider' %}">Anbieter einrichten</a>
             {% else %}
             <h2>Was kann ich für dich tun?</h2>
-            <p>Ich suche in deinen Einträgen und lege Neues an.</p>
+            <p>Ich suche in deinen Einträgen, lege Neues an und verschiebe Termine und Aufgaben.</p>
             <div class="ai-chat__examples">
                 <button class="ghost-button" type="button" data-ai-chat-example>Was steht diese Woche an?</button>
                 {% if feature_flags.tasks %}<button class="ghost-button" type="button" data-ai-chat-example>Welche Aufgaben sind überfällig?</button>{% endif %}
