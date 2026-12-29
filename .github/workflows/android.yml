@@ -69,7 +69,7 @@ jobs:
         run: |
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest Lunora.apk --target "$GITHUB_SHA" --latest \
-            --title "Lunora für Android" --notes "Lunora als App mit Widgets für Einkaufszettel und Aufgaben."
+            --title "Lunora für Android" --notes "Lunora als App mit Widgets für Einkaufszettel, Aufgaben und Termine."
       - name: Replace pre-release "develop-build"
         if: env.BUILD_TYPE == 'dev'
         env:

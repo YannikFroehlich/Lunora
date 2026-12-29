@@ -38,10 +38,10 @@ from django.utils.text import Truncator
 from PIL import Image, ImageOps
 
 from app.forms import CalendarEventEditForm, CalendarEventForm, ExpenseForm
-from app.models import AiChat, AiChatTurn, CalendarEvent, CalendarEventAttendee, Expense, Note, Task
+from app.models import AiChat, AiChatTurn, CalendarEvent, Expense, Note, Task
 from app.services import ai_memory, ai_providers, assistant_clients
 from app.services.assistant_access import TICKET_STATUS_FILTERS, TOOL_HANDLERS, ToolError
-from app.services.calendar_service import sync_event_reminders
+from app.services.calendar_service import event_when, sync_event_reminders
 from app.services.data_import import create_markdown_note
 from app.services.expenses import add_expense, euro, group_members, user_groups
 from app.services.global_search import GlobalSearch
@@ -59,7 +59,7 @@ from app.services.user_preferences import (
     localtime_for_user,
 )
 from app.services.week_overview import WEEKDAY_NAMES
-from app.view_models import _calendar_visible_events_query
+from app.view_models import attended_events
 
 logger = logging.getLogger(__name__)
 
@@ -226,16 +226,6 @@ def _note_add(user, arguments):
     return f"Notiz {_link(note.title, reverse('note_detail', args=[note.pk]))} angelegt."
 
 
-def _event_when(user, event):
-    start = localtime_for_user(event.start_at, user)
-    when = f"{WEEKDAY_NAMES[start.weekday()]}, {format_user_date(event.start_at, user)}"
-    if event.is_all_day:
-        last = localtime_for_user(event.end_at - timedelta(seconds=1), user)
-        until = f" bis {format_user_date(last, user)}" if last.date() > start.date() else ""
-        return f"{when}{until}, ganztägig"
-    return f"{when}, {format_user_time(event.start_at, user)}–{format_user_time(event.end_at, user)}"
-
-
 def _event_link(event):
     return _link(event.title, reverse("calendar_event_detail", args=[event.pk]))
 
@@ -247,21 +237,16 @@ def _events_get(user, arguments):
         raise ToolError(f"to muss nach from liegen, höchstens {MAX_AGENDA_DAYS} Tage später.")
     zone = get_user_zoneinfo(user)
     events = (
-        _calendar_visible_events_query(user)
+        attended_events(user)
         .filter(
             start_at__lt=datetime.combine(last + timedelta(days=1), clock_time.min, tzinfo=zone),
             end_at__gt=datetime.combine(first, clock_time.min, tzinfo=zone),
-        )
-        .exclude(
-            pk__in=CalendarEventAttendee.objects.filter(
-                user=user, status=CalendarEventAttendee.STATUS_DECLINED
-            ).values("event_id")
         )
         .order_by("start_at", "pk")[:MAX_EVENTS]
     )
     lines = []
     for event in events:
-        line = f"- {_event_when(user, event)}: {_event_link(event)}"
+        line = f"- {event_when(user, event)}: {_event_link(event)}"
         if event.location:
             line += f" ({event.location})"
         if event.user_id == user.pk and (not event.subscription or event.subscription.google_connection_id):
@@ -288,13 +273,13 @@ def _event_add(user, arguments):
     if not form.is_valid():
         raise _form_errors(form)
     event = form.save(user=user)
-    return f"Termin {_event_link(event)} am {_event_when(user, event)} eingetragen."
+    return f"Termin {_event_link(event)} am {event_when(user, event)} eingetragen."
 
 
 def _event_facts(user, event):
     return {
         "Titel": _plain(event.title),
-        "Zeit": _event_when(user, event),
+        "Zeit": event_when(user, event),
         "Ort": _plain(event.location),
     }
 

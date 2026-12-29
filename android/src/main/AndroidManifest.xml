@@ -52,6 +52,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasks" />
         </receiver>
+        <receiver android:name=".EventsWidget" android:exported="false" android:label="Termine">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_events" />
+        </receiver>
         <receiver android:name=".TickReceiver" android:exported="false" />
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>

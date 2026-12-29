@@ -16,7 +16,13 @@ from app.models import (
     VacationPeriod,
 )
 from app.services.system_settings import feature_enabled
-from app.services.user_preferences import get_user_zoneinfo, localtime_for_user
+from app.services.user_preferences import (
+    format_user_date,
+    format_user_time,
+    get_user_weekday_name,
+    get_user_zoneinfo,
+    localtime_for_user,
+)
 
 # Map search for an event's location; OpenStreetMap needs no API key and sets no tracking cookies.
 LOCATION_MAP_SEARCH_URL = "https://www.openstreetmap.org/search?query={query}"
@@ -156,6 +162,17 @@ SERIES_SCOPE_CHOICES = [
     (SERIES_SCOPE_FOLLOWING, "Dieser und alle folgenden"),
     (SERIES_SCOPE_ALL, "Alle Termine der Serie"),
 ]
+
+
+def event_when(user, event):
+    """Day and time in words. Never "heute" or "morgen": the app's widget shows it for hours."""
+    first = localtime_for_user(event.start_at, user)
+    when = f"{get_user_weekday_name(first)}, {format_user_date(first, user)}"
+    if event.is_all_day:
+        last = localtime_for_user(event.end_at - timedelta(seconds=1), user)
+        until = f" bis {format_user_date(last, user)}" if last.date() > first.date() else ""
+        return f"{when}{until}, ganztägig"
+    return f"{when}, {format_user_time(event.start_at, user)}–{format_user_time(event.end_at, user)}"
 
 
 def series_scope_events(event, scope):

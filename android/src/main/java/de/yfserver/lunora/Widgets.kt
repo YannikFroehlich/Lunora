@@ -12,7 +12,7 @@ import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 
-/** kind: "shopping" or "tasks", see Store.items. */
+/** kind: "shopping", "tasks" or "events", see Store.items. */
 abstract class ListWidget(val kind: String, val title: String, val path: String, val addPath: String, val emptyText: String) :
     AppWidgetProvider() {
     // Placed, resized, after a restart and every 30 minutes (updatePeriodMillis)
@@ -28,8 +28,10 @@ class ShoppingWidget : ListWidget(
 
 class TasksWidget : ListWidget("tasks", "Aufgaben", "/tasks/", "/tasks/", "Alles erledigt.")
 
+class EventsWidget : ListWidget("events", "Termine", "/calendar/", "/calendar/", "Keine Termine.")
+
 object Widgets {
-    private val all = listOf(ShoppingWidget(), TasksWidget())
+    private val all = listOf(ShoppingWidget(), TasksWidget(), EventsWidget())
 
     private fun ids(context: Context, widget: ListWidget) =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, widget.javaClass))
@@ -45,7 +47,8 @@ object Widgets {
 
     private fun views(context: Context, widget: ListWidget): RemoteViews {
         val items = Store.items(context, widget.kind)
-        val open = items?.count { !it.done } ?: 0
+        // Events are only the next ones, so their number says nothing
+        val open = if (widget.kind == "events") 0 else items?.count { !it.done } ?: 0
         val views = RemoteViews(context.packageName, R.layout.widget)
         views.setTextViewText(R.id.title, if (open > 0) "${widget.title} · $open" else widget.title)
         views.setOnClickPendingIntent(R.id.title, openPage(context, widget.path))
@@ -65,13 +68,16 @@ object Widgets {
         // All rows travel to the launcher in one message of limited size
         items.orEmpty().take(100).forEach { rows.addItem(it.id, row(context, widget, it)) }
         views.setRemoteAdapter(R.id.list, rows.build())
-        // Mutable: the launcher adds the row's own extras. Explicit receiver, not exported.
+        // Mutable: the launcher adds the row's own address or extras. Explicit targets: the activity opens only
+        // Lunora's own pages, the receiver is not exported.
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         views.setPendingIntentTemplate(
             R.id.list,
-            PendingIntent.getBroadcast(
-                context, 0, Intent(context, TickReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            ),
+            if (widget.kind == "events") {
+                PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW), flags)
+            } else {
+                PendingIntent.getBroadcast(context, 0, Intent(context, TickReceiver::class.java), flags)
+            },
         )
         return views
     }
@@ -85,6 +91,14 @@ object Widgets {
         setTextViewText(R.id.detail, item.detail)
         setColor(R.id.detail, "setTextColor", if (item.overdue) R.color.danger else R.color.muted)
         setViewVisibility(R.id.detail, if (item.detail.isEmpty()) View.GONE else View.VISIBLE)
+        if (widget.kind == "events") {
+            // Nothing to tick: the row opens its event, and the text moves to where the circle was
+            setViewVisibility(R.id.check, View.GONE)
+            val side = (16 * context.resources.displayMetrics.density).toInt()
+            setViewPadding(R.id.row, side, 0, side, 0)
+            setOnClickFillInIntent(R.id.row, Intent().setData(Uri.parse("${BuildConfig.BASE_URL}/calendar/events/${item.id}/")))
+            return@apply
+        }
         val tick = Intent().putExtra("kind", Store.actionKind(widget.kind)).putExtra("id", item.id).putExtra("done", !item.done)
         // The whole row on the shopping list; only the circle for tasks, which vanish once ticked
         setOnClickFillInIntent(if (widget.kind == "shopping") R.id.row else R.id.check, tick)

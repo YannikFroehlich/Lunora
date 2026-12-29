@@ -18,17 +18,19 @@ from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from app.models import ShoppingItem
+from app.services.calendar_service import event_when
 from app.services.shopping import group_items
 from app.services.shopping_lists import note_list_change
 from app.services.system_settings import feature_enabled, user_can_login
 from app.services.tasks import dashboard_open_tasks, toggle_task
 from app.services.user_preferences import localtime_for_user
 from app.services.user_sessions import SSO_SID_SESSION_KEY
+from app.view_models import attended_events
 from app.views.auth_views import _notify_login
 
 APP_PACKAGES = ("de.yfserver.lunora", "de.yfserver.lunora.dev", "de.yfserver.lunora.debug")
 CONNECT_SECONDS = 5 * 60
-MAX_WIDGET_TASKS = 50
+MAX_WIDGET_ROWS = 50
 MAX_WIDGET_ACTIONS = 500
 
 
@@ -119,8 +121,8 @@ def _posted_actions(request):
 @ensure_csrf_cookie
 @require_http_methods(["GET", "POST"])
 def app_widgets(request):
-    """The user's own shopping list and open tasks; a POST applies ticks first. An area that is
-    switched off is null. Answers 401 instead of redirecting, the app has no use for a login page."""
+    """The user's own shopping list, open tasks and next events; a POST applies ticks first. An area
+    that is switched off is null. Answers 401 instead of redirecting, the app has no use for a login page."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "login"}, status=401)
     if request.method == "POST":
@@ -152,6 +154,11 @@ def app_widgets(request):
                 "overdue": task["due_state"] == "is-overdue",
                 "done": False,
             }
-            for task in dashboard_open_tasks(request.user, now, limit=MAX_WIDGET_TASKS)
+            for task in dashboard_open_tasks(request.user, now, limit=MAX_WIDGET_ROWS)
         ]
-    return JsonResponse({"shopping": shopping, "tasks": tasks})
+    upcoming = attended_events(request.user).filter(end_at__gt=timezone.now()).order_by("start_at", "pk")
+    events = [
+        {"id": event.pk, "title": event.title, "detail": event_when(request.user, event), "done": False}
+        for event in upcoming[:MAX_WIDGET_ROWS]
+    ]
+    return JsonResponse({"shopping": shopping, "tasks": tasks, "events": events})

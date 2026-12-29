@@ -89,7 +89,7 @@ Accounts and security (login throttling, TOTP two-factor, passkeys, data export/
 
 ### Android app
 
-`android/` is a WebView around the website plus two home screen widgets; `app/views/app_views.py` holds its endpoints (`/app/widgets/`, `/app/connect/`, `/app/login/`). Installed apps lag behind the server, so keep the JSON of `/app/widgets/` backwards compatible. `develop` builds "Lunora-Dev" (`de.yfserver.lunora.dev`), the same app for the dev instance; an app id that signs in through the browser must be in `APP_PACKAGES`. Build, test and release: [android/README.md](android/README.md).
+`android/` is a WebView around the website plus three home screen widgets (shopping list, tasks, next events); `app/views/app_views.py` holds its endpoints (`/app/widgets/`, `/app/connect/`, `/app/login/`). Installed apps lag behind the server, so keep the JSON of `/app/widgets/` backwards compatible. `develop` builds "Lunora-Dev" (`de.yfserver.lunora.dev`), the same app for the dev instance; an app id that signs in through the browser must be in `APP_PACKAGES`. Build, test and release: [android/README.md](android/README.md).
 
 ### Start page my.yfserver.de
 
