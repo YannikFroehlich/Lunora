@@ -823,6 +823,64 @@ class NotesTests(TestCase):
         response = self.client.get(f"/notes/api/{note.id}/versions/999999/diff/")
         self.assertEqual(response.status_code, 404)
 
+    def copy_version(self, note, version_id, client=None):
+        return (client or self.client).post(
+            f"/notes/api/{note.id}/actions/",
+            data=json.dumps({"action": "duplicate", "version_id": version_id}),
+            content_type="application/json",
+        )
+
+    def test_reader_copies_an_old_version_into_a_note_of_their_own(self):
+        note = self.create_note()
+        NoteShare.objects.create(note=note, user=self.reader, role=NoteShare.ROLE_READER)
+        reader_client = Client()
+        reader_client.login(username="reader@example.com", password="secret-12345")
+        with TemporaryDirectory() as private_root, override_settings(PRIVATE_MEDIA_ROOT=private_root):
+            picture = NoteAttachment.objects.create(
+                note=note,
+                uploaded_by=self.owner,
+                file=SimpleUploadedFile("mond.png", PNG_1X1_BYTES),
+                kind=NoteAttachment.KIND_IMAGE,
+                original_name="mond.png",
+                content_type="image/png",
+                size=len(PNG_1X1_BYTES),
+            )
+            image = {"type": "noteImage", "attrs": {"attachmentId": str(picture.file_id), "alt": "Mond"}}
+            version = NoteVersion.objects.create(
+                note=note,
+                source_revision=1,
+                title="Alter Titel",
+                document={"type": "doc", "content": [*note_document("Alter Text")["content"], image]},
+            )
+            NoteVersion.objects.filter(pk=version.pk).update(created_at="2026-12-01T12:00:00Z")
+            response = self.copy_version(note, version.id, client=reader_client)
+            self.assertEqual(response.status_code, 201, response.content)
+            copied = Note.objects.get(pk=response.json()["note"]["id"])
+            own_picture = copied.attachments.get()
+            self.assertEqual(own_picture.file.read(), PNG_1X1_BYTES)
+            own_picture.file.close()
+        self.assertEqual(copied.owner, self.reader)
+        self.assertRegex(copied.title, r"^Alter Titel \(Version vom 01\.12\.2026 1[23]:00\)$")
+        self.assertEqual(copied.plain_text.strip(), "Alter Text")
+        self.assertNotEqual(own_picture.file_id, picture.file_id)
+        self.assertIn(str(own_picture.file_id), json.dumps(copied.document))
+        note.refresh_from_db()
+        self.assertEqual((note.title, note.revision, note.versions.count()), ("Projektidee", 1, 1))
+
+    def test_only_versions_of_the_note_itself_can_be_copied(self):
+        note = self.create_note()
+        other = self.create_note("Andere")
+        foreign = NoteVersion.objects.create(
+            note=other, source_revision=1, title="Andere", document=note_document("Geheim")
+        )
+        for version_id in (foreign.id, 999999, "abc", [1]):
+            with self.subTest(version_id=version_id):
+                self.assertEqual(self.copy_version(note, version_id).status_code, 400)
+        outsider = Client()
+        outsider.login(username="reader@example.com", password="secret-12345")
+        self.assertEqual(self.copy_version(other, foreign.id, client=outsider).status_code, 404)
+        self.assertEqual(Note.objects.count(), 2)
+
     def test_version_history_is_limited_to_100_entries_and_90_days(self):
         note = self.create_note()
         for revision in range(105):

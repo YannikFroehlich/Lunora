@@ -29,6 +29,7 @@ from app.models import (
     HabitCheck,
     Note,
     NoteAttachment,
+    NoteVersion,
     NotificationPreference,
     Profile,
     Recipe,
@@ -48,6 +49,7 @@ from app.services.image_uploads import PROFILE_IMAGE_MAX_BYTES
 from app.templatetags.static_versioning import versioned_static
 from app.tests.helpers import (
     PNG_1X1_BYTES,
+    note_document,
 )
 
 
@@ -1692,7 +1694,15 @@ class DataExportTests(TestCase):
             content_type="text/plain",
             size=5,
         )
-        Note.objects.create(owner=self.tom, title="Toms Notiz")
+        toms_note = Note.objects.create(owner=self.tom, title="Toms Notiz")
+        for versioned in (note, toms_note):
+            NoteVersion.objects.create(
+                note=versioned,
+                created_by=versioned.owner,
+                source_revision=4,
+                title="Mathe (Entwurf)",
+                document=note_document("Alte Fassung"),
+            )
         Task.objects.create(user=self.lea, title="Hausaufgaben")
         vocabulary_list = VocabularyList.objects.create(owner=self.lea, title="Unit 3")
         VocabularyCard.objects.create(vocabulary_list=vocabulary_list, term="house", translation="Haus")
@@ -1738,6 +1748,14 @@ class DataExportTests(TestCase):
 
         notes = json.loads(archive.read("notizen.json"))
         self.assertEqual([item["title"] for item in notes["notes"]], ["Mathe"])
+        versions_name = f"notizen/versionen/{note.pk}.json"
+        self.assertEqual([name for name in names if name.startswith("notizen/versionen/")], [versions_name])
+        self.assertEqual(notes["notes"][0]["versions"], versions_name)
+        (version,) = json.loads(archive.read(versions_name))
+        self.assertEqual(
+            (version["title"], version["revision"], version["saved_by"], version["document"]),
+            ("Mathe (Entwurf)", 4, "Lea", note_document("Alte Fassung")),
+        )
         self.assertEqual(json.loads(archive.read("aufgaben.json"))["tasks"][0]["title"], "Hausaufgaben")
         self.assertEqual(json.loads(archive.read("vokabeln.json"))[0]["cards"][0]["term"], "house")
         messages = json.loads(archive.read("nachrichten.json"))

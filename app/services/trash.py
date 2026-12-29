@@ -120,7 +120,7 @@ CHILDREN = {
 # row points at is checked on restore by _cut_references, so a new child only needs adding here.
 # A whiteboard's live-editing log (WhiteboardOp) stays out: open editors reload the whole board.
 TOOL_KINDS = {
-    TrashedItem.KIND_CONTRACT: (Contract, lambda contract: []),
+    TrashedItem.KIND_CONTRACT: (Contract, lambda contract: [contract.files.all()]),
     TrashedItem.KIND_CONTACT: (Contact, lambda contact: []),
     TrashedItem.KIND_LOAN: (Loan, lambda loan: []),
     TrashedItem.KIND_UML: (UmlDiagram, lambda diagram: []),
@@ -269,8 +269,10 @@ def trash_tool_item(user, kind, item_id):
     groups = [list(rows) for rows in related(root)]
     objects = [root, *(row for rows in groups for row in rows)]
     item = _store(user, kind, str(root), objects, len(groups[0]) if groups else 1)
-    # A whiteboard's pictures stay on disk until the trash item is gone (see ticket_files.py).
-    root.delete()
+    # A contract's files and a whiteboard's pictures stay on disk until the trash item is gone (see
+    # ticket_files.py).
+    with keep_attachment_files():
+        root.delete()
     return item
 
 

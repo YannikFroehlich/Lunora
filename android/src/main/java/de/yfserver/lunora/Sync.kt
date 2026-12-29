@@ -24,7 +24,7 @@ object Store {
 
     fun signedOut(context: Context) = prefs(context).getBoolean("signedOut", false)
 
-    /** kind: "shopping" or "tasks", the keys of the server's answer. Null: nothing loaded yet, or the area is off. */
+    /** kind: "shopping", "tasks" or "events", the keys of the server's answer. Null: nothing loaded yet, or the area is off. */
     @Synchronized
     fun items(context: Context, kind: String): List<Item>? {
         val rows = JSONObject(prefs(context).getString("data", "{}")!!).optJSONArray(kind) ?: return null
@@ -105,7 +105,7 @@ object Http {
 }
 
 object Sync {
-    /** Sends waiting ticks and loads both lists as soon as there is a connection. */
+    /** Sends waiting ticks and loads all lists as soon as there is a connection. */
     fun schedule(context: Context) {
         val job = JobInfo.Builder(1, ComponentName(context, SyncJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

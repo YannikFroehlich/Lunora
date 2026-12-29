@@ -47,6 +47,7 @@ from app.services.google_calendar import (
     delete_google_event,
     mirror_created_event,
     new_oauth_session,
+    own_google_event,
     target_calendar_label,
     update_google_event,
 )
@@ -70,18 +71,6 @@ CALENDAR_PAGE_SUBSCRIPTION_FORMS = {
     "calendar_subscription_refresh",
     "calendar_subscription_delete",
 }
-
-
-def _google_event(user, event_id):
-    """The user's event in a mirrored Google calendar, which is edited through Google (LUNORA-31)."""
-    if not feature_enabled("calendar_subscriptions"):
-        return None
-    return (
-        CalendarEvent.objects.filter(pk=event_id if str(event_id or "").isdigit() else 0, user=user)
-        .exclude(subscription__google_connection=None)
-        .select_related("subscription__google_connection", "user__profile")
-        .first()
-    )
 
 
 def _update_google_event(request, event, **changes):
@@ -168,7 +157,7 @@ def calendar(request):
         if not calendar_event_creation_enabled:
             return disabled_feature_response(request, "calendar_event_creation")
         editing_event_id = request.POST.get("event_id")
-        google_event = _google_event(request.user, editing_event_id)
+        google_event = own_google_event(request.user, editing_event_id)
         event = (
             google_event
             or CalendarEvent.objects.filter(pk=editing_event_id, user=request.user, subscription=None).first()
@@ -205,7 +194,9 @@ def calendar(request):
             return disabled_feature_response(request, "calendar_event_creation")
         move_form = CalendarEventMoveForm(request.POST)
         google_event = (
-            _google_event(request.user, move_form.cleaned_data["event_id"]) if move_form.is_valid() else None
+            own_google_event(request.user, move_form.cleaned_data["event_id"])
+            if move_form.is_valid()
+            else None
         )
         if google_event is not None:
             times = moved_event_times(
@@ -233,7 +224,7 @@ def calendar(request):
     if request.method == "POST" and request.POST.get("form_name") == "calendar_event_delete":
         if not calendar_event_creation_enabled:
             return disabled_feature_response(request, "calendar_event_creation")
-        google_event = _google_event(request.user, request.POST.get("event_id"))
+        google_event = own_google_event(request.user, request.POST.get("event_id"))
         if google_event is not None:
             # Google keeps no copy in Lunora's trash: the event is deleted there for good.
             try:

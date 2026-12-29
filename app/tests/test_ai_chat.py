@@ -1,9 +1,11 @@
 import io
 import json
 import zipfile
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from unittest import mock
 from urllib.error import HTTPError, URLError
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -18,6 +20,11 @@ from app.models import (
     AuditLogEntry,
     CalendarEvent,
     CalendarEventAttendee,
+    CalendarReminder,
+    CalendarSubscription,
+    Expense,
+    ExpenseGroup,
+    ExpenseGroupMember,
     Note,
     Profile,
     ShoppingItem,
@@ -216,6 +223,139 @@ class AiChatTests(TestCase):
         self.assertIn("Messe", self.tool_result())
         self.assertNotIn("Abgesagt", self.tool_result())
         self.assertNotIn("Fremd", self.tool_result())
+
+    # ---- Changing what is there (LUNORA-206) ----
+
+    def own_event(self, first=(2099, 3, 10, 14), last=(2099, 3, 10, 15, 30), **fields):
+        zone = ZoneInfo("Europe/Berlin")
+        Profile.objects.update_or_create(user=self.user, defaults={"timezone_name": zone.key})
+        return CalendarEvent.objects.create(
+            **{"user": self.user, "title": "Zahnarzt", "location": "Praxis", **fields},
+            start_at=datetime(*first, tzinfo=zone),
+            end_at=datetime(*last, tzinfo=zone),
+        )
+
+    def change(self, event, **arguments):
+        return ai_chat.run_tool(self.user, "event_update", {"event_id": event.pk, **arguments})
+
+    def test_event_keeps_what_is_not_named(self):
+        fair = {"first": (2099, 3, 11), "last": (2099, 3, 13), "is_all_day": True}
+        trip = {"last": (2099, 3, 12, 10)}
+        for event, arguments, expected in (
+            ({}, {"date": "2099-03-12"}, "12.03. 14:00 – 12.03. 15:30"),
+            # The clocks go forward on 29 March.
+            ({}, {"date": "2099-03-30"}, "30.03. 14:00 – 30.03. 15:30"),
+            ({}, {"start_time": "16:00"}, "10.03. 16:00 – 10.03. 17:30"),
+            ({}, {"end_time": "18:00"}, "10.03. 14:00 – 10.03. 18:00"),
+            ({}, {"start_time": "23:00", "end_time": "23:30"}, "10.03. 23:00 – 10.03. 23:30"),
+            ({}, {"end_date": "2099-03-11"}, "10.03. 14:00 – 11.03. 15:30"),
+            (trip, {"date": "2099-04-10", "end_time": "09:00"}, "10.04. 14:00 – 12.04. 09:00"),
+            (fair, {"date": "2099-04-01"}, "01.04. 00:00 – 03.04. 00:00"),
+            (fair, {"end_date": "2099-03-13"}, "11.03. 00:00 – 14.03. 00:00"),
+            (fair, {"start_time": "09:00"}, "11.03. 09:00 – 11.03. 10:00"),
+        ):
+            with self.subTest(event=event, arguments=arguments):
+                event = self.own_event(**event)
+                self.assertTrue(self.change(event, **arguments)[1])
+                event.refresh_from_db()
+                moments = (event.start_at, event.end_at)
+                berlin = [moment.astimezone(ZoneInfo("Europe/Berlin")) for moment in moments]
+                self.assertEqual(" – ".join(f"{moment:%d.%m. %H:%M}" for moment in berlin), expected)
+                self.assertEqual((event.title, event.location), ("Zahnarzt", "Praxis"))
+
+    def test_changed_event_keeps_guests_and_moves_the_reminder(self):
+        event = self.own_event(reminder_minutes=30, category=CalendarEvent.CATEGORY_PERSONAL)
+        guest = CalendarEventAttendee.objects.create(
+            event=event, user=self.other, invited_by=self.user, status="accepted"
+        )
+        self.send(
+            "Verschieb den Zahnarzt",
+            calls(("events_get", {"from": "2099-03-09", "to": "2099-03-12"})),
+            calls(("event_update", {"event_id": event.pk, "date": "2099-03-11", "title": "Kontrolle"})),
+            says("Ok"),
+        )
+        self.assertIn(f"event_id {event.pk}", self.sent(1)["messages"][-1]["content"])
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.category), ("Kontrolle", "personal"))
+        self.assertTrue(CalendarEventAttendee.objects.filter(pk=guest.pk, status="accepted").exists())
+        reminder = CalendarReminder.objects.get(user=self.user)
+        self.assertEqual(reminder.due_at, event.start_at - timedelta(minutes=30))
+        # The old values are named, so a wrong change can be undone.
+        self.assertIn("Titel: Zahnarzt → Kontrolle", self.actions()[0])
+        self.assertIn("14:00–15:30 → ", self.actions()[0])
+
+    def test_only_own_events_change_and_only_when_something_changes(self):
+        invited = self.own_event(user=self.other)
+        CalendarEventAttendee.objects.create(event=invited, user=self.user, invited_by=self.other)
+        calendar = CalendarSubscription.objects.create(user=self.user, name="Verein", url="https://x.test/a")
+        subscribed = self.own_event(subscription=calendar)
+        for event in (invited, subscribed):
+            text, changed = self.change(event, title="Gekapert")
+            self.assertIn("gehört nicht dem Nutzer", text)
+            self.assertFalse(changed)
+        events = ai_chat.run_tool(self.user, "events_get", {"from": "2099-03-09"})[0]
+        self.assertEqual((events.count("Zahnarzt"), events.count("event_id")), (2, 0))
+
+        own = self.own_event()
+        for arguments, text in (
+            ({}, "ändert sich nichts"),
+            ({"title": "Zahnarzt", "location": ""}, "ändert sich nichts"),
+            ({"start_time": "14 Uhr"}, "Uhrzeit"),
+            ({"end_time": "13:00"}, "Endzeit"),
+            ({"end_date": "2099-03-01"}, "Enddatum"),
+        ):
+            with self.subTest(arguments=arguments):
+                self.assertIn(text, self.change(own, **arguments)[0])
+        self.assertFalse(CalendarEvent.objects.exclude(title="Zahnarzt").exists())
+
+    def test_reschedules_own_tasks_only(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        task = Task.objects.create(user=self.user, title="Login", task_list=project)
+        foreign = Task.objects.create(user=self.other, title="Fremd")
+        self.send(
+            "Verschieb LUNORA-1",
+            calls(
+                ("task_reschedule", {"key": "LUNORA-1", "due": "2099-03-10T08:00"}),
+                ("task_reschedule", {"task_id": foreign.pk, "due": "2099-03-10"}),
+            ),
+            says("Ok"),
+        )
+        task.refresh_from_db()
+        foreign.refresh_from_db()
+        self.assertEqual(timezone.localtime(task.due_at).date(), date(2099, 3, 10))
+        self.assertIsNone(foreign.due_at)
+        self.assertEqual(len(self.actions()), 1)
+
+    def test_expense_is_paid_by_the_user_and_split_equally(self):
+        def add(**arguments):
+            values = {"title": "REWE", "amount": 23.47, "paid_by": self.other.pk, **arguments}
+            return ai_chat.run_tool(self.user, "expense_add", values)
+
+        self.assertIn("noch keine Ausgabengruppe", add()[0])
+        flat, trip, foreign = (ExpenseGroup.objects.create(name=name) for name in ("WG", "Reise", "Geheim"))
+        ExpenseGroupMember.objects.create(group=foreign, user=self.other)
+        for user in (self.user, self.other):
+            ExpenseGroupMember.objects.create(group=flat, user=user)
+
+        text, changed = add(date="2026-12-28", category="groceries")
+        self.assertTrue(changed)
+        self.assertIn(f"über 23,47 € vom 28.12.2026 in [WG](/tools/expenses/{flat.pk}/)", text)
+        expense = Expense.objects.get()
+        self.assertEqual((expense.paid_by, expense.created_by), (self.user, self.user))
+        self.assertEqual((expense.amount, expense.category), (Decimal("23.47"), "groceries"))
+        self.assertEqual(
+            sorted(expense.shares.values_list("amount", flat=True)), [Decimal("11.73"), Decimal("11.74")]
+        )
+
+        ExpenseGroupMember.objects.create(group=trip, user=self.user)
+        self.assertIn("Es gibt: „Reise“, „WG“.", add()[0])
+        self.assertIn("Es gibt: „Reise“, „WG“.", add(group="Geheim")[0])
+        for arguments in ({"amount": -5}, {"amount": "viel"}, {"category": "Quatsch"}, {"date": "gestern"}):
+            with self.subTest(arguments=arguments):
+                self.assertTrue(add(group="wg", **arguments)[0].startswith("Fehler: "))
+        self.assertEqual(Expense.objects.count(), 1)
+        self.assertTrue(add(group="wg", amount="1.234,50")[1])
+        self.assertEqual(flat.expenses.count(), 2)
 
     def test_bad_arguments_are_explained_to_the_model(self):
         for name, arguments in (

@@ -75,6 +75,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - doku.json: Doku-Bereiche mit ihrem Seitenbaum und den verknüpften Tickets; der Text einer Seite steht bei den Notizen (note_id)
 - notiz-erinnerungen.json: Erinnerungen an Notizen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
+- notizen/versionen/*.json: ältere Fassungen deiner Notizen aus dem Versionsverlauf, benannt nach der id der Notiz
 - aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
 - tickets/anhaenge/, tickets/projekt-*: Anhänge deiner Tickets und Projektbilder
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
@@ -100,6 +101,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - rezepte.json, wochenplan.json: Rezepte und geplante Gerichte
 - ausgaben.json: Gruppen mit geteilten Ausgaben, Personen mit Anzeigenamen
 - vertraege.json: Verträge und Abos mit Laufzeit und Kündigungsfrist
+- vertraege/: die Dateien an deinen Verträgen
 - kontakte.json: Kontakte mit Adresse, Geburtstag und Notizen
 - verliehen-geliehen.json: Verliehenes und Geliehenes
 - wunschlisten.json: Wunschlisten mit Artikeln und Preisen
@@ -107,6 +109,21 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 
 Erstellt am {created}.
 """
+
+CONTRACT_FIELDS = [
+    "name",
+    "provider",
+    "category",
+    "amount",
+    "interval",
+    "start_date",
+    "term_months",
+    "renewal_months",
+    "notice_days",
+    "remind_days",
+    "cancelled_on",
+    "notes",
+]
 
 PROFILE_FIELDS = [
     "display_name",
@@ -224,26 +241,7 @@ def write_user_export(user, fileobj):
             ],
         )
         _add_json(archive, "ausgaben.json", _expense_groups(user))
-        _add_json(
-            archive,
-            "vertraege.json",
-            list(
-                user.contracts.values(
-                    "name",
-                    "provider",
-                    "category",
-                    "amount",
-                    "interval",
-                    "start_date",
-                    "term_months",
-                    "renewal_months",
-                    "notice_days",
-                    "remind_days",
-                    "cancelled_on",
-                    "notes",
-                )
-            ),
-        )
+        _add_json(archive, "vertraege.json", _contracts(user, archive))
         _add_json(
             archive,
             "kontakte.json",
@@ -418,6 +416,25 @@ def _retros(user):
     return retros
 
 
+def _contracts(user, archive):
+    return [
+        {
+            **{name: getattr(contract, name) for name in CONTRACT_FIELDS},
+            "files": [
+                {
+                    "name": item.original_name,
+                    "created_at": item.created_at,
+                    "file": _add_file(
+                        archive, f"vertraege/{_safe_name(item.file_id, item.original_name)}", item.file
+                    ),
+                }
+                for item in contract.files.all()
+            ],
+        }
+        for contract in user.contracts.prefetch_related("files")
+    ]
+
+
 def _expense_groups(user):
     """The user's expense groups with every expense, people by display name (others' e-mails stay out)."""
     groups = []
@@ -561,6 +578,21 @@ def _notes(user, archive):
             }
             for item in note.attachments.all()
         ]
+        # One file per note: up to 100 versions each are too much to hold in memory for all notes at once.
+        versions = [
+            {
+                "revision": version.source_revision,
+                "title": version.title,
+                "document": version.document,
+                "reason": version.get_reason_display(),
+                "saved_by": display_name(version.created_by) if version.created_by else None,
+                "created_at": version.created_at,
+            }
+            for version in note.versions.select_related("created_by__profile")
+        ]
+        versions_name = f"notizen/versionen/{note.pk}.json" if versions else None
+        if versions:
+            _add_json(archive, versions_name, versions)
         notes.append(
             {
                 "id": note.pk,
@@ -573,6 +605,7 @@ def _notes(user, archive):
                 "created_at": note.created_at,
                 "updated_at": note.updated_at,
                 "attachments": attachments,
+                "versions": versions_name,
             }
         )
     return {
