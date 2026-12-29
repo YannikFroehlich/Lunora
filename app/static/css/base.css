@@ -274,6 +274,30 @@ button:disabled,
   }
 }
 
+/* Eight links and five icons next to the full brand need up to 1120px (with the DEV badge). Below that the
+   wordmark folds to its logo and the gaps shrink, until the menu folds away at 960px (LUNORA-209). */
+@media (min-width: 961px) and (max-width: 1120px) {
+  .yf-header:has(.yf-header-nav) {
+    gap: 16px;
+  }
+
+  .yf-header:has(.yf-header-nav) .yf-mark {
+    font-size: 0;
+  }
+
+  .yf-header:has(.yf-header-nav) .yf-mark::before {
+    margin-right: 0;
+  }
+
+  .yf-header-nav {
+    gap: 14px;
+  }
+
+  .yf-header-nav + .yf-header-controls {
+    gap: 4px;
+  }
+}
+
 /* Signed out there is no menu to fold away: brand, theme and sign-in share one row on phones. */
 @media (max-width: 440px) {
   .yf-header:not(:has(.yf-header-toggle)) {
