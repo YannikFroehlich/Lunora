@@ -129,6 +129,7 @@ from .tickets_views import (
     tickets_home,
 )
 from .tools_views import (
+    contract_file,
     contracts,
     focus_timer,
     habits,
@@ -198,6 +199,7 @@ __all__ = [
     "contacts_export",
     "loans",
     "contracts",
+    "contract_file",
     "calendar",
     "calendar_availability",
     "calendar_free_slots",

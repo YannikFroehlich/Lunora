@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from app.forms import ContractForm, HabitForm, HabitReminderForm, RecipeForm, ShoppingItemForm
 from app.models import (
     Contract,
+    ContractFile,
     Habit,
     MealPlanEntry,
     Recipe,
@@ -25,7 +26,9 @@ from app.models import (
     Whiteboard,
     WhiteboardImage,
 )
+from app.services.contract_files import CONTRACT_FILE_ACCEPT, add_contract_files
 from app.services.contracts import MAX_CONTRACTS, contracts_overview, end_date
+from app.services.file_responses import attachment_response
 from app.services.habits import habit_items, toggle_habit_check
 from app.services.notes import display_name
 from app.services.recipe_import import fetch_recipe_for
@@ -918,6 +921,12 @@ def contracts(request):
             contract.cancelled_on = None
             contract.save(update_fields=["cancelled_on"])
             return redirect("contracts")
+        elif contract is not None and form_name in ("contract_file_add", "contract_file_delete"):
+            if form_name == "contract_file_delete":
+                contract.files.filter(pk=posted_id(request, "file_id")).delete()
+            elif error := add_contract_files(contract, request.FILES.getlist("files")):
+                django_messages.error(request, error)
+            return redirect(f"{reverse('contracts')}#contract-{contract.pk}")
         elif contract is not None and form_name == "contract_delete":
             item = trash_tool_item(request.user, TrashedItem.KIND_CONTRACT, contract.pk)
             if item is not None:
@@ -935,5 +944,16 @@ def contracts(request):
             "form_errors": form_errors,
             "category_choices": Contract.CATEGORY_CHOICES,
             "interval_choices": Contract.INTERVAL_CHOICES,
+            "file_accept": CONTRACT_FILE_ACCEPT,
         },
     )
+
+
+@login_required
+@require_http_methods(["GET"])
+def contract_file(request, file_id):
+    """A file on one of the user's contracts, opened in the browser."""
+    if not feature_enabled("tools"):
+        return disabled_feature_response(request, "tools")
+    file = get_object_or_404(ContractFile, file_id=file_id, contract__owner=request.user)
+    return attachment_response(request, file, "inline")

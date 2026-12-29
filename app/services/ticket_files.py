@@ -19,7 +19,7 @@ from django.db.models import Sum
 from django.template.defaultfilters import filesizeformat
 from PIL import ExifTags, Image, ImageOps
 
-from app.models import TicketAttachment, TicketEvent, WhiteboardImage
+from app.models import ContractFile, TicketAttachment, TicketEvent, WhiteboardImage
 from app.services.image_uploads import shrink_to_jpeg
 from app.services.note_files import (
     DOCUMENT_CONTENT_TYPES,
@@ -74,9 +74,9 @@ def attachment_deleted(sender, instance, **kwargs):
 
 
 def trashed_item_deleted(sender, instance, **kwargs):
-    """post_delete of a TrashedItem: its ticket files and whiteboard pictures go too, except those
-    whose rows came back (a restore deletes the item after re-inserting them)."""
-    for model in (TicketAttachment, WhiteboardImage):
+    """post_delete of a TrashedItem: its ticket files, contract files and whiteboard pictures go too,
+    except those whose rows came back (a restore deletes the item after re-inserting them)."""
+    for model in (TicketAttachment, ContractFile, WhiteboardImage):
         names = {
             entry["fields"]["file"]
             for entry in instance.payload or []
@@ -98,6 +98,7 @@ def connect_signals():
     from app.models import TrashedItem
 
     post_delete.connect(attachment_deleted, sender=TicketAttachment, dispatch_uid="ticket_attachment_file")
+    post_delete.connect(attachment_deleted, sender=ContractFile, dispatch_uid="contract_file")
     post_delete.connect(
         trashed_item_deleted, sender=TrashedItem, dispatch_uid="trashed_ticket_attachment_files"
     )

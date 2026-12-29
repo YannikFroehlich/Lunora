@@ -100,6 +100,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - rezepte.json, wochenplan.json: Rezepte und geplante Gerichte
 - ausgaben.json: Gruppen mit geteilten Ausgaben, Personen mit Anzeigenamen
 - vertraege.json: Verträge und Abos mit Laufzeit und Kündigungsfrist
+- vertraege/: die Dateien an deinen Verträgen
 - kontakte.json: Kontakte mit Adresse, Geburtstag und Notizen
 - verliehen-geliehen.json: Verliehenes und Geliehenes
 - wunschlisten.json: Wunschlisten mit Artikeln und Preisen
@@ -107,6 +108,21 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 
 Erstellt am {created}.
 """
+
+CONTRACT_FIELDS = [
+    "name",
+    "provider",
+    "category",
+    "amount",
+    "interval",
+    "start_date",
+    "term_months",
+    "renewal_months",
+    "notice_days",
+    "remind_days",
+    "cancelled_on",
+    "notes",
+]
 
 PROFILE_FIELDS = [
     "display_name",
@@ -224,26 +240,7 @@ def write_user_export(user, fileobj):
             ],
         )
         _add_json(archive, "ausgaben.json", _expense_groups(user))
-        _add_json(
-            archive,
-            "vertraege.json",
-            list(
-                user.contracts.values(
-                    "name",
-                    "provider",
-                    "category",
-                    "amount",
-                    "interval",
-                    "start_date",
-                    "term_months",
-                    "renewal_months",
-                    "notice_days",
-                    "remind_days",
-                    "cancelled_on",
-                    "notes",
-                )
-            ),
-        )
+        _add_json(archive, "vertraege.json", _contracts(user, archive))
         _add_json(
             archive,
             "kontakte.json",
@@ -416,6 +413,25 @@ def _retros(user):
             }
         )
     return retros
+
+
+def _contracts(user, archive):
+    return [
+        {
+            **{name: getattr(contract, name) for name in CONTRACT_FIELDS},
+            "files": [
+                {
+                    "name": item.original_name,
+                    "created_at": item.created_at,
+                    "file": _add_file(
+                        archive, f"vertraege/{_safe_name(item.file_id, item.original_name)}", item.file
+                    ),
+                }
+                for item in contract.files.all()
+            ],
+        }
+        for contract in user.contracts.prefetch_related("files")
+    ]
 
 
 def _expense_groups(user):

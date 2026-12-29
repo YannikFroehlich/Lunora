@@ -159,6 +159,7 @@ urlpatterns = [
     path("tools/bookmarks/", view.bookmarks, name="bookmarks"),
     path("tools/bookmarks/export/", view.bookmarks_export, name="bookmarks_export"),
     path("tools/contracts/", view.contracts, name="contracts"),
+    path("tools/contracts/files/<uuid:file_id>/", view.contract_file, name="contract_file"),
     path("tools/contacts/", view.contacts, name="contacts"),
     path("tools/contacts/export/", view.contacts_export, name="contacts_export"),
     path("tools/loans/", view.loans, name="loans"),

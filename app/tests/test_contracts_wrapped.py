@@ -1,17 +1,37 @@
 """Contracts & subscriptions, and Lunora Wrapped."""
 
+import io
+import json
+import zipfile
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 
-from app.models import Contract, Habit, HabitCheck, Note, Task, TaskTimeEntry, UserNotification
+from app.models import (
+    Contract,
+    ContractFile,
+    Habit,
+    HabitCheck,
+    Note,
+    SystemSettings,
+    Task,
+    TaskTimeEntry,
+    TrashedItem,
+    UserNotification,
+)
+from app.services.accounts import delete_account
 from app.services.contracts import add_months, contract_status, end_date, monthly_cost, next_deadline
+from app.services.data_export import write_user_export
 from app.services.notifications import materialize_due_contract_reminders
+from app.services.storage_quota import user_storage_used
+from app.services.trash import empty_trash, restore_item
 from app.services.user_preferences import localtime_for_user
 from app.services.wrapped import year_in_review
+from app.tests.helpers import PNG_1X1_BYTES
 
 
 def contract(**fields):
@@ -152,6 +172,121 @@ class ContractPageTests(TestCase):
         self.assertEqual(row.source_key, f"contract:{item.pk}:2026-10-17")
         self.assertEqual(row.title, "Kündigungsfrist: Handy")
         self.assertIn("17.10.2026", row.body)
+
+
+class ContractFileTests(TestCase):
+    """LUNORA-207: PDFs and pictures on a contract, for its owner only."""
+
+    def setUp(self):
+        self.lea = User.objects.create_user("lea", "lea@example.com", "pw")
+        self.tom = User.objects.create_user("tom", "tom@example.com", "pw")
+        self.contract = contract(owner=self.lea)
+        self.contract.save()
+        self.client.force_login(self.lea)
+
+    def pdf(self, name="Mietvertrag.pdf", body=b"%PDF-1.7 ...", content_type="application/pdf"):
+        return SimpleUploadedFile(name, body, content_type=content_type)
+
+    def post(self, form_name, **data):
+        values = {"form_name": form_name, "contract_id": self.contract.pk, **data}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post("/tools/contracts/", values, follow=True)
+
+    def stored(self, file):
+        return file.file.storage.exists(file.file.name)
+
+    def test_add_open_and_delete(self):
+        png = SimpleUploadedFile("Seite 2.PNG", PNG_1X1_BYTES, content_type="image/png")
+        page = self.post("contract_file_add", files=[self.pdf(), png])
+        document, picture = self.contract.files.all()
+        self.assertEqual(user_storage_used(self.lea), document.size + picture.size)
+
+        url = f"/tools/contracts/files/{document.file_id}/"
+        self.assertContains(page, f'href="{url}"')
+        self.assertContains(page, "Mietvertrag.pdf")
+        response = self.client.get(url)
+        self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.7 ...")
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Content-Disposition"], 'inline; filename="Mietvertrag.pdf"')
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        response = self.client.get(f"/tools/contracts/files/{picture.file_id}/")
+        self.assertEqual(response["Content-Type"], "image/png")
+        response.close()
+
+        self.post("contract_file_delete", file_id=document.pk)
+        self.assertEqual(list(self.contract.files.all()), [picture])
+        self.assertEqual((self.stored(document), self.stored(picture)), (False, True))
+
+    def test_others_neither_open_nor_change_them(self):
+        self.post("contract_file_add", files=[self.pdf()])
+        file = self.contract.files.get()
+        own = contract(owner=self.tom)
+        own.save()
+
+        self.client.force_login(self.tom)
+        self.assertEqual(self.client.get(f"/tools/contracts/files/{file.file_id}/").status_code, 404)
+        self.assertNotContains(self.client.get("/tools/contracts/"), "Mietvertrag.pdf")
+        self.post("contract_file_add", files=[self.pdf("Fremd.pdf")])
+        self.post("contract_file_delete", file_id=file.pk)
+        self.post("contract_file_delete", file_id=file.pk, contract_id=own.pk)
+        self.assertEqual(list(ContractFile.objects.all()), [file])
+
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/tools/contracts/files/{file.file_id}/").status_code, 302)
+
+    def test_wrong_files_are_refused_as_a_whole(self):
+        for name, body, content_type, error in (
+            ("Vertrag.pdf", b"<html>", "application/pdf", "Vertrag.pdf: Die PDF-Datei ist ungültig."),
+            ("Vertrag.pdf", b"%PDF-1.7", "text/html", "passen nicht zusammen"),
+            ("Vertrag.html", b"%PDF-1.7", "application/pdf", "Erlaubt sind PDF, JPG, PNG und WebP."),
+            ("Foto.svg", b"<svg/>", "image/svg+xml", "Erlaubt sind PDF, JPG, PNG und WebP."),
+            ("Foto.png", b"%PDF-1.7", "image/png", "Foto.png: "),
+        ):
+            with self.subTest(name=name, content_type=content_type):
+                upload = self.pdf(name, body, content_type)
+                self.assertContains(self.post("contract_file_add", files=[self.pdf(), upload]), error)
+        self.assertContains(self.post("contract_file_add"), "Bitte wähle eine Datei aus.")
+        eleven = [self.pdf() for _ in range(11)]
+        self.assertContains(self.post("contract_file_add", files=eleven), "höchstens 10 Dateien")
+        SystemSettings.objects.update_or_create(pk=1, defaults={"user_storage_limit_mb": 1})
+        big = self.pdf(body=b"%PDF-" + b"x" * 1024 * 1024)
+        self.assertContains(self.post("contract_file_add", files=[big]), "Dein Speicher reicht dafür nicht")
+        self.assertFalse(ContractFile.objects.exists())
+
+    def test_trash_export_and_account_deletion_take_the_files_along(self):
+        self.post("contract_file_add", files=[self.pdf("Kündigung.pdf")])
+        file = self.contract.files.get()
+
+        buffer = io.BytesIO()
+        write_user_export(self.lea, buffer)
+        archive = zipfile.ZipFile(buffer)
+        entry = json.loads(archive.read("vertraege.json"))[0]["files"][0]
+        self.assertEqual((entry["name"], archive.read(entry["file"])), ("Kündigung.pdf", b"%PDF-1.7 ..."))
+
+        self.post("contract_delete")
+        self.assertFalse(ContractFile.objects.exists())
+        self.assertTrue(self.stored(file))
+        with self.captureOnCommitCallbacks(execute=True):
+            restore_item(self.lea, TrashedItem.objects.get().pk)
+        self.assertEqual(self.contract.files.get(), file)
+        self.assertTrue(self.stored(file))
+
+        self.post("contract_delete")
+        with self.captureOnCommitCallbacks(execute=True):
+            empty_trash(self.lea)
+        self.assertFalse(self.stored(file))
+
+        files = []
+        for name in ("Im Papierkorb", "Da"):
+            self.contract = contract(owner=self.lea, name=name)
+            self.contract.save()
+            self.post("contract_file_add", files=[self.pdf()])
+            files.append(self.contract.files.get())
+            if name == "Im Papierkorb":
+                self.post("contract_delete")
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_account(self.lea)
+        self.assertEqual([self.stored(file) for file in files], [False, False])
 
 
 class WrappedTests(TestCase):
