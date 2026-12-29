@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Chat: Unter der Überschrift steht jetzt, wie viel vom kostenlosen Tageskontingent noch übrig ist, wann es neu beginnt und wie viele eigene Nachrichten heute noch gehen. Der Balken ändert sich nach jeder Antwort. Mit eigenem API-Key zählt nur der Anbieter, dann steht dort ein Hinweis darauf (LUNORA-204).
+- Behoben: Am Handy verdeckt die Tastatur das Eingabefeld nicht mehr. Die Seite passt sich dem freien Platz an, in Chats bleiben die letzten Nachrichten über dem Feld sichtbar, und die Leiste am unteren Rand verschwindet beim Schreiben. Verdecken Tastatur oder feste Knöpfe ein Feld trotzdem, zum Beispiel die Beschreibung unter „Ticket erstellen“, rückt es von selbst in die Mitte (LUNORA-203).
 - Android-App: Für die Dev-Instanz gibt es jetzt eine eigene App „Lunora-Dev“ mit „DEV“-Icon, die sich neben Lunora installiert. Sie entsteht bei jeder Änderung an der App auf `develop` und steht im YFAppstore nur nach der Anmeldung bereit (LUNORA-202).
 - Handy: Die Leiste am unteren Rand passt sich dem Bereich an. Im Kalender stehen dort Kalender, Woche, Urlaub und Kontakte, bei Einkauf und Rezepten, Finanzen, Gewohnheiten und den Teamwerkzeugen jeweils die Seiten, die dazugehören. „Lunora“ ganz links öffnet wie bei den Tickets alle Bereiche; auf den übrigen Seiten bleibt die normale Leiste (LUNORA-200).
 - Android-App: Die Statusleiste mit Uhrzeit und Akku ist jetzt durchsichtig, die Seite läuft dahinter weiter. Beim Scrollen wird der Inhalt dort weichgezeichnet, damit die Uhrzeit lesbar bleibt (LUNORA-201).

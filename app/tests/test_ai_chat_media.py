@@ -133,7 +133,9 @@ class AiChatMediaTests(TestCase):
         self.speech_request.return_value = FakeJsonResponse(
             {"result": {"text": " Setz Milch auf den Zettel. "}}
         )
-        self.assertEqual(self.speak().json(), {"ok": True, "text": "Setz Milch auf den Zettel."})
+        data = self.speak().json()
+        self.assertEqual((data["ok"], data["text"]), (True, "Setz Milch auf den Zettel."))
+        self.assertIn("% Kontingent", data["quota"])
         request = self.speech_request.call_args.args[0]
         self.assertTrue(request.full_url.endswith("/accounts/acc/ai/run/@cf/openai/whisper-large-v3-turbo"))
         self.assertEqual(base64.b64decode(json.loads(request.data)["audio"]), WEBM)

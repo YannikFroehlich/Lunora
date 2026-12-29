@@ -17,8 +17,11 @@
             <button class="ghost-button" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Neuer Chat</button>
         </form>
     </header>
+    {% if chat_provider %}
+    <div class="ai-chat__quota" data-ai-chat-quota>{% if chat_provider.own %}<span>Eigener API-Key: Limit und Verbrauch zeigt dir {{ chat_provider.label }}.</span>{% else %}{% include "app/partials/ai_chat_quota.html" %}{% endif %}</div>
+    {% endif %}
 
-    <div class="ai-chat__log glass-panel" role="log" aria-label="Unterhaltung" tabindex="0" data-ai-chat-log>
+    <div class="ai-chat__log glass-panel" role="log" aria-label="Unterhaltung" tabindex="0" data-ai-chat-log data-keep-end>
         <div class="ai-chat__empty" data-ai-chat-empty {% if chat_messages %}hidden{% endif %}>
             {% if not chat_provider %}
             <h2>Noch kein KI-Anbieter</h2>

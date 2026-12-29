@@ -469,6 +469,27 @@ def check_neurons():
         raise ValidationError(USED_UP)
 
 
+def _messages_key(user):
+    return f"ai-chat-messages:{user.pk}:{localtime_for_user(timezone.now(), user).date()}"
+
+
+def quota(user):
+    """What is left today, for the page (LUNORA-204): the allocation everyone shares, in percent, and the
+    user's own messages. None with an own provider: only the provider knows its limits."""
+    provider = ai_providers.describe(user)
+    if provider is None or provider["own"]:
+        return None
+    limit = settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS
+    left = max(limit - cache.get(_neuron_key(), 0), 0)
+    reset = datetime.combine(datetime.now(UTC).date() + timedelta(days=1), clock_time.min, tzinfo=UTC)
+    return {
+        # Rounded up: 0 % means used up, as in check_neurons.
+        "percent": -(-left * 100 // limit) if left else 0,
+        "resets_at": format_user_time(reset, user),
+        "messages": max(MESSAGES_PER_DAY - cache.get(_messages_key(user), 0), 0),
+    }
+
+
 def add_neurons(neurons):
     key = _neuron_key()
     cache.add(key, 0, 25 * 60 * 60)
@@ -752,8 +773,7 @@ def send_message(user, text, *, uploads=(), request=None):
     if not cache.add(busy_key, 1, TOTAL_SECONDS + 15):
         raise ValidationError("Die vorige Antwort ist noch unterwegs.")
     try:
-        day = localtime_for_user(timezone.now(), user).date()
-        if target.shared and count_hit(f"ai-chat-messages:{user.pk}:{day}", 25 * 60 * 60) > MESSAGES_PER_DAY:
+        if target.shared and count_hit(_messages_key(user), 25 * 60 * 60) > MESSAGES_PER_DAY:
             raise ValidationError(f"Mehr als {MESSAGES_PER_DAY} Nachrichten am Tag gehen nicht.")
         images = read_images(uploads)
         history = load_history(user)
