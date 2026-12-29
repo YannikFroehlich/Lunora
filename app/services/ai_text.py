@@ -51,7 +51,11 @@ def complete(user, system_prompt, prompt, *, timeout=None, follow_up=False):
     throttle = THROTTLE_SECONDS if target.shared else OWN_THROTTLE_SECONDS
     if not follow_up and not cache.add(f"ai-text-throttle:{user.pk}", 1, throttle):
         raise Throttled("Bitte warte einen Moment vor der nächsten KI-Anfrage.")
-    return _call_model(target, system_prompt, prompt, timeout or settings.CLOUDFLARE_AI_TIMEOUT)
+    return ai_providers.ask(
+        target,
+        timeout or settings.CLOUDFLARE_AI_TIMEOUT,
+        lambda asked, seconds: _call_model(asked, system_prompt, prompt, seconds),
+    )
 
 
 def _call_model(target, system_prompt, prompt, timeout):
@@ -87,7 +91,7 @@ def _call_model(target, system_prompt, prompt, timeout):
     except HTTPError as error:
         logger.warning("AI text request to %s failed with HTTP %s", target.label, error.code)
         if not target.shared:
-            raise ValidationError(ai_providers.refusal_text(target.label, error)) from None
+            raise ValidationError(ai_providers.refused(target, error)) from None
         # 429: the free daily allocation is used up (resets at 00:00 UTC) or rate limited.
         if error.code == 429:
             raise ValidationError(
@@ -96,7 +100,10 @@ def _call_model(target, system_prompt, prompt, timeout):
         raise ValidationError(UNAVAILABLE) from None
     except (URLError, TimeoutError, OSError, ValueError) as error:
         logger.warning("AI text request to %s failed: %s", target.label, error.__class__.__name__)
+        if not target.shared:
+            raise ValidationError(ai_providers.unanswered(target, error)) from None
         raise ValidationError(UNAVAILABLE) from None
+    ai_providers.count_request(target, data)
     text = _answer_text(data)
     if not text:
         logger.warning("AI text answer from %s has no text", target.label)

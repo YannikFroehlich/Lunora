@@ -526,6 +526,9 @@ class PwaTests(TestCase):
         self.assertContains(public_response, 'data-service-worker-url="/service-worker.js"')
         self.assertContains(public_response, "site.webmanifest")
         self.assertContains(public_response, "viewport-fit=cover")
+        # The page shrinks above the phone's keyboard instead of disappearing behind it (LUNORA-203).
+        self.assertContains(public_response, "interactive-widget=resizes-content")
+        self.assertContains(self.client.get("/login/"), "interactive-widget=resizes-content")
         self.assertContains(public_response, 'name="apple-mobile-web-app-status-bar-style"')
 
         self.client.login(username="pwa@example.com", password="secret-12345")

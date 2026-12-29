@@ -1,0 +1,16 @@
+{% comment %}What is left today (ai_chat.quota): the shared allocation, or the requests with the user's own key. ai_chat.js replaces it after every answer.{% endcomment %}
+{% if quota.own %}
+{% if quota.stand_in %}
+<span>{{ quota.model }} ist überlastet, gerade antwortet {{ quota.stand_in }}</span>
+{% elif quota.limit %}
+<progress {% if quota.percent <= 20 %}class="is-low"{% endif %} value="{{ quota.percent }}" max="100" aria-label="Tageslimit deines API-Keys">{{ quota.percent }} %</progress>
+<span>{% if quota.left %}Noch {{ quota.left|floatformat:"0g" }} von {{ quota.limit|floatformat:"0g" }} Anfragen{% else %}Tageslimit von {{ quota.limit|floatformat:"0g" }} Anfragen erreicht{% endif %}, neu ab {{ quota.resets_at }}</span>
+{% else %}
+<span>Heute {{ quota.requests|floatformat:"0g" }} Anfrage{{ quota.requests|pluralize:"n" }}, <a href="{% url 'ai_chat_provider' %}">Tageslimit eintragen</a></span>
+{% endif %}
+<span>{{ quota.tokens|floatformat:"0g" }} Tokens heute</span>
+{% elif quota %}
+<progress {% if quota.percent <= 20 %}class="is-low"{% endif %} value="{{ quota.percent }}" max="100" aria-label="Freies Tageskontingent">{{ quota.percent }} %</progress>
+<span>{% if quota.percent %}Noch {{ quota.percent }} % Kontingent{% else %}Kontingent aufgebraucht{% endif %}, neu ab {{ quota.resets_at }}</span>
+<span>{{ quota.messages }} Nachricht{{ quota.messages|pluralize:"en" }} übrig</span>
+{% endif %}

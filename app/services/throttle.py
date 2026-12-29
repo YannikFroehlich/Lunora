@@ -3,11 +3,11 @@
 from django.core.cache import cache
 
 
-def count_hit(key, window_seconds):
-    """Count one event under ``key`` and return the total; the window starts at the first event."""
-    if cache.add(key, 1, window_seconds):
-        return 1
+def count_hit(key, window_seconds, amount=1):
+    """Count one event (or ``amount``) under ``key`` and return the total; the window starts at the first."""
+    if cache.add(key, amount, window_seconds):
+        return amount
     try:
-        return cache.incr(key)
+        return cache.incr(key, amount)
     except ValueError:  # Expired between add and incr, so this event starts over.
-        return 1
+        return amount

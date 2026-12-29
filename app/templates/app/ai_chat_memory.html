@@ -1,0 +1,60 @@
+{% extends 'app/base.html' %}
+{% load static static_versioning %}
+
+{% block title %}Gedächtnis • Lunora{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% versioned_static 'css/ai_chat.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="page-shell ai-provider">
+    <header class="ai-chat__head">
+        <h1>Gedächtnis</h1>
+        <a class="ghost-button" href="{% url 'ai_chat' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Zum Chat</a>
+    </header>
+
+    <div class="glass-panel ai-provider__panel" id="ai-memory" data-soft-region>
+        <p>Das weiß der KI-Chat in jedem Chat über dich. Sag ihm „Merk dir, …“ oder trag es hier ein.</p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="memory_switch">
+            <label class="ai-memory__switch"><input type="checkbox" name="enabled" data-auto-submit {% if memory_enabled %}checked{% endif %}> Gedächtnis benutzen</label>
+        </form>
+        {% if memories %}
+        <ul class="ai-memory__list">
+            {% for memory in memories %}
+            <li>
+                <span>{{ memory.text }}</span>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_name" value="memory_delete">
+                    <input type="hidden" name="memory_id" value="{{ memory.pk|stringformat:'d' }}">
+                    <button class="icon-button" type="submit" aria-label="„{{ memory.text }}“ vergessen" title="Vergessen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="ai-provider__hint">Noch nichts gemerkt.</p>
+        {% endif %}
+        <form class="ai-provider__form" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="memory_add">
+            <label class="ai-provider__field">
+                <span>Neuer Eintrag</span>
+                <input class="yf-input" type="text" name="text" maxlength="{{ text_max_length }}" placeholder="Zum Beispiel: Ich trinke Hafermilch statt Kuhmilch." required autocomplete="off">
+            </label>
+            <button class="primary-button" type="submit">Merken</button>
+        </form>
+        {% if memories %}
+        <form method="post" data-confirm="Wirklich alles vergessen? Das lässt sich nicht rückgängig machen.">
+            {% csrf_token %}
+            <input type="hidden" name="form_name" value="memory_clear">
+            <button class="ghost-button" type="submit">Alles vergessen</button>
+        </form>
+        {% endif %}
+        <p class="ai-provider__hint">Die Einträge gehen mit jeder Frage an deinen KI-Anbieter. Schalt das Gedächtnis aus, dann bleiben sie nur in Lunora.</p>
+    </div>
+</section>
+{% endblock %}

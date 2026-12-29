@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from datetime import UTC, datetime
 from unittest import mock
 from urllib.error import HTTPError, URLError
 
@@ -121,7 +122,9 @@ class AiProviderTests(TestCase):
         self.assertIn("aufgebraucht", self.send(says("Nein")).json()["error"])
         self.connect()
         with mock.patch.object(ai_chat, "MESSAGES_PER_DAY", 0):
-            self.assertTrue(self.send(says("Hi", prompt_tokens=9_000_000)).json()["ok"])
+            data = self.send(says("Hi", prompt_tokens=9_000_000)).json()
+        self.assertTrue(data["ok"])
+        self.assertNotIn("Kontingent", data["quota"])
         request = self.chat_request.call_args.args[0]
         self.assertEqual(
             request.full_url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -130,6 +133,46 @@ class AiProviderTests(TestCase):
         self.assertEqual(json.loads(request.data)["model"], "gemini-flash-latest")
         self.assertIsNone(cache.get(ai_chat._neuron_key()))
         self.assertContains(self.client.get("/assistant/"), "Google Gemini")
+
+    def test_usage_is_counted_against_the_daily_limit(self):
+        self.connect()
+        self.assertContains(self.client.get("/assistant/"), "Heute 0 Anfragen")
+        # Two requests: the model asked for a tool first.
+        quota = self.send(calls(("tasks_get", {})), says("Hi", total_tokens=1234)).json()["quota"]
+        self.assertIn("Heute 2 Anfragen", quota)
+        self.assertIn("1.234 Tokens", quota)
+        self.assertContains(self.post("model", model="gemini-flash-latest", daily_limit="0"), "ab 1 sein")
+        self.post("model", model="gemini-flash-latest", daily_limit="10")
+        self.assertContains(self.client.get("/assistant/"), "Noch 8 von 10 Anfragen")
+        self.assertEqual(ai_chat.quota(self.user)["percent"], 80)
+        # Another model has its own limit and its own count.
+        self.post("model", model="gemini-9-pro", daily_limit="10")
+        self.assertIsNone(AiProviderConnection.objects.get().daily_limit)
+        self.assertContains(self.client.get("/assistant/"), "Heute 0 Anfragen")
+
+    def test_daily_limit_is_learned_from_the_refusal(self):
+        self.connect()
+
+        def quota_error(quota_id, value):
+            detail = {"violations": [{"quotaId": quota_id, "quotaValue": value}]}
+            return refused(429, json.dumps([{"error": {"code": 429, "details": [detail]}}]))
+
+        with self.assertLogs("app.services.ai_chat", "WARNING"):
+            self.send(quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "5"))
+            self.assertIsNone(AiProviderConnection.objects.get().daily_limit)
+            answer = self.send(quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "20"))
+        self.assertIn("Tageslimit von 20 Anfragen erreicht", answer.json()["quota"])
+        self.assertEqual(AiProviderConnection.objects.get().daily_limit, 20)
+
+    def test_day_of_gemini_starts_at_midnight_in_california(self):
+        self.connect()
+        with mock.patch("app.services.ai_providers.datetime", wraps=datetime) as clock:
+            clock.now.side_effect = lambda zone: datetime(2026, 12, 29, 7, 30, tzinfo=UTC).astimezone(zone)
+            self.assertEqual(ai_chat.quota(self.user)["resets_at"], "09:00")
+            connection = ai_providers.connection_for(self.user)
+            before = ai_providers._usage_day(connection)
+            clock.now.side_effect = lambda zone: datetime(2026, 12, 29, 8, 30, tzinfo=UTC).astimezone(zone)
+            self.assertNotEqual(before, ai_providers._usage_day(connection))
 
     def test_thought_signature_goes_back_with_the_call(self):
         self.connect()
@@ -150,7 +193,7 @@ class AiProviderTests(TestCase):
             (refused(429, "insufficient_quota"), "Guthaben"),
             (refused(429), "Limit"),
             (refused(404), "Modell"),
-            (refused(500), "nicht erreichbar"),
+            (URLError("no route"), "nicht erreichbar"),
         ):
             with self.subTest(text=text), self.assertLogs("app.services.ai_chat", "WARNING") as logs:
                 self.assertIn(text, self.send(error).json()["error"])
@@ -163,6 +206,43 @@ class AiProviderTests(TestCase):
         self.assertIn("nicht lesbar", self.send(says("Nein")).json()["error"])
         self.assertEqual(self.client.get("/assistant/provider/").status_code, 200)
         self.chat_request.assert_not_called()
+
+    def asked_models(self):
+        return [json.loads(call.args[0].data)["model"] for call in self.chat_request.call_args_list]
+
+    def test_stand_in_answers_while_the_chosen_model_is_overloaded(self):
+        chosen, stand_in = "gemini-flash-latest", "gemini-flash-lite-latest"
+        for error in (TimeoutError(), refused(503)):
+            with self.subTest(error=error), self.assertLogs("app.services.ai_chat", "WARNING"):
+                cache.clear()
+                self.connect()
+                self.post("model", model=chosen, daily_limit="20")
+                self.chat_request.reset_mock()
+                data = self.send(error, calls(("tasks_get", {})), says("Hi", total_tokens=50)).json()
+                self.assertTrue(data["ok"])
+                # The second round goes to the stand-in at once.
+                self.assertEqual(self.asked_models(), [chosen, stand_in, stand_in])
+                first, second = (call.kwargs["timeout"] for call in self.chat_request.call_args_list[:2])
+                self.assertEqual(first, 15)
+                self.assertTrue(29 < second <= 30)
+                self.assertIn(f"{chosen} ist überlastet, gerade antwortet {stand_in}", data["quota"])
+                self.assertIn("50 Tokens", data["quota"])
+                cache.delete(ai_providers._overloaded_key(ai_providers.connection_for(self.user)))
+                self.assertContains(self.client.get("/assistant/"), "Noch 19 von 20 Anfragen")
+
+    def test_overload_without_a_stand_in_is_explained(self):
+        self.connect()
+        with self.assertLogs("app.services.ai_chat", "WARNING"):
+            self.assertIn("überlastet", self.send(TimeoutError(), TimeoutError()).json()["error"])
+            self.post("model", model="gemini-flash-lite-latest")
+            self.assertIn("überlastet", self.send(TimeoutError()).json()["error"])
+            self.connect("groq", "gpt-oss-120b")
+            self.assertIn("überlastet", self.send(TimeoutError()).json()["error"])
+            # A wrong key is not the model's fault.
+            self.connect()
+            self.chat_request.reset_mock()
+            self.assertIn("API-Key", self.send(refused(401)).json()["error"])
+        self.assertEqual(self.chat_request.call_count, 1)
 
     def test_choose_a_model_and_disconnect(self):
         self.connect()

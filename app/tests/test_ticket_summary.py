@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from app.models import AiProviderConnection, Task, TaskComment, TaskList
+from app.services import ai_providers
 from app.services.ai_providers import encrypt_token
 
 AI = {"CLOUDFLARE_AI_ACCOUNT_ID": "acc", "CLOUDFLARE_AI_API_TOKEN": "token"}
@@ -128,3 +129,19 @@ class TicketSummaryTests(TestCase):
         self.assertNotContains(page, "my-own-key")
         self.assertEqual(urlopen.call_count, 1)  # never Cloudflare instead
         self.assertEqual(self.task.comments.count(), 1)
+
+    @mock.patch("app.services.ai_text.urlopen")
+    def test_stand_in_answers_while_the_own_model_is_overloaded(self, urlopen):
+        AiProviderConnection.objects.create(
+            user=self.user,
+            provider="gemini",
+            model="gemini-flash-latest",
+            api_key_encrypted=encrypt_token("my-own-key"),
+        )
+        urlopen.side_effect = [TimeoutError(), answer({"choices": [{"message": {"content": "Kurz"}}]})]
+        with self.assertLogs("app.services.ai_text", "WARNING"):
+            self.summarize()
+        self.assertIn("Kurz", self.task.comments.latest("id").body)
+        self.assertEqual(
+            json.loads(urlopen.call_args.args[0].data)["model"], ai_providers.PROVIDERS["gemini"].stand_in
+        )

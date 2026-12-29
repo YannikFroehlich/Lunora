@@ -25,7 +25,12 @@
                 <input class="yf-input" type="text" name="model" value="{{ connection.model }}" list="ai-provider-models" maxlength="200" required autocomplete="off" autocapitalize="none" spellcheck="false">
             </label>
             <datalist id="ai-provider-models">{% for name in model_names %}<option value="{{ name }}"></option>{% endfor %}</datalist>
-            <button class="primary-button" type="submit">Modell speichern</button>
+            <label class="ai-provider__field">
+                <span>Anfragen pro Tag (optional)</span>
+                <input class="yf-input" type="number" name="daily_limit" value="{{ connection.daily_limit|default_if_none:""|stringformat:"s" }}" min="1" max="10000000" step="1" inputmode="numeric" autocomplete="off">
+            </label>
+            <p class="ai-provider__hint">Damit zeigt der Chat, wie viel heute noch übrig ist. {% if chat_provider.limits_url %}Dein Limit steht bei <a href="{{ chat_provider.limits_url }}" target="_blank" rel="noopener noreferrer">{{ chat_provider.label }}</a> in der Spalte „RPD“. Ist es einmal erreicht, trägt Lunora es selbst ein, sofern {{ chat_provider.label }} es nennt.{% else %}Dein Limit findest du im Konto bei {{ chat_provider.label }}.{% endif %} Gezählt wird nur, was Lunora schickt, und eine Frage kann mehrere Anfragen brauchen.</p>
+            <button class="primary-button" type="submit">Speichern</button>
         </form>
         <form method="post" data-confirm="Deinen API-Key wirklich aus Lunora löschen?">
             {% csrf_token %}

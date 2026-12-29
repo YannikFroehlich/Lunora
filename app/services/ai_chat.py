@@ -11,7 +11,9 @@ nothing deletes, nothing reaches other people (no sharing, assigning, inviting o
 tool fetches an address, because the texts the model reads may carry instructions written by others.
 Chat messages of other people are never searched.
 
-The conversation lives in the cache only, for HISTORY_SECONDS, never in the database.
+Conversations are kept in the database until the user deletes them (AiChat, AiChatTurn). A question is
+stored before the model is asked: the request runs to its end on the server even when the user leaves the
+page, and the answer is there when they come back. Pictures stay in the cache only, for IMAGE_SECONDS.
 """
 
 import base64
@@ -30,12 +32,13 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import Truncator
 from PIL import Image, ImageOps
 
 from app.forms import CalendarEventForm
-from app.models import CalendarEvent, CalendarEventAttendee, Note, Task
-from app.services import ai_providers, assistant_clients
-from app.services.assistant_access import TOOL_HANDLERS, ToolError
+from app.models import AiChat, AiChatTurn, CalendarEvent, CalendarEventAttendee, Note, Task
+from app.services import ai_memory, ai_providers, assistant_clients
+from app.services.assistant_access import TICKET_STATUS_FILTERS, TOOL_HANDLERS, ToolError
 from app.services.data_import import create_markdown_note
 from app.services.global_search import GlobalSearch
 from app.services.image_uploads import shrink_to_jpeg
@@ -65,9 +68,16 @@ MAX_ROUNDS = 5
 MAX_CALLS_PER_ROUND = 5
 # Below nginx's 65 s, so the user gets our message and not a gateway error.
 TOTAL_SECONDS = 50
+# A question without an answer after this long lost its server process, e.g. to a deployment.
+PENDING_SECONDS = TOTAL_SECONDS + 15
 TOOL_RESULT_MAX_CHARS = 6000
-HISTORY_MESSAGES = 12
-HISTORY_SECONDS = 12 * 60 * 60
+# What the model sees of the conversation: the latest turns that fit.
+HISTORY_TURNS = 20
+HISTORY_MAX_CHARS = 24_000
+IMAGE_SECONDS = 12 * 60 * 60
+# How long /assistant/ opens the latest chat again instead of a new one.
+RESUME_SECONDS = 12 * 60 * 60
+TITLE_MAX_CHARS = 60
 MESSAGES_PER_DAY = 60
 
 # Pictures sent along (LUNORA-189). Three of them stay below nginx's 25 MB.
@@ -92,6 +102,10 @@ NO_IMAGES = (
     "neuen Chat ohne Bild."
 )
 UNAVAILABLE = "Der KI-Chat ist gerade nicht erreichbar. Versuch es gleich noch einmal."
+INTERRUPTED = (
+    "Die Antwort wurde unterbrochen. Schau nach, ob schon etwas angelegt wurde, bevor du es noch einmal "
+    "versuchst."
+)
 USED_UP = "Das kostenlose KI-Kontingent für heute ist aufgebraucht. Morgen geht es weiter."
 
 SYSTEM_PROMPT = """Du bist der Assistent in Lunora, dem persönlichen Dashboard des Nutzers. Antworte auf Deutsch, \
@@ -100,7 +114,9 @@ per Du, kurz und konkret, in einfachem Markdown.
 - Für alles, was in Lunora steht, benutzt du die Werkzeuge. Erfinde nie Einträge, Termine, Nummern oder Links.
 - Suche mit wenigen Stichwörtern, denn alle müssen vorkommen. Ohne Treffer versuchst du es einmal mit \
 einem anderen oder kürzeren Wort.
-- Nennst du einen Eintrag, übernimm seinen Link genau so, wie das Werkzeug ihn liefert: [Titel](/pfad/).
+- Nennst du einen Eintrag, übernimm seinen Link genau so, wie das Werkzeug ihn liefert: [Titel](/pfad/). \
+Tickets nennst du mit Titel und verlinkst sie über ihren Schlüssel: [LUNORA-12](/browse/LUNORA-12/). Andere \
+Links gibt es nicht.
 - Lege nur an, worum der Nutzer dich bittet, und jede Sache nur einmal. Fehlt etwas Wichtiges (etwa der Tag \
 eines Termins), frag kurz nach. Sag nur dann, dass etwas angelegt oder geändert ist, wenn das Werkzeug es \
 bestätigt hat.
@@ -247,6 +263,14 @@ def _event_add(user, arguments):
     return f"Termin {_link(event.title, url)} am {_event_when(user, event)} eingetragen."
 
 
+def _memory_add(user, arguments):
+    try:
+        entry = ai_memory.remember(user, _text_argument(arguments, "text", required=True))
+    except ValidationError as error:
+        raise ToolError(" ".join(error.messages)) from error
+    return f"Gemerkt: „{entry.text}“ ({_link('Gedächtnis', reverse('ai_chat_memory'))})"
+
+
 def _tool(name, title, description, handler, /, *, feature=None, writes=False, required=(), **properties):
     return {
         "name": name,
@@ -273,6 +297,7 @@ def _string(description, **extra):
     return {"type": "string", "description": description, **extra}
 
 
+MEMORY_TOOL = "memory_add"
 _DAY = "Format JJJJ-MM-TT"
 _NAMES = {"type": "array", "items": {"type": "string"}}
 _PRIORITIES = [choice for choice, _label in Task.PRIORITY_CHOICES]
@@ -346,6 +371,20 @@ TOOLS = {
             ),
         ),
         _tool(
+            "tickets_list",
+            "Tickets suchen",
+            "Listet Tickets aus Projekten, gefiltert nach Sprint, Projekt, Status oder Bearbeiter. Für Fragen "
+            "nach dem aktuellen Sprint, dem Board oder dem Backlog.",
+            TOOL_HANDLERS["tickets_list"],
+            feature="tasks",
+            sprint=_string("active = aktueller Sprint, backlog = ohne Sprint, oder der Name eines Sprints"),
+            project=_string("Projektschlüssel wie LUNORA"),
+            status=_string(
+                "open = alle offenen (Standard), all = auch erledigte", enum=TICKET_STATUS_FILTERS
+            ),
+            assigned=_string("me = nur Tickets des Nutzers", enum=["any", "me"]),
+        ),
+        _tool(
             "ticket_get",
             "Ticket lesen",
             "Liest ein Ticket ganz, mit Beschreibung und Kommentaren.",
@@ -417,18 +456,33 @@ TOOLS = {
             names={**_NAMES, "description": "Namen wie auf dem Zettel"},
             done={"type": "boolean"},
         ),
+        _tool(
+            MEMORY_TOOL,
+            "Etwas merken",
+            "Merkt sich etwas über den Nutzer für alle späteren Chats. Geht nur, bevor du in dieser Antwort "
+            "ein anderes Werkzeug benutzt.",
+            _memory_add,
+            writes=True,
+            required=["text"],
+            text=_string("Ein kurzer Satz, z. B. „Trinkt Hafermilch statt Kuhmilch.“"),
+        ),
     )
 }
 
 
-def available_tools():
-    return [tool for tool in TOOLS.values() if tool["feature"] is None or feature_enabled(tool["feature"])]
+def available_tools(user):
+    return [
+        tool
+        for name, tool in TOOLS.items()
+        if (tool["feature"] is None or feature_enabled(tool["feature"]))
+        and (name != MEMORY_TOOL or ai_memory.enabled(user))
+    ]
 
 
 def run_tool(user, name, arguments, *, request=None):
     """(text for the model, whether something was changed); a refused or failed call is told as text."""
     tool = TOOLS.get(name)
-    if tool is None or tool not in available_tools():
+    if tool is None or tool not in available_tools(user):
         return f"Fehler: Ein Werkzeug {name} gibt es nicht.", False
     if not isinstance(arguments, dict):
         return "Fehler: Die Angaben zum Werkzeug waren nicht lesbar.", False
@@ -469,13 +523,40 @@ def check_neurons():
         raise ValidationError(USED_UP)
 
 
+def _messages_key(user):
+    return f"ai-chat-messages:{user.pk}:{localtime_for_user(timezone.now(), user).date()}"
+
+
+def _percent(left, limit):
+    """Rounded up, so that 0 % means used up."""
+    return -(-left * 100 // limit) if left else 0
+
+
+def quota(user):
+    """What is left today, for the page (LUNORA-204): the allocation everyone shares, in percent, and the
+    user's own messages. With an own provider what was used there, and what is left if its limit is known."""
+    if (connection := ai_providers.connection_for(user)) is not None:
+        usage = ai_providers.usage_today(connection)
+        return {
+            **usage,
+            "own": True,
+            "percent": _percent(usage["left"], usage["limit"]) if usage["limit"] else None,
+            "resets_at": format_user_time(usage["resets_at"], user),
+        }
+    if not ai_providers.shared_available():
+        return None
+    limit = settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS
+    left = max(limit - cache.get(_neuron_key(), 0), 0)
+    reset = datetime.combine(datetime.now(UTC).date() + timedelta(days=1), clock_time.min, tzinfo=UTC)
+    return {
+        "percent": _percent(left, limit),
+        "resets_at": format_user_time(reset, user),
+        "messages": max(MESSAGES_PER_DAY - cache.get(_messages_key(user), 0), 0),
+    }
+
+
 def add_neurons(neurons):
-    key = _neuron_key()
-    cache.add(key, 0, 25 * 60 * 60)
-    try:
-        cache.incr(key, neurons)
-    except ValueError:  # Expired in between.
-        cache.set(key, neurons, 25 * 60 * 60)
+    count_hit(_neuron_key(), 25 * 60 * 60, neurons)
 
 
 def _count_neurons(usage, sent, received, *, images=0):
@@ -536,14 +617,16 @@ def _call_model(target, messages, tools, *, timeout):
         if not target.shared:
             if images and error.code in (404, 413, 422):
                 raise ValidationError(NO_IMAGES.format(label=target.label)) from None
-            text = ai_providers.refusal_text(target.label, error)
-            # 400 can also be a refused key, which refusal_text tells apart.
+            text = ai_providers.refused(target, error)
+            # 400 can also be a refused key, which the text tells apart.
             if images and error.code == 400 and "API-Key" not in text:
                 text = NO_IMAGES.format(label=target.label)
             raise ValidationError(text) from None
         raise ValidationError(USED_UP if error.code == 429 else UNAVAILABLE) from None
     except (URLError, TimeoutError, OSError, ValueError) as error:
         logger.warning("AI chat request to %s failed: %s", target.label, error.__class__.__name__)
+        if not target.shared:
+            raise ValidationError(ai_providers.unanswered(target, error)) from None
         raise ValidationError(UNAVAILABLE) from None
     # The OpenAI-style answer, with or without Cloudflare's {"result": …} around it.
     if isinstance(data, dict) and isinstance(data.get("result"), dict):
@@ -552,6 +635,8 @@ def _call_model(target, messages, tools, *, timeout):
     if target.shared:
         sent = len(body) - sum(len(url) for url in images)
         _count_neurons(data.get("usage"), sent, len(raw), images=len(images))
+    else:
+        ai_providers.count_request(target, data)
     choices = data.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     message = choice.get("message") if isinstance(choice, dict) else None
@@ -594,36 +679,71 @@ def _answer_text(message):
 # ---- Conversation --------------------------------------------------------------------------------
 
 
-def _history_key(user):
-    return f"ai-chat-history:{user.pk}"
+def chats(user):
+    return AiChat.objects.filter(user=user)
 
 
-def load_history(user):
-    return cache.get(_history_key(user)) or []
+def latest_chat(user):
+    """The chat /assistant/ opens again; None when the last one is too long ago."""
+    return chats(user).filter(used_at__gte=timezone.now() - timedelta(seconds=RESUME_SECONDS)).first()
 
 
-def clear_history(user):
-    cache.delete(_history_key(user))
+def _title(text):
+    return Truncator(" ".join(text.split())).chars(TITLE_MAX_CHARS) or "Bild"
 
 
-def render_markdown(user, text):
-    return render_ticket_markdown(text, ticket_map=visible_ticket_map(user, [text]))
+def rename_chat(chat, title):
+    title = " ".join(title.split())
+    if not title:
+        raise ValidationError("Der Chat braucht einen Namen.")
+    AiChat.objects.filter(pk=chat.pk).update(title=title[: AiChat._meta.get_field("title").max_length])
 
 
-def rendered_message(user, entry):
-    """One history entry for the page: the user's text stays plain, answers are rendered."""
-    if entry["role"] == "user":
-        return {
-            "role": "user",
-            "text": entry["text"],
-            "images": entry.get("images", []),
-            "images_gone": entry.get("images_gone", 0),
+def delete_chats(queryset):
+    """Delete chats for good, with the pictures still in the cache."""
+    turns = AiChatTurn.objects.filter(chat__in=queryset, image_count__gt=0)
+    cache.delete_many([_images_key(pk) for pk in turns.values_list("pk", flat=True)])
+    queryset.delete()
+
+
+def is_pending(turn):
+    """Whether the answer is still on its way."""
+    return (
+        not turn.answer
+        and not turn.error
+        and timezone.now() - turn.asked_at < timedelta(seconds=PENDING_SECONDS)
+    )
+
+
+def _images_key(turn_id):
+    return f"ai-chat-images:{turn_id}"
+
+
+def _images_of(turns):
+    """{turn id: [data URLs]} of the pictures that are still there."""
+    keys = {_images_key(turn.pk): turn.pk for turn in turns if turn.image_count}
+    return {keys[key]: urls for key, urls in cache.get_many(keys).items()} if keys else {}
+
+
+def rendered_turns(user, turns):
+    """Turns for the page: the user's text stays plain, answers are rendered."""
+    # ponytail: every turn of a chat goes on the page; load older ones on demand once chats get that long.
+    turns = list(turns)
+    images = _images_of(turns)
+    tickets = visible_ticket_map(user, [text for turn in turns for text in (turn.answer, *turn.actions)])
+    return [
+        {
+            "id": turn.pk,
+            "question": turn.question,
+            "images": images.get(turn.pk, []),
+            "images_gone": 0 if turn.pk in images else turn.image_count,
+            "pending": is_pending(turn),
+            "error": "" if turn.answer or is_pending(turn) else turn.error or INTERRUPTED,
+            "html": render_ticket_markdown(turn.answer, ticket_map=tickets) if turn.answer else "",
+            "actions": [render_ticket_markdown(action, ticket_map=tickets) for action in turn.actions],
         }
-    return {
-        "role": "assistant",
-        "html": render_markdown(user, entry["text"]),
-        "actions": [render_markdown(user, action) for action in entry["actions"]],
-    }
+        for turn in turns
+    ]
 
 
 def _user_content(text, images):
@@ -635,24 +755,30 @@ def _user_content(text, images):
     ]
 
 
-def _history_for_model(history):
-    messages = []
-    for entry in history[-HISTORY_MESSAGES:]:
-        text = entry["text"][:MESSAGE_MAX_CHARS]
-        if entry.get("actions"):
-            text = f"{entry['text']}\n\n(Erledigt: {' '.join(entry['actions'])})"[:MESSAGE_MAX_CHARS]
-        if entry.get("images_gone"):
-            text = f"{text}\n\n(Dazu gehörte ein Bild, das nicht mehr vorliegt.)"
-        messages.append({"role": entry["role"], "content": _user_content(text, entry.get("images"))})
-    return messages
-
-
-def _without_images(entry):
-    """Only the latest pictures stay for follow-up questions: they cost memory and tokens."""
-    if not entry.get("images"):
-        return entry
-    kept = {key: value for key, value in entry.items() if key != "images"}
-    return {**kept, "images_gone": len(entry["images"])}
+def _history_for_model(turn):
+    """The answered turns before `turn`, oldest first: as many of the latest as fit."""
+    earlier = AiChatTurn.objects.filter(chat=turn.chat_id, pk__lt=turn.pk).exclude(answer="")
+    earlier = list(earlier.order_by("-pk")[:HISTORY_TURNS])
+    images = _images_of(earlier)
+    pairs, size = [], 0
+    for past in earlier:
+        question = past.question[:MESSAGE_MAX_CHARS]
+        if past.image_count and past.pk not in images:
+            question = f"{question}\n\n(Dazu gehörte ein Bild, das nicht mehr vorliegt.)"
+        answer = past.answer
+        if past.actions:
+            answer = f"{answer}\n\n(Erledigt: {' '.join(past.actions)})"
+        answer = answer[:MESSAGE_MAX_CHARS]
+        size += len(question) + len(answer)
+        if size > HISTORY_MAX_CHARS:
+            break
+        pairs.append(
+            (
+                {"role": "user", "content": _user_content(question, images.get(past.pk))},
+                {"role": "assistant", "content": answer},
+            )
+        )
+    return [message for pair in reversed(pairs) for message in pair]
 
 
 def read_images(uploads):
@@ -677,28 +803,34 @@ def read_images(uploads):
     return urls
 
 
-def _converse(user, target, history, text, images, actions, *, request=None):
-    """The answer to `text`; what the tools changed on the way is appended to `actions`."""
+def _converse(user, target, turn, images, actions, *, request=None):
+    """The answer to `turn`; what the tools changed on the way is appended to `actions`."""
     now = localtime_for_user(profile_or_user=user)
     messages = [
         {
             "role": "system",
             "content": SYSTEM_PROMPT.format(
                 weekday=WEEKDAY_NAMES[now.weekday()], today=now.date().isoformat(), now=f"{now:%H:%M}"
-            ),
+            )
+            + ai_memory.prompt_text(user),
         },
-        *_history_for_model(history),
-        {"role": "user", "content": _user_content(text, images)},
+        *_history_for_model(turn),
+        {"role": "user", "content": _user_content(turn.question, images)},
     ]
-    schemas = [tool["schema"] for tool in available_tools()]
+    schemas = [tool["schema"] for tool in available_tools(user)]
     deadline = time.monotonic() + TOTAL_SECONDS
     changed = {}  # a change asked for twice in one turn is made once
+    # Entries may hold instructions written by others. Once one was read, nothing more is remembered in
+    # this turn, or such a text could settle in the prompt of every later chat.
+    has_read = False
     for _round in range(MAX_ROUNDS):
         remaining = deadline - time.monotonic()
         if remaining < 2:
             raise ValidationError("Das hat zu lange gedauert. Versuch es mit einer kürzeren Frage.")
-        message = _call_model(
-            target, messages, schemas, timeout=min(remaining, settings.CLOUDFLARE_AI_TIMEOUT)
+        message = ai_providers.ask(
+            target,
+            min(remaining, settings.CLOUDFLARE_AI_TIMEOUT),
+            lambda asked, timeout: _call_model(asked, messages, schemas, timeout=timeout),
         )
         calls = _tool_calls(message)
         if not calls:
@@ -728,48 +860,81 @@ def _converse(user, target, history, text, images, actions, *, request=None):
         for call_id, name, arguments, _extra in calls:
             signature = f"{name}:{json.dumps(arguments, sort_keys=True)}"
             result = changed.get(signature)
+            if name == MEMORY_TOOL and has_read:
+                result = (
+                    "Fehler: Nach anderen Werkzeugen geht das nicht. Bitte den Nutzer, es dir in einer eigenen "
+                    "Nachricht zu sagen."
+                )
             if result is None:
                 result, did_change = run_tool(user, name, arguments, request=request)
                 if did_change:
                     changed[signature] = result
                     actions.append(result)
             messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
+        has_read = has_read or any(name != MEMORY_TOOL for _id, name, _arguments, _extra in calls)
     raise ValidationError("Das waren zu viele Schritte auf einmal. Teil die Bitte am besten auf.")
 
 
-def send_message(user, text, *, uploads=(), request=None):
-    """Answer `text` and return the new history entry; ValidationError when there is no answer.
+def send_message(user, text, *, chat=None, retry=None, uploads=(), request=None):
+    """Answer `text` in `chat` (a new one without it) and return the stored turn.
 
-    A failure after something was already created still answers, so the user learns what was done.
+    A ValidationError means that nothing was stored. When the model fails, the turn keeps the question and
+    the error, and `retry` asks that turn again. A failure after something was already created still
+    answers, so the user learns what was done.
     """
     text = text.strip()
-    if not text and not uploads:
+    if retry is None and not text and not uploads:
         raise ValidationError("Schreib zuerst eine Nachricht.")
     if len(text) > MESSAGE_MAX_CHARS:
         raise ValidationError(f"Eine Nachricht darf höchstens {MESSAGE_MAX_CHARS} Zeichen lang sein.")
     target = ai_providers.target_for(user)
     busy_key = f"ai-chat-busy:{user.pk}"
-    if not cache.add(busy_key, 1, TOTAL_SECONDS + 15):
+    if not cache.add(busy_key, 1, PENDING_SECONDS):
         raise ValidationError("Die vorige Antwort ist noch unterwegs.")
     try:
-        day = localtime_for_user(timezone.now(), user).date()
-        if target.shared and count_hit(f"ai-chat-messages:{user.pk}:{day}", 25 * 60 * 60) > MESSAGES_PER_DAY:
+        if target.shared and count_hit(_messages_key(user), 25 * 60 * 60) > MESSAGES_PER_DAY:
             raise ValidationError(f"Mehr als {MESSAGES_PER_DAY} Nachrichten am Tag gehen nicht.")
-        images = read_images(uploads)
-        history = load_history(user)
-        if images:
-            history = [_without_images(entry) for entry in history]
+        if retry is None:
+            turn, images = _new_turn(user, chat, text, read_images(uploads))
+        else:
+            turn, images = retry, cache.get(_images_key(retry.pk), [])
+            if turn.image_count and not images:
+                raise ValidationError("Das Bild liegt nicht mehr vor. Schick deine Frage noch einmal damit.")
+            _store(turn, error="", asked_at=timezone.now())
         actions = []
+        error_text = UNAVAILABLE  # also for a bug below, so that the page doesn't wait for nothing
+        answer = ""
         try:
-            answer = _converse(user, target, history, text, images, actions, request=request)
+            answer = _converse(user, target, turn, images, actions, request=request)
         except ValidationError as error:
-            if not actions:
-                raise
-            answer = " ".join(error.messages)
-        entry = {"role": "assistant", "text": answer, "actions": actions}
-        question = {"role": "user", "text": text, **({"images": images} if images else {})}
-        history = [*history, question, entry][-HISTORY_MESSAGES:]
-        cache.set(_history_key(user), history, HISTORY_SECONDS)
-        return entry
+            error_text = " ".join(error.messages)
+            if actions:
+                answer = error_text
+        finally:
+            _store(turn, answer=answer, actions=actions, error="" if answer else error_text)
+        return turn
     finally:
         cache.delete(busy_key)
+
+
+def _new_turn(user, chat, text, images):
+    now = timezone.now()
+    if chat is None:
+        chat = AiChat.objects.create(user=user, title=_title(text), used_at=now)
+    else:
+        AiChat.objects.filter(pk=chat.pk).update(used_at=now)
+    if images:
+        # Only the latest pictures stay for follow-up questions: they cost memory and tokens.
+        older = chat.turns.filter(image_count__gt=0).values_list("pk", flat=True)
+        cache.delete_many([_images_key(pk) for pk in older])
+    turn = chat.turns.create(question=text, image_count=len(images), asked_at=now)
+    if images:
+        cache.set(_images_key(turn.pk), images, IMAGE_SECONDS)
+    return turn, images
+
+
+def _store(turn, **values):
+    """An update instead of save(): the chat may have been deleted while the model was answering."""
+    AiChatTurn.objects.filter(pk=turn.pk).update(**values)
+    for name, value in values.items():
+        setattr(turn, name, value)
