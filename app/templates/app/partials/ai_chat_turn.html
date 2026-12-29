@@ -1,0 +1,24 @@
+{% comment %}One question of the AI chat with its answer (ai_chat.rendered_turns). ai_chat.js puts the same markup in place when the answer is there.{% endcomment %}
+<div class="ai-chat__turn" data-turn="{{ turn.id }}"{% if turn.pending %} data-pending{% endif %}>
+    <div class="ai-chat__message is-user"><span class="visually-hidden">Du:</span>
+        {% if turn.images %}<div class="ai-chat__images">{% for url in turn.images %}<img src="{{ url }}" alt="Mitgeschicktes Bild">{% endfor %}</div>{% endif %}
+        {% if turn.images_gone %}<p class="ai-chat__gone"><i class="fa-regular fa-image" aria-hidden="true"></i> {{ turn.images_gone }} {{ turn.images_gone|pluralize:"Bild,Bilder" }}</p>{% endif %}
+        {% if turn.question %}<p>{{ turn.question }}</p>{% endif %}
+    </div>
+    {% if turn.pending %}
+    <div class="ai-chat__waiting">Denkt nach …</div>
+    {% elif turn.error %}
+    <div class="ai-chat__message is-error">
+        <p>{{ turn.error }}</p>
+        {% if is_last %}<button class="ghost-button" type="button" data-ai-chat-retry><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Noch einmal versuchen</button>{% endif %}
+    </div>
+    {% else %}
+    <div class="ai-chat__message is-assistant">
+        <span class="visually-hidden">Assistent:</span>
+        <div class="ai-chat__text">{{ turn.html }}</div>
+        {% if turn.actions %}
+        <ul class="ai-chat__actions" aria-label="Erledigt">{% for action in turn.actions %}<li>{{ action }}</li>{% endfor %}</ul>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>

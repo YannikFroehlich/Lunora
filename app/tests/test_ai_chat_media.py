@@ -10,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from PIL import ExifTags, Image
 
-from app.models import AiProviderConnection
+from app.models import AiChatTurn, AiProviderConnection
 from app.services import ai_chat, ai_speech
 from app.services.ai_providers import encrypt_token
 from app.tests.helpers import FakeJsonResponse
@@ -57,9 +57,9 @@ class AiChatMediaTests(TestCase):
             api_key_encrypted=encrypt_token("my-own-key"),
         )
 
-    def send(self, text, *images, answer=None):
+    def send(self, text, *images, answer=None, **data):
         self.chat_request.side_effect = [answer or says("Ok", prompt_tokens=1000, completion_tokens=100)]
-        return self.client.post("/assistant/send/", {"message": text, "images": images})
+        return self.client.post("/assistant/send/", {"message": text, "images": images, **data})
 
     def payload(self):
         return json.loads(self.chat_request.call_args.args[0].data)
@@ -85,16 +85,15 @@ class AiChatMediaTests(TestCase):
         self.assertEqual(cache.get(ai_chat._neuron_key()), 12)
 
     def test_only_the_latest_pictures_stay_for_follow_ups(self):
-        self.send("", picture((50, 40)))
+        chat = self.send("", picture((50, 40))).json()["chat"]
         self.assertContains(self.client.get("/assistant/"), 'src="data:image/jpeg;base64,')
-        self.send("Und sonst?")
+        self.send("Und sonst?", chat=chat)
         self.assertEqual(len(ai_chat._images_in(self.payload()["messages"])), 1)
-        self.send("Und das?", picture((60, 40)))
+        self.send("Und das?", picture((60, 40)), chat=chat)
         messages = self.payload()["messages"]
         self.assertEqual(len(ai_chat._images_in(messages)), 1)
         self.assertIn("nicht mehr vorliegt", messages[1]["content"])
         self.assertContains(self.client.get("/assistant/"), "1 Bild")
-        self.client.post("/assistant/clear/")
         self.send("Neu")
         self.assertEqual(self.payload()["model"], "@cf/zai-org/glm-4.7-flash")
 
@@ -125,7 +124,7 @@ class AiChatMediaTests(TestCase):
                 error = HTTPError("url", code, "No", {}, io.BytesIO(body))
                 self.assertIn(text, self.send("Hallo", picture((5, 5)), answer=error).json()["error"])
         self.assertEqual(self.payload()["model"], "own-model")
-        self.assertEqual(ai_chat.load_history(self.user), [])
+        self.assertFalse(AiChatTurn.objects.exclude(answer="").exists())
 
     # ---- Speech
 

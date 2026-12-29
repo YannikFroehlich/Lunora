@@ -184,6 +184,7 @@ class Profile(models.Model):
     # What AI assistants may do through the MCP endpoint, per area: {"shopping": "write"}. Read
     # through assistant_access.area_levels, which fills in each area's default and drops the rest.
     assistant_permissions = models.JSONField(default=dict, blank=True)
+    ai_memory_enabled = models.BooleanField(default=True)  # app.services.ai_memory
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -864,6 +865,55 @@ class AiProviderConnection(models.Model):
 
     def __str__(self):
         return f"{self.provider} ({self.user})"
+
+
+class AiChat(models.Model):
+    """One conversation with the AI chat (app.services.ai_chat). Only its user sees it."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_chats")
+    title = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(default=timezone.now)  # the latest question
+
+    class Meta:
+        ordering = ["-used_at", "-pk"]
+        indexes = [models.Index(fields=["user", "-used_at"])]
+
+    def __str__(self):
+        return f"AI chat {self.pk} ({self.user})"
+
+
+class AiChatTurn(models.Model):
+    """A question and its answer. The row exists before the model is asked, so leaving the page loses
+    nothing: without answer and error the answer is still on its way (ai_chat.is_pending)."""
+
+    chat = models.ForeignKey(AiChat, on_delete=models.CASCADE, related_name="turns")
+    question = models.TextField(blank=True)
+    image_count = models.PositiveSmallIntegerField(default=0)  # the pictures are only in the cache
+    answer = models.TextField(blank=True)
+    actions = models.JSONField(default=list, blank=True)  # what the tools changed, as Markdown
+    error = models.TextField(blank=True)
+    asked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"Turn {self.pk} of AI chat {self.chat_id}"
+
+
+class AiMemory(models.Model):
+    """Something the AI chat remembers about its user in every conversation (app.services.ai_memory)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_memories")
+    text = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"AI memory {self.pk} ({self.user})"
 
 
 PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
