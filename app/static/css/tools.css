@@ -3686,6 +3686,58 @@ form:has([name="split_mode"][value="amounts"]:checked) [data-split-hint="amounts
   font-size: var(--text-sm);
 }
 
+.contract-files {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.contract-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contract-files a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.contract-files small {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.contract-file-delete {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--color-muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.contract-file-delete:hover {
+  color: var(--color-danger);
+  background: var(--surface-control);
+}
+
+.contract-file-add {
+  position: relative;
+  cursor: pointer;
+}
+
+.contract-file-add:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-ring);
+}
+
 @media (max-width: 720px) {
   .contract-card {
     grid-template-columns: minmax(0, 1fr);

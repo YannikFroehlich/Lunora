@@ -2391,6 +2391,33 @@ class Contract(models.Model):
         return self.name
 
 
+def contract_upload_to(instance, filename):
+    return f"contracts/{instance.contract_id}/{instance.file_id}{Path(filename).suffix.lower()}"
+
+
+class ContractFile(models.Model):
+    """A PDF or picture on a contract (LUNORA-207), stored privately and served only to the contract's
+    owner (`contract_file`); see app/services/contract_files.py."""
+
+    contract = models.ForeignKey(Contract, on_delete=models.CASCADE, related_name="files")
+    # Always the contract's owner; the storage limit counts every upload by this field.
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="contract_files"
+    )
+    file_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    file = models.FileField(storage=private_note_storage, upload_to=contract_upload_to, max_length=500)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=40)
+    size = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return self.original_name
+
+
 class Contact(models.Model):
     """An address book entry with an optional birthday (app/services/contacts.py).
 

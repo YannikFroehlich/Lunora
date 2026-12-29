@@ -62,6 +62,23 @@
                 </p>
                 <p class="contract-status{% if card.tone %} is-{{ card.tone }}{% endif %}">{% if card.tone == "warning" %}<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {% endif %}{{ card.status }}</p>
                 {% if contract.notes %}<p class="contract-notes">{{ contract.notes|linebreaksbr }}</p>{% endif %}
+                {% if contract.files.all %}
+                <ul class="contract-files" aria-label="Dateien">
+                    {% for file in contract.files.all %}
+                    <li>
+                        <a href="{% url 'contract_file' file.file_id %}" target="_blank" rel="noopener"><i class="fa-regular {% if file.content_type == 'application/pdf' %}fa-file-pdf{% else %}fa-file-image{% endif %}" aria-hidden="true"></i> {{ file.original_name }}</a>
+                        <small>{{ file.size|filesizeformat }}</small>
+                        <form method="post" data-confirm="„{{ file.original_name }}“ endgültig löschen?">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_name" value="contract_file_delete">
+                            <input type="hidden" name="contract_id" value="{{ contract.id }}">
+                            <input type="hidden" name="file_id" value="{{ file.id }}">
+                            <button class="contract-file-delete" type="submit" aria-label="„{{ file.original_name }}“ löschen" title="Löschen"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
                 <details class="wish-item-edit disclosure disclosure--compact">
                     <summary><i class="fa-solid fa-pen" aria-hidden="true"></i> Bearbeiten</summary>
                     <form class="contract-form" method="post">
@@ -92,6 +109,16 @@
                         <button class="ghost-button" type="submit"><i class="fa-solid fa-ban" aria-hidden="true"></i> Gekündigt</button>
                     </form>
                     {% endif %}
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_name" value="contract_file_add">
+                        <input type="hidden" name="contract_id" value="{{ contract.id }}">
+                        <label class="icon-button contract-file-add" title="PDF oder Bild anhängen">
+                            <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                            <span class="visually-hidden">Dateien an „{{ contract.name }}“ anhängen</span>
+                            <input class="visually-hidden" type="file" name="files" multiple accept="{{ file_accept }}" data-auto-submit>
+                        </label>
+                    </form>
                     <form method="post" data-confirm="„{{ contract.name }}“ löschen?">
                         {% csrf_token %}
                         <input type="hidden" name="form_name" value="contract_delete">

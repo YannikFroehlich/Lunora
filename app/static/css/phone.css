@@ -1990,6 +1990,15 @@ i.notification-chevron {
   overflow-wrap: anywhere;
 }
 
+.contract-files a {
+  padding-block: 10px;
+}
+
+.contract-file-delete {
+  width: 40px;
+  height: 40px;
+}
+
 /* ---------- The narrowest phones ---------- */
 @media (max-width: 345px) {
   .focus-phases {

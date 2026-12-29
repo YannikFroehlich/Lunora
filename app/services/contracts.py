@@ -102,7 +102,7 @@ def contracts_overview(user, today):
     cards = []
     by_category = {}
     total = Decimal(0)
-    for contract in Contract.objects.filter(owner=user):
+    for contract in Contract.objects.filter(owner=user).prefetch_related("files"):
         running = is_running(contract, today)
         deadline = next_deadline(contract, today) if running and not contract.cancelled_on else None
         status, tone = contract_status(contract, today)

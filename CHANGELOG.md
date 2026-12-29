@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Verträge & Abos: An jeden Vertrag lassen sich jetzt PDFs und Bilder hängen, zum Beispiel der unterschriebene Vertrag oder die Kündigungsbestätigung (Büroklammer auf der Karte, bis zu zehn Dateien). Sie öffnen sich direkt im Browser, und nur du siehst sie. Papierkorb und Datenexport nehmen sie mit (LUNORA-207).
 - KI-Chat: Der Chat kann jetzt auch ändern. Er verschiebt eigene Termine (auch aus Google Kalender), ändert Titel und Ort, gibt Aufgaben eine neue Fälligkeit und trägt gemeinsame Ausgaben ein. Für eine Ausgabe reicht ein Foto vom Kassenbeleg. Bei einem geänderten Termin steht dabei, wann er vorher war (LUNORA-206).
 - Tickets: Schiebt ein Merge in den Release-Branch ein Ticket auf „Erledigt“, kommt es jetzt auch gleich in das Release des Tages, zum Beispiel „2026-12-29“. Lunora legt das Release an, wenn es noch fehlt; ein schon gesetztes Release bleibt. Ein Statuswechsel durch GitHub steht außerdem nur noch einmal im Verlauf (LUNORA-205).
 - KI-Chat: Fragen wie „Welche offenen Tickets habe ich im aktuellen Sprint?“ beantwortet der Chat jetzt richtig. Er kann Tickets nach Sprint, Backlog, Projekt, Status und Bearbeiter filtern und verlinkt sie auf ihre Seite; vorher zählte er alle offenen Tickets auf.
