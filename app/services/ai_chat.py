@@ -473,30 +473,36 @@ def _messages_key(user):
     return f"ai-chat-messages:{user.pk}:{localtime_for_user(timezone.now(), user).date()}"
 
 
+def _percent(left, limit):
+    """Rounded up, so that 0 % means used up."""
+    return -(-left * 100 // limit) if left else 0
+
+
 def quota(user):
     """What is left today, for the page (LUNORA-204): the allocation everyone shares, in percent, and the
-    user's own messages. None with an own provider: only the provider knows its limits."""
-    provider = ai_providers.describe(user)
-    if provider is None or provider["own"]:
+    user's own messages. With an own provider what was used there, and what is left if its limit is known."""
+    if (connection := ai_providers.connection_for(user)) is not None:
+        usage = ai_providers.usage_today(connection)
+        return {
+            **usage,
+            "own": True,
+            "percent": _percent(usage["left"], usage["limit"]) if usage["limit"] else None,
+            "resets_at": format_user_time(usage["resets_at"], user),
+        }
+    if not ai_providers.shared_available():
         return None
     limit = settings.CLOUDFLARE_AI_CHAT_DAILY_NEURONS
     left = max(limit - cache.get(_neuron_key(), 0), 0)
     reset = datetime.combine(datetime.now(UTC).date() + timedelta(days=1), clock_time.min, tzinfo=UTC)
     return {
-        # Rounded up: 0 % means used up, as in check_neurons.
-        "percent": -(-left * 100 // limit) if left else 0,
+        "percent": _percent(left, limit),
         "resets_at": format_user_time(reset, user),
         "messages": max(MESSAGES_PER_DAY - cache.get(_messages_key(user), 0), 0),
     }
 
 
 def add_neurons(neurons):
-    key = _neuron_key()
-    cache.add(key, 0, 25 * 60 * 60)
-    try:
-        cache.incr(key, neurons)
-    except ValueError:  # Expired in between.
-        cache.set(key, neurons, 25 * 60 * 60)
+    count_hit(_neuron_key(), 25 * 60 * 60, neurons)
 
 
 def _count_neurons(usage, sent, received, *, images=0):
@@ -557,8 +563,8 @@ def _call_model(target, messages, tools, *, timeout):
         if not target.shared:
             if images and error.code in (404, 413, 422):
                 raise ValidationError(NO_IMAGES.format(label=target.label)) from None
-            text = ai_providers.refusal_text(target.label, error)
-            # 400 can also be a refused key, which refusal_text tells apart.
+            text = ai_providers.refused(target, error)
+            # 400 can also be a refused key, which the text tells apart.
             if images and error.code == 400 and "API-Key" not in text:
                 text = NO_IMAGES.format(label=target.label)
             raise ValidationError(text) from None
@@ -573,6 +579,8 @@ def _call_model(target, messages, tools, *, timeout):
     if target.shared:
         sent = len(body) - sum(len(url) for url in images)
         _count_neurons(data.get("usage"), sent, len(raw), images=len(images))
+    else:
+        ai_providers.count_request(target, data)
     choices = data.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     message = choice.get("message") if isinstance(choice, dict) else None

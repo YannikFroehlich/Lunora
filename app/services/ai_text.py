@@ -87,7 +87,7 @@ def _call_model(target, system_prompt, prompt, timeout):
     except HTTPError as error:
         logger.warning("AI text request to %s failed with HTTP %s", target.label, error.code)
         if not target.shared:
-            raise ValidationError(ai_providers.refusal_text(target.label, error)) from None
+            raise ValidationError(ai_providers.refused(target, error)) from None
         # 429: the free daily allocation is used up (resets at 00:00 UTC) or rate limited.
         if error.code == 429:
             raise ValidationError(
@@ -97,6 +97,7 @@ def _call_model(target, system_prompt, prompt, timeout):
     except (URLError, TimeoutError, OSError, ValueError) as error:
         logger.warning("AI text request to %s failed: %s", target.label, error.__class__.__name__)
         raise ValidationError(UNAVAILABLE) from None
+    ai_providers.count_request(target, data)
     text = _answer_text(data)
     if not text:
         logger.warning("AI text answer from %s has no text", target.label)

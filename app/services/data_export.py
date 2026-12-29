@@ -789,7 +789,11 @@ def _tasks(user, archive=None):
 
 def _ai_provider(user):
     """The own provider of the AI chat; its API key stays out."""
-    return list(AiProviderConnection.objects.filter(user=user).values("provider", "model", "created_at"))
+    return list(
+        AiProviderConnection.objects.filter(user=user).values(
+            "provider", "model", "daily_limit", "created_at"
+        )
+    )
 
 
 def _calendar(user):

@@ -18,7 +18,7 @@
         </form>
     </header>
     {% if chat_provider %}
-    <div class="ai-chat__quota" data-ai-chat-quota>{% if chat_provider.own %}<span>Eigener API-Key: Limit und Verbrauch zeigt dir {{ chat_provider.label }}.</span>{% else %}{% include "app/partials/ai_chat_quota.html" %}{% endif %}</div>
+    <div class="ai-chat__quota" data-ai-chat-quota>{% include "app/partials/ai_chat_quota.html" %}</div>
     {% endif %}
 
     <div class="ai-chat__log glass-panel" role="log" aria-label="Unterhaltung" tabindex="0" data-ai-chat-log data-keep-end>

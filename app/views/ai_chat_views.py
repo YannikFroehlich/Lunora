@@ -101,8 +101,10 @@ def ai_chat_provider(request):
                 label = ai_providers.PROVIDERS[connection.provider].label
                 django_messages.success(request, f"Der KI-Chat läuft jetzt über {label}.")
             elif action == "provider_model":
-                ai_providers.set_model(request.user, request.POST.get("model", ""))
-                django_messages.success(request, "Modell gespeichert.")
+                ai_providers.set_model(
+                    request.user, request.POST.get("model", ""), request.POST.get("daily_limit", "")
+                )
+                django_messages.success(request, "Gespeichert.")
             elif action == "provider_disconnect":
                 ai_providers.disconnect(request.user)
                 django_messages.success(request, "API-Key gelöscht.")

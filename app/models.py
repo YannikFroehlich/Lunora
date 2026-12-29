@@ -857,6 +857,8 @@ class AiProviderConnection(models.Model):
     provider = models.CharField(max_length=20)
     model = models.CharField(max_length=200)
     api_key_encrypted = models.TextField()
+    # Requests per day the provider allows for this model; only for the display in the chat (LUNORA-204).
+    daily_limit = models.PositiveIntegerField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
