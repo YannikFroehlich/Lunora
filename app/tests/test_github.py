@@ -3,6 +3,7 @@ import hmac
 import io
 import json
 import zipfile
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -10,10 +11,21 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from app.models import AuditLogEntry, ProjectRepository, Sprint, Task, TaskList, TicketDevItem, TicketEvent
+from app.models import (
+    AuditLogEntry,
+    Profile,
+    ProjectRepository,
+    Release,
+    Sprint,
+    Task,
+    TaskList,
+    TicketDevItem,
+    TicketEvent,
+)
 from app.services.data_export import write_user_export
 from app.services.github_integration import save_repository, ticket_numbers
 from app.services.trash import restore_item, trash_task
+from app.services.user_preferences import localtime_for_user
 
 
 class GitHubIntegrationTests(TestCase):
@@ -166,6 +178,41 @@ class GitHubIntegrationTests(TestCase):
         self.deliver("pull_request", self.pull("closed", merged=True))
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.stage, "done")
+
+    def test_a_release_merge_puts_the_finished_tickets_into_the_release_of_the_day(self):
+        profile = Profile.objects.get_or_create(user=self.owner)[0]
+        profile.timezone_name = "Europe/Berlin"
+        profile.save()
+        planned = Release.objects.create(task_list=self.project, name="1.4")
+        kept = Task.objects.create(user=self.owner, task_list=self.project, title="Plan", release=planned)
+        subtask = Task.objects.create(
+            user=self.owner, task_list=self.project, title="Teil", parent=self.ticket
+        )
+        # 23:30 UTC is already the next day for the owner.
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 23, 23, 30, tzinfo=UTC)):
+            self.deliver("push", self.push("develop", "Work on LUNORA-2"))
+            self.assertFalse(self.project.releases.exclude(pk=planned.pk).exists())
+            # GitHub reports a release merge twice: as a push and as a pull request.
+            self.deliver("push", self.push("main", "LUNORA-1", f"{kept.key} and {subtask.key}"))
+            body = "LUNORA-1, LUNORA-2"
+            self.deliver("pull_request", self.pull("closed", merged=True, base="main", body=body))
+        release = self.project.releases.get(name="2026-12-24")
+        self.assertEqual((release.release_date, bool(release.released_at)), (date(2026, 12, 24), True))
+        self.assertEqual(set(release.tickets.all()), {self.ticket, self.other})
+        kept.refresh_from_db()
+        subtask.refresh_from_db()
+        self.assertEqual((kept.release, subtask.release), (planned, None))
+        self.assertTrue(kept.is_done and subtask.is_done)
+        event = TicketEvent.objects.get(task=self.ticket, field="release")
+        self.assertEqual((event.via_github, event.new_value), (True, "2026-12-24"))
+
+    def test_a_release_planned_for_today_counts_as_released_once_it_is_merged(self):
+        today = localtime_for_user(profile_or_user=self.owner).date()
+        planned = Release.objects.create(task_list=self.project, name=today.isoformat(), release_date=today)
+        self.deliver("push", self.push("main", "LUNORA-1"))
+        planned.refresh_from_db()
+        self.assertIsNotNone(planned.released_at)
+        self.assertEqual(list(planned.tickets.all()), [self.ticket])
 
     def test_direct_pushes_to_the_test_branch_move_tickets_only_with_auto_status(self):
         self.deliver("push", self.push("develop", "Fix LUNORA-1"))
