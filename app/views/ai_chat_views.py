@@ -5,11 +5,18 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from app.services import ai_chat, ai_providers, ai_speech
 from app.services.system_settings import disabled_feature_response, feature_enabled
+
+
+def _answer(request, data, status=200):
+    """The JSON for the chat page, with what is left of today's allocation after this request."""
+    quota = render_to_string("app/partials/ai_chat_quota.html", {"quota": ai_chat.quota(request.user)})
+    return JsonResponse({"ok": status == 200, **data, "quota": quota}, status=status)
 
 
 # never_cache also keeps the conversation out of the service worker's offline pages.
@@ -28,6 +35,7 @@ def ai_chat_page(request):
                 ai_chat.rendered_message(request.user, entry) for entry in ai_chat.load_history(request.user)
             ],
             "chat_provider": ai_providers.describe(request.user),
+            "quota": ai_chat.quota(request.user),
             "speech_provider": ai_speech.provider_label(request.user),
             "speech_max_seconds": ai_speech.MAX_SECONDS,
             "max_images": ai_chat.MAX_IMAGES,
@@ -51,9 +59,9 @@ def ai_chat_send(request):
             request=request,
         )
     except ValidationError as error:
-        return JsonResponse({"ok": False, "error": " ".join(error.messages)}, status=400)
+        return _answer(request, {"error": " ".join(error.messages)}, status=400)
     message = ai_chat.rendered_message(request.user, entry)
-    return JsonResponse({"ok": True, "html": message["html"], "actions": message["actions"]})
+    return _answer(request, {"html": message["html"], "actions": message["actions"]})
 
 
 @never_cache
@@ -65,8 +73,8 @@ def ai_chat_transcribe(request):
     try:
         text = ai_speech.transcribe(request.user, request.FILES.get("audio"))
     except ValidationError as error:
-        return JsonResponse({"ok": False, "error": " ".join(error.messages)}, status=400)
-    return JsonResponse({"ok": True, "text": text})
+        return _answer(request, {"error": " ".join(error.messages)}, status=400)
+    return _answer(request, {"text": text})
 
 
 @login_required

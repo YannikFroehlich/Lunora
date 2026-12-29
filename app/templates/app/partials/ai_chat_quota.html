@@ -1,0 +1,6 @@
+{% comment %}What is left of today's free allocation (ai_chat.quota); ai_chat.js replaces it after every answer.{% endcomment %}
+{% if quota %}
+<progress {% if quota.percent <= 20 %}class="is-low"{% endif %} value="{{ quota.percent }}" max="100" aria-label="Freies Tageskontingent">{{ quota.percent }} %</progress>
+<span>{% if quota.percent %}Noch {{ quota.percent }} % Kontingent{% else %}Kontingent aufgebraucht{% endif %}, neu ab {{ quota.resets_at }}</span>
+<span>{{ quota.messages }} Nachricht{{ quota.messages|pluralize:"en" }} übrig</span>
+{% endif %}

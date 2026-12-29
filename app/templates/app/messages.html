@@ -111,7 +111,7 @@
             <p id="message-actions-hint" class="visually-hidden">Eingabetaste oder Kontextmenütaste öffnet Antworten, Reaktionen und weitere Aktionen.</p>
             <div id="pinned-messages-region">{% include "app/partials/messages_pinned.html" %}</div>
 
-            <div class="message-stream" id="message-stream" aria-live="polite" aria-label="Nachrichtenverlauf">
+            <div class="message-stream" id="message-stream" data-keep-end aria-live="polite" aria-label="Nachrichtenverlauf">
                 {% include "app/partials/messages_stream.html" %}
             </div>
 

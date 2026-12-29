@@ -121,7 +121,10 @@ class AiProviderTests(TestCase):
         self.assertIn("aufgebraucht", self.send(says("Nein")).json()["error"])
         self.connect()
         with mock.patch.object(ai_chat, "MESSAGES_PER_DAY", 0):
-            self.assertTrue(self.send(says("Hi", prompt_tokens=9_000_000)).json()["ok"])
+            data = self.send(says("Hi", prompt_tokens=9_000_000)).json()
+        self.assertTrue(data["ok"])
+        self.assertNotIn("Kontingent", data["quota"])
+        self.assertContains(self.client.get("/assistant/"), "Verbrauch zeigt dir Google Gemini")
         request = self.chat_request.call_args.args[0]
         self.assertEqual(
             request.full_url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"

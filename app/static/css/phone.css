@@ -317,6 +317,15 @@
   visibility: hidden;
 }
 
+/* So does the field: no bar between it and the keyboard (LUNORA-203). The height tells an open keyboard
+   from a field that merely has the focus, or the bar would stay away after closing the keyboard. */
+@media (max-height: 640px) {
+  .yf-page:has(:is(input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable="true"]):focus)
+    :is(.app-tabbar, .tickets-sidebar) {
+    display: none;
+  }
+}
+
 .phone-sheet:not(:popover-open) {
   display: none;
 }

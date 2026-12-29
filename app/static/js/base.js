@@ -2093,6 +2093,69 @@ function initPhoneSheets() {
 
 initPhoneSheets();
 
+// The field being typed in stays above the phone's keyboard (LUNORA-203). The page shrinks to the room
+// the keyboard leaves (interactive-widget in base.html) and the browser scrolls to the field once, when
+// the keyboard opens. This steps in where that isn't enough: under the fixed buttons of a dialog, when the
+// keyboard grows afterwards (suggestions, emoji), and when its "next" key moves on to a covered field.
+function initKeyboardRoom() {
+  const viewport = window.visualViewport;
+  if (!viewport || !window.matchMedia("(pointer: coarse)").matches) return;
+  const textFields =
+    "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])";
+  const reveal = () => {
+    const field = document.activeElement;
+    // Zoomed in, the user chooses what to look at.
+    if (!field?.matches(textFields) || viewport.scale > 1.01) return;
+    let target = field;
+    if (field.isContentEditable) {
+      const { focusNode } = window.getSelection();
+      target = (focusNode instanceof Element ? focusNode : focusNode?.parentElement) || field;
+    }
+    const box = target.getBoundingClientRect();
+    const isFree = (y) =>
+      y > viewport.offsetTop &&
+      y < viewport.offsetTop + viewport.height &&
+      field.contains(document.elementFromPoint(box.left + box.width / 2, y));
+    // Of a text taller than half the room its first or last lines are enough.
+    const isTall = box.height > viewport.height / 2;
+    const edges = [box.top + 4, box.bottom - 4];
+    if (isTall ? !edges.some(isFree) && !isFree(viewport.offsetTop + viewport.height / 2) : !edges.every(isFree)) {
+      target.scrollIntoView({ block: "center" });
+    }
+  };
+  let height = viewport.height;
+  let timer = 0;
+  // The browser's own scrolling goes first.
+  const revealSoon = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(reveal, 300);
+  };
+  viewport.addEventListener("resize", () => {
+    if (viewport.height < height) revealSoon();
+    height = viewport.height;
+  });
+  document.addEventListener("focusin", revealSoon);
+}
+
+initKeyboardRoom();
+
+// Conversations (`data-keep-end`) keep their last visible line when the keyboard takes room from them.
+function initKeepEnd() {
+  if (!("ResizeObserver" in window)) return;
+  document.querySelectorAll("[data-keep-end]").forEach((log) => {
+    let height = log.clientHeight;
+    let top = log.scrollTop;
+    log.addEventListener("scroll", () => (top = log.scrollTop), { passive: true });
+    new ResizeObserver(() => {
+      const end = top + height;
+      height = log.clientHeight;
+      log.scrollTo({ top: end - height, behavior: "instant" });
+    }).observe(log);
+  });
+}
+
+initKeepEnd();
+
 // Sideways-scrolling rows (`data-scroll-hint`) get `can-scroll-start`/`can-scroll-end` while
 // content lies past that edge, so their CSS can fade the edge as a hint that there is more.
 function initScrollHints() {

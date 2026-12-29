@@ -6,6 +6,7 @@ from urllib.error import HTTPError, URLError
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -283,6 +284,31 @@ class AiChatTests(TestCase):
         response = self.send("Noch mal", says("Ok"))
         self.assertIn("aufgebraucht", response.json()["error"])
         self.assertEqual(self.urlopen.call_count, 1)
+
+    @override_settings(CLOUDFLARE_AI_CHAT_DAILY_NEURONS=100)
+    def test_page_and_answers_show_what_is_left_today(self):
+        """LUNORA-204"""
+        page = self.client.get("/assistant/")
+        self.assertContains(page, "Noch 100 % Kontingent")
+        self.assertContains(page, f"{ai_chat.MESSAGES_PER_DAY} Nachrichten übrig")
+        # 59 neurons (see above)
+        quota = self.send("Hallo", says("Ok", prompt_tokens=10_000, completion_tokens=100)).json()["quota"]
+        self.assertIn("Noch 41 % Kontingent", quota)
+        self.assertIn(f"{ai_chat.MESSAGES_PER_DAY - 1} Nachrichten übrig", quota)
+        self.send("Hallo", says("Ok", prompt_tokens=10_000, completion_tokens=100))
+        refusal = self.send("Noch mal", says("Ok"))
+        self.assertEqual(refusal.status_code, 400)
+        self.assertIn("Kontingent aufgebraucht", refusal.json()["quota"])
+        self.assertContains(self.client.get("/assistant/"), "Kontingent aufgebraucht")
+
+    @override_settings(CLOUDFLARE_AI_CHAT_DAILY_NEURONS=4500)
+    def test_quota_reads_zero_only_when_the_chat_really_stops(self):
+        ai_chat.add_neurons(4499)
+        self.assertEqual(ai_chat.quota(self.user)["percent"], 1)
+        ai_chat.check_neurons()
+        ai_chat.add_neurons(1)
+        self.assertEqual(ai_chat.quota(self.user)["percent"], 0)
+        self.assertRaises(ValidationError, ai_chat.check_neurons)
 
     def test_limits_per_person(self):
         self.assertEqual(self.send("  ").status_code, 400)

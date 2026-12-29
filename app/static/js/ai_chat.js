@@ -71,6 +71,12 @@
     input.focus();
   };
 
+  // What is left today comes along with every answer, also with a refusal; empty with an own API key.
+  const quota = chat.querySelector("[data-ai-chat-quota]");
+  const showQuota = (data) => {
+    if (quota && data?.quota?.trim()) quota.innerHTML = data.quota;
+  };
+
   const addMessage = (role, speaker) => {
     const message = element("div", `ai-chat__message is-${role}`);
     message.append(element("span", "visually-hidden", speaker));
@@ -149,6 +155,7 @@
     }
 
     waiting.remove();
+    showQuota(data);
     if (data?.ok) {
       addAnswer(data);
       chat.querySelector("[data-ai-chat-clear]").hidden = false;
@@ -248,6 +255,7 @@
       // Reported below.
     }
     voiceButton.disabled = false;
+    showQuota(data);
     if (!data?.ok) {
       status.textContent = data?.error || "Das hat nicht geklappt. Versuch es noch einmal.";
       return;
