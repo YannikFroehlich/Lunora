@@ -447,6 +447,9 @@ def handle_delivery(repository, event, payload):
             result = {"status": "other_repository"}
         else:
             with transaction.atomic():
+                # GitHub reports a merge as push and pull request at the same moment. One after the other,
+                # or both find the tickets unmoved and note every change twice.
+                ProjectRepository.objects.select_for_update().get(pk=repository.pk)
                 result = {"status": "ok", **HANDLERS[event](repository, payload)}
     if result["status"] != "other_repository":
         repository.last_delivery_at = timezone.now()
