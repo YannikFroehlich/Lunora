@@ -33,12 +33,20 @@ adb reverse tcp:8000 tcp:8000
 adb install -r build\outputs\apk\debug\lunora-debug.apk
 ```
 
-Without `-PlunoraUrl` the app opens lunora.yfserver.de. The debug build installs next to the real app. The dev instance
-doesn't work in the app, because Cloudflare Access blocks the widgets' requests.
+Without `-PlunoraUrl` the app opens lunora.yfserver.de. The debug build installs next to the real app.
+
+## Lunora-Dev
+
+The build type `dev` (`de.yfserver.lunora.dev`, `src/dev/`) is the release build for lunora-dev.yfserver.de and installs
+next to Lunora. Its icon comes from `scripts/make-dev-icons.py`. The dev instance is behind Cloudflare Access, so the app
+shows that sign-in first, in the WebView: page and widgets then share its cookie. When it has expired, the widgets keep
+their last data until the app is opened again. "Mit yfserver-Konto fortfahren" opens the browser, which has to pass Access
+once as well. Access must offer the one-time PIN by e-mail; Google refuses to sign in inside a WebView.
 
 ## Release
 
-`.github/workflows/android.yml` builds a debug APK for pull requests that touch `android/`. On `main` it signs the APK and
-replaces the release `latest` (`Lunora.apk`), which YFAppstore picks up. It needs the repository secrets
+`.github/workflows/android.yml` checks the build for pull requests that touch `android/`. On `main` it signs the APK and
+replaces the release `latest` (`Lunora.apk`), on `develop` the pre-release `develop-build` (`Lunora-Dev.apk`). YFAppstore
+picks up both, the dev app only for those signed in to its private area. The workflow needs the repository secrets
 `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (PKCS12, alias `lunora`). Keep a copy of the key: without it
 no installed app can be updated.
