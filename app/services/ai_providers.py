@@ -9,7 +9,8 @@ exported, and sent to nobody but its provider.
 import json
 import logging
 import re
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -34,6 +35,7 @@ MODELS_CACHE_SECONDS = 24 * 60 * 60
 ERROR_MAX_BYTES = 16 * 1024
 USAGE_SECONDS = 25 * 60 * 60
 MAX_DAILY_LIMIT = 10_000_000
+OVERLOADED_SECONDS = 5 * 60  # how long the stand-in answers before the chosen model is tried again
 
 KEY_RE = re.compile(r"[\x21-\x7e]{8,400}")
 MODEL_RE = re.compile(r"[A-Za-z0-9@][A-Za-z0-9@._:/~-]{0,199}")
@@ -56,6 +58,7 @@ class Provider:
     own_headers: bool = False  # /models wants Anthropic's native headers
     day_zone: str = "UTC"  # where midnight starts a new day for its limits
     limits_url: str = ""  # where the user sees the limits per day
+    stand_in: str = ""  # a quicker model that answers while the chosen one is overloaded
 
 
 PROVIDERS = {
@@ -66,6 +69,7 @@ PROVIDERS = {
         (r"^gemini-flash-latest$", r"^gemini-[\d.]+-flash$", r"flash"),
         day_zone="America/Los_Angeles",
         limits_url="https://aistudio.google.com/rate-limit",
+        stand_in="gemini-flash-lite-latest",
     ),
     "openai": Provider(
         "OpenAI",
@@ -179,6 +183,46 @@ def _stored_key(connection):
         ) from None
 
 
+# ---- An overloaded model -------------------------------------------------------------------------
+# Google's Flash models can take most of a minute for one word or answer 503 while its smaller ones
+# answer at once. The stand-in is always a model of the same provider.
+
+
+class Overloaded(ValidationError):
+    """The model took too long or its provider answered with a server error."""
+
+
+def _stand_in(connection):
+    """The model that takes over from the chosen one, or "" if there is none."""
+    model = PROVIDERS[connection.provider].stand_in
+    return model if model != connection.model else ""
+
+
+def _overloaded_key(connection):
+    return f"ai-overloaded:{connection.user_id}:{connection.provider}:{connection.model}"
+
+
+def model_in_use(connection):
+    """The chosen model, or its stand-in as long as the chosen one is overloaded."""
+    stand_in = _stand_in(connection)
+    return stand_in if stand_in and cache.get(_overloaded_key(connection)) else connection.model
+
+
+def ask(target, timeout, call):
+    """`call(target, timeout)`, and once more with the stand-in when the chosen model is Overloaded."""
+    if target.connection is None or not (stand_in := _stand_in(target.connection)):
+        return call(target, timeout)
+    if model_in_use(target.connection) != stand_in:
+        started = time.monotonic()
+        try:
+            # The stand-in needs the rest.
+            return call(target, timeout / 2)
+        except Overloaded:
+            cache.set(_overloaded_key(target.connection), 1, OVERLOADED_SECONDS)
+            timeout -= time.monotonic() - started
+    return call(replace(target, model=stand_in), timeout)
+
+
 # ---- Usage of an own provider (LUNORA-204) -------------------------------------------------------
 # With an API key alone no provider here tells how much of the day is left, so Lunora counts what it
 # sends itself. Limits hold per model, so the count does too.
@@ -188,8 +232,8 @@ def _usage_day(connection):
     return datetime.now(ZoneInfo(PROVIDERS[connection.provider].day_zone)).date()
 
 
-def _usage_key(connection, unit):
-    return f"ai-own-{unit}:{connection.user_id}:{connection.provider}:{connection.model}:{_usage_day(connection)}"
+def _usage_key(connection, model, unit):
+    return f"ai-own-{unit}:{connection.user_id}:{connection.provider}:{model}:{_usage_day(connection)}"
 
 
 def count_request(target, data=None):
@@ -198,19 +242,23 @@ def count_request(target, data=None):
         return
     usage = data.get("usage") if isinstance(data, dict) else None
     tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
-    count_hit(_usage_key(target.connection, "requests"), USAGE_SECONDS)
+    count_hit(_usage_key(target.connection, target.model, "requests"), USAGE_SECONDS)
     if isinstance(tokens, int) and tokens > 0:
-        count_hit(_usage_key(target.connection, "tokens"), USAGE_SECONDS, tokens)
+        count_hit(_usage_key(target.connection, target.model, "tokens"), USAGE_SECONDS, tokens)
 
 
 def usage_today(connection):
-    """Today's requests and tokens, and what is left of the daily limit if it is known."""
-    requests = cache.get(_usage_key(connection, "requests"), 0)
-    limit = connection.daily_limit
+    """Today's requests and tokens of the model that answers now, and what is left of the daily limit if
+    it is known. The limit belongs to the chosen model, so a stand-in has none."""
+    model = model_in_use(connection)
+    requests = cache.get(_usage_key(connection, model, "requests"), 0)
+    limit = connection.daily_limit if model == connection.model else None
     zone = ZoneInfo(PROVIDERS[connection.provider].day_zone)
     return {
+        "model": connection.model,
+        "stand_in": model if model != connection.model else "",
         "requests": requests,
-        "tokens": cache.get(_usage_key(connection, "tokens"), 0),
+        "tokens": cache.get(_usage_key(connection, model, "tokens"), 0),
         "limit": limit,
         "left": max(limit - requests, 0) if limit else None,
         "resets_at": datetime.combine(
@@ -236,19 +284,37 @@ def _named_daily_limit(body):
 
 
 def refused(target, error):
-    """What an HTTP error of the user's own provider means; also keeps today's count right."""
+    """What an HTTP error of the user's own provider means; also keeps today's count right.
+
+    Raises Overloaded when the provider itself failed."""
     body = _error_body(error)
     if limit := _named_daily_limit(body):
         connection = target.connection
-        AiProviderConnection.objects.filter(pk=connection.pk, model=connection.model).update(
-            daily_limit=limit
-        )
+        AiProviderConnection.objects.filter(pk=connection.pk, model=target.model).update(daily_limit=limit)
         # Used up, whatever other apps with the same key had part in it.
-        cache.set(_usage_key(connection, "requests"), limit, USAGE_SECONDS)
+        cache.set(_usage_key(connection, target.model, "requests"), limit, USAGE_SECONDS)
     elif error.code not in (401, 403, 429):
         # Gemini counts failed requests too, only refused ones not.
         count_request(target)
-    return _refusal_text(target.label, error.code, body)
+    text = _refusal_text(target.label, error.code, body)
+    if error.code >= 500:
+        raise Overloaded(text)
+    return text
+
+
+def unanswered(target, error):
+    """The same for a request that got no usable answer; raises Overloaded when it took too long."""
+    if isinstance(error, TimeoutError):
+        count_request(target)  # it arrived, so the provider counts it
+        raise Overloaded(_overloaded_text(target.label))
+    return f"{target.label} ist gerade nicht erreichbar. Versuch es gleich noch einmal."
+
+
+def _overloaded_text(label):
+    return (
+        f"{label} ist gerade überlastet und antwortet nicht rechtzeitig. Versuch es später noch einmal oder "
+        "wähl unter „Anbieter“ ein anderes Modell."
+    )
 
 
 def _error_body(error):
@@ -275,6 +341,8 @@ def _refusal_text(label, code, body):
         return f"Dein Limit bei {label} ist gerade erreicht. Versuch es später noch einmal."
     if code in (400, 404, 422):
         return f"{label} kann mit diesem Modell nicht antworten. Wähl unter „Anbieter“ ein anderes."
+    if code == 503:
+        return _overloaded_text(label)
     return f"{label} ist gerade nicht erreichbar. Versuch es gleich noch einmal."
 
 

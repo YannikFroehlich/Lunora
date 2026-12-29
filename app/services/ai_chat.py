@@ -38,7 +38,7 @@ from PIL import Image, ImageOps
 from app.forms import CalendarEventForm
 from app.models import AiChat, AiChatTurn, CalendarEvent, CalendarEventAttendee, Note, Task
 from app.services import ai_memory, ai_providers, assistant_clients
-from app.services.assistant_access import TOOL_HANDLERS, ToolError
+from app.services.assistant_access import TICKET_STATUS_FILTERS, TOOL_HANDLERS, ToolError
 from app.services.data_import import create_markdown_note
 from app.services.global_search import GlobalSearch
 from app.services.image_uploads import shrink_to_jpeg
@@ -114,7 +114,9 @@ per Du, kurz und konkret, in einfachem Markdown.
 - Für alles, was in Lunora steht, benutzt du die Werkzeuge. Erfinde nie Einträge, Termine, Nummern oder Links.
 - Suche mit wenigen Stichwörtern, denn alle müssen vorkommen. Ohne Treffer versuchst du es einmal mit \
 einem anderen oder kürzeren Wort.
-- Nennst du einen Eintrag, übernimm seinen Link genau so, wie das Werkzeug ihn liefert: [Titel](/pfad/).
+- Nennst du einen Eintrag, übernimm seinen Link genau so, wie das Werkzeug ihn liefert: [Titel](/pfad/). \
+Tickets nennst du mit Titel und verlinkst sie über ihren Schlüssel: [LUNORA-12](/browse/LUNORA-12/). Andere \
+Links gibt es nicht.
 - Lege nur an, worum der Nutzer dich bittet, und jede Sache nur einmal. Fehlt etwas Wichtiges (etwa der Tag \
 eines Termins), frag kurz nach. Sag nur dann, dass etwas angelegt oder geändert ist, wenn das Werkzeug es \
 bestätigt hat.
@@ -369,6 +371,20 @@ TOOLS = {
             ),
         ),
         _tool(
+            "tickets_list",
+            "Tickets suchen",
+            "Listet Tickets aus Projekten, gefiltert nach Sprint, Projekt, Status oder Bearbeiter. Für Fragen "
+            "nach dem aktuellen Sprint, dem Board oder dem Backlog.",
+            TOOL_HANDLERS["tickets_list"],
+            feature="tasks",
+            sprint=_string("active = aktueller Sprint, backlog = ohne Sprint, oder der Name eines Sprints"),
+            project=_string("Projektschlüssel wie LUNORA"),
+            status=_string(
+                "open = alle offenen (Standard), all = auch erledigte", enum=TICKET_STATUS_FILTERS
+            ),
+            assigned=_string("me = nur Tickets des Nutzers", enum=["any", "me"]),
+        ),
+        _tool(
             "ticket_get",
             "Ticket lesen",
             "Liest ein Ticket ganz, mit Beschreibung und Kommentaren.",
@@ -609,6 +625,8 @@ def _call_model(target, messages, tools, *, timeout):
         raise ValidationError(USED_UP if error.code == 429 else UNAVAILABLE) from None
     except (URLError, TimeoutError, OSError, ValueError) as error:
         logger.warning("AI chat request to %s failed: %s", target.label, error.__class__.__name__)
+        if not target.shared:
+            raise ValidationError(ai_providers.unanswered(target, error)) from None
         raise ValidationError(UNAVAILABLE) from None
     # The OpenAI-style answer, with or without Cloudflare's {"result": …} around it.
     if isinstance(data, dict) and isinstance(data.get("result"), dict):
@@ -809,8 +827,10 @@ def _converse(user, target, turn, images, actions, *, request=None):
         remaining = deadline - time.monotonic()
         if remaining < 2:
             raise ValidationError("Das hat zu lange gedauert. Versuch es mit einer kürzeren Frage.")
-        message = _call_model(
-            target, messages, schemas, timeout=min(remaining, settings.CLOUDFLARE_AI_TIMEOUT)
+        message = ai_providers.ask(
+            target,
+            min(remaining, settings.CLOUDFLARE_AI_TIMEOUT),
+            lambda asked, timeout: _call_model(asked, messages, schemas, timeout=timeout),
         )
         calls = _tool_calls(message)
         if not calls:

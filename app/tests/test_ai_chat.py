@@ -21,6 +21,7 @@ from app.models import (
     Note,
     Profile,
     ShoppingItem,
+    Sprint,
     SystemSettings,
     Task,
     TaskList,
@@ -243,6 +244,15 @@ class AiChatTests(TestCase):
         self.assertEqual(note.title, "Ideen")
         self.assertIn("zwei", note.plain_text)
         self.assertEqual(ShoppingItem.objects.get(owner=self.user).name, "Milch")
+
+    def test_tickets_of_the_current_sprint(self):
+        project = TaskList.objects.create(owner=self.user, name="Lunora", key="LUNORA")
+        sprint = Sprint.objects.create(owner=self.user, name="Woche 1", state=Sprint.STATE_ACTIVE)
+        Task.objects.create(user=self.user, title="Im Sprint", task_list=project, sprint=sprint)
+        Task.objects.create(user=self.user, title="Später", task_list=project)
+        self.send("Was ist im Sprint?", calls(("tickets_list", {"sprint": "active"})), says("Eins"))
+        self.assertIn("LUNORA-1: Im Sprint", self.tool_result())
+        self.assertNotIn("Später", self.tool_result())
 
     def test_switched_off_area_offers_no_tools(self):
         SystemSettings.objects.update_or_create(
