@@ -838,6 +838,7 @@ def note_action_api(request, note_id):
                 note_id,
                 title=payload.get("title"),
                 document=payload.get("document"),
+                version_id=payload.get("version_id"),
             )
             return JsonResponse({"ok": True, "note": serialize_note(note, request.user)}, status=201)
         if action == "checklist_tasks":

@@ -2450,6 +2450,13 @@ body[data-page="notes"] {
   min-width: 0;
   flex: 1;
 }
+/* Three buttons leave no room beside the title, least of all on a phone */
+.version-row {
+  flex-wrap: wrap;
+}
+.version-row > span {
+  flex-basis: 100%;
+}
 .share-row strong,
 .share-row small,
 .version-row strong,
