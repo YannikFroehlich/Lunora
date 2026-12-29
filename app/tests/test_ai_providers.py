@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from datetime import UTC, datetime
 from unittest import mock
 from urllib.error import HTTPError, URLError
 
@@ -124,7 +125,6 @@ class AiProviderTests(TestCase):
             data = self.send(says("Hi", prompt_tokens=9_000_000)).json()
         self.assertTrue(data["ok"])
         self.assertNotIn("Kontingent", data["quota"])
-        self.assertContains(self.client.get("/assistant/"), "Verbrauch zeigt dir Google Gemini")
         request = self.chat_request.call_args.args[0]
         self.assertEqual(
             request.full_url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -133,6 +133,47 @@ class AiProviderTests(TestCase):
         self.assertEqual(json.loads(request.data)["model"], "gemini-flash-latest")
         self.assertIsNone(cache.get(ai_chat._neuron_key()))
         self.assertContains(self.client.get("/assistant/"), "Google Gemini")
+
+    def test_usage_is_counted_against_the_daily_limit(self):
+        self.connect()
+        self.assertContains(self.client.get("/assistant/"), "Heute 0 Anfragen")
+        # Two requests: the model asked for a tool first.
+        quota = self.send(calls(("tasks_get", {})), says("Hi", total_tokens=1234)).json()["quota"]
+        self.assertIn("Heute 2 Anfragen", quota)
+        self.assertIn("1.234 Tokens", quota)
+        self.assertContains(self.post("model", model="gemini-flash-latest", daily_limit="0"), "ab 1 sein")
+        self.post("model", model="gemini-flash-latest", daily_limit="10")
+        self.assertContains(self.client.get("/assistant/"), "Noch 8 von 10 Anfragen")
+        self.assertEqual(ai_chat.quota(self.user)["percent"], 80)
+        # Another model has its own limit and its own count.
+        self.post("model", model="gemini-9-pro", daily_limit="10")
+        self.assertIsNone(AiProviderConnection.objects.get().daily_limit)
+        self.assertContains(self.client.get("/assistant/"), "Heute 0 Anfragen")
+
+    def test_daily_limit_is_learned_from_the_refusal(self):
+        self.connect()
+
+        def quota_error(quota_id, value):
+            detail = {"violations": [{"quotaId": quota_id, "quotaValue": value}]}
+            return refused(429, json.dumps([{"error": {"code": 429, "details": [detail]}}]))
+
+        with self.assertLogs("app.services.ai_chat", "WARNING"):
+            self.send(quota_error("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "5"))
+            self.assertIsNone(AiProviderConnection.objects.get().daily_limit)
+            answer = self.send(quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "20"))
+        self.assertIn("Tageslimit von 20 Anfragen erreicht", answer.json()["quota"])
+        self.assertEqual(AiProviderConnection.objects.get().daily_limit, 20)
+
+    def test_day_of_gemini_starts_at_midnight_in_california(self):
+        self.connect()
+        with mock.patch("app.services.ai_providers.datetime", wraps=datetime) as clock:
+            clock.now.side_effect = lambda zone: datetime(2026, 12, 29, 7, 30, tzinfo=UTC).astimezone(zone)
+            self.assertEqual(ai_chat.quota(self.user)["resets_at"], "09:00")
+            before = ai_providers._usage_key(ai_providers.connection_for(self.user), "requests")
+            clock.now.side_effect = lambda zone: datetime(2026, 12, 29, 8, 30, tzinfo=UTC).astimezone(zone)
+            self.assertNotEqual(
+                before, ai_providers._usage_key(ai_providers.connection_for(self.user), "requests")
+            )
 
     def test_thought_signature_goes_back_with_the_call(self):
         self.connect()

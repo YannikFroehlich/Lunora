@@ -104,7 +104,8 @@
   line-height: 1.5;
 }
 
-.ai-provider__hint a {
+.ai-provider__hint a,
+.ai-chat__quota a {
   text-decoration: underline;
 }
 

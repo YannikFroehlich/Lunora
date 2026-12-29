@@ -10,9 +10,11 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.cache import cache
@@ -20,6 +22,7 @@ from django.core.exceptions import ValidationError
 
 from app.models import AiProviderConnection
 from app.services.google_calendar import GoogleCalendarError, decrypt_token, encrypt_token
+from app.services.throttle import count_hit
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +31,9 @@ CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/
 MODELS_MAX_BYTES = 4 * 1024 * 1024
 MODELS_TIMEOUT = 10
 MODELS_CACHE_SECONDS = 24 * 60 * 60
-ERROR_MAX_BYTES = 4096
+ERROR_MAX_BYTES = 16 * 1024
+USAGE_SECONDS = 25 * 60 * 60
+MAX_DAILY_LIMIT = 10_000_000
 
 KEY_RE = re.compile(r"[\x21-\x7e]{8,400}")
 MODEL_RE = re.compile(r"[A-Za-z0-9@][A-Za-z0-9@._:/~-]{0,199}")
@@ -49,6 +54,8 @@ class Provider:
     token_limit: str = "max_tokens"
     check_path: str = ""  # an address that needs the key, where /models is public
     own_headers: bool = False  # /models wants Anthropic's native headers
+    day_zone: str = "UTC"  # where midnight starts a new day for its limits
+    limits_url: str = ""  # where the user sees the limits per day
 
 
 PROVIDERS = {
@@ -57,6 +64,8 @@ PROVIDERS = {
         "https://generativelanguage.googleapis.com/v1beta/openai",
         "https://aistudio.google.com/apikey",
         (r"^gemini-flash-latest$", r"^gemini-[\d.]+-flash$", r"flash"),
+        day_zone="America/Los_Angeles",
+        limits_url="https://aistudio.google.com/rate-limit",
     ),
     "openai": Provider(
         "OpenAI",
@@ -105,6 +114,7 @@ class Target:
     model: str
     token_limit: str = "max_tokens"
     shared: bool = False
+    connection: AiProviderConnection | None = None  # the user's own provider, whose requests are counted
 
 
 def shared_available():
@@ -130,6 +140,7 @@ def target_for(user):
             key=_stored_key(connection),
             model=connection.model,
             token_limit=provider.token_limit,
+            connection=connection,
         )
     if not shared_available():
         raise ValidationError("Trag zuerst unter „Anbieter“ deinen eigenen API-Key ein.")
@@ -146,7 +157,13 @@ def describe(user):
     """What the chat page says about who answers."""
     connection = connection_for(user)
     if connection is not None:
-        return {"label": PROVIDERS[connection.provider].label, "model": connection.model, "own": True}
+        provider = PROVIDERS[connection.provider]
+        return {
+            "label": provider.label,
+            "model": connection.model,
+            "own": True,
+            "limits_url": provider.limits_url,
+        }
     if shared_available():
         return {"label": "Cloudflare", "model": "", "own": False}
     return None
@@ -162,21 +179,101 @@ def _stored_key(connection):
         ) from None
 
 
-def refusal_text(label, error):
-    """What an HTTP error of the user's own provider means, in words. Its text is never shown or logged:
-    some providers repeat part of the key in it."""
+# ---- Usage of an own provider (LUNORA-204) -------------------------------------------------------
+# With an API key alone no provider here tells how much of the day is left, so Lunora counts what it
+# sends itself. Limits hold per model, so the count does too.
+
+
+def _usage_day(connection):
+    return datetime.now(ZoneInfo(PROVIDERS[connection.provider].day_zone)).date()
+
+
+def _usage_key(connection, unit):
+    return f"ai-own-{unit}:{connection.user_id}:{connection.provider}:{connection.model}:{_usage_day(connection)}"
+
+
+def count_request(target, data=None):
+    """Count one request with the user's own key, and the tokens its answer names."""
+    if target.connection is None:
+        return
+    usage = data.get("usage") if isinstance(data, dict) else None
+    tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
+    count_hit(_usage_key(target.connection, "requests"), USAGE_SECONDS)
+    if isinstance(tokens, int) and tokens > 0:
+        count_hit(_usage_key(target.connection, "tokens"), USAGE_SECONDS, tokens)
+
+
+def usage_today(connection):
+    """Today's requests and tokens, and what is left of the daily limit if it is known."""
+    requests = cache.get(_usage_key(connection, "requests"), 0)
+    limit = connection.daily_limit
+    zone = ZoneInfo(PROVIDERS[connection.provider].day_zone)
+    return {
+        "requests": requests,
+        "tokens": cache.get(_usage_key(connection, "tokens"), 0),
+        "limit": limit,
+        "left": max(limit - requests, 0) if limit else None,
+        "resets_at": datetime.combine(
+            _usage_day(connection) + timedelta(days=1), datetime.min.time(), tzinfo=zone
+        ),
+    }
+
+
+def _named_daily_limit(body):
+    """The requests per day Gemini names once they are used up; None for every other refusal."""
     try:
-        body = error.read(ERROR_MAX_BYTES).decode("utf-8", "replace").lower()
+        data = json.loads(body)
+        # Its OpenAI-style address wraps the error in a list.
+        error = (data[0] if isinstance(data, list) else data)["error"]
+        for detail in error["details"]:
+            for violation in detail.get("violations", ()):
+                if "RequestsPerDay" in violation["quotaId"]:
+                    limit = int(violation["quotaValue"])
+                    return limit if 0 < limit <= MAX_DAILY_LIMIT else None
+    except (ValueError, LookupError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def refused(target, error):
+    """What an HTTP error of the user's own provider means; also keeps today's count right."""
+    body = _error_body(error)
+    if limit := _named_daily_limit(body):
+        connection = target.connection
+        AiProviderConnection.objects.filter(pk=connection.pk, model=connection.model).update(
+            daily_limit=limit
+        )
+        # Used up, whatever other apps with the same key had part in it.
+        cache.set(_usage_key(connection, "requests"), limit, USAGE_SECONDS)
+    elif error.code not in (401, 403, 429):
+        # Gemini counts failed requests too, only refused ones not.
+        count_request(target)
+    return _refusal_text(target.label, error.code, body)
+
+
+def _error_body(error):
+    try:
+        return error.read(ERROR_MAX_BYTES).decode("utf-8", "replace")
     except (OSError, ValueError, AttributeError):
-        body = ""
+        return ""
+
+
+def refusal_text(label, error):
+    return _refusal_text(label, error.code, _error_body(error))
+
+
+def _refusal_text(label, code, body):
+    """An HTTP error of the user's own provider in words. Its text is never shown or logged: some
+    providers repeat part of the key in it."""
+    body = body.lower()
     # Gemini answers a wrong key with 400.
-    if error.code in (401, 403) or (error.code == 400 and "api key" in body):
+    if code in (401, 403) or (code == 400 and "api key" in body):
         return f"{label} nimmt deinen API-Key nicht an. Prüf ihn unter „Anbieter“."
-    if error.code == 402 or "insufficient_quota" in body or "credit balance" in body:
+    if code == 402 or "insufficient_quota" in body or "credit balance" in body:
         return f"Dein Guthaben bei {label} ist aufgebraucht."
-    if error.code == 429:
+    if code == 429:
         return f"Dein Limit bei {label} ist gerade erreicht. Versuch es später noch einmal."
-    if error.code in (400, 404, 422):
+    if code in (400, 404, 422):
         return f"{label} kann mit diesem Modell nicht antworten. Wähl unter „Anbieter“ ein anderes."
     return f"{label} ist gerade nicht erreichbar. Versuch es gleich noch einmal."
 
@@ -265,17 +362,32 @@ def connect(user, provider_id, key):
             "provider": provider_id,
             "model": _first_choice(provider, models),
             "api_key_encrypted": encrypt_token(key),
+            "daily_limit": None,
         },
     )
     cache.set(_models_key(user), models, MODELS_CACHE_SECONDS)
     return connection
 
 
-def set_model(user, model):
+def set_model(user, model, daily_limit=""):
+    """Choose the model and the requests per day it allows ("" when unknown)."""
     model = model.strip()
     if not MODEL_RE.fullmatch(model):
         raise ValidationError("Diesen Modellnamen gibt es nicht.")
-    AiProviderConnection.objects.filter(user=user).update(model=model)
+    limit = None
+    if daily_limit.strip():
+        try:
+            limit = int(daily_limit)
+        except ValueError:
+            limit = 0
+        if not 0 < limit <= MAX_DAILY_LIMIT:
+            raise ValidationError("Das Tageslimit muss eine ganze Zahl ab 1 sein.")
+    connection = connection_for(user)
+    if connection is None:
+        return
+    if model != connection.model and limit == connection.daily_limit:
+        limit = None  # the old model's limit, left standing in the form
+    AiProviderConnection.objects.filter(pk=connection.pk).update(model=model, daily_limit=limit)
 
 
 def disconnect(user):
