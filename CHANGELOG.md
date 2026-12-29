@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- KI-Chat: Fragen wie „Welche offenen Tickets habe ich im aktuellen Sprint?“ beantwortet der Chat jetzt richtig. Er kann Tickets nach Sprint, Backlog, Projekt, Status und Bearbeiter filtern und verlinkt sie auf ihre Seite; vorher zählte er alle offenen Tickets auf.
+- Behoben: Sind Googles Flash-Modelle überlastet, brach der KI-Chat mit eigenem Gemini-Key nach 30 Sekunden ab. Nach spätestens 15 Sekunden oder bei einer Störung antwortet jetzt für fünf Minuten das schnellere Modell `gemini-flash-lite-latest` mit demselben Key, danach versucht Lunora es wieder mit dem gewählten. Das gilt auch für die KI-Knöpfe und Fragen in der Suche. Unter der Überschrift des Chats steht, welches Modell gerade antwortet.
 - KI-Chat: Unterhaltungen bleiben jetzt gespeichert, bis man sie löscht. Links steht eine Liste aller Chats (am Handy hinter dem Uhr-Symbol), jeder lässt sich wieder öffnen, umbenennen und löschen. Lunora öffnet den letzten Chat, wenn er nicht länger als zwölf Stunden her ist.
 - KI-Chat: Neu ist ein Gedächtnis. „Merk dir, …“ gilt für alle späteren Chats, und auch Dauerhaftes wie Vorlieben merkt sich der Chat selbst und zeigt es an. Unter „Gedächtnis“ lassen sich Einträge ansehen, ergänzen und löschen oder alles abschalten.
 - Behoben: Wer im KI-Chat die Seite verließ, während eine Antwort unterwegs war, fand danach einen leeren Chat vor. Die Frage wird jetzt sofort gespeichert, die Antwort entsteht weiter und erscheint beim Zurückkommen. Schlägt eine Antwort fehl, bleibt die Frage stehen und lässt sich mit einem Klick wiederholen.
