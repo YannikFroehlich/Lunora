@@ -467,6 +467,7 @@ class AiChatTests(TestCase):
         self.user = User.objects.get(pk=self.user.pk)
         self.send("Und jetzt?", calls(("memory_add", {"text": "Neu"})), says("Ok"))
         self.assertNotIn("Hafermilch", self.sent()["messages"][0]["content"])
+        self.assertIn("Gedächtnis ist abgeschaltet", self.sent()["messages"][0]["content"])
         self.assertNotIn("memory_add", [tool["function"]["name"] for tool in self.sent()["tools"]])
         self.assertEqual(AiMemory.objects.count(), 1)
 
