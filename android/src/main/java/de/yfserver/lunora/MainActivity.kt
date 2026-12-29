@@ -223,7 +223,7 @@ class MainActivity : Activity() {
 
     private fun download(url: String, userAgent: String, disposition: String?, type: String?) {
         if (!isLunora(Uri.parse(url))) return // blob: files come through PAGE_SCRIPT
-        val name = URLUtil.guessFileName(url, disposition, type)
+        val name = fileName(url, disposition, type)
         val request = DownloadManager.Request(Uri.parse(url))
             .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
             .addRequestHeader("User-Agent", userAgent)
@@ -232,6 +232,14 @@ class MainActivity : Activity() {
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
         getSystemService(DownloadManager::class.java).enqueue(request)
         toast("$name wird heruntergeladen.")
+    }
+
+    /** guessFileName alone knows neither names with an umlaut (filename*=) nor those of files meant for the browser. */
+    private fun fileName(url: String, disposition: String?, type: String?): String {
+        val encoded = disposition?.substringAfter("filename*=utf-8''", "").orEmpty()
+        return Uri.decode(encoded).substringAfterLast('/').ifEmpty {
+            URLUtil.guessFileName(url, disposition?.replaceFirst("inline", "attachment"), type)
+        }
     }
 
     private fun saveFile(name: String, mime: String, base64: String) = thread {

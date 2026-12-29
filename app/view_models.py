@@ -744,6 +744,12 @@ def _calendar_visible_events_query(user):
     return events.select_related("subscription").distinct()
 
 
+def attended_events(user):
+    """The events in the user's calendar without the invitations they declined."""
+    declined = CalendarEventAttendee.objects.filter(user=user, status=CalendarEventAttendee.STATUS_DECLINED)
+    return _calendar_visible_events_query(user).exclude(pk__in=declined.values("event_id"))
+
+
 def dashboard_upcoming_events(user, now):
     events = (
         _calendar_visible_events_query(user).filter(end_at__gte=now).order_by("start_at")[:MAX_WIDGET_ITEMS]

@@ -2,12 +2,14 @@ import base64
 import hashlib
 import json
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from app.models import ShoppingItem, Task
+from app.models import CalendarEvent, CalendarEventAttendee, Profile, ShoppingItem, Task
 from app.services.system_settings import get_system_settings
 
 VERIFIER = "v" * 43
@@ -93,6 +95,39 @@ class AppWidgetTests(AppTestCase):
             self.url, body, content_type="application/json", headers={"X-CSRFToken": token}
         )
         self.assertEqual(response.status_code, 200)
+
+    def test_lists_the_next_events_with_day_and_time(self):
+        zone = ZoneInfo("Europe/Berlin")
+        Profile.objects.update_or_create(user=self.user, defaults={"timezone_name": zone.key})
+
+        def event(title, first, last, user=self.user, **fields):
+            start_at, end_at = (datetime(*moment, tzinfo=zone) for moment in (first, last))
+            return CalendarEvent.objects.create(
+                user=user, title=title, start_at=start_at, end_at=end_at, **fields
+            )
+
+        event("Messe", (2099, 3, 12), (2099, 3, 14), is_all_day=True)
+        dentist = event("Zahnarzt", (2099, 3, 10, 14), (2099, 3, 10, 15, 30))
+        event("Läuft gerade", (2020, 1, 1), (2099, 1, 1))
+        event("Vorbei", (2020, 1, 1), (2020, 1, 2))
+        event("Fremd", (2099, 3, 10, 14), (2099, 3, 10, 15), user=self.other)
+        for title, status in (("Offen", "invited"), ("Abgesagt", "declined")):
+            invitation = event(title, (2099, 3, 15, 9), (2099, 3, 15, 10), user=self.other)
+            CalendarEventAttendee.objects.create(
+                event=invitation, user=self.user, invited_by=self.other, status=status
+            )
+        rows = self.client.get(self.url).json()["events"]
+        self.assertEqual([row["title"] for row in rows], ["Läuft gerade", "Zahnarzt", "Messe", "Offen"])
+        self.assertEqual(
+            rows[1],
+            {
+                "id": dentist.pk,
+                "title": "Zahnarzt",
+                "detail": "Dienstag, 10.03.2099, 14:00–15:30",
+                "done": False,
+            },
+        )
+        self.assertEqual(rows[2]["detail"], "Donnerstag, 12.03.2099 bis 13.03.2099, ganztägig")
 
     def test_switched_off_areas_are_null(self):
         settings = get_system_settings()

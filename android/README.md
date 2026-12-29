@@ -5,7 +5,8 @@
 - `MainActivity.kt`: the WebView. Sign-in, system bars (the page runs behind the see-through status bar and learns its
   height as `--app-inset-top`, see `--safe-top` in `base.css`), file picker, downloads, camera/microphone/location
   permissions, text shared from other apps (`/share/`), back button.
-- `Widgets.kt`: the home screen widgets "Einkaufszettel" (the user's own list) and "Aufgaben" (open tasks).
+- `Widgets.kt`: the home screen widgets "Einkaufszettel" (the user's own list), "Aufgaben" (open tasks) and "Termine"
+  (the next events; a tap opens one).
 - `Sync.kt`: the widgets' data. A tick shows at once, waits in a queue and is sent when there is a connection. Widgets
   refresh after leaving the app and every 30 minutes. They use the WebView's session cookies.
 
