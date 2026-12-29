@@ -75,6 +75,7 @@ Dieses Archiv enthält alle Daten, die du in Lunora angelegt hast:
 - doku.json: Doku-Bereiche mit ihrem Seitenbaum und den verknüpften Tickets; der Text einer Seite steht bei den Notizen (note_id)
 - notiz-erinnerungen.json: Erinnerungen an Notizen
 - notizen/anhaenge/: Dateien, die an deine Notizen angehängt sind
+- notizen/versionen/*.json: ältere Fassungen deiner Notizen aus dem Versionsverlauf, benannt nach der id der Notiz
 - aufgaben.json: Tickets, Listen, Labels und deine erfasste Zeit
 - tickets/anhaenge/, tickets/projekt-*: Anhänge deiner Tickets und Projektbilder
 - kalender.json: deine Termine, Erinnerungen und Kommentare an Terminen
@@ -577,6 +578,21 @@ def _notes(user, archive):
             }
             for item in note.attachments.all()
         ]
+        # One file per note: up to 100 versions each are too much to hold in memory for all notes at once.
+        versions = [
+            {
+                "revision": version.source_revision,
+                "title": version.title,
+                "document": version.document,
+                "reason": version.get_reason_display(),
+                "saved_by": display_name(version.created_by) if version.created_by else None,
+                "created_at": version.created_at,
+            }
+            for version in note.versions.select_related("created_by__profile")
+        ]
+        versions_name = f"notizen/versionen/{note.pk}.json" if versions else None
+        if versions:
+            _add_json(archive, versions_name, versions)
         notes.append(
             {
                 "id": note.pk,
@@ -589,6 +605,7 @@ def _notes(user, archive):
                 "created_at": note.created_at,
                 "updated_at": note.updated_at,
                 "attachments": attachments,
+                "versions": versions_name,
             }
         )
     return {

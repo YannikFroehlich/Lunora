@@ -6,6 +6,7 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+- Notizen: Eine ältere Fassung aus dem Versionsverlauf lässt sich mit „Als neue Notiz“ kopieren, die aktuelle Notiz bleibt dabei unverändert. Auf dem Handy ist der Versionsverlauf jetzt auch lesbar. Der Datenexport enthält jetzt auch die älteren Fassungen deiner Notizen (LUNORA-170).
 - Android-App: Neu ist das Widget „Termine“. Es zeigt die nächsten Termine mit Tag und Uhrzeit auf dem Startbildschirm, ein Tipp öffnet den Termin (LUNORA-208). Heruntergeladene Dateien behalten in der App außerdem ihren Namen, auch mit Umlauten.
 - Verträge & Abos: An jeden Vertrag lassen sich jetzt PDFs und Bilder hängen, zum Beispiel der unterschriebene Vertrag oder die Kündigungsbestätigung (Büroklammer auf der Karte, bis zu zehn Dateien). Sie öffnen sich direkt im Browser, und nur du siehst sie. Papierkorb und Datenexport nehmen sie mit (LUNORA-207).
 - KI-Chat: Der Chat kann jetzt auch ändern. Er verschiebt eigene Termine (auch aus Google Kalender), ändert Titel und Ort, gibt Aufgaben eine neue Fälligkeit und trägt gemeinsame Ausgaben ein. Für eine Ausgabe reicht ein Foto vom Kassenbeleg. Bei einem geänderten Termin steht dabei, wann er vorher war (LUNORA-206).

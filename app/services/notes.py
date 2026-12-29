@@ -54,6 +54,7 @@ from app.services.note_files import NOTE_TOTAL_ATTACHMENT_BYTES
 from app.services.storage_quota import ensure_storage_available
 from app.services.user_preferences import (
     format_user_date,
+    format_user_datetime,
     format_user_time,
     get_user_weekday_name,
     localtime_for_user,
@@ -1075,8 +1076,15 @@ def bulk_set_notes_state(user, note_ids, *, action):
 
 
 @transaction.atomic
-def duplicate_note(user, note_id, *, title=None, document=None):
+def duplicate_note(user, note_id, *, title=None, document=None, version_id=None):
+    """Copy a note with its files; with a version_id its older version from the history instead."""
     source = get_accessible_note(user, note_id)
+    if version_id is not None:
+        version = source.versions.filter(pk=version_id).first() if isinstance(version_id, int) else None
+        if version is None:
+            raise ValidationError("Diese Version gibt es nicht mehr.")
+        document = version.document
+        title = f"{version.title} (Version vom {format_user_datetime(version.created_at, user)})"
     source_state = get_note_state(source, user)
     source_document = document if document is not None else source.document
     validated = validate_note_document(source_document)

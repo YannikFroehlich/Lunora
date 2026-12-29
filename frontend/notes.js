@@ -3485,11 +3485,11 @@ function initNotesApp() {
     }
   }
 
-  async function performAction(action) {
+  async function performAction(action, details = {}) {
     if (!note) return;
     const { response, data } = await requestJson(`/notes/api/${note.id}/actions/`, {
       method: "POST",
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, ...details }),
     });
     if (!response.ok || !data.ok) {
       window.alert(data.error || "Die Aktion konnte nicht ausgeführt werden.");
@@ -3810,11 +3810,14 @@ function initNotesApp() {
     data.versions.forEach((version) => {
       const row = document.createElement("div");
       row.className = "version-row";
-      row.innerHTML = `<span><strong></strong><small></small></span><button class="ghost-button" type="button" data-version-compare>Vergleichen</button>${note.can_edit ? '<button class="ghost-button" type="button" data-version-restore>Wiederherstellen</button>' : ""}`;
+      row.innerHTML = `<span><strong></strong><small></small></span><button class="ghost-button" type="button" data-version-compare>Vergleichen</button><button class="ghost-button" type="button" data-version-copy>Als neue Notiz</button>${note.can_edit ? '<button class="ghost-button" type="button" data-version-restore>Wiederherstellen</button>' : ""}`;
       row.querySelector("strong").textContent = version.title;
       row.querySelector("small").textContent =
         `${new Date(version.created_at).toLocaleString()} · ${version.created_by} · Revision ${version.revision}`;
       row.querySelector("[data-version-compare]").addEventListener("click", () => openVersionDiffDialog(version.id));
+      row
+        .querySelector("[data-version-copy]")
+        .addEventListener("click", () => performAction("duplicate", { version_id: version.id }));
       row.querySelector("[data-version-restore]")?.addEventListener("click", () => restoreVersion(version.id));
       target.append(row);
     });
