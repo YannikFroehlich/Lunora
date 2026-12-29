@@ -1495,7 +1495,8 @@ class ProjectRepository(models.Model):
     full_name = models.CharField(max_length=140)
     webhook_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     webhook_secret = models.CharField(max_length=64)
-    # Move the tickets a merge names: into ``test_branch`` -> In Test, into ``release_branch`` -> Erledigt.
+    # Move the tickets a merge names: into ``test_branch`` -> In Test, into ``release_branch`` -> Erledigt
+    # and into the day's release.
     auto_status = models.BooleanField(default=False)
     test_branch = models.CharField(max_length=100, blank=True, default="develop")
     release_branch = models.CharField(max_length=100, blank=True, default="main")

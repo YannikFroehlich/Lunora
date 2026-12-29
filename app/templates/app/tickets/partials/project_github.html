@@ -19,7 +19,7 @@ credential: it appears only here, on the owner's own page.
             <label class="is-wide ticket-form-checks"><input type="checkbox" name="auto_status" value="1" {% if repository.auto_status %}checked{% endif %}> Status beim Mergen automatisch setzen</label>
             <label>Nach In Test bei Merge in <input class="yf-input" type="text" name="test_branch" value="{% if repository %}{{ repository.test_branch }}{% else %}develop{% endif %}" maxlength="100" autocomplete="off" spellcheck="false"></label>
             <label>Nach Erledigt bei Merge in <input class="yf-input" type="text" name="release_branch" value="{% if repository %}{{ repository.release_branch }}{% else %}main{% endif %}" maxlength="100" autocomplete="off" spellcheck="false"></label>
-            <p class="is-wide ticket-muted">Ein gemergter Pull Request schiebt die Tickets, die er nennt, weiter; ebenso Commits, die direkt auf diesen Branch gepusht werden. Zurück geht es nie.</p>
+            <p class="is-wide ticket-muted">Ein gemergter Pull Request schiebt die Tickets, die er nennt, weiter; ebenso Commits, die direkt auf diesen Branch gepusht werden. Zurück geht es nie. Tickets, die so auf Erledigt kommen und noch kein Release haben, landen im Release des Tages.</p>
             <div class="is-wide ticket-dialog-foot"><button class="primary-button" type="submit">{% if repository %}Speichern{% else %}Verknüpfen{% endif %}</button></div>
         </form>
         {% if repository %}

@@ -6,7 +6,8 @@ against that secret (HMAC-SHA256, ``X-Hub-Signature-256``) before its payload is
 branches and pull requests whose message, name, title or description carry one of the project's
 ticket keys (``LUNORA-12``, any case) become ``TicketDevItem`` rows on those tickets. With
 ``auto_status`` on, a merge into ``test_branch`` moves the named tickets to In Test and one into
-``release_branch`` to Erledigt, never backwards; those changes land in the history as GitHub's.
+``release_branch`` to Erledigt, never backwards, and puts them into the release of that day
+(LUNORA-205); those changes land in the history as GitHub's.
 
 A pull request can also be linked or unlinked by hand (``link_pull_request``, LUNORA-152); its state
 then follows the webhook like any other. Title and state of one linked by hand are read once from
@@ -28,10 +29,11 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
-from app.models import ProjectRepository, Task, TaskList, TicketDevItem, TicketEvent
+from app.models import ProjectRepository, Release, Task, TaskList, TicketDevItem, TicketEvent
 from app.services.safe_fetch import FetchError, fetch, read_capped
 from app.services.tasks import _apply_task_status, visible_tasks
 from app.services.ticket_watchers import notify_field_changes
+from app.services.user_preferences import localtime_for_user
 
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9_.-]{1,100}$")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
@@ -168,7 +170,8 @@ def _target_stage(repository, branch):
 
 
 def advance_tickets(tasks, stage, *, now=None):
-    """Move each ticket forward to ``stage`` (never back), noted as GitHub's in the history."""
+    """Move each ticket forward to ``stage`` (never back), noted as GitHub's in the history. The ones
+    that reach Erledigt go into the day's release."""
     moved = []
     labels = dict(Task.STATUS_CHOICES)
     for task in tasks:
@@ -185,7 +188,29 @@ def advance_tickets(tasks, stage, *, now=None):
         )
         notify_field_changes(task, None, [("status", labels.get(current, current), labels[stage])])
         moved.append(task)
+    if stage == Task.STATUS_DONE:
+        _set_daily_release(moved, now or timezone.now())
     return moved
+
+
+def _set_daily_release(tasks, now):
+    """Put finished tickets of one project that have no release yet into the released one named after
+    the owner's date ("2026-12-24"), created when it is missing. Subtasks have no release."""
+    tasks = [task for task in tasks if task.release_id is None and task.parent_id is None]
+    if not tasks:
+        return
+    project = tasks[0].task_list
+    today = localtime_for_user(now, project.owner).date()
+    release, _ = Release.objects.get_or_create(
+        task_list=project, name=today.isoformat(), defaults={"release_date": today, "released_at": now}
+    )
+    if release.released_at is None:
+        release.released_at = now
+        release.save(update_fields=["released_at"])
+    for task in tasks:
+        task.release = release
+        task.save(update_fields=["release", "updated_at"])
+        TicketEvent.objects.create(task=task, via_github=True, field="release", new_value=release.name)
 
 
 def _handle_push(repository, payload):
