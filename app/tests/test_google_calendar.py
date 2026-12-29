@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from app.forms import CalendarSubscriptionForm
 from app.models import CalendarEvent, CalendarSubscription, GoogleCalendarConnection, Profile, TrashedItem
-from app.services import google_calendar
+from app.services import ai_chat, google_calendar
 from app.services.calendar_subscriptions import sync_subscription
 from app.tests.helpers import FakeJsonResponse
 
@@ -474,6 +474,29 @@ class GoogleCalendarMirrorTests(TestCase):
         event = CalendarEvent.objects.get(import_uid="evt-new")
         self.assertEqual(event.subscription, self.mirror)
         self.assertEqual(event.title, "Neu")
+
+    def test_the_ai_chat_moves_a_google_event_through_google(self):
+        event = self._mirror_event()
+        answer = self._google_item(
+            start={"dateTime": "2026-12-21T10:00:00+01:00"}, end={"dateTime": "2026-12-21T11:00:00+01:00"}
+        )
+        with patch("app.services.google_calendar._urlopen", return_value=FakeJsonResponse(answer)) as urlopen:
+            arguments = {"event_id": event.pk, "date": "2026-12-21"}
+            text, changed = ai_chat.run_tool(self.user, "event_update", arguments)
+        self.assertTrue(changed, text)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "PATCH")
+        self.assertIn("2026-12-21T10:00:00", json.loads(request.data)["start"]["dateTime"])
+        event.refresh_from_db()
+        self.assertEqual(event.start_at, datetime(2026, 12, 21, 10, tzinfo=self.zone))
+
+        with patch("app.services.google_calendar._urlopen", side_effect=urlerror.URLError("down")):
+            arguments["date"] = "2026-12-22"
+            text, changed = ai_chat.run_tool(self.user, "event_update", arguments)
+        self.assertFalse(changed)
+        self.assertIn("nicht erreichbar", text)
+        event.refresh_from_db()
+        self.assertEqual(event.start_at, datetime(2026, 12, 21, 10, tzinfo=self.zone))
 
     def test_calendar_page_offers_google_events_for_editing(self):
         event = self._mirror_event(
